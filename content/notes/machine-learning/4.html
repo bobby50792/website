@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Learning structure from unlabeled data.">
+<meta name="description" content="Dimensionality reduction, principal component analysis, locality-sensitive hashing, and metric learning.">
 
 <title>Unsupervised Learning – Bobby</title>
 <style>
@@ -1044,6 +1044,7 @@ window.Quarto = {
   <ul class="collapse">
   <li><a href="#search-problems" id="toc-search-problems" class="nav-link" data-scroll-target="#search-problems"><span class="header-section-number">4.2.1</span> Search Problems</a></li>
   <li><a href="#locality-sensitive-hashing" id="toc-locality-sensitive-hashing" class="nav-link" data-scroll-target="#locality-sensitive-hashing"><span class="header-section-number">4.2.2</span> Locality-Sensitive Hashing</a></li>
+  <li><a href="#metric-learning" id="toc-metric-learning" class="nav-link" data-scroll-target="#metric-learning"><span class="header-section-number">4.2.3</span> Metric Learning</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1059,7 +1060,7 @@ window.Quarto = {
 
 <div>
   <div class="description">
-    Learning structure from unlabeled data.
+    Dimensionality reduction, principal component analysis, locality-sensitive hashing, and metric learning.
   </div>
 </div>
 
@@ -1146,15 +1147,77 @@ b_{t+1}=\frac{Ab_t}{\|Ab_t\|_2}.
 <section id="amplifying-the-collision-gap" class="level4" data-number="4.2.2.1">
 <h4 data-number="4.2.2.1" class="anchored" data-anchor-id="amplifying-the-collision-gap"><span class="header-section-number">4.2.2.1</span> Amplifying the Collision Gap</h4>
 <ol type="1">
-<li>Build the tables from <span class="math inline">\(Lk\)</span> independent hashes <span class="math inline">\(h_{i,j}\)</span> drawn from <span class="math inline">\(\mathcal H\)</span>. In table <span class="math inline">\(i\)</span>, store each point <span class="math inline">\(p\)</span> under the key <span class="math inline">\(g_i(p)=(h_{i,1}(p),\ldots,h_{i,k}(p))\)</span>.</li>
-<li>Query each table <span class="math inline">\(i\)</span> by scanning the bucket with key <span class="math inline">\(g_i(q)\)</span> and checking the actual distance to each candidate. Return the first point within <span class="math inline">\(cR\)</span>. Stop once <span class="math inline">\(L'\)</span> candidates have been checked or all matching buckets have been scanned.</li>
+<li>Build the tables from <span class="math inline">\(Lk\)</span> independent hashes <span class="math inline">\(h_{i,j}\)</span> drawn from <span class="math inline">\(\mathcal H\)</span>. In table <span class="math inline">\(i\)</span>, store each point <span class="math inline">\(p\)</span> under the key <span class="math inline">\(g_i(p)=(h_{i,1}(p),\ldots,h_{i,k}(p))\)</span>. Storing only nonempty buckets uses <span class="math inline">\(O(nL)\)</span> space.</li>
+<li>Query each table <span class="math inline">\(i\)</span> by scanning the bucket with key <span class="math inline">\(g_i(q)\)</span> and checking the actual distance to each candidate. Return the first point within <span class="math inline">\(cR\)</span>. Stop once <span class="math inline">\(L'=2L+1\)</span> candidates have been checked or all matching buckets have been scanned.</li>
 </ol>
+<div id="thm-lsh-guarantee" class="theorem">
+<p><span class="theorem-title"><strong>Theorem 4.2 (LSH Query Guarantee)</strong></span> Let <span class="math inline">\(\mathcal H\)</span> be <span class="math inline">\((R,cR,P_1,P_2)\)</span>-sensitive on <span class="math inline">\(|P|=n\)</span> points, and set</p>
+<p><span class="math display">\[
+\rho=\frac{\log(1/P_1)}{\log(1/P_2)}&lt;1,
+\qquad
+k=\log_{1/P_2}n,
+\qquad
+L=n^\rho,
+\qquad
+L'=2L+1.
+\]</span></p>
+<p>If some <span class="math inline">\(p^*\in P\)</span> satisfies <span class="math inline">\(\|p^*-q\|_2\le R\)</span>, the query returns a <span class="math inline">\(cR\)</span>-near neighbor with probability at least <span class="math inline">\(\frac12-\frac1e\)</span> (boosted to <span class="math inline">\(1-\delta\)</span> by <span class="math inline">\(O(\log(1/\delta))\)</span> repetitions).</p>
+</div>
+<ul>
+<li>Proof sketch: For <span class="math inline">\(\|p'-q\|_2&gt;cR\)</span>, <span class="math inline">\(\Pr[g_i(p')=g_i(q)]\le P_2^k=1/n\)</span>, so <span class="math inline">\(\mathbb E[\text{far collisions}]\le L\)</span> across all <span class="math inline">\(L\)</span> tables (<span class="math inline">\(\le 2L\)</span> with probability <span class="math inline">\(\ge\frac12\)</span> by Markov). Meanwhile <span class="math inline">\(\Pr[g_i(p^*)=g_i(q)]\ge P_1^k=n^{-\rho}\)</span>, so <span class="math inline">\(\Pr[\forall i,\,g_i(p^*)\ne g_i(q)]\le(1-n^{-\rho})^{n^\rho}\le\frac1e\)</span>.</li>
+</ul>
+</section>
+<section id="lsh-families" class="level4" data-number="4.2.2.2">
+<h4 data-number="4.2.2.2" class="anchored" data-anchor-id="lsh-families"><span class="header-section-number">4.2.2.2</span> LSH Families</h4>
+<ul>
+<li><strong>Hamming cube <span class="math inline">\(\{0,1\}^d\)</span>:</strong> <span class="math inline">\(h_i(p)=p_i\)</span> for <span class="math inline">\(i\sim\mathrm{Unif}[d]\)</span> gives <span class="math inline">\(\Pr[h(p)=h(q)]=1-d_H(p,q)/d\)</span>, so <span class="math inline">\(P_1=1-R/d&gt;1-cR/d=P_2\)</span>.</li>
+</ul>
+<div id="def-lsh-l2" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 4.5 (Euclidean LSH Family)</strong></span> For <span class="math inline">\(\ell_2\)</span> on <span class="math inline">\(\mathbb R^d\)</span> and bucket width <span class="math inline">\(w&gt;0\)</span>, draw <span class="math inline">\(r\sim\mathcal N(0,I_d)\)</span> and <span class="math inline">\(b\sim\mathrm{Unif}[0,w)\)</span>:</p>
+<p><span class="math display">\[
+h_{r,b}(x)=\left\lfloor\frac{\langle r,x\rangle+b}{w}\right\rfloor.
+\]</span></p>
+</div>
+<ul>
+<li>For <span class="math inline">\(s=\|p-q\|_2\)</span>, <span class="math inline">\(\langle r,p-q\rangle\sim\mathcal N(0,s^2)\)</span> (with standard normal density <span class="math inline">\(\phi\)</span>), and conditioned on <span class="math inline">\(|\langle r,p-q\rangle|=t&lt;w\)</span>, <span class="math inline">\(b\)</span> puts <span class="math inline">\(p,q\)</span> in the same bucket with probability <span class="math inline">\(1-t/w\)</span>:</li>
+</ul>
+<p><span class="math display">\[
+p(s)=\Pr[h_{r,b}(p)=h_{r,b}(q)]
+=\int_0^w\frac{2}{s}\,\phi\!\left(\frac{t}{s}\right)\!\left(1-\frac{t}{w}\right)dt.
+\]</span></p>
+<ul>
+<li><span class="math inline">\(p(s)\)</span> decreases in <span class="math inline">\(s\)</span>, so <span class="math inline">\(P_1=p(R)&gt;p(cR)=P_2\)</span>.</li>
+</ul>
+</section>
+</section>
+<section id="metric-learning" class="level3" data-number="4.2.3">
+<h3 data-number="4.2.3" class="anchored" data-anchor-id="metric-learning"><span class="header-section-number">4.2.3</span> Metric Learning</h3>
+<p>Learn <span class="math inline">\(f\colon\mathbb R^d\to\mathbb R^k\)</span> from labeled data so same-class points become neighbors; hard nearest-neighbor matching has zero gradient, so differentiable surrogates are used.</p>
+<div id="def-nca" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 4.6 (Neighborhood Components Analysis)</strong></span> For labeled <span class="math inline">\((x_i,c_i)\)</span> and <span class="math inline">\(C_i=\{j:c_j=c_i\}\)</span>, NCA uses soft neighbor weights (<span class="math inline">\(p_{ii}=0\)</span>) and maximizes same-class probability:</p>
+<p><span class="math display">\[
+p_{ij}=\frac{\exp\bigl(-\|f(x_i)-f(x_j)\|_2^2\bigr)}{\sum_{k\ne i}\exp\bigl(-\|f(x_i)-f(x_k)\|_2^2\bigr)},
+\qquad
+\max_f\sum_i\sum_{j\in C_i}p_{ij}.
+\]</span></p>
+</div>
+<ul>
+<li>Does not collapse to a constant: collapsing gives <span class="math inline">\(p_{ij}=\frac{1}{n-1}\)</span>, whereas separating classes drives <span class="math inline">\(p_{ij}\to0\)</span> for <span class="math inline">\(j\notin C_i\)</span>.</li>
+</ul>
+<div id="def-triplet-loss" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 4.7 (Triplet Loss)</strong></span> For anchor <span class="math inline">\(x\)</span>, same-class <span class="math inline">\(x^+\)</span>, different-class <span class="math inline">\(x^-\)</span>, and margin <span class="math inline">\(r&gt;0\)</span> (LMNN),</p>
+<p><span class="math display">\[
+L_{\mathrm{rank}}=\max\bigl(0,\;\|f(x)-f(x^+)\|_2-\|f(x)-f(x^-)\|_2+r\bigr).
+\]</span></p>
+</div>
+<ul>
+<li>Pick hard (almost-worst) <span class="math inline">\((x^+,x^-)\)</span>; random triplets easily give zero loss and zero gradient.</li>
+</ul>
 <!-- ## Supplementary Notes {.supplementary-notes}
 
 ### Key Results -->
 
 
-</section>
 </section>
 </section>
 
