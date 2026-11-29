@@ -1,6 +1,6 @@
 ---
 title: "Unsupervised Learning"
-description: "Learning structure from unlabeled data."
+description: "Dimensionality reduction, principal component analysis, locality-sensitive hashing, and metric learning."
 page-layout: article
 search: true
 number-offset: [4]
@@ -98,8 +98,81 @@ LSH requires $P_1>P_2$ so nearby points are more likely to collide.
 
 #### Amplifying the Collision Gap
 
-1. Build the tables from $Lk$ independent hashes $h_{i,j}$ drawn from $\mathcal H$. In table $i$, store each point $p$ under the key $g_i(p)=(h_{i,1}(p),\ldots,h_{i,k}(p))$.
-2. Query each table $i$ by scanning the bucket with key $g_i(q)$ and checking the actual distance to each candidate. Return the first point within $cR$. Stop once $L'$ candidates have been checked or all matching buckets have been scanned.
+1. Build the tables from $Lk$ independent hashes $h_{i,j}$ drawn from $\mathcal H$. In table $i$, store each point $p$ under the key $g_i(p)=(h_{i,1}(p),\ldots,h_{i,k}(p))$. Storing only nonempty buckets uses $O(nL)$ space.
+2. Query each table $i$ by scanning the bucket with key $g_i(q)$ and checking the actual distance to each candidate. Return the first point within $cR$. Stop once $L'=2L+1$ candidates have been checked or all matching buckets have been scanned.
+
+::: {#thm-lsh-guarantee name="LSH Query Guarantee"}
+
+Let $\mathcal H$ be $(R,cR,P_1,P_2)$-sensitive on $|P|=n$ points, and set
+
+$$
+\rho=\frac{\log(1/P_1)}{\log(1/P_2)}<1,
+\qquad
+k=\log_{1/P_2}n,
+\qquad
+L=n^\rho,
+\qquad
+L'=2L+1.
+$$
+
+If some $p^*\in P$ satisfies $\|p^*-q\|_2\le R$, the query returns a $cR$-near neighbor with probability at least $\frac12-\frac1e$ (boosted to $1-\delta$ by $O(\log(1/\delta))$ repetitions).
+
+:::
+
+- Proof sketch: For $\|p'-q\|_2>cR$, $\Pr[g_i(p')=g_i(q)]\le P_2^k=1/n$, so $\mathbb E[\text{far collisions}]\le L$ across all $L$ tables ($\le 2L$ with probability $\ge\frac12$ by Markov). Meanwhile $\Pr[g_i(p^*)=g_i(q)]\ge P_1^k=n^{-\rho}$, so $\Pr[\forall i,\,g_i(p^*)\ne g_i(q)]\le(1-n^{-\rho})^{n^\rho}\le\frac1e$.
+
+#### LSH Families
+
+- **Hamming cube $\{0,1\}^d$:** $h_i(p)=p_i$ for $i\sim\mathrm{Unif}[d]$ gives $\Pr[h(p)=h(q)]=1-d_H(p,q)/d$, so $P_1=1-R/d>1-cR/d=P_2$.
+
+::: {#def-lsh-l2 name="Euclidean LSH Family"}
+
+For $\ell_2$ on $\mathbb R^d$ and bucket width $w>0$, draw $r\sim\mathcal N(0,I_d)$ and $b\sim\mathrm{Unif}[0,w)$:
+
+$$
+h_{r,b}(x)=\left\lfloor\frac{\langle r,x\rangle+b}{w}\right\rfloor.
+$$
+
+:::
+
+- For $s=\|p-q\|_2$, $\langle r,p-q\rangle\sim\mathcal N(0,s^2)$ (with standard normal density $\phi$), and conditioned on $|\langle r,p-q\rangle|=t<w$, $b$ puts $p,q$ in the same bucket with probability $1-t/w$:
+
+$$
+p(s)=\Pr[h_{r,b}(p)=h_{r,b}(q)]
+=\int_0^w\frac{2}{s}\,\phi\!\left(\frac{t}{s}\right)\!\left(1-\frac{t}{w}\right)dt.
+$$
+
+- $p(s)$ decreases in $s$, so $P_1=p(R)>p(cR)=P_2$.
+
+### Metric Learning
+
+Learn $f\colon\mathbb R^d\to\mathbb R^k$ from labeled data so same-class points become neighbors; hard nearest-neighbor matching has zero gradient, so differentiable surrogates are used.
+
+::: {#def-nca name="Neighborhood Components Analysis"}
+
+For labeled $(x_i,c_i)$ and $C_i=\{j:c_j=c_i\}$, NCA uses soft neighbor weights ($p_{ii}=0$) and maximizes same-class probability:
+
+$$
+p_{ij}=\frac{\exp\bigl(-\|f(x_i)-f(x_j)\|_2^2\bigr)}{\sum_{k\ne i}\exp\bigl(-\|f(x_i)-f(x_k)\|_2^2\bigr)},
+\qquad
+\max_f\sum_i\sum_{j\in C_i}p_{ij}.
+$$
+
+:::
+
+- Does not collapse to a constant: collapsing gives $p_{ij}=\frac{1}{n-1}$, whereas separating classes drives $p_{ij}\to0$ for $j\notin C_i$.
+
+::: {#def-triplet-loss name="Triplet Loss"}
+
+For anchor $x$, same-class $x^+$, different-class $x^-$, and margin $r>0$ (LMNN),
+
+$$
+L_{\mathrm{rank}}=\max\bigl(0,\;\|f(x)-f(x^+)\|_2-\|f(x)-f(x^-)\|_2+r\bigr).
+$$
+
+:::
+
+- Pick hard (almost-worst) $(x^+,x^-)$; random triplets easily give zero loss and zero gradient.
 
 
 <!-- ## Supplementary Notes {.supplementary-notes}
