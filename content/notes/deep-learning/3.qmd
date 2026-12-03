@@ -1,226 +1,206 @@
 ---
-title: "Generative Adversarial Network"
-description: "The GAN objective, the optimal discriminator, JS divergence, and training techniques."
+title: "Convolutional Networks and Training Techniques"
+description: "Convolution as scanning with a shared network, stride, padding, pooling and receptive fields, classic CNNs, and the techniques that make deep networks trainable: data augmentation, dropout, initialization, gradient clipping, batch and layer normalization, residual connections, and fully convolutional networks."
 page-layout: article
 search: true
 number-offset: [3]
 
 crossref:
-  chapters: true      
-
+  chapters: true
 ---
 
-## Generative Adversarial Network
+An MLP treats every input position separately, so a pattern learned in one corner of an image must be relearned in every other corner. Convolutional networks build in the fact that the same pattern can appear anywhere: one small network is **scanned** across the input, and layers of such scans build a hierarchy from edges to objects. The second half of the chapter collects the techniques that turned deep networks from hard to train into routine: regularization, careful initialization, normalization layers, and residual connections.
 
-### Implicit Generative Model
+## Convolution
 
-::: {#def-dl-3-1 name="Implicit Generative Model Basics"}
+To decide whether the word "welcome" occurs anywhere in a recording, or whether a flower appears anywhere in a photo, an MLP on the whole input would need a separate detector for every position, and therefore huge amounts of data. The network should be **shift invariant**.
 
-* Goal: a sampler $g(\cdot)$ to generate images
-* A simple generator $g(z; \theta)$
-    * $z \sim \mathcal{N}(0, I)$
-    * $x = g(z; \theta)$
-* Likelihood-free learning
-    * Goal: $g(z; \theta) \approx p_{\text{data}}$
-    * Idea: minimize $D(g(z; \theta), p_{\text{data}})$
-        * $D$ is some distance metric
-        * $D$ does not involve likelihood
+The simple fix is **scanning**: apply the same small MLP to every local patch, and combine its outputs by a max (a soft "OR" over locations). Training is ordinary backpropagation with **shared parameters**, whose gradient is the sum over all positions where they are used ([Ch. 1](1.qmd)).
+
+::: {#def-dl-3-1 name="Convolutional Layer"}
+
+A **convolutional layer** maps an input with $C_{\text{in}}$ channels to an output with $C_{\text{out}}$ channels. Output channel $j$ at position $(x,y)$ is
+
+$$
+z_j(x,y)=b_j+\sum_{i=1}^{C_{\text{in}}}\sum_{a=0}^{K-1}\sum_{c=0}^{K-1}w_{j,i,a,c}\;y_i(Sx+a,\,Sy+c),
+$$
+
+followed by an activation. The $K\times K\times C_{\text{in}}$ weights $w_{j,\cdot}$ form a **filter** (kernel) that scans for one pattern; $S$ is the **stride**.
+
 :::
 
-::: {#def-dl-3-2 name="Adversarial Distance Metric & Binary Classification"}
-
-* Choose a distance measure $D$
-    * Goal: choose a **differentiable** $D(x; \phi)$ for $g(z; \theta)$
-    * Objective: $L(\theta) = D(g(z; \theta); \phi)$
-        * We can optimize $\theta$ by gradient descent
-    * How to get $\phi$?
-        * Goal: $D(x; \phi)$ measures how likely $x$ is from $p_{\text{data}}$
-        * A binary classification problem!
-            * $D(x; \phi) = 1$: $x \sim p_{\text{data}}$
-            * $D(x; \phi) = 0$: $x$ not from $p_{\text{data}}$
-        * Let's train a neural classifier!
-            * How to choose the negative samples?
-                * Random samples are too easy...
-                * **We have a generator! (negative samples)**
-:::
-
-### GAN: The Minimax Game
-
-::: {#def-dl-3-3 name="Generative Adversarial Networks"}
-
-* Generator $G(z; \theta)$ ($z \sim p(z) = \mathcal{N}(0, I)$)
-    * generate realistic images
-* Discriminator $D(x; \phi)$
-    * Classify the data is from $p_{\text{data}}$ or $G$
-* Objective
-  $$L(\theta, \phi) = \min_{\theta} \max_{\phi} \mathbb{E}_{x \sim p_{\text{data}}}[\log D(x; \phi)] + \mathbb{E}_{\hat{x} \sim G}[\log(1 - D(\hat{x}; \phi))]$$
-* Training procedure
-    * Collect dataset $\{(x, 1) \mid x \sim p_{\text{data}}\} \cup \{(\hat{x}, 0) \mid \hat{x} \sim g(z; \theta)\}$
-    * Train discriminator $D$: $L(\phi) = \mathbb{E}_{x \sim p_{\text{data}}}[\log D(x; \phi)] + \mathbb{E}_{\hat{x} \sim G}[\log(1 - D(\hat{x}; \phi))]$
-    * Train generator $G$: $L(\theta) = \mathbb{E}_{z \sim p(z)}[\log D(G(z; \theta))]$ 
-    * Repeat
-:::
-
-### Optimal Discriminator
-
-::: {.callout-note collapse="true"}
-
-## Finding the Optimal Discriminator $D^*$
-
-* GAN Objective
-  $$L(\theta, \phi) = \min_{\theta} \max_{\phi} \mathbb{E}_{x \sim p_{\text{data}}}[\log D(x; \phi)] + \mathbb{E}_{\hat{x} \sim G}[\log(1 - D(\hat{x}; \phi))]$$
-* Let's analyze the optimal solution $D^*$ and $g^*$ under $L(\theta, \phi)$
-* Optimal $D(x; \phi^*)$ for $x$
-  $$L(D) = p_{\text{data}}(x) \cdot \log D + p_G(x) \log(1 - D)$$
-    * Consider $\frac{\partial L}{\partial D} = 0$
-    * We have $\frac{p_{\text{data}}(x)}{D^*} - \frac{p_G(x)}{1 - D^*} = 0$
-    * So $(1 - D^*)p_{\text{data}}(x) = p_G(x)D^*$
-    * $$D^* = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_G(x)}$$
-* Remark: when having a perfect generator, $D^* = 0.5$
-:::
-
-::: {.callout-note collapse="true"}
-
-## Global Minimum and JS Divergence Reduction
-
-* GAN Objective
-  $$L(\theta, \phi) = \min_{\theta} \max_{\phi} \mathbb{E}_{x \sim p_{\text{data}}}[\log D(x; \phi)] + \mathbb{E}_{\hat{x} \sim G}[\log(1 - D(\hat{x}; \phi))]$$
-* Optimal discriminator $D^*(x) = p_{\text{data}}(x) / (p_{\text{data}}(x) + p_G(x))$
-* Optimal generator $g(z; \theta)$ with $\phi^*$
-    * $$L(\theta, \phi^*) = \mathbb{E}_{x \sim p_{\text{data}}}\left[\log \frac{p_{\text{data}}(x)}{p_{\text{data}}(x)+p_G(x)}\right] + \mathbb{E}_{\hat{x} \sim p_G}\left[\log \frac{p_G(x)}{p_{\text{data}}(x)+p_G(x)}\right]$$
-    * $$= \mathbb{E}_{x \sim p_{\text{data}}}\left[\log \frac{p_{\text{data}}(x)}{\frac{p_{\text{data}}(x)+p_G(x)}{2}}\right] + \mathbb{E}_{\hat{x} \sim p_G}\left[\log \frac{p_G(x)}{\frac{p_{\text{data}}(x)+p_G(x)}{2}}\right] - \log 4$$
-    * $$= KL\left(p_{\text{data}}(x) \;\Big\|\; \frac{1}{2}(p_{\text{data}} + p_G)\right) + KL\left(p_G \;\Big\|\; \frac{1}{2}(p_{\text{data}} + p_G)\right) - \log 4$$
-* **$2 \times \text{Jensen-Shannon Divergence (JSD)} - \log 4$**
-:::
-
-### GAN Mechanics: Forward vs. Reverse KL and JSD Behavior
-
-::: {#def-dl-3-4 name="Kullback–Leibler Divergence"}
-
-* $KL(p \mid\mid q) = \mathbb{E}_{x \sim p}[\log (p(x) / q(x))]$
-* Asymmetric measure
-    * $KL(p \mid\mid q)$ forward KL (inclusive)
-    * $KL(q \mid\mid p)$ reverse KL (exclusive)
-:::
-
-::: {#def-dl-3-5 name="Jensen–Shannon Divergence (JSD)"}
-
-* Definition:
-
+- **Output size.** An $N\times N$ input with filter size $K$, stride $S$ and zero-**padding** $P$ on each side gives
   $$
-  JSD(p \mid\mid q) = \frac{1}{2}\left(KL\left(p \mid\mid \frac{1}{2}(p + q)\right) + KL\left(q \mid\mid \frac{1}{2}(p + q)\right)\right)
+  N_{\text{out}}=\Bigl\lfloor\frac{N+2P-K}{S}\Bigr\rfloor+1.
   $$
+  With $S=1$ and $P=(K-1)/2$ the size is preserved, so layers can be stacked arbitrarily deep. A stride $S>1$ downsamples.
+- **Parameters.** $K^2C_{\text{in}}C_{\text{out}}+C_{\text{out}}$, independent of the image size.
+- **Receptive field.** The region of the input that affects one output unit. Each layer enlarges it: two stacked $3\times3$ convolutions see a $5\times5$ patch, three see $7\times7$. Deep layers detect large, complex patterns built from the small ones below ("distributed scanning").
+- In one dimension (audio, time series) the same idea is the **time-delay neural network**, or temporal convolution.
 
-* Properties
-    * Symmetric: $JSD(p \mid\mid q) = JSD(q \mid\mid p)$
-    * $JSD(p \mid\mid q) \ge 0$ and $JSD(p \mid\mid q) = 0 \iff p = q$
-    * Jensen-Shannon distance: $\sqrt{JSD(p \mid\mid q)}$ satisfies triangular inequality
+::: {.callout-note title="Example: Counting Sizes and Parameters" collapse="true"}
+
+A $32\times32$ RGB image passes through a convolution with $16$ filters of size $5\times5$, stride $1$, padding $2$:
+
+- Output: $\lfloor(32+4-5)/1\rfloor+1=32$, so $32\times32\times16$.
+- Parameters: $5\cdot5\cdot3\cdot16+16=1216$.
+
+A fully connected layer producing the same $16{,}384$ outputs from the $3{,}072$ inputs would need about $5\times10^7$ weights. Sharing weights across positions and connecting only locally cuts this by a factor of $40{,}000$.
+
+Stacking is also cheaper than one big filter: two $3\times3$ layers (receptive field $5\times5$) use $2\cdot9C^2=18C^2$ weights for $C$ channels, against $25C^2$ for one $5\times5$ layer, and add an extra nonlinearity.
+
 :::
 
-### Evaluation of GANs
+::: {#def-dl-3-2 name="Pooling"}
 
-#### Evaluation of GAN
+A **pooling** layer replaces each (usually non-overlapping) block of a feature map by a summary: **max-pooling** keeps the maximum, **average-pooling** the mean. With block size and stride $s$, it divides the spatial size by $s$.
 
-* Inception Score
-  $$IS = \exp\left(\mathbb{E}_{x \sim G}\left[KL(f(y \mid x) \mid\mid p_f(y))\right]\right)$$
-* IS only measures the quality of generated samples
-    * We also want $G$ to fully cover $p_{\text{data}}$
-    * Idea: statistics of $G(z)$ should be similar to $p_{\text{data}}$
-        * Statistics: measure the distribution of extracted features of $p_{\text{data}}$
-* Fréchet Inception Distance
-    * Compute $\mu_p, \Sigma_p$ and $\mu_G, \Sigma_G$ for $p_{\text{data}}$ and $G(z)$ using inception v3 pool3 layer (2048-d)
-    * Compute Wasserstein distance between two Gaussians (more on this later)
-    * $$FID = \|\mu_p - \mu_G\|^2 + \text{trace}\left(\Sigma_p + \Sigma_G - 2(\Sigma_p\Sigma_G)^{1/2}\right)$$
-    * Lower the better
-
-## GAN Techniques
-
-### Deep Convolutional GAN
-#### GAN Techniques Formulation
-
-* GAN Techniques
-* Deep Convolutional GAN (DCGAN, Radford et al, ICLR2016)
-    * The first milestone paper to make GAN really work
-    * Trick Suggestions
-        * Use fully convolutional network
-        * Batch normalization should be used
-        * Avoid ReLU activation in discriminator
-        * Small learning rate and momentum
-    * DCGAN can learn interesting features and patterns
-
-### Improved Training Techniques for GAN
-#### Improved Training Techniques for GAN
-
-* Improved Training Techniques for GAN (Salimans et al, NIPS 2016)
-    * The paper primarily about GAN tricks
-        * also IS, and semi-supervised learning, more to cover later
-    * Trick Suggestions
-        * Feature matching
-        * Minibatch discrimination
-        * Historical averaging
-        * One-sided label smoothing
-        * Virtual batch normalization
-
-### Wasserstein GAN
-::: {#def-dl-3-6 name="Wasserstein GAN (WGAN)"}
-
-* Wasserstein GAN
-* WGAN (Arjovsky et al, ICML 2017)
-    * Objective
-        * $L(\phi) = \mathbb{E}_{x \sim p_{\text{data}}}[f(x; \phi)] - \mathbb{E}_{x \sim p_G}[f(x; \phi)]$
-        * $L(\theta) = \mathbb{E}_{x \sim G(z; \theta)}[f(x; \phi)]$
-        * Subject to $\|f(x; \phi)\|_L \le 1$
-    * Tricks to enforce $\|f(x; \phi)\|_L \le 1$
-        * For each $\phi_i$, $\phi_i \leftarrow \text{clip}(\phi_i, -c, c)$ (e.g., with $c = 0.01$)
-        * No momentum! RMSProp suggested ($\alpha = 5e-5$)
-        * Update critic for $n_{\text{critic}}$ batches before update $G$ ($n_{\text{critic}} = 5$)
-    * Results
 :::
 
-### Improved Training of Wasserstein GANs
-::: {#def-dl-3-7 name="WGAN-GP (Gulrajani et al., NIPS 2017) Formulation"}
+- Max-pooling makes the network tolerant to small shifts (**jitter**): a pattern detected anywhere in the block is still detected. Its gradient goes only to the maximal input. Average-pooling passes gradient to all inputs, a softer version of max.
+- **Strided convolution** can replace pooling, acting as a learned downsampling; networks built only from convolutions are **fully convolutional**.
 
-* Wasserstein GAN
-* Improved Training of Wasserstein GANs (Gulrajani et al, NIPS2017)
-    * Wasserstein GAN objective
-      $$\min_{G} \max_{f:\|f\|_L \le 1} \mathbb{E}_{x \sim p_{\text{data}}}[f(x)] - \mathbb{E}_{\hat{x} \sim p_G}[f(\hat{x})]$$
-    * Corollary: $f^*$ have $\|\nabla f\| = 1$ almost everywhere under $p_{\text{data}}$ and $p_G$
-    * WGAN-GP (Gradient Penalty)
-        * $\tilde{x} \leftarrow (1 - \epsilon)x + \epsilon \cdot \hat{x}$ with $\epsilon \sim \text{Unif}(0,1)$
-        * $L(\phi) = \mathbb{E}_{x \sim p_{\text{data}}}[f(x; \phi)] - \mathbb{E}_{\hat{x} \sim p_G}[f(\hat{x}; \phi)] + \lambda \cdot \mathbb{E}_{\tilde{x}}\left[(\|\nabla_{\tilde{x}} f(\tilde{x}; \phi)\|_2 - 1)^2\right]$
-    * Practical issue
-        * No batch norm for $f(x; \phi)$ (since we compute $\nabla_{\tilde{x}} f(\tilde{x})$ for each $\tilde{x}$)
-        * Layer norm or instance norm recommended as a drop-in replacement
-    * Remark:
-        * Stable training with various architecture (even ResNet) and Adam
-        * But expensive due to gradient computation over gradient
-        * Also might be unstable due to the heuristic distribution $\tilde{x}$ when learning rate is high
+::: {.callout-note title="Classic CNNs" collapse="true"}
+
+A classic **CNN** alternates convolution + activation with pooling, shrinking the spatial size while increasing the number of channels, and ends with fully connected layers and a softmax.
+
+- **LeNet-5** (LeCun et al., 1998): digit recognition, the first commercial CNN, deployed to read cheques.
+- **AlexNet** (Krizhevsky, Sutskever and Hinton, 2012): five convolutional and three fully connected layers trained on two GPUs. It won ImageNet by a large margin with ReLU, overlapping pooling, data augmentation and dropout, and started the deep learning era.
+
 :::
 
-### BigGAN
+## Fighting Overfitting
 
-::: {#def-dl-3-8 name="BigGAN (Brock et al., ICLR 2019) Formulation"}
+Neural networks can fit almost any training set, including random labels. Large weights and co-adapted neurons let them memorize. The following techniques trade a little training accuracy for better generalization.
 
-* GAN Techniques
-* BigGAN (DeepMind, ICLR2019)
-    * Large-Scale Training of GAN!
-        * $\sim$ 100M params
-        * TPU training (48h)
-        * Large batch size
-    * Trick Suggestions
-        * Synced cross-replica class-conditioned batch-norm (linear projected from class id)
-        * Large batch size (as much as you can) and wider model!
-        * Sample $z$ from truncated Gaussian $\mathcal{N}(0, 1, -c, c)$
-        * Orthogonal initialization \& spectral normalization for weights
-        * Hinge loss $l(z) = \max(0, 1 - t * z)$:
-            * Ignore samples when $D$ make a correct output with high confidence ($z$ is too high)
-            * Adaptive hinge loss margin $t$ to include sufficient training data
+- **Weight decay** ($L_2$ penalty) keeps weights small ([Ch. 1](1.qmd)).
+- **Data augmentation** enlarges the training set with label-preserving transformations. AlexNet subtracted the mean image, trained on random $224\times224$ crops and their mirror images, averaged predictions over $10$ crops at test time, and jittered colors along the principal components of the RGB values. Rotations, scaling and color changes are standard.
+- **Early stopping**: monitor the loss on a held-out **validation** set and stop (or keep the best checkpoint) when it stops improving.
+
+::: {#def-dl-3-3 name="Dropout"}
+
+During training, **dropout** sets each neuron's output to zero independently with probability $1-\alpha$ (keeping it with probability $\alpha$), with a new random mask for every example and step. Gradients flow only through the kept neurons. At test time all neurons are kept and their outputs scaled by $\alpha$, so that each has the same expected value as during training: $\mathbb E[y]=\alpha\,\sigma(w^\top x+b)$.
+
+:::
+
+- Dropout prevents neurons from relying on particular other neurons, forcing redundant representations. It can be viewed as training an ensemble of exponentially many thinned networks with shared weights, and acts like an implicit $L_2$ regularizer.
+- Modern code uses **inverted dropout**: divide by $\alpha$ during training instead, so inference needs no change.
+
+## Making Deep Networks Trainable
+
+### Initialization
+
+- **Not zero.** If all weights start equal, all neurons in a layer receive the same gradient and stay identical forever. Random initialization breaks the symmetry.
+- **Not too large or too small.** Signals pass through many layers, so a per-layer gain above $1$ makes activations and gradients explode, below $1$ makes them vanish.
+- **Design principle:** keep activations zero-mean and their variance the same from layer to layer, in both the forward and backward pass.
+
+::: {#prp-dl-3-1 name="Xavier and Kaiming Initialization"}
+
+For a layer with $n_{\text{in}}$ inputs and $n_{\text{out}}$ outputs, zero biases, and weights drawn i.i.d. with mean zero:
+
+- **Xavier (Glorot)** initialization, for tanh-like activations: $\operatorname{Var}(W)=\dfrac{2}{n_{\text{in}}+n_{\text{out}}}$, e.g. $W\sim\mathrm{Unif}\Bigl[\pm\sqrt{\tfrac{6}{n_{\text{in}}+n_{\text{out}}}}\Bigr]$.
+- **Kaiming (He)** initialization, for ReLU: $\operatorname{Var}(W)=\dfrac2{n_{\text{in}}}$.
+
+:::
+
+::: {.callout-note title="Derivation of the Kaiming Rule" collapse="true"}
+
+Let $z^{(l)}_i=\sum_{j=1}^{n}W_{ij}x_j$ with $x_j=\mathrm{ReLU}\bigl(z^{(l-1)}_j\bigr)$, the $W_{ij}$ i.i.d. with mean $0$ and independent of $x$. Then
+
+$$
+\operatorname{Var}\bigl(z^{(l)}_i\bigr)=n\operatorname{Var}(W)\,\mathbb E\bigl[x_j^2\bigr].
+$$
+
+If $z^{(l-1)}_j$ is symmetric around zero, ReLU keeps exactly half of its second moment: $\mathbb E[x_j^2]=\frac12\operatorname{Var}\bigl(z^{(l-1)}_j\bigr)$. So $\operatorname{Var}(z^{(l)})=\frac12n\operatorname{Var}(W)\operatorname{Var}(z^{(l-1)})$, which is preserved if and only if $\operatorname{Var}(W)=2/n$.
+
+For a linear or tanh network near zero, the factor $\frac12$ is absent and the forward pass wants $\operatorname{Var}(W)=1/n_{\text{in}}$, the backward pass $1/n_{\text{out}}$; Xavier averages the two.
+
+:::
+
+- With Kaiming initialization a $30$-layer ReLU network trains from scratch where Xavier initialization stalls.
+- **Pretraining** gives an even better starting point: initialize from a network trained on a large dataset, then **fine-tune** some or all layers on the new task.
+
+### Gradient Clipping
+
+Occasionally the loss surface has a cliff, and a single huge gradient throws the parameters far away. **Gradient clipping** caps the step: clip each component to $[-c,c]$, or rescale the whole gradient,
+
+$$
+g\leftarrow g\cdot\min\Bigl(1,\frac{c}{\|g\|}\Bigr).
+$$
+
+It is standard for RNNs and Transformers.
+
+### Normalization Layers
+
+The distribution of each layer's inputs keeps changing during training as earlier layers update, and differs between mini-batches (**internal covariate shift**). Normalization layers re-center and re-scale activations so that each layer sees inputs on a stable scale.
+
+::: {#def-dl-3-4 name="Batch Normalization"}
+
+For a mini-batch $B$ and each feature (channel), **batch normalization** computes
+
+$$
+\mu_B=\frac1{|B|}\sum_{i\in B}z_i,
+\qquad
+\sigma_B^2=\frac1{|B|}\sum_{i\in B}(z_i-\mu_B)^2,
+\qquad
+\hat z_i=\gamma\,\frac{z_i-\mu_B}{\sqrt{\sigma_B^2+\epsilon}}+\beta,
+$$
+
+with learned scale $\gamma$ and shift $\beta$. At inference, $\mu_B$ and $\sigma_B^2$ are replaced by running averages collected during training.
+
+:::
+
+- $\gamma,\beta$ let the layer undo the normalization if that is optimal, so no expressive power is lost.
+- BatchNorm allows larger learning rates and faster training, and reduces the need for dropout (the two can still be used together). Backpropagation now runs through the batch statistics, coupling the examples in a batch.
+- It depends on the batch: with small batches the statistics are noisy, and train and test behavior differ.
+
+| Normalization | Statistics computed over | Typical use |
+|---|---|---|
+| BatchNorm | batch (and spatial positions), per channel | CNNs with large batches |
+| LayerNorm | all features of one example | RNNs, Transformers, MLPs |
+| InstanceNorm | spatial positions of one channel of one example | style transfer, generation |
+| GroupNorm | spatial positions and a group of channels of one example | small-batch vision |
+
+- LayerNorm, InstanceNorm and GroupNorm are **batch-independent**. GroupNorm with one group is LayerNorm and with one channel per group is InstanceNorm; BatchNorm is not a special case, since it averages across examples.
+
+### Residual Connections
+
+::: {#def-dl-3-5 name="Residual Block"}
+
+A **residual block** adds its input back to the output of a small stack of layers $F$:
+
+$$
+z=\sigma\bigl(F(x)+x\bigr).
+$$
+
+The layers learn the **residual** $F(x)=H(x)-x$ rather than the full mapping $H$.
+
+:::
+
+- **Why it helps.** Plain networks get **worse**, even on training data, when made very deep: the optimization fails, not the capacity, because learning the identity with nonlinear layers is hard. With a residual connection, the identity is just $F=0$, which is easy to learn. A deeper network then starts no worse than a shallower one.
+- The skip path also carries gradients backward unchanged, through any depth. ResNet (He et al., 2015) trained networks with over $100$ layers and won ImageNet 2015. Residual connections are now part of almost every architecture, including the Transformer ([Ch. 9](9.qmd)).
+- **DenseNet** connects each layer to **all** earlier layers by concatenation, reusing features (but memory grows with width). **ConvNeXt** (2022) modernizes the ResNet design with ideas from Transformers and matches their accuracy.
+
+### Fully Convolutional Networks
+
+Classification maps a large input to a small output by repeated downsampling. Segmentation (a label per pixel) and image generation need the reverse: a small map back to a large one.
+
+- **Transposed convolution** ("deconvolution") upsamples: each input value is multiplied by the filter and spread over a $K\times K$ output patch, with stride $S$ between patches. The output size is $(N-1)S-2P+K$.
+- A **fully convolutional network** (FCN) for semantic segmentation downsamples with convolutions and pooling, then upsamples with transposed convolutions back to the input resolution. The same encoder–decoder pattern appears in generative models ([Ch. 5](5.qmd), [Ch. 7](7.qmd)).
+
+::: {.callout-tip title="Tuning Advice"}
+
+First make the network **overfit** the training set, which proves the model and code can learn. Then **regularize** until validation performance is good. Decay the learning rate during training. Start from well-tuned published architectures and hyperparameters rather than from scratch.
+
 :::
 
 ## Supplementary Notes {.supplementary-notes}
 
 ### Key Results
 
-- @def-dl-3-3: A GAN trains a generator $G$ against a discriminator $D$.
-- @def-dl-3-5: The Jensen–Shannon divergence is a symmetric measure built from two KL terms.
-- @def-dl-3-6: WGAN replaces the original objective with a Wasserstein objective.
+- @def-dl-3-1: output size $\lfloor(N+2P-K)/S\rfloor+1$; parameters $K^2C_{\text{in}}C_{\text{out}}+C_{\text{out}}$.
+- @def-dl-3-2: max-pooling for small-shift invariance.
+- @def-dl-3-3: dropout keeps each unit with probability $\alpha$; scale by $\alpha$ at test time.
+- @prp-dl-3-1: Xavier $\operatorname{Var}(W)=2/(n_{\text{in}}+n_{\text{out}})$; Kaiming $2/n_{\text{in}}$.
+- @def-dl-3-4: BatchNorm $\gamma(z-\mu_B)/\sqrt{\sigma_B^2+\epsilon}+\beta$; LayerNorm normalizes per example.
+- @def-dl-3-5: residual block $\sigma(F(x)+x)$.

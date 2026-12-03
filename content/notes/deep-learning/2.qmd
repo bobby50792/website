@@ -1,293 +1,197 @@
 ---
-title: "Energy-Based Model"
-description: "Hopfield networks, Boltzmann machines, contrastive divergence, and sampling methods."
+title: "Optimization"
+description: "Smoothness and the descent lemma, convergence of gradient descent, strong convexity, line search, Newton's method, momentum and Nesterov acceleration, stochastic and mini-batch gradient descent, and the adaptive optimizers AdaGrad, RMSProp, and Adam."
 page-layout: article
 search: true
 number-offset: [2]
 
 crossref:
-  chapters: true      
-
+  chapters: true
 ---
 
-## Hopfield Network
+Training a network means minimizing a loss $L(\theta)$ over millions or billions of parameters, with gradients from backpropagation ([Ch. 1](1.qmd)). The loss is not convex, so there are no global guarantees. Still, the convex theory explains the practical rules: why the learning rate has a ceiling, why some directions converge slowly, and what momentum and adaptive methods fix. The second half turns to what is actually used: stochastic mini-batch gradients and the Adam family of optimizers.
 
-::: {#def-dl-2-1 name="Hopfield Network"}
+## Gradient Descent on Smooth Functions
 
-* Problem Formulation
-    * Desired patterns $P = \{y^p\}$
-    * Energy function $E(y) = -\frac{1}{2}y^TWy$ (we omit bias term for simplicity)
-* Objective for $W$
-    * Minimize $E$ for all $y^p$
-    * It should also maximize $E$ for all non-desired patterns!
-      $$W = \arg\min_W \sum_{y \in P} E(y) - \sum_{y' \notin P} E(y')$$
-    * Gradient Descent
-      $$W \leftarrow W + \eta \left( \sum_{y \in P} yy^T - \sum_{y' \notin P} y'y'^T \right)$$
-:::
+::: {#def-dl-2-1 name="Convexity, Smoothness, and Strong Convexity"}
 
-::: {#def-dl-2-2 name="Hopfield Network: SGD Optimization"}
+Let $f:\mathbb R^d\to\mathbb R$ be differentiable.
 
-* SGD update rule for $W$
-  $$W \leftarrow W - \eta\left(\mathbb{E}_{y \in P}[yy^T] - \mathbb{E}_{y'}[y'y'^T]\right)$$
-    * Compute outer-products of random desired pattern $y$
-    * Initialize $y'$ by a random desired pattern
-        * Run evolution for random $y'$ for a few timesteps (2~4)
-        * Calculate outer-product of $y'$
-    * Compute gradient and update $W$
-* In theory, $O(N)$ patterns can be stored in the network (with undesired valleys)
-    * How to store more patterns?
-:::
+- $f$ is **convex** if $f(y)\ge f(x)+\nabla f(x)^\top(y-x)$ for all $x,y$ (it lies above its tangent planes); for twice-differentiable $f$, $\nabla^2f\succeq0$.
+- $f$ is **$L$-smooth** if its gradient is $L$-Lipschitz: $\|\nabla f(x)-\nabla f(y)\|\le L\|x-y\|$. For twice-differentiable $f$, $\nabla^2f\preceq LI$.
+- $f$ is **$\mu$-strongly convex** ($\mu>0$) if $f(y)\ge f(x)+\nabla f(x)^\top(y-x)+\frac\mu2\|y-x\|^2$, i.e. $\nabla^2f\succeq\mu I$.
 
-## Boltzmann Machine
-
-### Stochastic Hopfield Network
-
-::: {#def-dl-2-3 name="Stochastic Hopfield Network"}
-
-* Let's model our Hopfield network as a thermodynamic system
-    * $T = k = 1$ for simplicity
-    * Energy
-      $$E(y) = -\sum_{i<j} w_{ij}y_iy_j - b_iy_i$$
-    * Boltzmann Probability
-      $$P(y) = \frac{1}{Z}\exp\left(-E(y)\right) = \frac{1}{Z}\exp\left(\sum_{i<j} w_{ij}y_iy_j + b_iy_i\right)$$
-* Stochastic Hopfield Network
-    * $P(y)$ models the stationary probability distribution of states $y$ given $E(y)$
-    * We generate patterns by sampling from $P(y)$
-:::
-
-::: {.callout-note collapse="true"}
-
-## Stochastic Hopfield Network: Gibbs Sampling Derivation
-
-* Let's consider the "flip" operation
-    * Deterministic $\rightarrow$ probabilistic
-    * Goal: change $y_i$ to 1 with probability $P(y_i = 1 \mid y_{j \neq i})$
-* Assume $y$ and $y'$ only differ at position $i$ and $y'_i = -1$
-    * $\log P(y) = -E(y) + C$
-    * $E(y) = -\sum_{i<j} w_{ij}y_iy_j - b_iy_i$
-    * $\log P(y) - \log P(y') = E(y') - E(y) = -\sum_{j} w_{ij}y_j - 2b_i$
-      $$\log\frac{P(y)}{P(y')} = \log\frac{P(y_i = 1 \mid y_{j \neq i})P(y_{j \neq i})}{P(y'_i = -1 \mid y'_{j \neq i})P(y'_{j \neq i})} = \log\frac{P(y_i = 1 \mid y_{j \neq i})}{1 - P(y_i = 1 \mid y_{j \neq i})} = -\sum_{j} w_{ij}y_j - 2b_i$$
-* A sigmoid conditional: $P(y_i = 1 \mid y_{j \neq i}) = \frac{1}{1+\exp\left(-\sum_{j} w_{ij}y_j - 2b_i\right)}$
-
-$$\text{This is also called Gibbs sampling}$$
-:::
-
-::: {.callout-note collapse="true"}
-
-## Stochastic Hopfield Network: The Whole Update Rule & Evolution
-
-* The whole update rule
-    * Field at $y_i$: $z_i = \sum_{j} w_{ij}y_j + 2b_i$
-    * $P(y_i = 1 \mid y_{j \neq i}) = \frac{1}{1 + \exp(-z_i)} = \sigma(z_i)$
-        * *Field quantifies the delta energy of flip*
-* Evolving the network
-    * Randomly initialize $y$
-    * Cycle over $y_i$, fixed other variables fixed and sample $y_i$ according to the conditional probability
-    * After "convergence", we can get samples of $y$ according to $P(y)$
-    * This sampling procedure is called *Gibbs sampling*
-:::
-
-### Boltzmann Machine Formulation
-::: {#def-dl-2-4 name="Boltzmann Machine Formulation"}
-
-* A generative Model (simplified)
-    * Energy function:
-      $$E(y) = -\frac{1}{2}y^TWy$$
-    * Boltzmann Probability (Gibbs Distribution):
-      $$P(y) = \frac{1}{Z}\exp\left(-\frac{E(y)}{T}\right)$$
-    * Parameter: $W$
-* It has a probability for producing any binary pattern $y$
-    * We assume $y_i = 0 \text{ or } 1 \text{ (or } \pm 1)$
-    * Effective local field at $y_i$:
-      $$z_i = \frac{1}{T} \sum_{j} w_{j,i}y_j$$
-    * Conditional activation probability (Sigmoid):
-      $$P(y_i = 1 \mid y_{j \neq i}) = \frac{1}{1 + e^{-z_i}}$$
-:::
-
-::: {.callout-note collapse="true"}
-
-## Boltzmann Machine: Training
-
-* Goal
-    * Remember a set of desired patterns $P = \{y^p\}$
-    * Now we have a probability distribution $P(y)$ with parameter $W$
-* Objective: maximum likelihood learning (assume $T = 1$)
-    * Probability of a particular pattern:
-      $$P(y) = \frac{\exp\left(\frac{1}{2}y^TWy\right)}{\sum_{y'} \exp\left(\frac{1}{2}y'^TWy'\right)}$$
-    * Maximize log-likelihood:
-      $$L(W) = \frac{1}{N_P} \sum_{y \in P} \frac{1}{2}y^TWy - \log \sum_{y'} \exp\left(\frac{1}{2}y'^TWy'\right)$$
-
-* Gradient Ascent $\nabla_{w_{ij}}L$
-    * $\nabla_{w_{ij}}L = \frac{1}{N_P}\sum_{y \in P} y_iy_j - \sum_{y'} \frac{\exp\left(\frac{1}{2}y'^TWy'\right)}{Z} \cdot y'_i y'_j$
-    * $\nabla_{w_{ij}}L = \frac{1}{N_P}\sum_{y \in P} y_iy_j - \mathbb{E}_{y'}[y'_i y'_j]$  (Monte-Carlo Approximation)
-    * Draw a set of samples $S$ for $y'$ according to the probability,
-    * $\nabla_{w_{ij}}L = \frac{1}{N_P}\sum_{y \in P} y_iy_j - \frac{1}{|S|}\sum_{y' \in S} y'_i y'_j$
+The ratio $\kappa=L/\mu\ge1$ is the **condition number**.
 
 :::
 
-::: {.callout-note collapse="true"}
+- Smoothness says the gradient cannot change arbitrarily fast. It is a mild assumption that holds for most losses away from kinks. (ReLU networks are not smooth at the kinks, which is one argument for smooth variants such as ELU.)
+- $\kappa$ measures how elongated the level sets are: the ratio of the steepest to the flattest curvature.
 
-## Boltzmann Machine: Overall Training Algorithm
+::: {#thm-dl-2-1 name="Descent Lemma"}
 
-* Overall Training
-    * Initialize $W$
-    * Maximize log-likelihood with $M$ Monte-Carlo samples
-      $$\nabla_{w_{ij}}L(W) = \frac{1}{N_P}\sum_{y \in P} y_iy_j - \frac{1}{M}\sum_{y' \in S} y'_i y'_j$$
-    * $w_{ij} \leftarrow w_{ij} + \eta\nabla_{w_{ij}}L(W)$ (we are maximizing likelihood)
+If $f$ is $L$-smooth, then for all $x,y$,
+
+$$
+f(y)\le f(x)+\nabla f(x)^\top(y-x)+\frac L2\|y-x\|^2.
+$$
+
 :::
 
-### Boltzmann Machine with Hidden Neurons
+::: {.callout-note title="Proof" collapse="true"}
 
-::: {#def-dl-2-5 name="Mathematical Formulation with Hidden Variables"}
+Write $f(y)-f(x)=\int_0^1\nabla f\bigl(x+t(y-x)\bigr)^\top(y-x)\,\mathrm dt$. Subtract $\nabla f(x)^\top(y-x)$ and use Cauchy–Schwarz with the Lipschitz bound:
 
-* Maximum log-likelihood learning
-  $$P(v) = \sum_{h} P(v, h) = \sum_{h} \frac{\exp(y^TWy)}{\sum_{y'} \exp(y'^TWy')}$$
-  $$L(W) = \frac{1}{|P|} \sum_{v \in P} \log \left( \sum_{h} \exp(y^TWy) \right) - \log \left( \sum_{y'} \exp(y'^TWy') \right)$$
-* Gradient $\nabla L(W)$?
-    * The first term is also in the form of log-sum
-    * Monte Carlo estimates for each $v \in P$!
+$$
+f(y)-f(x)-\nabla f(x)^\top(y-x)
+=\int_0^1\bigl(\nabla f(x+t(y-x))-\nabla f(x)\bigr)^\top(y-x)\,\mathrm dt
+\le\int_0^1Lt\|y-x\|^2\,\mathrm dt=\frac L2\|y-x\|^2.
+$$
+
 :::
 
-::: {.callout-note collapse="true"}
+::: {#cor-dl-2-1 name="Convergence of Gradient Descent"}
 
-## Gradient Derivation
+Let $f$ be $L$-smooth and bounded below by $f^*$. Gradient descent with $\eta=1/L$ satisfies
 
-* Maximum log-likelihood learning
-  $$\nabla_{w_{ij}}L(W) = \frac{1}{|P|} \sum_{v \in P} E_{h}[y_iy_j] - E_{y'}[y'_i y'_j]$$
+$$
+f\bigl(x^{(k+1)}\bigr)\le f\bigl(x^{(k)}\bigr)-\frac1{2L}\bigl\|\nabla f(x^{(k)})\bigr\|^2,
+\qquad
+\min_{0\le i\le k}\bigl\|\nabla f(x^{(i)})\bigr\|^2\le\frac{2L\bigl(f(x^{(0)})-f^*\bigr)}{k+1}.
+$$
+
+So $O(1/\epsilon)$ steps reach $\|\nabla f\|^2\le\epsilon$. If $f$ is also $\mu$-strongly convex, convergence is **linear**:
+
+$$
+f\bigl(x^{(k)}\bigr)-f^*\le\Bigl(1-\frac\mu L\Bigr)^k\bigl(f(x^{(0)})-f^*\bigr),
+$$
+
+so $O\bigl(\kappa\log(1/\epsilon)\bigr)$ steps reach accuracy $\epsilon$.
+
 :::
 
-::: {.callout-note collapse="true"}
+::: {.callout-note title="Proof" collapse="true"}
 
-## Overall Training Algorithm
+Put $y=x-\frac1L\nabla f(x)$ into @thm-dl-2-1: $f(y)\le f(x)-\frac1L\|\nabla f\|^2+\frac1{2L}\|\nabla f\|^2$. Summing this progress bound over $k+1$ steps telescopes to $\sum_i\|\nabla f(x^{(i)})\|^2\le2L(f(x^{(0)})-f^*)$, and the minimum is at most the average. Nothing here used convexity, so the first bound holds for non-convex $f$ too (it finds a stationary point, which may be a saddle or a local minimum).
 
-* Overall Training
-    * Initialize $W$
-    * For $v \in P$, fixed the visible neurons, run Gibbs sampling to get $K$ samples
-        * Collect all conditioned samples as $S_c$
-    * Randomly initialize all neurons, run Gibbs sampling to get $M$ samples
-        * Collect free samples as $S$
-    * Maximize log-likelihood with $N_pK + M$ Monte-Carlo samples
-      $$\nabla_{w_{ij}}L(W) = \frac{1}{N_PK} \sum_{y \in S_c} y_iy_j - \frac{1}{M} \sum_{y' \in S} y'_i y'_j$$
-    * $w_{ij} \leftarrow w_{ij} + \eta\nabla_{w_{ij}}L(W)$
+With strong convexity, minimizing both sides of the strong-convexity inequality over $y$ gives $f^*\ge f(x)-\frac1{2\mu}\|\nabla f(x)\|^2$ (the Polyak–Łojasiewicz inequality). Combining with the progress bound, $f(x^{(k+1)})-f^*\le\bigl(f(x^{(k)})-f^*\bigr)-\frac\mu L\bigl(f(x^{(k)})-f^*\bigr)$.
+
 :::
 
-### Restricted Boltzmann Machine
+- The descent lemma gives a **quadratic upper bound** on $f$ around $x$; the step $\eta=1/L$ minimizes that bound. Any $0<\eta<2/L$ still decreases $f$; larger steps can increase it.
+- **Strong convexity** adds a quadratic lower bound, guaranteeing that each step removes a fixed fraction of the remaining sub-optimality. Adding weight decay $\frac\alpha2\|\theta\|^2$ turns a convex loss into an $\alpha$-strongly convex one: regularizers often give better analytical properties.
+- **Choosing $\eta$ without knowing $L$.** Backtracking line search starts with a large $\eta$ and shrinks it ($\eta\leftarrow\alpha\eta$) until the **Armijo condition** $f(x-\eta\nabla f)\le f(x)-\gamma\eta\|\nabla f\|^2$ holds, with $\gamma\in(0,\frac12)$. In deep learning the practical version is: decay the learning rate when the validation loss stops improving.
 
-::: {#def-dl-2-6 name="Restricted Boltzmann Machine Layer Rules"}
+## Second-Order Methods and Momentum
 
-* Computation Rules: same as Boltzmann machine
-    * Hidden neurons $h_i$
-      $$z_i = \sum_{j} w_{ij}v_j, \quad P(h_i = 1 \mid v_j) = \frac{1}{1 + \exp(-z_i)}$$
-    * Visible neurons $v_j$
-      $$z_j = \sum_{i} w_{ij}h_i, \quad P(v_j = 1 \mid h_i) = \frac{1}{1 + \exp(-z_j)}$$
-* **Iterative Sampling!** (Alternating between Layers)
+Gradient descent uses one learning rate for every direction. On $f=ax_1^2+bx_2^2$ with $a\gg b$, a step size safe for the steep $x_1$ direction is tiny for the flat $x_2$ direction: the iterates zigzag across the valley and crawl along it. This is the large-$\kappa$ problem.
+
+::: {#def-dl-2-2 name="Newton's Method"}
+
+**Newton's method** rescales the gradient by the inverse Hessian:
+
+$$
+x^{(k+1)}=x^{(k)}-\eta\bigl[\nabla^2f(x^{(k)})\bigr]^{-1}\nabla f\bigl(x^{(k)}\bigr).
+$$
+
 :::
 
-::: {.callout-note collapse="true"}
+- **Why it works.** For a quadratic $f=\frac12x^\top Ax+b^\top x$, substituting $\hat x=A^{1/2}x$ makes the level sets round, and gradient descent in $\hat x$ is Newton's method in $x$. With $\eta=1$ it reaches the minimum of a quadratic in one step. In general it minimizes the second-order Taylor model at each step.
+- **Quadratic convergence.** If $f$ is strongly convex with Lipschitz Hessian, then near the optimum $\|x^{(k+1)}-x^*\|\le C\|x^{(k)}-x^*\|^2$: the number of correct digits doubles each step, and $O(\log\log(1/\epsilon))$ steps suffice.
+- **Why not for neural networks.** The Hessian has $d^2$ entries (for $d=10^9$ parameters, impossible to store), inverting it costs $O(d^3)$, and for non-convex losses negative eigenvalues make Newton steps move **toward** maxima and saddles. The lasting lesson is the idea of rescaling each direction separately, which adaptive optimizers approximate cheaply.
 
-## Theoretical MLE Gradient & Alternating MCMC
+::: {#def-dl-2-3 name="Momentum and Nesterov Acceleration"}
 
-* Maximum Likelihood Estimate
-  $$\nabla_{w_{ij}}L(W) = \frac{1}{N_p K}\sum_{v \in P} {v_0}_i {h_0}_j - \frac{1}{M}\sum v_{\infty_i} h_{\infty_j}$$
-* Directly run Gibbs sampling from $v_0$ for 3 steps will be sufficient!
-  $$v_0 \to h_0 \to v_1 \to h_1 \to v_2 \to h_2 \to \dots \to v_\infty \to h_\infty$$
+The **heavy-ball (momentum)** method keeps a running combination of past steps:
+
+$$
+x^{(k+1)}=x^{(k)}-\eta\nabla f\bigl(x^{(k)}\bigr)+\beta\bigl(x^{(k)}-x^{(k-1)}\bigr),
+\qquad\text{typically }\beta=0.9.
+$$
+
+**Nesterov's accelerated gradient** evaluates the gradient at the look-ahead point instead:
+
+$$
+x^{(k+1)}=x^{(k)}+\beta\bigl(x^{(k)}-x^{(k-1)}\bigr)-\eta\nabla f\Bigl(x^{(k)}+\beta\bigl(x^{(k)}-x^{(k-1)}\bigr)\Bigr).
+$$
+
 :::
 
-::: {.callout-note collapse="true"}
+- **Intuition:** in directions where the gradient keeps the same sign, steps accumulate and grow; where it flips sign (oscillation across a valley), they cancel. Momentum damps the zigzag and accelerates along the valley floor.
+- **Guarantees.** Nesterov's method provably improves the strongly convex rate from $O(\kappa\log\frac1\epsilon)$ to $O(\sqrt\kappa\log\frac1\epsilon)$, and the convex rate from $O(1/k)$ to $O(1/k^2)$; the gain is large when $\kappa\gg1$. Plain heavy-ball momentum has **no** such general guarantee: there are smooth strongly convex functions on which it cycles forever (one appears in the homework, with $\beta=\frac49$, $\eta=\frac19$).
 
-## Practical Contrastive Divergence Optimization
+## Stochastic Optimization
 
-* Maximum Likelihood Estimate (Empirical Approximation)
-  $$\nabla_{w_{ij}}L(W) = \frac{1}{N_P}\sum_{v \in P} {v_0}_i {h_0}_j - {v_1}_i {h_1}_j$$
-* **Only 1 Gibbs sampling step is needed!** (Note: The slide's text mentions "3 steps", but the equation explicitly displays CD-1 unrolling where $\infty \leftarrow 1$).
+The training loss is an average, $L(\theta)=\frac1N\sum_{i=1}^NL_i(\theta)$. A full gradient costs a pass over all $N$ examples; with $N$ in the millions, one step per pass is far too slow.
+
+::: {#def-dl-2-4 name="Stochastic and Mini-Batch Gradient Descent"}
+
+**Stochastic gradient descent** (SGD) samples one example $j$ at random and steps along its gradient, $\theta\leftarrow\theta-\eta_k\nabla L_j(\theta)$. **Mini-batch** SGD averages over a random batch $I$ of size $b$:
+
+$$
+\theta^{(k+1)}=\theta^{(k)}-\eta_k\frac1b\sum_{i\in I}\nabla L_i\bigl(\theta^{(k)}\bigr).
+$$
+
+In practice the data are shuffled and split into batches; one pass through all batches is an **epoch**.
+
 :::
 
-### General Energy-Based Models
+- Both estimates are **unbiased**: $\mathbb E_j[\nabla L_j]=\nabla L$. The mini-batch reduces the variance by a factor $b$, at $b$ times the cost per step.
+- **A constant learning rate does not converge.** Even at the optimum the individual gradients $\nabla L_j$ are not zero, so the iterates keep bouncing. Convergence needs a decaying schedule with $\sum_k\eta_k=\infty$ (enough total movement) and $\sum_k\eta_k^2<\infty$ (noise dies out), e.g. $\eta_k\propto1/k$.
+- **Rates.** SGD reaches $\mathbb E[f]-f^*=O(1/\sqrt k)$ for convex and $O(1/k)$ for strongly convex functions: worse per step than full gradient descent, but each step is $N/b$ times cheaper.
+- **Why mini-batches for deep learning.** They balance computation and variance (full batches are too expensive, single examples too noisy and poorly parallelized). The noise may also help escape saddle points. A common hypothesis: in high-dimensional networks, saddle points vastly outnumber bad local minima, and most local minima have loss close to the global one. This is **not** true for small networks or for problems such as deep reinforcement learning.
 
-::: {#def-dl-2-7 name="Energy-Based Model"}
+## Adaptive Optimizers
 
-* Goal of generative model
-    * A probability distribution of "patterns" $P(x)$
-* Requirement
-    * $P(x) \ge 0$ (non-negative)
-    * $\int_{x} P(x)dx = 1$ (sum to 1)
-* Energy-Based Model
-    * Energy function: $E(x; \theta)$ parameterized by $\theta$
-    * $P(x) = \frac{1}{Z}\exp\left(-E(x; \theta)\right)$
-    * $Z = \int_{x} \exp\left(-E(x; \theta)\right) dx \quad \text{partition function}$
+Momentum still uses one learning rate for all parameters. Adaptive methods give each parameter its own step size, shrinking it in directions with large or oscillating gradients: a cheap, diagonal stand-in for Newton's rescaling. Below, $g^{(k)}=\nabla_\theta f(\theta^{(k)})$ and all operations are elementwise.
+
+::: {#def-dl-2-5 name="AdaGrad, RMSProp, and Adam"}
+
+- **AdaGrad** accumulates squared gradients: $G^{(k)}=G^{(k-1)}+\bigl(g^{(k)}\bigr)^2$, $\ \theta^{(k+1)}=\theta^{(k)}-\dfrac{\eta}{\sqrt{G^{(k)}+\epsilon}}\,g^{(k)}$.
+- **RMSProp** uses a moving average instead: $G^{(k)}=\gamma G^{(k-1)}+(1-\gamma)\bigl(g^{(k)}\bigr)^2$, with the same update.
+- **Adam** combines RMSProp with momentum and corrects the bias of both averages:
+  $$
+  M^{(k)}=\delta M^{(k-1)}+(1-\delta)g^{(k)},
+  \qquad
+  G^{(k)}=\gamma G^{(k-1)}+(1-\gamma)\bigl(g^{(k)}\bigr)^2,
+  $$
+  $$
+  \hat M^{(k)}=\frac{M^{(k)}}{1-\delta^k},
+  \qquad
+  \hat G^{(k)}=\frac{G^{(k)}}{1-\gamma^k},
+  \qquad
+  \theta^{(k+1)}=\theta^{(k)}-\eta\frac{\hat M^{(k)}}{\sqrt{\hat G^{(k)}}+\epsilon}.
+  $$
+  Typical values: $\delta=0.9$, $\gamma=0.999$, $\epsilon=10^{-8}$.
+
 :::
 
-## Sampling Methods
+- **AdaGrad** suits sparse features: rarely updated parameters (e.g. embeddings of rare words in GloVe) keep a large step size. Its weakness is that $G$ only grows, so the learning rate eventually decays to nothing.
+- **RMSProp** (Hinton, about 2012) forgets old gradients, fixing the decay; it works well for RNNs.
+- **Adam** (Kingma and Ba, 2014) is the default optimizer for Transformers, generative models and RL. The **bias correction** matters early: with $M^{(0)}=G^{(0)}=0$, the first average is $M^{(1)}=(1-\delta)g^{(1)}$, ten times too small; dividing by $1-\delta^1$ restores $g^{(1)}$.
+- The step $\hat M/\sqrt{\hat G}$ is roughly scale-free: multiplying the loss by a constant does not change it, and each parameter moves about $\eta$ per step at most. **AdamW** applies weight decay directly to $\theta$ rather than through the gradient, which interacts better with the adaptive scaling.
 
-### Sampling from Probability Distributions
+::: {.callout-tip title="Optimizers at a Glance"}
 
-#### Inverse Transform Sampling
+| Method | Idea | Fixes |
+|---|---|---|
+| GD | step along $-\nabla f$ | — |
+| Newton | rescale by $(\nabla^2f)^{-1}$ | ill-conditioning (too costly for networks) |
+| Momentum / Nesterov | average past steps | zigzag across valleys |
+| SGD / mini-batch | cheap unbiased gradient | cost of full passes |
+| AdaGrad / RMSProp | per-parameter step $\propto1/\sqrt{\text{gradient}^2}$ | different scales per parameter |
+| Adam | RMSProp + momentum + bias correction | both of the above |
 
-* Solution: uniform sampling, find the category with cumulative density
-    * *The mapping from CDF to value is called Inverse distribution function (quantile function)*
-
-::: {#def-dl-2-8 name="Importance Sampling"}
-
-* Idea: weighted samples
-    * sample from "easy" distribution $q(x)$ (e.g., uniform)
-    * Use $p(x)/q(x)$ as the weight for the sample
-* Importance Sampling
-    * $q(x)$ proposal distribution
-    * $\frac{p(x)}{q(x)}$ importance weight
-    * $$\mathbb{E}_{x \sim p}[f(x)] = \mathbb{E}_{x \sim q}\left[\frac{p(x)}{q(x)}f(x)\right]$$
-:::
-
-### Markov Chain Monte-Carlo
-
-::: {#def-dl-2-9 name="Markov Chain Basics & Stationary Distribution"}
-
-* Markov Chain
-    * A state space $S$, a transition probability $P(s_j \mid s_i) = T_{ij}$
-    * $T$ is the transition matrix
-    * We also use $T(s_i \rightarrow s_j)$ to denote $T_{ij}$
-* A Markov Chain has a stationary distribution with a proper $T$
-    * Current distribution over states $\pi_t$
-    * Single step transition $\pi_{t+1} = T\pi_t$
-    * Stationary distribution $\pi = T^\infty \pi_0$
-:::
-
-::: {.callout-note collapse="true"}
-
-## The Condition for Stationarity: Detailed Balance
-
-  * Detailed Balance (sufficient condition)
-      $$\pi(s)T(s \rightarrow s') = \pi(s')T(s' \rightarrow s)$$
-:::
-
-::: {#def-dl-2-10 name="Metropolis-Hastings Algorithm Formulation"}
-
-* Construct a valid Markov Chain $T(s' \rightarrow s)$ for distribution $p(s)$
-    * Detailed balance: $p(s)T(s \rightarrow s') = p(s')T(s' \rightarrow s)$
-    * Ergodicity
-* Metropolis Hastings Algorithm
-    * A proposal distribution $q(s' \mid s)$ to produce next state $s'$ based on $s$
-    * Draw $s' \sim q(s' \mid s)$
-    * $$\alpha = \min\left(1, \frac{p(s')q(s' \rightarrow s)}{p(s)q(s \rightarrow s')}\right) \quad \text{($q(s \rightarrow s')$ denotes $q(s' \mid s)$ for simplicity)}$$
-    * Transition to $s'$ (**accept**) with probability $\alpha$ (**acceptance ratio**);
-    * O.w., stays at $s$ (**reject**)
-:::
-
-::: {#def-dl-2-11 name="Gibbs Sampling Formulation"}
-
-* Gibbs sampling
-    * $s = (s_0, s_1, \dots, s_N)$, we construct a coordinate-wise $q(s_i \rightarrow s'_i)$
-    * $q(s_i \rightarrow s'_i) = p(s'_i \mid s_{j \neq i})$ (conditional distribution)
-* Dimensionality
-    * Sample a single coordinate per step.
-* Gibbs sampling always get accepted!
-    * Acceptance ratio is always 1, $\alpha(s_i \rightarrow s'_i) = 1$
 :::
 
 ## Supplementary Notes {.supplementary-notes}
 
 ### Key Results
 
-- @def-dl-2-1: A Hopfield network stores patterns as low-energy states of $E(y)=-\frac{1}{2}y^TWy$.
-- @def-dl-2-4: A Boltzmann machine turns the energy into a Gibbs distribution.
-- @def-dl-2-10: Metropolis-Hastings builds a Markov chain for $p(s)$ through detailed balance.
-- @def-dl-2-11: Gibbs sampling updates one coordinate at a time.
+- @def-dl-2-1: $L$-smooth $\nabla^2f\preceq LI$; $\mu$-strongly convex $\nabla^2f\succeq\mu I$; $\kappa=L/\mu$.
+- @thm-dl-2-1: $f(y)\le f(x)+\nabla f(x)^\top(y-x)+\frac L2\|y-x\|^2$.
+- @cor-dl-2-1: $\eta=1/L$ gives $\min\|\nabla f\|^2\le2L(f_0-f^*)/(k+1)$; linear rate $(1-\mu/L)^k$ if strongly convex.
+- @def-dl-2-2: Newton $x\leftarrow x-(\nabla^2f)^{-1}\nabla f$; quadratic convergence.
+- @def-dl-2-3: momentum $x\leftarrow x-\eta\nabla f+\beta(x-x_{\text{prev}})$; Nesterov gets $O(\sqrt\kappa\log\frac1\epsilon)$.
+- @def-dl-2-4: SGD needs $\sum\eta_k=\infty$, $\sum\eta_k^2<\infty$.
+- @def-dl-2-5: Adam $\theta\leftarrow\theta-\eta\hat M/(\sqrt{\hat G}+\epsilon)$.

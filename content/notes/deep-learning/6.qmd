@@ -1,10 +1,392 @@
 ---
-title: "Sequence Modeling"
+title: "Normalizing Flows and Variational Autoencoders"
+description: "Two likelihood-based generators: normalizing flows built from invertible layers with tractable Jacobians, including coupling layers, Glow, autoregressive flows, dequantization and continuous-time flows; and latent-variable models trained through the evidence lower bound, from Gaussian mixtures and EM to variational autoencoders, together with forward versus reverse KL."
 page-layout: article
 search: true
 number-offset: [6]
 
 crossref:
-  chapters: true      
-
+  chapters: true
 ---
+
+A generator transforms a simple distribution $\pi(z)$, such as $\mathcal N(0,I)$, into the data distribution: sample $z\sim\pi$, output $x=G(z)$. A GAN ([Ch. 5](5.qmd)) trains $G$ without ever writing down $p(x)$. This chapter keeps the generator but asks for a likelihood, so that it can be trained by maximum likelihood like any classifier. There are two routes:
+
+- make $G$ **invertible**, so $p(x)$ follows exactly from the change-of-variables formula (**normalizing flows**);
+- make $G$ **probabilistic**, $p(x)=\int p(x\mid z)\pi(z)\,\mathrm dz$, and maximize a lower bound on $\log p(x)$ (**variational autoencoders**).
+
+## Normalizing Flows
+
+::: {#def-dl-6-1 name="Normalizing Flow"}
+
+A **normalizing flow** is an invertible, differentiable map $x=G(z)$ with $z\sim\pi$. By the **change-of-variables formula**, its density is
+
+$$
+p(x)=\pi\bigl(G^{-1}(x)\bigr)\,\Bigl|\det J_{G^{-1}}(x)\Bigr|,
+\qquad\text{i.e.}\qquad
+\log p(x)=\log\pi(z)-\log\Bigl|\det\frac{\partial x}{\partial z}\Bigr|,\quad z=G^{-1}(x).
+$$
+
+It is trained by maximizing $\log p(x)$ on the data.
+
+:::
+
+- The determinant measures how $G$ stretches volume: where $G$ expands a region, the same probability mass is spread thinner and the density drops.
+- **Composition.** Build $G$ from simple invertible layers, $z_K=f_K\circ\dots\circ f_1(z_0)$. The chain rule multiplies the Jacobians, so the log-determinants add:
+  $$
+  \log p(z_K)=\log\pi(z_0)-\sum_{k=1}^K\log\Bigl|\det\frac{\partial f_k}{\partial z_{k-1}}\Bigr|.
+  $$
+- **Each layer must be** invertible, differentiable, and have a determinant that is **cheap to compute**. A general $d\times d$ determinant costs $O(d^3)$, far too much for images, so flow design is the art of structured Jacobians: diagonal, triangular, or block-triangular.
+- **Elementwise nonlinearities** (e.g. LeakyReLU or ELU applied per coordinate) are invertible and have a diagonal Jacobian.
+
+::: {.callout-note title="Example: A Flow in One Dimension" collapse="true"}
+
+Let $z\sim\mathcal N(0,1)$ and $x=G(z)=e^z$. Then $z=\log x$ and $\mathrm dz/\mathrm dx=1/x$, so
+
+$$
+p(x)=\frac1{\sqrt{2\pi}}e^{-(\log x)^2/2}\cdot\frac1x,\qquad x>0,
+$$
+
+the log-normal density. Near $x=0$ the map compresses all negative $z$ into $(0,1)$, which piles up density; for large $x$ it stretches, which thins it out. The factor $1/x$ records exactly this.
+
+:::
+
+### Coupling Layers
+
+::: {#def-dl-6-2 name="Coupling Layer"}
+
+Split $x=(x_a,x_b)$. A **coupling layer** leaves $x_a$ unchanged and transforms $x_b$ with an invertible map whose parameters depend on $x_a$:
+
+$$
+y_a=x_a,\qquad y_b=f\bigl(x_b;\theta(x_a)\bigr),
+\qquad
+J=\begin{pmatrix}I&0\\[2pt]\dfrac{\partial y_b}{\partial x_a}&J_f\end{pmatrix},
+\qquad\det J=\det J_f.
+$$
+
+- **Additive** (NICE, 2014): $y_b=x_b+t(x_a)$, with $\det J=1$.
+- **Affine** (RealNVP, 2016): $y_b=s(x_a)\odot x_b+t(x_a)$, with $\log|\det J|=\sum_i\log|s_i(x_a)|$.
+
+:::
+
+- The conditioner networks $s(\cdot)$ and $t(\cdot)$ can be **arbitrary** (any CNN): they never need to be inverted, because the inverse $x_b=\bigl(y_b-t(y_a)\bigr)/s(y_a)$ only evaluates them at $y_a=x_a$.
+- The block below the diagonal never enters the determinant, which is why the layer can be expressive and still cheap.
+- A single layer leaves $x_a$ untouched, so layers **alternate** the split (checkerboard or channel masks). How the split is chosen matters a great deal for expressiveness.
+
+**Glow** (2018) adds an **invertible $1\times1$ convolution** between coupling layers, a learned channel mixing that generalizes the fixed permutation. On an input of size $c\times h\times w$ with a $c\times c$ matrix $W$, the log-determinant is $hw\log|\det W|$; computing $\det W$ costs $O(c^3)$, comparable to the $O(hwc^2)$ of the convolution itself. Parameterizing $W=PL\bigl(U+\mathrm{diag}(s)\bigr)$ with a fixed permutation $P$, a unit lower triangular $L$, and a strictly upper triangular $U$ reduces it to $\log|\det W|=\sum_i\log|s_i|$, an $O(c)$ cost.
+
+### Autoregressive Flows
+
+::: {#def-dl-6-3 name="Autoregressive Flow"}
+
+With $u\sim\mathcal N(0,I)$, an **autoregressive flow** defines $x\in\mathbb R^L$ coordinate by coordinate:
+
+$$
+x_i=\mu_i(x_{<i})+\exp\bigl(\alpha_i(x_{<i})\bigr)\,u_i,\qquad i=1,\dots,L,
+$$
+
+where $\mu_i$ and $\alpha_i$ come from a causal network (e.g. WaveNet). It is exactly the autoregressive model with Gaussian conditionals $p(x_i\mid x_{<i})=\mathcal N\bigl(\mu_i,e^{2\alpha_i}\bigr)$.
+
+:::
+
+::: {.callout-note title="Proof That It Is a Valid Flow" collapse="true"}
+
+**Invertible.** Recursively, $u_i=\bigl(x_i-\mu_i(x_{<i})\bigr)\exp\bigl(-\alpha_i(x_{<i})\bigr)$, and $x_{<i}$ is known when $u_i$ is computed.
+
+**Triangular Jacobian.** $x_i$ depends only on $u_{\le i}$ (through $x_{<i}$ and $u_i$), so $\partial x/\partial u$ is lower triangular with diagonal $\partial x_i/\partial u_i=e^{\alpha_i(x_{<i})}>0$. Hence
+
+$$
+\log\Bigl|\det\frac{\partial x}{\partial u}\Bigr|=\sum_{i=1}^L\alpha_i(x_{<i}),
+\qquad
+\log p(x)=\log\mathcal N(u;0,I)-\sum_{i=1}^L\alpha_i(x_{<i}).
+$$
+
+Expanding $\log\mathcal N(u;0,I)$ with $u_i=(x_i-\mu_i)e^{-\alpha_i}$ gives $\sum_i\log\mathcal N(x_i;\mu_i,e^{2\alpha_i})$, the autoregressive likelihood.
+
+:::
+
+- **Cost asymmetry.** Given $x$, all $\mu_i(x_{<i}),\alpha_i(x_{<i})$ come from one parallel pass, so **density evaluation is fast**; but **sampling is sequential**, since $x_i$ is needed before $x_{i+1}$.
+- **Inverse autoregressive flow** conditions on the noise instead: $x_i=\mu_i(u_{<i})+u_i\exp\bigl(\alpha_i(u_{<i})\bigr)$. Now **sampling is parallel** (all of $u$ is known up front) and density evaluation is sequential. **Parallel WaveNet** (2017) trains such a fast sampler to imitate a slow autoregressive WaveNet teacher, for real-time speech synthesis.
+
+### Dequantization
+
+Pixel values are discrete, and fitting a continuous density to discrete points lets the model put infinite density on them. **Dequantization** adds uniform noise to each data point and trains a continuous model on $x+u$.
+
+::: {#prp-dl-6-1 name="Dequantization Gives a Lower Bound"}
+
+Let $\hat p$ be a continuous density on $\mathbb R^d$ and define the discrete model $p(x)=\int_{[0,1)^d}\hat p(x+u)\,\mathrm du$ on the integer lattice. Then
+
+$$
+\mathbb E_{x\sim p_{\text{data}},\,u\sim\mathrm{Unif}[0,1)^d}\bigl[\log\hat p(x+u)\bigr]\le\mathbb E_{x\sim p_{\text{data}}}\bigl[\log p(x)\bigr].
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+For fixed $x$, Jensen's inequality for the concave $\log$ gives
+
+$$
+\mathbb E_u\bigl[\log\hat p(x+u)\bigr]\le\log\mathbb E_u\bigl[\hat p(x+u)\bigr]=\log\int_{[0,1)^d}\hat p(x+u)\,\mathrm du=\log p(x).
+$$
+
+Take the expectation over $x\sim p_{\text{data}}$.
+
+:::
+
+So maximizing the likelihood of the noisy data maximizes a lower bound on the discrete likelihood, and the infinite-density pathology disappears. In practice the integral is approximated by averaging over a few noise draws.
+
+### Continuous-Time Flows
+
+A **neural ODE** defines the map through a velocity field:
+
+$$
+\frac{\mathrm dz(t)}{\mathrm dt}=f\bigl(z(t),t;\theta\bigr),
+\qquad
+z(t_1)=z(t_0)+\int_{t_0}^{t_1}f\bigl(z(t),t;\theta\bigr)\,\mathrm dt.
+$$
+
+The Euler discretization $z_{k+1}=z_k+h\,f(z_k)$ is a residual network ([Ch. 3](3.qmd)). The flow map of an ODE is **always invertible**: integrate backward in time. No architectural restriction on $f$ is needed.
+
+::: {#thm-dl-6-1 name="Instantaneous Change of Variables"}
+
+Along a trajectory of $\dot z=f(z,t)$,
+
+$$
+\frac{\mathrm d\log p\bigl(z(t)\bigr)}{\mathrm dt}=-\mathrm{tr}\Bigl(\frac{\partial f}{\partial z}\Bigr)=-\nabla\cdot f,
+\qquad\text{so}\qquad
+\log p\bigl(z(t_1)\bigr)=\log p\bigl(z(t_0)\bigr)-\int_{t_0}^{t_1}\mathrm{tr}\Bigl(\frac{\partial f}{\partial z(t)}\Bigr)\mathrm dt.
+$$
+
+:::
+
+::: {.callout-note title="Derivation" collapse="true"}
+
+Over a short step, $z(t+\delta)=z(t)+\delta f+O(\delta^2)$, with Jacobian $I+\delta\,\partial f/\partial z$. For small $\delta$, $\log\det(I+\delta A)=\delta\,\mathrm{tr}A+O(\delta^2)$ (the eigenvalues are $1+\delta\lambda_i$). By @def-dl-6-1,
+
+$$
+\log p\bigl(z(t+\delta)\bigr)=\log p\bigl(z(t)\bigr)-\delta\,\mathrm{tr}\Bigl(\frac{\partial f}{\partial z}\Bigr)+O(\delta^2).
+$$
+
+Divide by $\delta$ and let $\delta\to0$.
+
+:::
+
+- The determinant becomes a **trace**, which costs $O(d)$ Jacobian-vector work instead of $O(d^3)$ (and can be estimated stochastically).
+- Gradients through the ODE solver are computed with the **adjoint method**, which solves a second ODE backward and needs constant memory.
+- Training a continuous flow by maximum likelihood requires simulating the ODE at every step. **Flow matching** ([Ch. 7](7.qmd)) learns the same kind of velocity field by plain regression, without simulation.
+
+## Latent-Variable Models and EM
+
+Now make the generator **probabilistic**: $z\sim\pi(z)$, then $x\sim p_\theta(x\mid z)$, so
+
+$$
+p_\theta(x)=\int p_\theta(x\mid z)\,\pi(z)\,\mathrm dz.
+$$
+
+(A deterministic invertible $G$ is the special case $p(x\mid z)=\delta\bigl(x-G(z)\bigr)$, which recovers the flow formula.) Maximum likelihood needs $\log\int p_\theta(x\mid z)\pi(z)\,\mathrm dz$, the log of an intractable integral.
+
+::: {#def-dl-6-4 name="Gaussian Mixture Model"}
+
+When $z$ takes finitely many values, $p(z=j)=\pi_j$ for $j=1,\dots,K$, and $p(x\mid z=j)=\mathcal N(\mu_j,\Sigma_j)$, the model is a **Gaussian mixture**:
+
+$$
+p(x)=\sum_{j=1}^K\pi_j\,\mathcal N(x;\mu_j,\Sigma_j).
+$$
+
+:::
+
+The GMM is **$K$-means with soft assignments**. $K$-means alternates a hard assignment of each point to its nearest center and a recomputation of each center as the mean of its points. EM for the GMM alternates:
+
+- **E-step (soft assignment):** the responsibility of component $j$ for point $x_i$ is the posterior
+  $$
+  \gamma_{ij}=p(z_i=j\mid x_i)=\frac{\pi_j\,\mathcal N(x_i;\mu_j,\Sigma_j)}{\sum_k\pi_k\,\mathcal N(x_i;\mu_k,\Sigma_k)};
+  $$
+- **M-step (weighted refit):** with $N_j=\sum_i\gamma_{ij}$,
+  $$
+  \pi_j=\frac{N_j}N,\qquad\mu_j=\frac1{N_j}\sum_i\gamma_{ij}x_i,\qquad\Sigma_j=\frac1{N_j}\sum_i\gamma_{ij}(x_i-\mu_j)(x_i-\mu_j)^\top.
+  $$
+
+The negative log-likelihood of a GMM is non-convex, and direct gradient descent often lands in poor optima. EM instead increases the likelihood **monotonically**, for the reason below.
+
+::: {#thm-dl-6-2 name="Evidence Lower Bound"}
+
+For any distribution $q(z)$,
+
+$$
+\log p(x)=\underbrace{\mathbb E_{q(z)}\bigl[\log p(x\mid z)\bigr]-\mathrm{KL}\bigl(q(z)\,\|\,p(z)\bigr)}_{\mathcal L(q)\;=\;\text{ELBO}}+\;\mathrm{KL}\bigl(q(z)\,\|\,p(z\mid x)\bigr).
+$$
+
+Hence $\mathcal L(q)\le\log p(x)$, with equality iff $q(z)=p(z\mid x)$.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+**The bound** (Jensen's inequality):
+
+$$
+\log p(x)=\log\int q(z)\frac{p(z)\,p(x\mid z)}{q(z)}\,\mathrm dz\ge\int q(z)\log\frac{p(z)\,p(x\mid z)}{q(z)}\,\mathrm dz=\mathbb E_q\log p(x\mid z)-\mathrm{KL}(q\|p(z)).
+$$
+
+**The gap.** Since $\log p(x)$ does not depend on $z$, write it as $\int q(z)\log p(x)\,\mathrm dz$ and use $p(x\mid z)p(z)=p(z\mid x)p(x)$:
+
+$$
+\log p(x)-\mathcal L(q)=\int q(z)\Bigl[\log p(x)-\log\frac{p(x\mid z)p(z)}{q(z)}\Bigr]\mathrm dz=\int q(z)\log\frac{q(z)}{p(z\mid x)}\,\mathrm dz=\mathrm{KL}\bigl(q\,\|\,p(z\mid x)\bigr).
+$$
+
+:::
+
+::: {#prp-dl-6-2 name="EM as Coordinate Ascent"}
+
+Let $F(\theta,q)=\mathbb E_{z\sim q}\bigl[\log p_\theta(x,z)\bigr]+H(q)$. Then
+
+$$
+F(\theta,q)=\log p_\theta(x)-\mathrm{KL}\bigl(q\,\|\,p_\theta(z\mid x)\bigr),
+$$
+
+and the **EM algorithm**
+
+- E-step: $q^{(t)}=p_{\theta^{(t)}}(z\mid x)$,
+- M-step: $\theta^{(t+1)}=\arg\max_\theta Q(\theta\mid\theta^{(t)})$, where $Q(\theta\mid\theta^{(t)})=\mathbb E_{z\sim p_{\theta^{(t)}}(z\mid x)}\bigl[\log p_\theta(x,z)\bigr]$,
+
+is exactly alternating maximization of $F$ over $q$ and over $\theta$. Consequently $\log p_{\theta^{(t)}}(x)$ never decreases.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+**Identity.** Substitute $\log p_\theta(x,z)=\log p_\theta(z\mid x)+\log p_\theta(x)$ and $H(q)=-\mathbb E_q\log q$:
+
+$$
+F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\log p_\theta(x)-\mathrm{KL}(q\|p_\theta(z\mid x)).
+$$
+
+**E-step.** For fixed $\theta^{(t)}$, only the KL term depends on $q$, so $\arg\max_qF=p_{\theta^{(t)}}(z\mid x)$, which makes $F=\log p_{\theta^{(t)}}(x)$.
+
+**M-step.** For fixed $q^{(t)}$, $H(q^{(t)})$ is a constant, so $\arg\max_\theta F(\theta,q^{(t)})=\arg\max_\theta Q(\theta\mid\theta^{(t)})$.
+
+**Monotonicity.** $\log p_{\theta^{(t+1)}}(x)\ge F(\theta^{(t+1)},q^{(t)})\ge F(\theta^{(t)},q^{(t)})=\log p_{\theta^{(t)}}(x)$.
+
+:::
+
+- **Why not plain Monte Carlo?** $p(x)=\mathbb E_{z\sim\pi}\bigl[p(x\mid z)\bigr]$ is an unbiased estimate, but prior samples almost never explain a particular $x$, and the variance is enormous. **Importance sampling** ([Ch. 4](4.qmd)) with a proposal $q(z)$ close to $p(z\mid x)$ fixes this: $p(x)=\mathbb E_q\bigl[p(z)p(x\mid z)/q(z)\bigr]$, and with the exact posterior the ratio is the constant $p(x)$, so a single sample is exact. The ELBO is Jensen's inequality applied to this identity, and it is much easier to optimize.
+- **The catch.** EM needs the exact posterior $p_\theta(z\mid x)$. That is easy for a GMM and intractable once $p_\theta(x\mid z)$ is a neural network. Variational inference replaces it with a tractable $q_\phi(z\mid x)$ and maximizes the ELBO over both.
+
+## Variational Autoencoders
+
+::: {#def-dl-6-5 name="Variational Autoencoder"}
+
+A **variational autoencoder** (VAE, Kingma and Welling, 2014) has prior $p(z)=\mathcal N(0,I)$ and two networks:
+
+- an **encoder** $q_\phi(z\mid x)=\mathcal N\bigl(\mu_\phi(x),\mathrm{diag}\,\sigma_\phi^2(x)\bigr)$, which approximates the posterior;
+- a **decoder** $p_\theta(x\mid z)=\mathcal N\bigl(\psi_\theta(z),\beta I\bigr)$, which generates.
+
+Both are trained to maximize the ELBO (@thm-dl-6-2) averaged over the data:
+
+$$
+\mathcal L(\theta,\phi;x)=-\frac1{2\beta}\,\mathbb E_{\epsilon\sim\mathcal N(0,I)}\bigl\|\psi_\theta\bigl(\mu_\phi(x)+\sigma_\phi(x)\odot\epsilon\bigr)-x\bigr\|^2-\mathrm{KL}\bigl(q_\phi(z\mid x)\,\|\,\mathcal N(0,I)\bigr)+\text{const}.
+$$
+
+To generate, sample $z\sim\mathcal N(0,I)$ and decode.
+
+:::
+
+- The encoder is **amortized** inference: one network outputs an approximate posterior for any $x$, instead of running a separate optimization (or E-step) per data point. The exact posterior $p_\theta(z\mid x)$ remains intractable.
+- **Reparameterization trick.** The loss is an expectation over $z\sim q_\phi$, whose distribution depends on $\phi$, so sampling blocks backpropagation. Writing $z=\mu_\phi(x)+\sigma_\phi(x)\odot\epsilon$ with $\epsilon\sim\mathcal N(0,I)$ moves the randomness into an input that does not depend on $\phi$; then $\nabla_\phi$ passes straight through $z$ to the encoder.
+- **The two terms pull against each other.** The reconstruction term alone is best when $q_\phi(z\mid x)$ is a point mass, i.e. a deterministic autoencoder. The KL term is infinite for a point mass, so it keeps every code stochastic and close to the prior. That fills the latent space smoothly, which is what makes decoding a fresh $z\sim\mathcal N(0,I)$ produce a sensible image.
+
+::: {#prp-dl-6-3 name="KL Divergence Between Gaussians"}
+
+For $d$-dimensional Gaussians $\mathcal N_0=\mathcal N(\mu_0,\Sigma_0)$ and $\mathcal N_1=\mathcal N(\mu_1,\Sigma_1)$, with $\Delta=\mu_1-\mu_0$,
+
+$$
+\mathrm{KL}(\mathcal N_0\|\mathcal N_1)=\frac12\Bigl[\mathrm{tr}\bigl(\Sigma_1^{-1}\Sigma_0\bigr)+\Delta^\top\Sigma_1^{-1}\Delta-d+\log\frac{|\Sigma_1|}{|\Sigma_0|}\Bigr].
+$$
+
+For the VAE, with $\mathcal N_0=\mathcal N(\mu,\mathrm{diag}\,\sigma^2)$ and $\mathcal N_1=\mathcal N(0,I)$:
+
+$$
+\mathrm{KL}=\frac12\sum_{j}\bigl(\mu_j^2+\sigma_j^2-\log\sigma_j^2-1\bigr).
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+$\log\mathcal N(x;\mu,\Sigma)=-\frac12(x-\mu)^\top\Sigma^{-1}(x-\mu)-\frac12\log|\Sigma|-\frac d2\log2\pi$. Take expectations under $x\sim\mathcal N_0$ using $\mathbb E\bigl[(x-m)^\top A(x-m)\bigr]=\mathrm{tr}(A\Sigma_0)+(\mu_0-m)^\top A(\mu_0-m)$:
+
+$$
+\mathbb E_0\log\mathcal N_0=-\tfrac d2-\tfrac12\log|\Sigma_0|-\tfrac d2\log2\pi,
+\qquad
+\mathbb E_0\log\mathcal N_1=-\tfrac12\bigl[\mathrm{tr}(\Sigma_1^{-1}\Sigma_0)+\Delta^\top\Sigma_1^{-1}\Delta\bigr]-\tfrac12\log|\Sigma_1|-\tfrac d2\log2\pi.
+$$
+
+Subtract. For the special case, $\mathrm{tr}(\Sigma_0)=\sum\sigma_j^2$, $\Delta^\top\Delta=\sum\mu_j^2$, and $\log|\Sigma_0|=\sum\log\sigma_j^2$.
+
+:::
+
+- **$\beta$-VAE.** Multiplying the KL term by $\beta>1$ pulls $q_\phi(z\mid x)$ harder toward the **factorized** prior $\mathcal N(0,I)$. This encourages independent, **disentangled** latent coordinates (not correlated ones), e.g. one coordinate for degree of smile and another for head pose, at some cost in reconstruction.
+- **Richer models.** PixelVAE uses an autoregressive decoder (more globally coherent than PixelRNN alone). Hierarchical VAEs such as NVAE (NVIDIA, 2020) stack many latent layers with exact factorizations $p(z_1)p(z_2\mid z_1)\cdots$ and generate diverse, high-quality faces. Latent codes can also be **discrete**, with a learned autoregressive prior over them.
+
+::: {.callout-note title="Example: A VAE with a Mixture Prior" collapse="true"}
+
+A **GM-VAE** replaces the single Gaussian prior with a mixture: $z\sim\mathrm{Cat}(\pi)$ uniform over $K$ classes, $w\mid z=k\sim\mathcal N(\mu_k,\sigma_k^2I)$, and $x\mid w\sim\mathcal N\bigl(\mu_\theta(w),\sigma_\theta^2(w)\bigr)$. With variational model $q(w,z\mid x)=q_\psi(w\mid x)\,q_\phi(z\mid w,x)$, the ELBO is
+
+$$
+\mathcal L=\mathbb E_{q}\Bigl[\underbrace{\log p_\theta(x\mid w)}_{\text{reconstruction}}+\underbrace{\log p_{\mu,\sigma}(w\mid z)}_{\text{cluster fit}}+\underbrace{\log p(z)}_{=-\log K}-\log q_\psi(w\mid x)-\log q_\phi(z\mid w,x)\Bigr].
+$$
+
+**Training:** encode $x$ into $q_\psi(w\mid x)$ and sample $w$ by reparameterization; compute $q_\phi(z\mid w,x)$ and sum over all $K$ values of $z$ exactly (or use a Gumbel-softmax relaxation); decode $p_\theta(x\mid w)$; ascend $\mathcal L$ in $\psi,\phi,\theta,\mu,\sigma$ together. The discrete $z$ acts as an unsupervised cluster label.
+
+:::
+
+## Forward and Reverse KL
+
+Variational inference fits $q$ by **reverse** KL, $\mathrm{KL}(q\|p)$, because the ELBO only needs samples from $q$. Which direction is used changes the answer.
+
+::: {#prp-dl-6-4 name="Properties of the KL Divergence"}
+
+1. $\mathrm{KL}(p\|q)\ge0$, with equality iff $p=q$.
+2. It is **jointly convex**: for $\lambda\in[0,1]$,
+   $$
+   \mathrm{KL}\bigl(\lambda p_1+(1-\lambda)p_2\,\big\|\,\lambda q_1+(1-\lambda)q_2\bigr)\le\lambda\,\mathrm{KL}(p_1\|q_1)+(1-\lambda)\,\mathrm{KL}(p_2\|q_2).
+   $$
+3. It is **asymmetric**, and the two directions behave differently when $q$ is too simple for $p$:
+   - **forward** (inclusive) $\mathrm{KL}(p\|q)$ is infinite if $q=0$ where $p>0$, so the fit is **mode-covering**;
+   - **reverse** (exclusive) $\mathrm{KL}(q\|p)$ is large if $q$ puts mass where $p\approx0$, so the fit is **mode-seeking**.
+
+:::
+
+::: {.callout-note title="Proof of 1 and 2" collapse="true"}
+
+**1.** By Jensen, $-\mathrm{KL}(p\|q)=\mathbb E_p\log\frac qp\le\log\mathbb E_p\frac qp=\log1=0$, with equality iff $q/p$ is constant.
+
+**2.** The **log-sum inequality** states $\bigl(\sum_ia_i\bigr)\log\frac{\sum_ia_i}{\sum_ib_i}\le\sum_ia_i\log\frac{a_i}{b_i}$ for nonnegative $a_i,b_i$ (Jensen for the convex $t\log t$). At each point $y$, apply it with $a_1=\lambda p_1(y)$, $a_2=(1-\lambda)p_2(y)$, $b_1=\lambda q_1(y)$, $b_2=(1-\lambda)q_2(y)$; the $\lambda$'s cancel inside the logarithms on the right. Sum over $y$.
+
+:::
+
+::: {.callout-note title="Example: Fitting One Gaussian to Two Modes" collapse="true"}
+
+Let $p=\frac13\mathcal N(-3,1)+\frac23\mathcal N(3,1)$ and fit $q=\mathcal N(\mu,\sigma^2)$.
+
+**Forward KL.** $\mathrm{KL}(p\|q)=-\mathbb E_p\log q+\text{const}$, and maximizing the expected Gaussian log-likelihood **matches moments**: $\mu=\mathbb E_px=\frac13(-3)+\frac23(3)=1$ and $\sigma^2=\mathbb E_px^2-\mu^2=(1+9)-1=9$. So $q=\mathcal N(1,9)$: a wide Gaussian spanning both modes, with most of its mass near $x=1$ where $p$ is nearly zero.
+
+**Reverse KL.** No closed form; numerical minimization gives $\mu\approx2.99$, $\sigma\approx1.02$, essentially the right-hand mode alone. A second local minimum sits on the left mode ($\mu\approx-2.98$, $\sigma\approx1.03$) with a higher KL. Reverse KL locks onto one mode; it does not spread over all of them.
+
+:::
+
+- **Forward KL for variational inference?** Minimizing $\mathrm{KL}\bigl(p(z\mid x)\,\|\,q_\psi(z\mid x)\bigr)$ is equivalent to maximizing $\mathbb E_{z\sim p(z\mid x)}\bigl[\log q_\psi(z\mid x)\bigr]$. It would cover all posterior modes, but it needs samples from the true posterior, which is exactly what is unavailable in a VAE, and it tends to produce overly broad $q$. Reverse KL works through the ELBO and the reparameterization trick, so the VAE uses it.
+
+## Supplementary Notes {.supplementary-notes}
+
+### Key Results
+
+- @def-dl-6-1: $\log p(x)=\log\pi(z)-\log|\det\partial x/\partial z|$; log-determinants add under composition.
+- @def-dl-6-2: affine coupling $y_b=s(x_a)\odot x_b+t(x_a)$, $\log|\det J|=\sum\log|s_i|$.
+- @def-dl-6-3: autoregressive flow $x_i=\mu_i(x_{<i})+e^{\alpha_i}u_i$, $\log|\det J|=\sum\alpha_i$.
+- @prp-dl-6-1: dequantized log-likelihood lower-bounds the discrete one.
+- @thm-dl-6-1: $\frac{\mathrm d}{\mathrm dt}\log p(z(t))=-\mathrm{tr}(\partial f/\partial z)$.
+- @thm-dl-6-2: $\log p(x)=\mathbb E_q\log p(x|z)-\mathrm{KL}(q\|p(z))+\mathrm{KL}(q\|p(z|x))$.
+- @prp-dl-6-2: EM maximizes $F(\theta,q)=\log p_\theta(x)-\mathrm{KL}(q\|p_\theta(z|x))$ coordinate-wise.
+- @prp-dl-6-3: $\mathrm{KL}(\mathcal N(\mu,\sigma^2)\|\mathcal N(0,I))=\frac12\sum(\mu_j^2+\sigma_j^2-\log\sigma_j^2-1)$.
+- @prp-dl-6-4: forward KL covers modes, reverse KL seeks one.
