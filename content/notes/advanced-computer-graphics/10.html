@@ -1,0 +1,2905 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="Lagrangian and Eulerian views, FEM for deformable solids, SPH fluids, height-field and grid-based Eulerian fluids, and hybrid PIC/FLIP/APIC/MPM methods.">
+
+<title>Simulation II – Bobby</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../../">
+<link href="../../../content/notes/artificial-intelligence/index.html" rel="next">
+<link href="../../../content/notes/advanced-computer-graphics/9.html" rel="prev">
+<link href="../../../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-html/quarto-syntax-highlighting-f4ef0bb9b66ee9bda7ed7d28075c6b0f.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../../site_libs/quarto-html/quarto-syntax-highlighting-dark-b3948cb1c6397878b8228e4b05748312.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../../site_libs/quarto-html/quarto-syntax-highlighting-f4ef0bb9b66ee9bda7ed7d28075c6b0f.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../../site_libs/bootstrap/bootstrap-a7287c0d602341ce908ec3c0eaa918e2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-5b2b2ccfb0ecd8f90ee8ab78adf8814b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-a7287c0d602341ce908ec3c0eaa918e2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&amp;display=swap">
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../../styles.css">
+</head>
+
+<body class="nav-sidebar floating nav-fixed notes-studio quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          toggle.setAttribute("aria-checked", alternate ? "true" : "false");
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+    }
+    // Hack to workaround the fact that safari doesn't
+    // properly recolor the scrollbar when toggling (#1455).
+    // Not run on load: stylesheets are set before first paint there, and
+    // scrolling would undo the scroll to a URL fragment (#14973).
+    // The one pixel nudge keeps the reader where they were.
+    const refreshSafariScrollbar = () => {
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        const scrollY = window.scrollY;
+        window.scrollTo(0, scrollY > 0 ? scrollY - 1 : 1);
+        setTimeout(() => {
+          window.scrollTo(0, scrollY);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const queryPrefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const darkModeDefault = queryPrefersDark.matches;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      refreshSafariScrollbar();
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    queryPrefersDark.addEventListener("change", e => {
+      if(window.localStorage.getItem("quarto-color-scheme") !== null)
+        return;
+      const alternate = e.matches
+      toggleColorMode(alternate);
+      refreshSafariScrollbar();
+      localAlternateSentinel = e.matches ? 'alternate' : 'default'; // this is used alongside local storage!
+      toggleGiscusIfUsed(alternate, darkModeDefault);
+    });
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo light-content">
+    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo dark-content">
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link active" href="../../../content/notes/index.html" aria-current="page"> 
+<span class="menu-text">Notes</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../content/explore/index.html"> 
+<span class="menu-text">Explore</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/bobby50792/website"> <i class="bi bi-github" role="img" aria-label="GitHub repository">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <button type="button" role="switch" aria-checked="false" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode" aria-label="Toggle dark mode"><i class="bi"></i></button>
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/10.html">Simulation II</a></li></ol></nav>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-1-label">Notes</span></a>
+            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" aria-controls="quarto-sidebar-section-1" aria-expanded="true" aria-label="Toggle section: Notes">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/calculus/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-2-label">Calculus</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" aria-controls="quarto-sidebar-section-2" aria-expanded="false" aria-label="Toggle section: Calculus">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-2" aria-labelledby="quarto-sidebar-section-2-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/calculus/single-variable/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-3-label">Single Variable</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" aria-controls="quarto-sidebar-section-3" aria-expanded="false" aria-label="Toggle section: Single Variable">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-3" aria-labelledby="quarto-sidebar-section-3-label" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Real Numbers &amp; Sequences</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Continuity of Functions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Derivatives &amp; Differentials</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indefinite Integrals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definite Integral</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Ordinary Differential Equations</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/calculus/multivariable/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-4-label">Multivariable</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" aria-controls="quarto-sidebar-section-4" aria-expanded="false" aria-label="Toggle section: Multivariable">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-4" aria-labelledby="quarto-sidebar-section-4-label" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Limits &amp; Continuity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Differentials</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Implicit &amp; Inverse Mappings</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Parameter &amp; Improper Integrals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Multiple Integrals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Curve &amp; Surface Integrals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Calculus of Vector Fields</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Series</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Function &amp; Power Series</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Fourier Series</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/linear-algebra/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-5-label">Linear Algebra</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" aria-controls="quarto-sidebar-section-5" aria-expanded="false" aria-label="Toggle section: Linear Algebra">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-5" aria-labelledby="quarto-sidebar-section-5-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Vector Spaces</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Linear Maps &amp; Matrices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Matrix Operations &amp; Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Determinants</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Diagonalization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Inner Product Spaces</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Canonical Forms</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/math-for-cs-and-ai/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-6-label">Math for CS and AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" aria-controls="quarto-sidebar-section-6" aria-expanded="false" aria-label="Toggle section: Math for CS and AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-6" aria-labelledby="quarto-sidebar-section-6-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Discrete Probability</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Sampling and Concentration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Generating Functions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Continuous Probability</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Central Limit Theorem</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Optimization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Continuous Approximations</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/general-physics/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-7-label">General Physics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" aria-controls="quarto-sidebar-section-7" aria-expanded="false" aria-label="Toggle section: General Physics">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-7" aria-labelledby="quarto-sidebar-section-7-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-8-label">Mechanics &amp; Thermal</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" aria-controls="quarto-sidebar-section-8" aria-expanded="false" aria-label="Toggle section: Mechanics &amp; Thermal">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-8" aria-labelledby="quarto-sidebar-section-8-label" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Kinematics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Newton’s Laws</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Momentum</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Energy and Work</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Angular Momentum</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Collision Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Rigid Body</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Oscillation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Waves</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lagrangian &amp; Hamiltonian</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Special Relativity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Heat &amp; the First Law</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Kinetic Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Second Law</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/15.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Statistical Mechanics</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/general-physics/electricity-and-magnetism/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-9-label">Electromagnetism</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" aria-controls="quarto-sidebar-section-9" aria-expanded="false" aria-label="Toggle section: Electromagnetism">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-9" aria-labelledby="quarto-sidebar-section-9-label" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Vector Calculus</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Electrostatics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Boundary-Value Problems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Energy and Dielectrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Magnetostatics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Induction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Maxwell’s Equations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">AC Circuits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Resonators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Waveguides</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Quantum Information</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">Deep Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Neural Networks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Optimization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">CNNs &amp; Training</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Energy-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">GANs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Flows &amp; VAEs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Diffusion &amp; Flow Matching</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Sequence Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Transformers &amp; Pretraining</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Large Language Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Robot Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Learning Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Learning Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Agents &amp; Safety</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Applied Probability</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Applied Probability">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-applied-probability/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Measure Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-applied-probability/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Laws of Large Numbers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-applied-probability/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Central Limit Theorems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-applied-probability/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Martingales</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/machine-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-12-label">Machine Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" aria-controls="quarto-sidebar-section-12" aria-expanded="false" aria-label="Toggle section: Machine Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-12" aria-labelledby="quarto-sidebar-section-12-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Optimization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Generalization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Supervised Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Unsupervised Learning</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/advanced-computer-graphics/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Computer Graphics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="true" aria-label="Toggle section: Computer Graphics">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-13" aria-labelledby="quarto-sidebar-section-13-label" class="collapse list-unstyled sidebar-section depth2 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Geometry</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Transformations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Learning Geometry</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Rasterization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Shading</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Ray Tracing I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Ray Tracing II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Advanced Rendering</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Simulation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/10.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Simulation II</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-14-label">Artificial Intelligence</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" aria-controls="quarto-sidebar-section-14" aria-expanded="false" aria-label="Toggle section: Artificial Intelligence">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-14" aria-labelledby="quarto-sidebar-section-14-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Search</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Logic</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Probabilistic Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Probabilistic Inference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Machine Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Deep Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Deep Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">From MDPs to RL</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Reinforcement Learning II</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#lagrangian-vs.-eulerian-views" id="toc-lagrangian-vs.-eulerian-views" class="nav-link active" data-scroll-target="#lagrangian-vs.-eulerian-views"><span class="header-section-number">10.1</span> Lagrangian vs.&nbsp;Eulerian Views</a></li>
+  <li><a href="#lagrangian-deformable-solids" id="toc-lagrangian-deformable-solids" class="nav-link" data-scroll-target="#lagrangian-deformable-solids"><span class="header-section-number">10.2</span> Lagrangian Deformable Solids</a>
+  <ul class="collapse">
+  <li><a href="#deformation-gradient" id="toc-deformation-gradient" class="nav-link" data-scroll-target="#deformation-gradient"><span class="header-section-number">10.2.1</span> Deformation Gradient</a></li>
+  <li><a href="#strain-energy-and-hyperelasticity" id="toc-strain-energy-and-hyperelasticity" class="nav-link" data-scroll-target="#strain-energy-and-hyperelasticity"><span class="header-section-number">10.2.2</span> Strain Energy and Hyperelasticity</a></li>
+  <li><a href="#force-and-traction" id="toc-force-and-traction" class="nav-link" data-scroll-target="#force-and-traction"><span class="header-section-number">10.2.3</span> Force and Traction</a></li>
+  <li><a href="#constitutive-models" id="toc-constitutive-models" class="nav-link" data-scroll-target="#constitutive-models"><span class="header-section-number">10.2.4</span> Constitutive Models</a></li>
+  <li><a href="#finite-element-discretization" id="toc-finite-element-discretization" class="nav-link" data-scroll-target="#finite-element-discretization"><span class="header-section-number">10.2.5</span> Finite Element Discretization</a></li>
+  </ul></li>
+  <li><a href="#smoothed-particle-hydrodynamics-sph" id="toc-smoothed-particle-hydrodynamics-sph" class="nav-link" data-scroll-target="#smoothed-particle-hydrodynamics-sph"><span class="header-section-number">10.3</span> Smoothed Particle Hydrodynamics (SPH)</a>
+  <ul class="collapse">
+  <li><a href="#fluid-forces" id="toc-fluid-forces" class="nav-link" data-scroll-target="#fluid-forces"><span class="header-section-number">10.3.1</span> Fluid Forces</a></li>
+  <li><a href="#smoothed-interpolation" id="toc-smoothed-interpolation" class="nav-link" data-scroll-target="#smoothed-interpolation"><span class="header-section-number">10.3.2</span> Smoothed Interpolation</a></li>
+  <li><a href="#sph-pressure-and-viscosity-forces" id="toc-sph-pressure-and-viscosity-forces" class="nav-link" data-scroll-target="#sph-pressure-and-viscosity-forces"><span class="header-section-number">10.3.3</span> SPH Pressure and Viscosity Forces</a></li>
+  <li><a href="#sph-algorithm" id="toc-sph-algorithm" class="nav-link" data-scroll-target="#sph-algorithm"><span class="header-section-number">10.3.4</span> SPH Algorithm</a></li>
+  </ul></li>
+  <li><a href="#eulerian-fluids" id="toc-eulerian-fluids" class="nav-link" data-scroll-target="#eulerian-fluids"><span class="header-section-number">10.4</span> Eulerian Fluids</a>
+  <ul class="collapse">
+  <li><a href="#height-field-water" id="toc-height-field-water" class="nav-link" data-scroll-target="#height-field-water"><span class="header-section-number">10.4.1</span> Height Field Water</a></li>
+  <li><a href="#finite-differencing" id="toc-finite-differencing" class="nav-link" data-scroll-target="#finite-differencing"><span class="header-section-number">10.4.2</span> Finite Differencing</a></li>
+  <li><a href="#discretized-shallow-wave-equation" id="toc-discretized-shallow-wave-equation" class="nav-link" data-scroll-target="#discretized-shallow-wave-equation"><span class="header-section-number">10.4.3</span> Discretized Shallow Wave Equation</a></li>
+  <li><a href="#grid-based-incompressible-fluids" id="toc-grid-based-incompressible-fluids" class="nav-link" data-scroll-target="#grid-based-incompressible-fluids"><span class="header-section-number">10.4.4</span> Grid-Based Incompressible Fluids</a></li>
+  </ul></li>
+  <li><a href="#hybrid-lagrangianeulerian-methods" id="toc-hybrid-lagrangianeulerian-methods" class="nav-link" data-scroll-target="#hybrid-lagrangianeulerian-methods"><span class="header-section-number">10.5</span> Hybrid Lagrangian–Eulerian Methods</a>
+  <ul class="collapse">
+  <li><a href="#motivation" id="toc-motivation" class="nav-link" data-scroll-target="#motivation"><span class="header-section-number">10.5.1</span> Motivation</a></li>
+  <li><a href="#particle-in-cell-pic" id="toc-particle-in-cell-pic" class="nav-link" data-scroll-target="#particle-in-cell-pic"><span class="header-section-number">10.5.2</span> Particle-in-Cell (PIC)</a></li>
+  <li><a href="#affine-particle-in-cell-apic" id="toc-affine-particle-in-cell-apic" class="nav-link" data-scroll-target="#affine-particle-in-cell-apic"><span class="header-section-number">10.5.3</span> Affine Particle-in-Cell (APIC)</a></li>
+  <li><a href="#fluid-implicit-particle-flip" id="toc-fluid-implicit-particle-flip" class="nav-link" data-scroll-target="#fluid-implicit-particle-flip"><span class="header-section-number">10.5.4</span> Fluid-Implicit Particle (FLIP)</a></li>
+  <li><a href="#choosing-a-transfer-scheme" id="toc-choosing-a-transfer-scheme" class="nav-link" data-scroll-target="#choosing-a-transfer-scheme"><span class="header-section-number">10.5.5</span> Choosing a Transfer Scheme</a></li>
+  <li><a href="#material-point-method-mpm" id="toc-material-point-method-mpm" class="nav-link" data-scroll-target="#material-point-method-mpm"><span class="header-section-number">10.5.6</span> Material Point Method (MPM)</a></li>
+  </ul></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/10.html">Simulation II</a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title">Simulation II</h1>
+</div>
+
+<div>
+  <div class="description">
+    Lagrangian and Eulerian views, FEM for deformable solids, SPH fluids, height-field and grid-based Eulerian fluids, and hybrid PIC/FLIP/APIC/MPM methods.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="lagrangian-vs.-eulerian-views" class="level2" data-number="10.1">
+<h2 data-number="10.1" class="anchored" data-anchor-id="lagrangian-vs.-eulerian-views"><span class="header-section-number">10.1</span> Lagrangian vs.&nbsp;Eulerian Views</h2>
+<p>Continua such as deformable solids and fluids are essentially <strong>fields</strong> (velocity, density, temperature). There are two ways to observe and discretize them:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;"></th>
+<th style="text-align: left;">Lagrangian View</th>
+<th style="text-align: left;">Eulerian View</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Sensors</td>
+<td style="text-align: left;">Move passively with the simulated material</td>
+<td style="text-align: left;">Fixed in space; never move</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Question asked</td>
+<td style="text-align: left;">“What are my position and velocity?”</td>
+<td style="text-align: left;">“What is the material velocity passing by?”</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Discretization</td>
+<td style="text-align: left;">Dynamic particles or mesh</td>
+<td style="text-align: left;">Static grid or mesh</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Physical quantities</td>
+<td style="text-align: left;">Carried by moving nodes (mass, velocity, …)</td>
+<td style="text-align: left;">Stored at fixed nodes; their values change</td>
+</tr>
+</tbody>
+</table>
+<p>Particle systems and mass-spring systems from Simulation I are Lagrangian. This chapter continues the Lagrangian view with 3D deformable solids and particle fluids, then turns to Eulerian grids and hybrids of the two.</p>
+</section>
+<section id="lagrangian-deformable-solids" class="level2" data-number="10.2">
+<h2 data-number="10.2" class="anchored" data-anchor-id="lagrangian-deformable-solids"><span class="header-section-number">10.2</span> Lagrangian Deformable Solids</h2>
+<section id="deformation-gradient" class="level3" data-number="10.2.1">
+<h3 data-number="10.2.1" class="anchored" data-anchor-id="deformation-gradient"><span class="header-section-number">10.2.1</span> Deformation Gradient</h3>
+<div id="def-acg-10-1" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 10.1 (Deformation Map and Deformation Gradient)</strong></span> The <strong>deformation map</strong> <span class="math inline">\(\phi\)</span> is a vector-to-vector function relating rest (material) position <span class="math inline">\(\mathbf{X}\)</span> to deformed position <span class="math inline">\(\mathbf{x}\)</span>:</p>
+<p><span class="math display">\[
+\mathbf{x} = \phi(\mathbf{X}).
+\]</span></p>
+<p>The <strong>deformation gradient</strong> is its Jacobian,</p>
+<p><span class="math display">\[
+\mathbf{F} := \frac{\partial(\phi_1, \phi_2, \phi_3)}{\partial(X_1, X_2, X_3)}
+=
+\begin{pmatrix}
+\partial\phi_1/\partial X_1 &amp; \partial\phi_1/\partial X_2 &amp; \partial\phi_1/\partial X_3 \\
+\partial\phi_2/\partial X_1 &amp; \partial\phi_2/\partial X_2 &amp; \partial\phi_2/\partial X_3 \\
+\partial\phi_3/\partial X_1 &amp; \partial\phi_3/\partial X_2 &amp; \partial\phi_3/\partial X_3
+\end{pmatrix},
+\]</span></p>
+<p>and <span class="math inline">\(J = \det(\mathbf{F})\)</span> is the deformed-to-rest volume ratio.</p>
+</div>
+<p>Deformation gradients are translation invariant: <span class="math inline">\(\phi_1(\mathbf{X})\)</span> and <span class="math inline">\(\phi_2(\mathbf{X}) = \phi_1(\mathbf{X}) + \mathbf{c}\)</span> have the same <span class="math inline">\(\mathbf{F}\)</span>.</p>
+</section>
+<section id="strain-energy-and-hyperelasticity" class="level3" data-number="10.2.2">
+<h3 data-number="10.2.2" class="anchored" data-anchor-id="strain-energy-and-hyperelasticity"><span class="header-section-number">10.2.2</span> Strain Energy and Hyperelasticity</h3>
+<p><strong>Hyperelastic materials</strong> are materials whose stress–strain relationship is defined by a <strong>strain energy density function</strong> <span class="math inline">\(\psi = \psi(\mathbf{F})\)</span>.</p>
+<ul>
+<li><span class="math inline">\(\psi\)</span> is a potential function that penalizes deformation.</li>
+<li>“Stress” refers to the material’s internal elastic forces; “strain” can be read as the deformation gradient <span class="math inline">\(\mathbf{F}\)</span> for now.</li>
+<li>Do not confuse <span class="math inline">\(\psi\)</span> (strain energy density) with <span class="math inline">\(\phi\)</span> (deformation map); they are completely different.</li>
+</ul>
+</section>
+<section id="force-and-traction" class="level3" data-number="10.2.3">
+<h3 data-number="10.2.3" class="anchored" data-anchor-id="force-and-traction"><span class="header-section-number">10.2.3</span> Force and Traction</h3>
+<ul>
+<li><p>Point mass: In a conservative field the force is the negative energy gradient, e.g., gravity <span class="math inline">\(\mathbf{f} = -\partial E(\mathbf{x}) / \partial \mathbf{x} = (0, 0, -mg)\)</span>.</p></li>
+<li><p>Force density: For continuous material, <span class="math inline">\(\mathbf{f}(\mathbf{X})\)</span> denotes force per unit undeformed volume in an infinitesimal region around <span class="math inline">\(\mathbf{X}\)</span>, so the total force on a region <span class="math inline">\(A\)</span> is</p>
+<p><span class="math display">\[
+\mathbf{f}_{\text{aggregate}}(A) = \int_A \mathbf{f}(\mathbf{X})\,d\mathbf{X}.
+\]</span></p></li>
+<li><p>Traction: On boundaries, the traction <span class="math inline">\(\boldsymbol{\tau}(\mathbf{X})\)</span> is the surface force density per unit undeformed area, so the total force on a boundary surface <span class="math inline">\(B\)</span> is</p>
+<p><span class="math display">\[
+\mathbf{f}_{\text{aggregate}}(B) = \oint_B \boldsymbol{\tau}(\mathbf{X})\,dS.
+\]</span></p></li>
+</ul>
+</section>
+<section id="constitutive-models" class="level3" data-number="10.2.4">
+<h3 data-number="10.2.4" class="anchored" data-anchor-id="constitutive-models"><span class="header-section-number">10.2.4</span> Constitutive Models</h3>
+<p>A <strong>constitutive model</strong> is a formula relating <span class="math inline">\(\psi\)</span> and <span class="math inline">\(\mathbf{F}\)</span>. Different models (e.g., neo-Hookean, Mooney–Rivlin, Fung, StVK) produce visibly different behavior under the same load. Linear elasticity is valid only for small deformations; two nonlinear models are popular in graphics.</p>
+<div id="def-acg-10-2" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 10.2 (Neo-Hookean and Fixed Corotated Models)</strong></span> With Lamé parameters <span class="math inline">\(\mu, \lambda\)</span> and first Piola–Kirchhoff stress <span class="math inline">\(\mathbf{P}(\mathbf{F}) = \partial\psi / \partial\mathbf{F}\)</span>:</p>
+<ul>
+<li><p><strong>Neo-Hookean</strong>:</p>
+<p><span class="math display">\[
+\begin{aligned}
+\psi(\mathbf{F}) &amp;= \frac{\mu}{2}\sum_i\bigl[(\mathbf{F}^\top\mathbf{F})_{ii} - 1\bigr] - \mu\log(J) + \frac{\lambda}{2}\log^2(J), \\
+\mathbf{P}(\mathbf{F}) &amp;= \mu\bigl(\mathbf{F} - \mathbf{F}^{-\top}\bigr) + \lambda\log(J)\,\mathbf{F}^{-\top}.
+\end{aligned}
+\]</span></p></li>
+<li><p><strong>(Fixed) corotated</strong>, where <span class="math inline">\(\sigma_i\)</span> are the singular values of <span class="math inline">\(\mathbf{F}\)</span> and <span class="math inline">\(\mathbf{R}\)</span> is the rotation from the polar decomposition <span class="math inline">\(\mathbf{F} = \mathbf{R}\mathbf{S}\)</span>:</p>
+<p><span class="math display">\[
+\begin{aligned}
+\psi(\mathbf{F}) &amp;= \mu\sum_i(\sigma_i - 1)^2 + \frac{\lambda}{2}(J - 1)^2, \\
+\mathbf{P}(\mathbf{F}) &amp;= 2\mu(\mathbf{F} - \mathbf{R}) + \lambda(J - 1)J\,\mathbf{F}^{-\top}.
+\end{aligned}
+\]</span></p></li>
+</ul>
+</div>
+</section>
+<section id="finite-element-discretization" class="level3" data-number="10.2.5">
+<h3 data-number="10.2.5" class="anchored" data-anchor-id="finite-element-discretization"><span class="header-section-number">10.2.5</span> Finite Element Discretization</h3>
+<ol type="1">
+<li><p>Discretize the geometry using a tetrahedral mesh or a lattice.</p></li>
+<li><p>Interpolate vertex positions <span class="math inline">\(\mathbf{x}\)</span> into a continuous deformation map <span class="math inline">\(\hat{\phi}(\mathbf{X}; \mathbf{x})\)</span>.</p></li>
+<li><p>Evaluate the strain energy as a function of vertex positions:</p>
+<p><span class="math display">\[
+E(\mathbf{x}) := E\bigl[\hat{\phi}(\mathbf{X}; \mathbf{x})\bigr] = \int_\Omega \Psi\bigl(\hat{\mathbf{F}}(\mathbf{X}; \mathbf{x})\bigr)\,d\mathbf{X}.
+\]</span></p></li>
+<li><p>Compute the elastic force on each mesh node:</p>
+<p><span class="math display">\[
+\mathbf{f}_i(\mathbf{x}) = -\frac{\partial E(\mathbf{x})}{\partial \mathbf{x}_i}.
+\]</span></p></li>
+</ol>
+<section id="linear-fem" class="level4" data-number="10.2.5.1">
+<h4 data-number="10.2.5.1" class="anchored" data-anchor-id="linear-fem"><span class="header-section-number">10.2.5.1</span> Linear FEM</h4>
+<p>Linear FEM assumes that within each element, any reference point <span class="math inline">\(\mathbf{X}\)</span> maps to</p>
+<p><span class="math display">\[
+\mathbf{x} = \mathbf{F}\mathbf{X} + \mathbf{c},
+\]</span></p>
+<p>with a constant matrix <span class="math inline">\(\mathbf{F} = \partial\mathbf{x}/\partial\mathbf{X}\)</span> (the deformation gradient) and a constant translation <span class="math inline">\(\mathbf{c}\)</span>. The translation cancels for any edge vector, <span class="math inline">\(\mathbf{x}_{ba} = \mathbf{x}_b - \mathbf{x}_a = \mathbf{F}\mathbf{X}_b + \mathbf{c} - \mathbf{F}\mathbf{X}_a - \mathbf{c} = \mathbf{F}\mathbf{X}_{ba}\)</span>, so the edges of a triangle determine <span class="math inline">\(\mathbf{F}\)</span>:</p>
+<p><span class="math display">\[
+\mathbf{F}\begin{bmatrix}\mathbf{X}_{10} &amp; \mathbf{X}_{20}\end{bmatrix} = \begin{bmatrix}\mathbf{x}_{10} &amp; \mathbf{x}_{20}\end{bmatrix}
+\implies
+\mathbf{F} = \begin{bmatrix}\mathbf{x}_{10} &amp; \mathbf{x}_{20}\end{bmatrix}\begin{bmatrix}\mathbf{X}_{10} &amp; \mathbf{X}_{20}\end{bmatrix}^{-1}.
+\]</span></p>
+<ul>
+<li>A tetrahedron uses three edge vectors in the same way: <span class="math inline">\(\mathbf{F} = [\mathbf{x}_{10}\;\mathbf{x}_{20}\;\mathbf{x}_{30}][\mathbf{X}_{10}\;\mathbf{X}_{20}\;\mathbf{X}_{30}]^{-1}\)</span>.</li>
+<li>Because <span class="math inline">\(\mathbf{F}\)</span> is constant per element, the energy integral becomes a sum of <span class="math inline">\(\Psi(\mathbf{F}_e)\)</span> weighted by each element’s rest area or volume.</li>
+<li><span class="math inline">\(\mathbf{F}\)</span> measures deformation but also contains rotation, which is why models such as fixed corotated factor out <span class="math inline">\(\mathbf{R}\)</span>.</li>
+</ul>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Further Reading
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<ul>
+<li>Sifakis, <em>FEM Simulation of 3D Deformable Solids: A Practitioner’s Guide to Theory, Discretization and Model Reduction</em> (SIGGRAPH 2012 course).</li>
+<li>Jiang et al., <em>The Material Point Method for Simulating Continuum Materials</em> (SIGGRAPH 2016 course), for more constitutive models.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+</section>
+</section>
+<section id="smoothed-particle-hydrodynamics-sph" class="level2" data-number="10.3">
+<h2 data-number="10.3" class="anchored" data-anchor-id="smoothed-particle-hydrodynamics-sph"><span class="header-section-number">10.3</span> Smoothed Particle Hydrodynamics (SPH)</h2>
+<p>A Lagrangian fluid treats each water “molecule” as a particle carrying position <span class="math inline">\(\mathbf{x}_i\)</span>, velocity <span class="math inline">\(\mathbf{v}_i\)</span>, and mass <span class="math inline">\(m_i\)</span>; the particles are typically rendered as a reconstructed liquid surface.</p>
+<section id="fluid-forces" class="level3" data-number="10.3.1">
+<h3 data-number="10.3.1" class="anchored" data-anchor-id="fluid-forces"><span class="header-section-number">10.3.1</span> Fluid Forces</h3>
+<p>Fluid dynamics applies three forces to each particle <span class="math inline">\(i\)</span>:</p>
+<ul>
+<li><p>Gravity: <span class="math inline">\(\mathbf{F}_i^{\text{gravity}} = m_i\mathbf{g}\)</span>.</p></li>
+<li><p>Pressure: Pressure is related to density. First compute the density of particle <span class="math inline">\(i\)</span>, then convert it to pressure with an empirical equation of state (<span class="math inline">\(\rho_0\)</span> is the rest density):</p>
+<p><span class="math display">\[
+\rho_i = \sum_j m_j W_{ij},
+\qquad
+P_i = k\left(\left(\frac{\rho_i}{\rho_0}\right)^7 - 1\right).
+\]</span></p>
+<p>Pressure force depends on the <em>difference</em> of pressure: a particle surrounded by uniformly high pressure feels no net force, while one with high pressure on one side and low on the other is pushed toward the low side.</p></li>
+<li><p>Viscosity: Particles should move together with the same velocity, so viscosity minimizes the difference between a particle’s velocity and its neighbors’ velocities.</p></li>
+</ul>
+</section>
+<section id="smoothed-interpolation" class="level3" data-number="10.3.2">
+<h3 data-number="10.3.2" class="anchored" data-anchor-id="smoothed-interpolation"><span class="header-section-number">10.3.2</span> Smoothed Interpolation</h3>
+<p>To estimate a quantity <span class="math inline">\(A\)</span> (velocity, pressure, density, temperature, …) at location <span class="math inline">\(\mathbf{x}_i\)</span> from neighbors <span class="math inline">\(j\)</span> with <span class="math inline">\(\|\mathbf{x}_i - \mathbf{x}_j\| &lt; R\)</span>, refine the estimate in three steps:</p>
+<ol type="1">
+<li>Simple average: <span class="math inline">\(A_i^{\text{smooth}} = \frac{1}{n}\sum_j A_j\)</span>. Every neighbor counts equally, so the result is biased toward densely sampled regions.</li>
+<li>Volume-weighted average: Let each particle represent a volume <span class="math inline">\(V_j\)</span>, giving <span class="math inline">\(A_i^{\text{smooth}} = \frac{1}{n}\sum_j V_j A_j\)</span>. This is not smooth: as <span class="math inline">\(\mathbf{x}_i\)</span> moves, neighbors enter or leave the support abruptly (e.g., <span class="math inline">\(7 \to 9\)</span> neighbors), so the estimate jumps.</li>
+<li>Kernel-weighted sum: Weight each neighbor by a <strong>smoothing kernel</strong> <span class="math inline">\(W_{ij}\)</span> that is large when <span class="math inline">\(\|\mathbf{x}_i - \mathbf{x}_j\|\)</span> is small and decays to zero as it grows.</li>
+</ol>
+<div id="def-acg-10-3" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 10.3 (SPH Smoothed Interpolation)</strong></span> With smoothing kernel <span class="math inline">\(W_{ij}\)</span>, a quantity <span class="math inline">\(A\)</span> is interpolated as</p>
+<p><span class="math display">\[
+A_i^{\text{smooth}} = \sum_j V_j A_j W_{ij},
+\qquad
+V_i = \frac{m_i}{\rho_i^{\text{smooth}}} = \frac{m_i}{\sum_j m_j W_{ij}},
+\]</span></p>
+<p>where the volume follows from interpolating density itself, <span class="math inline">\(\rho_i^{\text{smooth}} = \sum_j V_j \rho_j W_{ij} = \sum_j m_j W_{ij}\)</span>. Combined,</p>
+<p><span class="math display">\[
+A_i^{\text{smooth}} = \sum_j \frac{m_j}{\sum_k m_k W_{jk}} A_j W_{ij}.
+\]</span></p>
+</div>
+<p>Smoothed interpolation makes derivatives easy, since they act only on the kernel:</p>
+<p><span class="math display">\[
+\nabla A_i^{\text{smooth}} = \sum_j V_j A_j \nabla W_{ij},
+\qquad
+\Delta A_i^{\text{smooth}} = \sum_j V_j A_j \Delta W_{ij}.
+\]</span></p>
+<p>A common choice is the cubic spline kernel with <strong>smoothing length</strong> <span class="math inline">\(h\)</span> and <span class="math inline">\(q = \|\mathbf{x}_i - \mathbf{x}_j\| / h\)</span>:</p>
+<p><span class="math display">\[
+W_{ij} = \frac{3}{2\pi h^3}
+\begin{cases}
+\frac{2}{3} - q^2 + \frac{1}{2}q^3, &amp; 0 \le q &lt; 1, \\
+\frac{1}{6}(2 - q)^3, &amp; 1 \le q &lt; 2, \\
+0, &amp; q \ge 2.
+\end{cases}
+\]</span></p>
+</section>
+<section id="sph-pressure-and-viscosity-forces" class="level3" data-number="10.3.3">
+<h3 data-number="10.3.3" class="anchored" data-anchor-id="sph-pressure-and-viscosity-forces"><span class="header-section-number">10.3.3</span> SPH Pressure and Viscosity Forces</h3>
+<ul>
+<li><p>Pressure force: The difference of pressure is the pressure gradient. Representing pressure smoothly, <span class="math inline">\(P_i^{\text{smooth}} = \sum_j V_j P_j W_{ij}\)</span>, gives</p>
+<p><span class="math display">\[
+\mathbf{F}_i^{\text{pressure}} = -V_i \nabla_i P^{\text{smooth}} = -V_i \sum_j V_j P_j \nabla_i W_{ij}.
+\]</span></p></li>
+<li><p>Viscosity force: Smoothing out velocity differences is the velocity Laplacian (with viscosity coefficient <span class="math inline">\(\nu\)</span>). Representing velocity smoothly, <span class="math inline">\(\mathbf{v}_i^{\text{smooth}} = \sum_j V_j \mathbf{v}_j W_{ij}\)</span>, gives</p>
+<p><span class="math display">\[
+\mathbf{F}_i^{\text{viscosity}} = \nu m_i \Delta_i \mathbf{v}^{\text{smooth}} = \nu m_i \sum_j V_j \mathbf{v}_j \Delta_i W_{ij}.
+\]</span></p></li>
+</ul>
+</section>
+<section id="sph-algorithm" class="level3" data-number="10.3.4">
+<h3 data-number="10.3.4" class="anchored" data-anchor-id="sph-algorithm"><span class="header-section-number">10.3.4</span> SPH Algorithm</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> each particle i:</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    N[i] <span class="op">=</span> find_neighbors(i)                     <span class="co"># performance bottleneck</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    rho[i] <span class="op">=</span> <span class="bu">sum</span>(m[j] <span class="op">*</span> W(i, j) <span class="cf">for</span> j <span class="kw">in</span> N[i])</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    P[i] <span class="op">=</span> k <span class="op">*</span> ((rho[i] <span class="op">/</span> rho_0) <span class="op">**</span> <span class="dv">7</span> <span class="op">-</span> <span class="dv">1</span>)</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> each particle i:</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    F[i] <span class="op">=</span> m[i] <span class="op">*</span> g <span class="op">+</span> pressure_force(i) <span class="op">+</span> viscosity_force(i)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> each particle i:</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    v[i] <span class="op">+=</span> dt <span class="op">*</span> F[i] <span class="op">/</span> m[i]</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    x[i] <span class="op">+=</span> dt <span class="op">*</span> v[i]</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The performance bottleneck is the neighborhood search: a naive search costs <span class="math inline">\(O(n^2)\)</span>, so practical solvers bucket particles into a spatial grid or hash table.</p>
+</section>
+</section>
+<section id="eulerian-fluids" class="level2" data-number="10.4">
+<h2 data-number="10.4" class="anchored" data-anchor-id="eulerian-fluids"><span class="header-section-number">10.4</span> Eulerian Fluids</h2>
+<section id="height-field-water" class="level3" data-number="10.4.1">
+<h3 data-number="10.4.1" class="anchored" data-anchor-id="height-field-water"><span class="header-section-number">10.4.1</span> Height Field Water</h3>
+<p>In 2D, a (1.5D) height field describes water by a height function <span class="math inline">\(h(x)\)</span> and a horizontal velocity <span class="math inline">\(u(x)\)</span>.</p>
+<ul>
+<li><p>Mass conservation: The flux through a column face is <span class="math inline">\(hu\)</span>, and the net flux <span class="math inline">\(d(hu) = h(x + dx)u(x + dx) - h(x)u(x)\)</span> changes the height:</p>
+<p><span class="math display">\[
+\frac{\partial h}{\partial t} + \frac{\partial (hu)}{\partial x} = 0.
+\]</span></p></li>
+<li><p>Momentum: Velocity changes through advection, pressure (<span class="math inline">\(\rho\)</span> density, <span class="math inline">\(P\)</span> pressure), and external acceleration <span class="math inline">\(a(x)\)</span>:</p>
+<p><span class="math display">\[
+\frac{\partial u}{\partial t} = \underbrace{-u\frac{\partial u}{\partial x}}_{\text{advection}} - \frac{1}{\rho}\frac{\partial P}{\partial x} + \underbrace{a(x)}_{\text{external}}.
+\]</span></p></li>
+<li><p>Simplified momentum: Ignoring advection and external acceleration leaves <span class="math inline">\(\frac{\partial u}{\partial t} = -\frac{1}{\rho}\frac{\partial P}{\partial x}\)</span>, so <span class="math inline">\(u\)</span> decreases where <span class="math inline">\(dP &gt; 0\)</span> and increases where <span class="math inline">\(dP &lt; 0\)</span>.</p></li>
+</ul>
+<p>Expanding mass conservation, dropping the <span class="math inline">\(u\,\partial h/\partial x\)</span> term, and differentiating in <span class="math inline">\(t\)</span>; differentiating the simplified momentum equation in <span class="math inline">\(x\)</span>:</p>
+<p><span class="math display">\[
+\frac{\partial h}{\partial t} + h\frac{\partial u}{\partial x} = 0
+\implies
+\frac{\partial^2 h}{\partial t^2} + h\frac{\partial^2 u}{\partial x\,\partial t} = 0,
+\qquad
+\frac{\partial^2 u}{\partial x\,\partial t} = -\frac{1}{\rho}\frac{\partial^2 P}{\partial x^2}.
+\]</span></p>
+<div id="def-acg-10-4" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 10.4 (Shallow Wave Equation)</strong></span> Eliminating <span class="math inline">\(u\)</span> from the two equations above gives the shallow wave equation</p>
+<p><span class="math display">\[
+\frac{\partial^2 h}{\partial t^2} = \frac{h}{\rho}\frac{\partial^2 P}{\partial x^2}.
+\]</span></p>
+</div>
+</section>
+<section id="finite-differencing" class="level3" data-number="10.4.2">
+<h3 data-number="10.4.2" class="anchored" data-anchor-id="finite-differencing"><span class="header-section-number">10.4.2</span> Finite Differencing</h3>
+<p>Finite differencing approximates derivatives by differences, justified by Taylor expansion <span class="math inline">\(f(t_0 \pm \Delta t) = f(t_0) \pm \Delta t\,f'(t_0) + \frac{\Delta t^2}{2}f''(t_0) \pm \cdots\)</span>:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Scheme</th>
+<th style="text-align: left;">Approximation of <span class="math inline">\(f'(t_0)\)</span></th>
+<th style="text-align: left;">Order</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Forward</td>
+<td style="text-align: left;"><span class="math inline">\(\dfrac{f(t_0 + \Delta t) - f(t_0)}{\Delta t}\)</span></td>
+<td style="text-align: left;">First</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Backward</td>
+<td style="text-align: left;"><span class="math inline">\(\dfrac{f(t_0) - f(t_0 - \Delta t)}{\Delta t}\)</span></td>
+<td style="text-align: left;">First</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Central</td>
+<td style="text-align: left;"><span class="math inline">\(\dfrac{f(t_0 + \Delta t) - f(t_0 - \Delta t)}{2\Delta t}\)</span></td>
+<td style="text-align: left;">Second</td>
+</tr>
+</tbody>
+</table>
+<p>Applying central differencing twice—first at the half steps <span class="math inline">\(t_0 \pm 0.5\Delta t\)</span>, then between them—estimates second derivatives in time and in space (columns <span class="math inline">\(i\)</span> of width <span class="math inline">\(\Delta x\)</span>):</p>
+<p><span class="math display">\[
+\begin{aligned}
+\frac{d^2 h_i(t_0)}{dt^2}
+&amp;\approx \frac{\frac{dh_i(t_0 + 0.5\Delta t)}{dt} - \frac{dh_i(t_0 - 0.5\Delta t)}{dt}}{\Delta t}
+\approx \frac{h_i(t_0 + \Delta t) + h_i(t_0 - \Delta t) - 2h_i(t_0)}{\Delta t^2}, \\
+\frac{d^2 P_i}{dx^2}
+&amp;\approx \frac{\frac{dP_{i+0.5}}{dx} - \frac{dP_{i-0.5}}{dx}}{\Delta x}
+\approx \frac{P_{i+1} + P_{i-1} - 2P_i}{\Delta x^2}.
+\end{aligned}
+\]</span></p>
+</section>
+<section id="discretized-shallow-wave-equation" class="level3" data-number="10.4.3">
+<h3 data-number="10.4.3" class="anchored" data-anchor-id="discretized-shallow-wave-equation"><span class="header-section-number">10.4.3</span> Discretized Shallow Wave Equation</h3>
+<p>Discretizing the height field into columns <span class="math inline">\(h_i\)</span> of width <span class="math inline">\(\Delta x\)</span> and substituting both second differences into the shallow wave equation gives an explicit update from the past and present heights:</p>
+<p><span class="math display">\[
+h_i(t_0 + \Delta t) = 2h_i(t_0) - h_i(t_0 - \Delta t) + \frac{\Delta t^2 h_i}{\Delta x^2 \rho}(P_{i+1} + P_{i-1} - 2P_i).
+\]</span></p>
+<section id="volume-preservation" class="level4" data-number="10.4.3.1">
+<h4 data-number="10.4.3.1" class="anchored" data-anchor-id="volume-preservation"><span class="header-section-number">10.4.3.1</span> Volume Preservation</h4>
+<p>Suppose <span class="math inline">\(\sum_i h_i(t_0) = \sum_i h_i(t_0 - \Delta t) = V\)</span>. Summing the update,</p>
+<p><span class="math display">\[
+\sum_i h_i(t_0 + \Delta t) = V + \sum_i \frac{\Delta t^2 h_i}{\Delta x^2 \rho}(P_{i+1} + P_{i-1} - 2P_i),
+\]</span></p>
+<p>and the last sum need not be zero because each term carries a different weight <span class="math inline">\(h_i\)</span>. The easy fix is to treat <span class="math inline">\(h_i\)</span> in the right-hand term as a constant <span class="math inline">\(H\)</span>:</p>
+<p><span class="math display">\[
+\sum_i h_i(t_0 + \Delta t) = V + \frac{\Delta t^2 H}{\Delta x^2 \rho}\sum_i\bigl[(P_{i-1} - P_i) + (P_{i+1} - P_i)\bigr],
+\]</span></p>
+<p>where the sum telescopes to zero, so volume is preserved exactly.</p>
+</section>
+<section id="pressure-and-viscosity" class="level4" data-number="10.4.3.2">
+<h4 data-number="10.4.3.2" class="anchored" data-anchor-id="pressure-and-viscosity"><span class="header-section-number">10.4.3.2</span> Pressure and Viscosity</h4>
+<ul>
+<li><p>Pressure: Hydrostatic pressure is <span class="math inline">\(P_i = \rho g h_i\)</span>, so the update depends only on heights, with constant <span class="math inline">\(\alpha = \Delta t^2 H g / \Delta x^2\)</span>:</p>
+<p><span class="math display">\[
+h_i(t_0 + \Delta t) = 2h_i(t_0) - h_i(t_0 - \Delta t) + \alpha\bigl(h_{i+1}(t_0) + h_{i-1}(t_0) - 2h_i(t_0)\bigr).
+\]</span></p></li>
+<li><p>Viscosity: Like damping, viscosity slows down the waves. Rewriting <span class="math inline">\(2h_i(t_0) - h_i(t_0 - \Delta t) = h_i(t_0) + \bigl(h_i(t_0) - h_i(t_0 - \Delta t)\bigr)\)</span> exposes the momentum term, which is scaled by a viscosity constant <span class="math inline">\(\beta &lt; 1\)</span>:</p>
+<p><span class="math display">\[
+h_i(t_0 + \Delta t) = h_i(t_0) + \beta\bigl(h_i(t_0) - h_i(t_0 - \Delta t)\bigr) + \alpha\bigl(h_{i+1}(t_0) + h_{i-1}(t_0) - 2h_i(t_0)\bigr).
+\]</span></p></li>
+</ul>
+</section>
+<section id="boundary-conditions" class="level4" data-number="10.4.3.3">
+<h4 data-number="10.4.3.3" class="anchored" data-anchor-id="boundary-conditions"><span class="header-section-number">10.4.3.3</span> Boundary Conditions</h4>
+<p>The boundary condition decides what replaces the missing neighbor <span class="math inline">\(h_{i+1}\)</span> in the stencil term <span class="math inline">\((h_{i+1} - h_i) + (h_{i-1} - h_i)\)</span>:</p>
+<ul>
+<li>Dirichlet boundary (open): The boundary height <span class="math inline">\(H_{i+1}\)</span> is constant, so the term becomes <span class="math inline">\((H_{i+1} - h_i) + (h_{i-1} - h_i)\)</span>.</li>
+<li>Neumann boundary (closed): The boundary derivative is specified; zero derivative means <span class="math inline">\(h_{i+1} \equiv h_i\)</span>, so the term becomes <span class="math inline">\(h_{i-1} - h_i\)</span> and no water is exchanged through the boundary.</li>
+</ul>
+</section>
+</section>
+<section id="grid-based-incompressible-fluids" class="level3" data-number="10.4.4">
+<h3 data-number="10.4.4" class="anchored" data-anchor-id="grid-based-incompressible-fluids"><span class="header-section-number">10.4.4</span> Grid-Based Incompressible Fluids</h3>
+<p>An Eulerian grid stores physical quantities over a (usually regular) grid: scalars such as density/color, pressure, and temperature, and vectors such as velocity. The grid can be viewed as a sampled scalar or vector field.</p>
+<div id="def-acg-10-5" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 10.5 (Incompressible Viscous Navier–Stokes Equations)</strong></span> With velocity <span class="math inline">\(\mathbf{u}\)</span>, pressure <span class="math inline">\(p\)</span> (density normalized to <span class="math inline">\(1\)</span>), and kinematic viscosity <span class="math inline">\(\nu\)</span>:</p>
+<p><span class="math display">\[
+\nabla \cdot \mathbf{u} = 0 \quad \text{(incompressibility)},
+\qquad
+\frac{\partial \mathbf{u}}{\partial t}
+= \underbrace{\mathbf{g}}_{\text{external acceleration}}
+- \underbrace{(\mathbf{u} \cdot \nabla)\mathbf{u}}_{\text{advection}}
++ \underbrace{\nu\Delta\mathbf{u}}_{\text{(Laplacian) diffusion}}
+- \underbrace{\nabla p}_{\text{internal pressure}}.
+\]</span></p>
+</div>
+<p>The long momentum equation is solved in steps, each updating <span class="math inline">\(\mathbf{u}\)</span> with one term:</p>
+<ol type="1">
+<li>External acceleration: <span class="math inline">\(\partial\mathbf{u}/\partial t = \mathbf{g}\)</span>.</li>
+<li>Advection: <span class="math inline">\(\partial\mathbf{u}/\partial t = -(\mathbf{u} \cdot \nabla)\mathbf{u}\)</span>.</li>
+<li>Diffusion: <span class="math inline">\(\partial\mathbf{u}/\partial t = \nu\Delta\mathbf{u}\)</span>.</li>
+<li>Pressure projection: <span class="math inline">\(\partial\mathbf{u}/\partial t = -\nabla p\)</span>.</li>
+</ol>
+<section id="finite-differences-on-a-grid" class="level4" data-number="10.4.4.1">
+<h4 data-number="10.4.4.1" class="anchored" data-anchor-id="finite-differences-on-a-grid"><span class="header-section-number">10.4.4.1</span> Finite Differences on a Grid</h4>
+<p>A regular grid with spacing <span class="math inline">\(h\)</span> is friendly to central differencing. First derivatives land on half-indices,</p>
+<p><span class="math display">\[
+\frac{\partial f_{i+0.5,j}}{\partial x} \approx \frac{f_{i+1,j} - f_{i,j}}{h},
+\qquad
+\frac{\partial f_{i-0.5,j}}{\partial x} \approx \frac{f_{i,j} - f_{i-1,j}}{h},
+\]</span></p>
+<p>and differencing them again yields the second derivatives and the five-point discrete Laplacian:</p>
+<p><span class="math display">\[
+\frac{\partial^2 f_{i,j}}{\partial x^2} \approx \frac{f_{i-1,j} + f_{i+1,j} - 2f_{i,j}}{h^2},
+\qquad
+\Delta f_{i,j} = \frac{\partial^2 f_{i,j}}{\partial x^2} + \frac{\partial^2 f_{i,j}}{\partial y^2}
+\approx \frac{f_{i-1,j} + f_{i+1,j} + f_{i,j-1} + f_{i,j+1} - 4f_{i,j}}{h^2}.
+\]</span></p>
+</section>
+<section id="staggered-grid" class="level4" data-number="10.4.4.2">
+<h4 data-number="10.4.4.2" class="anchored" data-anchor-id="staggered-grid"><span class="header-section-number">10.4.4.2</span> Staggered Grid</h4>
+<p>Central differencing gives the derivative in the middle, which causes a mismatch on a collocated grid:</p>
+<ul>
+<li>A first derivative between cells, e.g., at <span class="math inline">\((i + 0.5, j)\)</span>, has no cell to be stored in.</li>
+<li>Computing <span class="math inline">\(\partial f_{i,j}/\partial x\)</span> at the cell center needs <span class="math inline">\(f_{i-1,j}\)</span> and <span class="math inline">\(f_{i+1,j}\)</span>, leaving <span class="math inline">\(f_{i,j}\)</span> itself unused.</li>
+</ul>
+<p>The <strong>staggered grid</strong> fixes this by storing velocities on faces:</p>
+<ul>
+<li><p>The <span class="math inline">\(x\)</span>-component <span class="math inline">\(u_{i,j}\)</span> lives on vertical faces, and the <span class="math inline">\(y\)</span>-component <span class="math inline">\(v_{i,j}\)</span> lives on horizontal faces (<span class="math inline">\(u_{i,j}\)</span> and <span class="math inline">\(v_{i,j}\)</span> on the left and bottom faces of cell <span class="math inline">\((i, j)\)</span>).</p></li>
+<li><p>Face velocities represent flow speed between two cells, so the volume-changing speed of cell <span class="math inline">\((i, j)\)</span> is <span class="math inline">\(u_{i+1,j} + v_{i,j+1} - u_{i,j} - v_{i,j}\)</span>.</p></li>
+<li><p>No volume change means the fluid is incompressible, i.e., the velocity field is divergence-free:</p>
+<p><span class="math display">\[
+\nabla \cdot \mathbf{u}_{i,j} = \frac{\partial u_{i,j}}{\partial x} + \frac{\partial v_{i,j}}{\partial y}
+\approx \frac{u_{i+1,j} - u_{i,j}}{h} + \frac{v_{i,j+1} - v_{i,j}}{h} = 0
+\iff
+u_{i+1,j} + v_{i,j+1} - u_{i,j} - v_{i,j} = 0.
+\]</span></p></li>
+</ul>
+</section>
+<section id="bilinear-interpolation-of-staggered-velocities" class="level4" data-number="10.4.4.3">
+<h4 data-number="10.4.4.3" class="anchored" data-anchor-id="bilinear-interpolation-of-staggered-velocities"><span class="header-section-number">10.4.4.3</span> Bilinear Interpolation of Staggered Velocities</h4>
+<p>To sample <span class="math inline">\(u\)</span> at an arbitrary point <span class="math inline">\(\mathbf{x} = (x, y)\)</span>, shift <span class="math inline">\(\mathbf{x}\)</span> by the half-cell offset of the <span class="math inline">\(u\)</span> samples so that <span class="math inline">\(u_{i,j}\)</span> sits at integer coordinates, take <span class="math inline">\(i = \lfloor x \rfloor\)</span> and <span class="math inline">\(j = \lfloor y \rfloor\)</span>, and blend the four surrounding samples:</p>
+<p><span class="math display">\[
+\begin{aligned}
+u(\mathbf{x}) \leftarrow{} &amp; (i + 1 - x)(j + 1 - y)\,u_{i,j} + (x - i)(j + 1 - y)\,u_{i+1,j} \\
+&amp; + (i + 1 - x)(y - j)\,u_{i,j+1} + (x - i)(y - j)\,u_{i+1,j+1}.
+\end{aligned}
+\]</span></p>
+<p>The <span class="math inline">\(v\)</span> component is interpolated the same way with its own offset.</p>
+</section>
+<section id="step-1-external-acceleration" class="level4" data-number="10.4.4.4">
+<h4 data-number="10.4.4.4" class="anchored" data-anchor-id="step-1-external-acceleration"><span class="header-section-number">10.4.4.4</span> Step 1: External Acceleration</h4>
+<p>Updating <span class="math inline">\(\mathbf{u}\)</span> by <span class="math inline">\(\partial\mathbf{u}/\partial t = \mathbf{g}\)</span> simply adds acceleration to <span class="math inline">\(u\)</span> and <span class="math inline">\(v\)</span>. If gravity is the only external acceleration, only <span class="math inline">\(v\)</span> changes, with time step <span class="math inline">\(\Delta t\)</span>:</p>
+<p><span class="math display">\[
+v_{i,j}^{\text{new}} \leftarrow v_{i,j} + \Delta t\,g.
+\]</span></p>
+</section>
+<section id="step-2-advection" class="level4" data-number="10.4.4.5">
+<h4 data-number="10.4.4.5" class="anchored" data-anchor-id="step-2-advection"><span class="header-section-number">10.4.4.5</span> Step 2: Advection</h4>
+<p>Advection <span class="math inline">\(\partial\mathbf{u}/\partial t = -(\mathbf{u} \cdot \nabla)\mathbf{u}\)</span>, with <span class="math inline">\((\mathbf{u} \cdot \nabla)\mathbf{u} = u\,\partial\mathbf{u}/\partial x + v\,\partial\mathbf{u}/\partial y\)</span>, can be unstable when finite-differenced in an Eulerian way. Since advection just means carrying physical quantities with the velocity, the <strong>semi-Lagrangian method</strong> traces a virtual particle backward over time instead:</p>
+<ol type="1">
+<li>Define <span class="math inline">\(\mathbf{x}_0 \leftarrow (i - 0.5, j)\)</span>, the location of sample <span class="math inline">\(u_{i,j}\)</span>.</li>
+<li>Compute <span class="math inline">\(\mathbf{u}(\mathbf{x}_0)\)</span>.</li>
+<li>Trace backward: <span class="math inline">\(\mathbf{x}_1 \leftarrow \mathbf{x}_0 - \Delta t\,\mathbf{u}(\mathbf{x}_0)\)</span>.</li>
+<li>Compute <span class="math inline">\(\mathbf{u}(\mathbf{x}_1)\)</span> and set <span class="math inline">\(u_{i,j}^{\text{new}} \leftarrow u(\mathbf{x}_1)\)</span>.</li>
+</ol>
+<p>Because velocities are staggered, every evaluation of <span class="math inline">\(\mathbf{u}(\cdot)\)</span> uses staggered bilinear interpolation.</p>
+</section>
+<section id="step-3-diffusion" class="level4" data-number="10.4.4.6">
+<h4 data-number="10.4.4.6" class="anchored" data-anchor-id="step-3-diffusion"><span class="header-section-number">10.4.4.6</span> Step 3: Diffusion</h4>
+<p>Applying the discrete Laplacian to each velocity component gives an explicit diffusion step:</p>
+<p><span class="math display">\[
+\begin{aligned}
+u_{i,j}^{\text{new}} &amp;\leftarrow u_{i,j} + \nu\Delta t\,\frac{u_{i-1,j} + u_{i+1,j} + u_{i,j-1} + u_{i,j+1} - 4u_{i,j}}{h^2}, \\
+v_{i,j}^{\text{new}} &amp;\leftarrow v_{i,j} + \nu\Delta t\,\frac{v_{i-1,j} + v_{i+1,j} + v_{i,j-1} + v_{i,j+1} - 4v_{i,j}}{h^2}.
+\end{aligned}
+\]</span></p>
+<p>If <span class="math inline">\(\nu\Delta t\)</span> is large, these formulae can be unstable.</p>
+</section>
+<section id="step-4-pressure-projection" class="level4" data-number="10.4.4.7">
+<h4 data-number="10.4.4.7" class="anchored" data-anchor-id="step-4-pressure-projection"><span class="header-section-number">10.4.4.7</span> Step 4: Pressure Projection</h4>
+<p>Staggering makes the pressure gradient update straightforward (with <span class="math inline">\(\Delta t\)</span> absorbed into <span class="math inline">\(p\)</span>):</p>
+<p><span class="math display">\[
+u_{i,j}^{\text{new}} \leftarrow u_{i,j} - \frac{1}{h}(p_{i,j} - p_{i-1,j}),
+\qquad
+v_{i,j}^{\text{new}} \leftarrow v_{i,j} - \frac{1}{h}(p_{i,j} - p_{i,j-1}).
+\]</span></p>
+<p>Pressure is caused by incompressibility: after the update, <span class="math inline">\(\nabla \cdot \mathbf{u}^{\text{new}} = 0\)</span> must hold, i.e., <span class="math inline">\(u_{i+1,j}^{\text{new}} + v_{i,j+1}^{\text{new}} - u_{i,j}^{\text{new}} - v_{i,j}^{\text{new}} = 0\)</span>. Substituting the update,</p>
+<p><span class="math display">\[
+\begin{aligned}
+&amp;\Bigl(u_{i+1,j} - \frac{p_{i+1,j} - p_{i,j}}{h}\Bigr) + \Bigl(v_{i,j+1} - \frac{p_{i,j+1} - p_{i,j}}{h}\Bigr) \\
+&amp;\quad - \Bigl(u_{i,j} - \frac{p_{i,j} - p_{i-1,j}}{h}\Bigr) - \Bigl(v_{i,j} - \frac{p_{i,j} - p_{i,j-1}}{h}\Bigr) = 0.
+\end{aligned}
+\]</span></p>
+<div id="def-acg-10-6" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 10.6 (Discrete Pressure Poisson Equation)</strong></span> On a staggered grid with spacing <span class="math inline">\(h\)</span>, the pressure that makes the updated velocity divergence-free solves</p>
+<p><span class="math display">\[
+4p_{i,j} - p_{i-1,j} - p_{i+1,j} - p_{i,j-1} - p_{i,j+1} = h\bigl(-u_{i+1,j} - v_{i,j+1} + u_{i,j} + v_{i,j}\bigr),
+\]</span></p>
+<p>with boundary conditions at a missing neighbor (e.g., <span class="math inline">\(p_{i-1,j}\)</span>):</p>
+<ul>
+<li>Dirichlet boundary (open): <span class="math inline">\(p_{i-1,j} = P\)</span> for a constant <span class="math inline">\(P\)</span>.</li>
+<li>Neumann boundary (closed): <span class="math inline">\(p_{i-1,j} = p_{i,j}\)</span>.</li>
+</ul>
+</div>
+<p>Once <span class="math inline">\(p\)</span> is solved from this sparse linear system, updating <span class="math inline">\(\mathbf{u}\)</span> with the pressure gradient completes the time step.</p>
+</section>
+</section>
+</section>
+<section id="hybrid-lagrangianeulerian-methods" class="level2" data-number="10.5">
+<h2 data-number="10.5" class="anchored" data-anchor-id="hybrid-lagrangianeulerian-methods"><span class="header-section-number">10.5</span> Hybrid Lagrangian–Eulerian Methods</h2>
+<section id="motivation" class="level3" data-number="10.5.1">
+<h3 data-number="10.5.1" class="anchored" data-anchor-id="motivation"><span class="header-section-number">10.5.1</span> Motivation</h3>
+<p>A fluid solver usually has two components: <strong>advection</strong> (evolving the fields) and <strong>projection</strong> (enforcing incompressibility). Grids and particles are good at opposite halves:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;"></th>
+<th style="text-align: left;">Advection</th>
+<th style="text-align: left;">Projection</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Eulerian grids</td>
+<td style="text-align: left;">Bad: dissipative, losing energy and geometry</td>
+<td style="text-align: left;">Good: easy to discretize, efficient neighbor look-up, easy to precondition (geometric multigrid)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Lagrangian particles</td>
+<td style="text-align: left;">Good: simply move coordinates; more conservative (lower dissipation)</td>
+<td style="text-align: left;">Bad: tricky to discretize; needs complex data structures for neighbor look-up</td>
+</tr>
+</tbody>
+</table>
+<p>Hybrid methods combine the two: Lagrangian particles store most of the information, while an Eulerian grid (often auxiliary) handles the operations particles are bad at. Each step cycles through four stages:</p>
+<ol type="1">
+<li>Particle-to-grid transfer (P2G).</li>
+<li>Grid operations: pressure projection, boundary conditions, ….</li>
+<li>Grid-to-particle transfer (G2P).</li>
+<li>Particle operations: move particles, update material, ….</li>
+</ol>
+</section>
+<section id="particle-in-cell-pic" class="level3" data-number="10.5.2">
+<h3 data-number="10.5.2" class="anchored" data-anchor-id="particle-in-cell-pic"><span class="header-section-number">10.5.2</span> Particle-in-Cell (PIC)</h3>
+<p><strong>Particle-in-cell</strong> (Harlow 1964) is the basic transfer scheme:</p>
+<ul>
+<li>P2G: Each particle scatters its quantities (velocity, temperature, force, …) to nearby grid nodes.</li>
+<li>G2P: Each particle gathers the updated quantities back from the same nodes.</li>
+<li>Weights: A particle does not treat its neighbors equally; closer nodes get more importance through a kernel <span class="math inline">\(N\)</span> (e.g., a quadratic B-spline), giving weights <span class="math inline">\(w_{ip} = N(\mathbf{x}_i - \mathbf{x}_p)\)</span>.</li>
+</ul>
+<p>G2P in PIC loses information. With a single particle in 2D and a quadratic B-spline kernel, the <span class="math inline">\(3 \times 3\)</span> surrounding nodes hold <span class="math inline">\(18\)</span> velocity DoFs, but the particle keeps only <span class="math inline">\(2\)</span>, so repeated transfers dissipate everything except the average motion. There are two ways to reduce this dissipation:</p>
+<ul>
+<li>Transfer more information: APIC, PolyPIC.</li>
+<li>Transfer the delta: FLIP.</li>
+</ul>
+</section>
+<section id="affine-particle-in-cell-apic" class="level3" data-number="10.5.3">
+<h3 data-number="10.5.3" class="anchored" data-anchor-id="affine-particle-in-cell-apic"><span class="header-section-number">10.5.3</span> Affine Particle-in-Cell (APIC)</h3>
+<p><strong>APIC</strong> (Jiang et al.) lets each particle carry an affine velocity matrix <span class="math inline">\(\mathbf{C}_p\)</span> in addition to <span class="math inline">\(\mathbf{v}_p\)</span>, so the particle stores the local velocity field <span class="math inline">\(\mathbf{v}_p + \mathbf{C}_p(\mathbf{x} - \mathbf{x}_p)\)</span>—in 2D, two constant modes plus four linear modes.</p>
+<div id="def-acg-10-7" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 10.7 (APIC for Incompressible Fluids)</strong></span> With weights <span class="math inline">\(w_{ip}\)</span> on a grid of spacing <span class="math inline">\(\Delta x\)</span>, one APIC step is:</p>
+<ol type="1">
+<li><p>Particle to grid (P2G):</p>
+<p><span class="math display">\[
+(m\mathbf{v})_i^{n+1} = \sum_p w_{ip}\bigl[m_p\mathbf{v}_p^n + m_p\mathbf{C}_p^n(\mathbf{x}_i - \mathbf{x}_p^n)\bigr],
+\qquad
+m_i^{n+1} = \sum_p m_p w_{ip}.
+\]</span></p></li>
+<li><p>Grid operations: compute grid velocity <span class="math inline">\(\hat{\mathbf{v}}_i^{n+1} = (m\mathbf{v})_i^{n+1} / m_i^{n+1}\)</span>, then apply Chorin-style pressure projection <span class="math inline">\(\mathbf{v}^{n+1} = \operatorname{Project}(\hat{\mathbf{v}}^{n+1})\)</span>.</p></li>
+<li><p>Grid to particle (G2P):</p>
+<p><span class="math display">\[
+\begin{aligned}
+\mathbf{v}_p^{n+1} &amp;= \sum_i w_{ip}\mathbf{v}_i^{n+1} &amp;&amp; \text{(particle velocity)}, \\
+\mathbf{C}_p^{n+1} &amp;= \frac{4}{\Delta x^2}\sum_i w_{ip}\mathbf{v}_i^{n+1}(\mathbf{x}_i - \mathbf{x}_p^n)^\top &amp;&amp; \text{(particle velocity gradient)}, \\
+\mathbf{x}_p^{n+1} &amp;= \mathbf{x}_p^n + \Delta t\,\mathbf{v}_p^{n+1} &amp;&amp; \text{(particle position)}.
+\end{aligned}
+\]</span></p></li>
+</ol>
+<p>The factor <span class="math inline">\(4 / \Delta x^2\)</span> is specific to quadratic B-spline weights.</p>
+</div>
+</section>
+<section id="fluid-implicit-particle-flip" class="level3" data-number="10.5.4">
+<h3 data-number="10.5.4" class="anchored" data-anchor-id="fluid-implicit-particle-flip"><span class="header-section-number">10.5.4</span> Fluid-Implicit Particle (FLIP)</h3>
+<p><strong>FLIP</strong> (Brackbill &amp; Ruppel 1986; brought to graphics by Zhu &amp; Bridson 2005) does not gather the physical quantity itself; it gathers the <em>delta</em> of the quantity before and after the grid operation:</p>
+<p><span class="math display">\[
+\text{PIC: } \mathbf{v}_p^{t+1} = \operatorname{gather}(\mathbf{v}_i^{t+1}),
+\qquad
+\text{FLIP: } \mathbf{v}_p^{t+1} = \mathbf{v}_p^t + \operatorname{gather}(\mathbf{v}_i^{t+1} - \mathbf{v}_i^t).
+\]</span></p>
+<ul>
+<li>Grid operation: Pressure projection in incompressible fluid simulation; internal forces and boundary conditions in solid simulation (MPM).</li>
+<li>Blending: PIC is too dissipative while FLIP is too noisy, so solvers interpolate between them, e.g., <span class="math inline">\(\text{FLIP0.99} = 0.99 \cdot \text{FLIP} + 0.01 \cdot \text{PIC}\)</span>.</li>
+<li>Terminology: Some VFX practitioners say “FLIP” for a whole fluid solver using Chorin-style pressure projection with FLIP advection, but FLIP itself is just an advection scheme.</li>
+</ul>
+</section>
+<section id="choosing-a-transfer-scheme" class="level3" data-number="10.5.5">
+<h3 data-number="10.5.5" class="anchored" data-anchor-id="choosing-a-transfer-scheme"><span class="header-section-number">10.5.5</span> Choosing a Transfer Scheme</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Scheme</th>
+<th style="text-align: left;">Particle Update</th>
+<th style="text-align: left;">Trade-off</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">PIC</td>
+<td style="text-align: left;">Gather new grid velocity</td>
+<td style="text-align: left;">Stable but very dissipative; almost never used in graphics</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">FLIP</td>
+<td style="text-align: left;">Add gathered grid velocity change</td>
+<td style="text-align: left;">Low dissipation but noisy; must store a backup grid velocity</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">APIC</td>
+<td style="text-align: left;">Gather velocity and affine matrix <span class="math inline">\(\mathbf{C}_p\)</span></td>
+<td style="text-align: left;">Low dissipation, stable, conserves angular momentum</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">PolyPIC</td>
+<td style="text-align: left;">Gather higher-order polynomial modes</td>
+<td style="text-align: left;">Generalizes APIC to transfer even more information</td>
+</tr>
+</tbody>
+</table>
+<p>The usual suggestion is to start with APIC:</p>
+<ul>
+<li>Easy to implement.</li>
+<li>Storage friendly: no backup velocity field, unlike FLIP.</li>
+<li>Preserves angular momentum.</li>
+<li>Stable, with nice visual results.</li>
+<li>The basis of MLS-MPM.</li>
+</ul>
+</section>
+<section id="material-point-method-mpm" class="level3" data-number="10.5.6">
+<h3 data-number="10.5.6" class="anchored" data-anchor-id="material-point-method-mpm"><span class="header-section-number">10.5.6</span> Material Point Method (MPM)</h3>
+<p>The <strong>material point method</strong> is a hybrid Lagrangian–Eulerian <em>simulation</em> scheme, not just an advection scheme: particles carry much more than velocity (mass, volume, deformation gradient, …). Invented by Sulsky &amp; Schreyer in 1996, it entered graphics with snow simulation (Stomakhin et al.&nbsp;2013) and remains a very active research topic.</p>
+<ul>
+<li>Automatic coupling: Different materials (liquids, solids, granular materials) interact without special handling.</li>
+<li>Automatic (self-)collision handling and fracture.</li>
+<li>Large deformations: Capable of simulating them robustly.</li>
+<li>Division of labor: The Eulerian grid handles collisions and the momentum update; Lagrangian particles track state such as advection and deformation.</li>
+</ul>
+<section id="moving-least-squares-mpm-mls-mpm" class="level4" data-number="10.5.6.1">
+<h4 data-number="10.5.6.1" class="anchored" data-anchor-id="moving-least-squares-mpm-mls-mpm"><span class="header-section-number">10.5.6.1</span> Moving Least Squares MPM (MLS-MPM)</h4>
+<p><strong>MLS-MPM</strong> (Hu et al.&nbsp;2018) builds on APIC, halves the FLOPs of traditional MPM (2× faster), and is much easier to implement—88 lines of code in Taichi (<code>ti example mpm88</code>, <code>mpm99</code>, <code>mpm128</code>). The bandwidth-saving cycle (Hu et al.&nbsp;2019, Taichi) is:</p>
+<ol type="1">
+<li>P2G: For each particle, update it using its (affine) velocity and scatter mass and momentum to the nearby <span class="math inline">\(3 \times 3 \times 3\)</span> nodes.</li>
+<li>Grid operation: For each grid node, divide momentum by mass to get velocity, then apply gravity and boundary conditions.</li>
+<li>G2P: For each particle, gather velocity and affine velocity from the <span class="math inline">\(3 \times 3 \times 3\)</span> nodes.</li>
+</ol>
+<p>Notation: scalars are non-bold (<span class="math inline">\(m_i\)</span>, <span class="math inline">\(V_p^0\)</span>); vectors and matrices are bold lower- and upper-case (<span class="math inline">\(\mathbf{v}_p\)</span>, <span class="math inline">\(\mathbf{C}_p\)</span>); subscript <span class="math inline">\(i\)</span> marks grid nodes and <span class="math inline">\(p\)</span> particles; superscripts mark time steps.</p>
+<div id="def-acg-10-8" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 10.8 (Explicit MLS-MPM Step)</strong></span> With initial particle volume <span class="math inline">\(V_p^0\)</span>, deformation gradient <span class="math inline">\(\mathbf{F}_p\)</span>, and first Piola–Kirchhoff stress <span class="math inline">\(\mathbf{P}\)</span>, one explicit MLS-MPM step is:</p>
+<ol type="1">
+<li><p>Particle to grid (P2G):</p>
+<p><span class="math display">\[
+\begin{aligned}
+\mathbf{F}_p^{n+1} &amp;= (\mathbf{I} + \Delta t\,\mathbf{C}_p^n)\mathbf{F}_p^n \quad \text{(deformation update)}, \\
+(m\mathbf{v})_i^{n+1} &amp;= \sum_p w_{ip}\Bigl\{m_p\mathbf{v}_p^n + \Bigl[m_p\mathbf{C}_p^n - \frac{4\Delta t}{\Delta x^2}V_p^0\,\mathbf{P}(\mathbf{F}_p^{n+1})(\mathbf{F}_p^{n+1})^\top\Bigr](\mathbf{x}_i - \mathbf{x}_p^n)\Bigr\}, \\
+m_i^{n+1} &amp;= \sum_p m_p w_{ip}.
+\end{aligned}
+\]</span></p></li>
+<li><p>Grid operations: <span class="math inline">\(\hat{\mathbf{v}}_i^{n+1} = (m\mathbf{v})_i^{n+1} / m_i^{n+1}\)</span>, then <span class="math inline">\(\mathbf{v}_i^{n+1} = \operatorname{BC}(\hat{\mathbf{v}}_i^{n+1})\)</span> with boundary condition operator <span class="math inline">\(\operatorname{BC}\)</span>.</p></li>
+<li><p>Grid to particle (G2P): identical to APIC (<a href="#def-acg-10-7" class="quarto-xref">Definition&nbsp;10.7</a>),</p>
+<p><span class="math display">\[
+\begin{aligned}
+\mathbf{v}_p^{n+1} &amp;= \sum_i w_{ip}\mathbf{v}_i^{n+1}, \\
+\mathbf{C}_p^{n+1} &amp;= \frac{4}{\Delta x^2}\sum_i w_{ip}\mathbf{v}_i^{n+1}(\mathbf{x}_i - \mathbf{x}_p^n)^\top, \\
+\mathbf{x}_p^{n+1} &amp;= \mathbf{x}_p^n + \Delta t\,\mathbf{v}_p^{n+1}.
+\end{aligned}
+\]</span></p></li>
+</ol>
+<p>In classical B-spline MPM, the deformation update usually happens after G2P instead.</p>
+</div>
+</section>
+<section id="deformation-update" class="level4" data-number="10.5.6.2">
+<h4 data-number="10.5.6.2" class="anchored" data-anchor-id="deformation-update"><span class="header-section-number">10.5.6.2</span> Deformation Update</h4>
+<p>Deformation gradients evolve because the local velocity field is not constant, <span class="math inline">\(\nabla\mathbf{v} = \left.\partial\mathbf{v}^n / \partial\mathbf{x}\right|_{\mathbf{x} = \mathbf{x}_p^n} \ne \mathbf{0}\)</span>, so the material keeps deforming:</p>
+<p><span class="math display">\[
+\mathbf{F}_p^{n+1} = (\mathbf{I} + \Delta t\,\nabla\mathbf{v})\mathbf{F}_p^n.
+\]</span></p>
+<p>MLS-MPM uses the APIC matrix <span class="math inline">\(\mathbf{C}_p^n\)</span> as the approximation of <span class="math inline">\(\nabla\mathbf{v}\)</span>, giving <span class="math inline">\(\mathbf{F}_p^{n+1} = (\mathbf{I} + \Delta t\,\mathbf{C}_p^n)\mathbf{F}_p^n\)</span>.</p>
+</section>
+<section id="internal-forces-in-p2g" class="level4" data-number="10.5.6.3">
+<h4 data-number="10.5.6.3" class="anchored" data-anchor-id="internal-forces-in-p2g"><span class="header-section-number">10.5.6.3</span> Internal Forces in P2G</h4>
+<p>The P2G grid momentum consists of two terms:</p>
+<ul>
+<li>APIC momentum: <span class="math inline">\(w_{ip}\bigl[m_p\mathbf{v}_p^n + m_p\mathbf{C}_p^n(\mathbf{x}_i - \mathbf{x}_p^n)\bigr]\)</span>.</li>
+<li>Particle elastic force (impulse): <span class="math inline">\(\Delta t\,\mathbf{f}_{ip} = -w_{ip}\frac{4\Delta t}{\Delta x^2}V_p^0\,\mathbf{P}(\mathbf{F}_p^{n+1})(\mathbf{F}_p^{n+1})^\top(\mathbf{x}_i - \mathbf{x}_p^n)\)</span>.</li>
+</ul>
+<p>For hyperelastic materials, the nodal force is the negative gradient of the total elastic potential energy <span class="math inline">\(U\)</span>, where <span class="math inline">\(\psi_p\)</span> is the elastic energy density of particle <span class="math inline">\(p\)</span>:</p>
+<p><span class="math display">\[
+U = \sum_p V_p^0\,\psi_p(\mathbf{F}_p),
+\qquad
+\mathbf{f}_i = -\frac{\partial U}{\partial \mathbf{x}_i}.
+\]</span></p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Derivation of the Nodal Force
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Move the grid forward by a virtual time <span class="math inline">\(\tau \to 0\)</span>: node <span class="math inline">\(i\)</span> moves to <span class="math inline">\(\hat{\mathbf{x}}_i = \mathbf{x}_i + \tau\mathbf{v}_i\)</span>, the affine matrix is <span class="math inline">\(\mathbf{C}_p = \frac{4}{\Delta x^2}\sum_i w_{ip}\mathbf{v}_i(\mathbf{x}_i - \mathbf{x}_p)^\top\)</span>, and the deformation gradient becomes <span class="math inline">\(\mathbf{F}'_p = (\mathbf{I} + \tau\mathbf{C}_p)\mathbf{F}_p\)</span>. Since <span class="math inline">\(\partial\hat{\mathbf{x}}_i = \tau\,\partial\mathbf{v}_i\)</span>, the chain rule gives</p>
+<p><span class="math display">\[
+\begin{aligned}
+\mathbf{f}_i
+&amp;= -\frac{\partial U}{\partial \mathbf{x}_i}
+= -\sum_p V_p^0 \frac{\partial \psi_p(\mathbf{F}'_p)}{\partial \hat{\mathbf{x}}_i}
+= -\sum_p \frac{V_p^0}{\tau}\frac{\partial \psi_p(\mathbf{F}'_p)}{\partial \mathbf{v}_i} \\
+&amp;= -\sum_p \frac{V_p^0}{\tau}\,
+\frac{\partial \psi_p(\mathbf{F}'_p)}{\partial \mathbf{F}'_p}\,
+\frac{\partial \mathbf{F}'_p}{\partial \mathbf{C}_p}\,
+\frac{\partial \mathbf{C}_p}{\partial \mathbf{v}_i} \\
+&amp;= -\sum_p \frac{V_p^0}{\tau}\,\mathbf{P}_p(\mathbf{F}'_p) \cdot \tau\mathbf{F}_p^\top \cdot \frac{4w_{ip}}{\Delta x^2}(\mathbf{x}_i - \mathbf{x}_p) \\
+&amp;= -\frac{4}{\Delta x^2}\sum_p V_p^0\,\mathbf{P}(\mathbf{F}'_p)\,\mathbf{F}_p^\top w_{ip}(\mathbf{x}_i - \mathbf{x}_p).
+\end{aligned}
+\]</span></p>
+</div>
+</div>
+</div>
+</section>
+<section id="grid-boundary-conditions" class="level4" data-number="10.5.6.4">
+<h4 data-number="10.5.6.4" class="anchored" data-anchor-id="grid-boundary-conditions"><span class="header-section-number">10.5.6.4</span> Grid Boundary Conditions</h4>
+<p>Boundary conditions in MPM are applied on the grid. For every grid node <span class="math inline">\(i\)</span> within the boundary, with surface normal <span class="math inline">\(\mathbf{n}\)</span>:</p>
+<p><span class="math display">\[
+\begin{aligned}
+\mathbf{v}_i^{n+1} &amp;= \operatorname{BC}_{\text{sticky}}(\hat{\mathbf{v}}_i^{n+1}) = \mathbf{0}, \\
+\mathbf{v}_i^{n+1} &amp;= \operatorname{BC}_{\text{slip}}(\hat{\mathbf{v}}_i^{n+1}) = \hat{\mathbf{v}}_i^{n+1} - \mathbf{n}\bigl(\mathbf{n}^\top\hat{\mathbf{v}}_i^{n+1}\bigr), \\
+\mathbf{v}_i^{n+1} &amp;= \operatorname{BC}_{\text{separate}}(\hat{\mathbf{v}}_i^{n+1}) = \hat{\mathbf{v}}_i^{n+1} - \mathbf{n} \cdot \min\bigl(\mathbf{n}^\top\hat{\mathbf{v}}_i^{n+1}, 0\bigr).
+\end{aligned}
+\]</span></p>
+<p>Extra grid operations include adding gravity (<span class="math inline">\(\hat{\mathbf{v}}_i^{n+1} \mathrel{+}= \Delta t\,\mathbf{g}\)</span>), moving collision objects, and Coulomb friction.</p>
+<!-- ## Supplementary Notes {.supplementary-notes}
+
+### Key Results -->
+
+
+</section>
+</section>
+</section>
+
+</main> <!-- /main -->
+<script>
+(function () {
+  // Review mode shows only headings and block titles; search narrows them.
+  function setupReview(content) {
+    const blocks = [...content.querySelectorAll(".theorem")];
+
+    // A heading with text of its own is a topic: the text up to the next block or subsection.
+    const topics = [];
+    content.querySelectorAll("section").forEach((section) => {
+      // Key Results only repeat blocks above; the other supplementary parts are original content.
+      if (section.closest(".theorem, .callout, #key-results")) return;
+      const head = section.firstElementChild;
+      if (!head || !/^H[2-6]$/.test(head.tagName)) return;
+      const body = [];
+      for (let el = head.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
+        body.push(el);
+      }
+      if (!body.length) return;
+      section.classList.add("notes-topic");
+      head.classList.add("notes-topic-head");
+      body.forEach((el) => el.classList.add("notes-topic-body"));
+      topics.push(section);
+    });
+
+    const items = [...blocks, ...topics];
+    if (items.length < 3) return;
+
+    // Side notes and text after a block belong to it, up to the next block or subsection.
+    const extras = new Map();
+    blocks.forEach((block) => {
+      const list = [];
+      for (let el = block.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
+        list.push(el);
+      }
+      extras.set(block, list);
+    });
+    const syncExtras = () => {
+      const review = document.body.classList.contains("notes-review");
+      const searching = document.body.classList.contains("notes-search");
+      extras.forEach((list, block) => {
+        const open = !block.classList.contains("notes-filtered")
+          && (review ? block.classList.contains("is-revealed") : searching);
+        list.forEach((el) => el.classList.toggle("notes-block-extra", open));
+      });
+    };
+
+    // A block's text shares a paragraph with its title, so wrap it to hide it separately.
+    blocks.forEach((block) => {
+      const title = block.querySelector(".theorem-title");
+      if (!title) return;
+      // A block that opens with a list or equation has no text beside its title.
+      let rest = title.nextSibling;
+      while (rest && !rest.textContent.trim()) rest = rest.nextSibling;
+      if (!rest) {
+        while (title.nextSibling) title.nextSibling.remove();
+        title.parentElement.classList.add("notes-title-only");
+        return;
+      }
+      const lead = document.createElement("span");
+      lead.className = "notes-block-lead";
+      while (title.nextSibling) lead.append(title.nextSibling);
+      title.after(lead);
+    });
+
+    const tools = document.createElement("div");
+    tools.className = "notes-review-tools";
+    tools.innerHTML = `
+      <label class="notes-review-field">
+        <input type="search" class="notes-review-search" placeholder="Search this page"
+          aria-label="Search this page">
+      </label>
+      <p class="notes-review-status" aria-live="polite"></p>
+      <button type="button" class="notes-review-toggle" role="switch" aria-checked="false">
+        <span>Review mode</span>
+        <span class="notes-switch" aria-hidden="true"></span>
+      </button>`;
+    const toggle = tools.querySelector("button");
+    const search = tools.querySelector("input");
+    const status = tools.querySelector("p");
+
+    const margin = document.getElementById("quarto-margin-sidebar");
+    const header = content.querySelector("#title-block-header");
+    const place = () => {
+      const inMargin = margin && getComputedStyle(margin).display !== "none" && margin.offsetWidth > 0;
+      if (inMargin) margin.prepend(tools);
+      else if (header) header.after(tools);
+    };
+    place();
+    window.addEventListener("resize", place);
+
+    const searchText = new Map();
+    const textOf = (item) => {
+      if (!searchText.has(item)) {
+        const parts = item.matches(".theorem")
+          ? [item, ...extras.get(item)]
+          : [...item.children].filter((el) => el.matches(".notes-topic-head, .notes-topic-body"));
+        const text = parts.map((part) => {
+          const copy = part.cloneNode(true);
+          copy.querySelectorAll("mjx-container, .header-section-number").forEach((el) => el.remove());
+          return copy.textContent;
+        });
+        searchText.set(item, text.join(" ").toLowerCase());
+      }
+      return searchText.get(item);
+    };
+
+    const titleOf = (item) => (item.matches(".theorem") ? item.querySelector(".theorem-title") : item.firstElementChild);
+    const titles = items.map(titleOf).filter(Boolean);
+    const setRevealed = (item, on) => {
+      item.classList.toggle("is-revealed", on);
+      const title = titleOf(item);
+      if (title && document.body.classList.contains("notes-review")) {
+        title.setAttribute("aria-expanded", String(on));
+      }
+      syncExtras();
+    };
+
+    const setReview = (on) => {
+      document.body.classList.toggle("notes-review", on);
+      toggle.setAttribute("aria-checked", String(on));
+      items.forEach((item) => item.classList.remove("is-revealed"));
+      titles.forEach((title) => {
+        if (on) {
+          title.setAttribute("role", "button");
+          title.setAttribute("tabindex", "0");
+          title.setAttribute("aria-expanded", "false");
+        } else {
+          title.removeAttribute("role");
+          title.removeAttribute("tabindex");
+          title.removeAttribute("aria-expanded");
+        }
+      });
+      syncExtras();
+    };
+
+    // Searching shows matching items in full, and clearing it returns to the reading position.
+    let readingPosition = null;
+    const applySearch = () => {
+      const query = search.value.trim().toLowerCase();
+      const wasSearching = document.body.classList.contains("notes-search");
+      document.body.classList.toggle("notes-search", Boolean(query));
+      if (query && !wasSearching) {
+        readingPosition = window.scrollY;
+        content.scrollIntoView();
+      }
+      if (!query && wasSearching && readingPosition !== null) {
+        const position = readingPosition;
+        readingPosition = null;
+        requestAnimationFrame(() => window.scrollTo(0, position));
+      }
+      let shown = 0;
+      items.forEach((item) => {
+        const match = !query || textOf(item).includes(query);
+        item.classList.toggle("notes-filtered", !match);
+        if (match) shown += 1;
+      });
+      syncExtras();
+      status.textContent = query
+        ? shown ? `${shown} of ${items.length} match` : "No matches"
+        : "";
+    };
+
+    toggle.addEventListener("click", () => {
+      const on = !document.body.classList.contains("notes-review");
+      setReview(on);
+      if (on) content.scrollIntoView();
+    });
+
+    search.addEventListener("input", applySearch);
+
+    search.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        search.value = "";
+        applySearch();
+      }
+    });
+
+    blocks.forEach((block) => {
+      block.addEventListener("click", (event) => {
+        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
+        const onTitle = event.target.closest(".theorem-title");
+        if (onTitle) setRevealed(block, !block.classList.contains("is-revealed"));
+        else if (!block.classList.contains("is-revealed")) setRevealed(block, true);
+      });
+    });
+
+    topics.forEach((topic) => {
+      titleOf(topic).addEventListener("click", (event) => {
+        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
+        setRevealed(topic, !topic.classList.contains("is-revealed"));
+      });
+    });
+
+    items.forEach((item) => {
+      const title = titleOf(item);
+      if (!title) return;
+      title.addEventListener("keydown", (event) => {
+        if (document.body.classList.contains("notes-review") && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          setRevealed(item, !item.classList.contains("is-revealed"));
+        }
+      });
+    });
+  }
+
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
+
+  // Separate a block's type and number from its name so each can be styled.
+  const formatTheoremLabels = (root) => {
+    root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
+      if (!match) return;
+      label.textContent = "";
+      const kind = document.createElement("span");
+      kind.className = "notes-kind";
+      kind.textContent = match[1];
+      // Hover previews copy only the block's contents, so the type travels with the label.
+      kind.dataset.type = match[1].split(/\s/)[0].toLowerCase();
+      label.append(kind);
+      if (match[2]) {
+        const name = document.createElement("span");
+        name.className = "notes-name";
+        name.textContent = match[2];
+        label.append(name);
+      }
+    });
+  };
+  formatTheoremLabels(content);
+
+  // Tag each side note by what it adds: a reason, an example, or a remark.
+  content.querySelectorAll(".callout .callout-title-container").forEach((title) => {
+    const text = [...title.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!text) return;
+    let type = "Note";
+    if (/^\s*Why\b/.test(text.textContent)) type = "Reason";
+    if (/^\s*Example\b/.test(text.textContent)) {
+      type = "Example";
+      text.textContent = text.textContent.replace(/^\s*Example:?\s*/, "");
+    }
+    const tag = document.createElement("span");
+    tag.className = "notes-tag";
+    tag.textContent = type;
+    title.insertBefore(tag, text);
+    const callout = title.closest(".callout");
+    callout.dataset.noteType = type.toLowerCase();
+    callout.removeAttribute("title");
+  });
+
+  // The frame sits on a wrapper so a wide table scrolls inside it.
+  content.querySelectorAll("table").forEach((table) => {
+    const frame = document.createElement("div");
+    frame.className = "notes-table";
+    table.before(frame);
+    frame.append(table);
+  });
+
+  // A list with nothing but links reads as a reference list, with each title split at its colon.
+  content.querySelectorAll("section ul").forEach((list) => {
+    if (list.closest(".theorem, .callout, .supplementary-notes")) return;
+    const rows = [...list.children];
+    const onlyLinks = rows.length > 0 && rows.every((row) => {
+      const copy = row.cloneNode(true);
+      const hasLink = copy.querySelector("a");
+      copy.querySelectorAll("a").forEach((link) => link.remove());
+      return hasLink && /^[\s()[\],;:.]*$/.test(copy.textContent);
+    });
+    if (!onlyLinks) return;
+    list.classList.add("notes-link-list");
+    rows.forEach((row) => {
+      const link = row.querySelector("a");
+      const parts = link.textContent.match(/^(.{2,40}?):\s+(.+)$/);
+      if (!parts || link.children.length) return;
+      link.textContent = "";
+      const name = document.createElement("span");
+      name.className = "notes-link-name";
+      name.textContent = parts[1];
+      const description = document.createElement("span");
+      description.className = "notes-link-description";
+      description.textContent = parts[2];
+      link.append(name, description);
+    });
+  });
+
+  // Keep trailing punctuation attached to inline math so it never wraps onto its own line.
+  content.querySelectorAll(".math.inline").forEach((math) => {
+    const next = math.nextSibling;
+    if (!next || next.nodeType !== 3) return;
+    const match = next.nodeValue.match(/^([.,;:!?)\]]+)/);
+    if (!match) return;
+    const group = document.createElement("span");
+    group.className = "notes-math-punct";
+    math.before(group);
+    group.append(math, match[1]);
+    next.nodeValue = next.nodeValue.slice(match[1].length);
+  });
+
+  setupReview(content);
+
+  // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
+  if (window.tippy) {
+    const pageCache = new Map();
+    const fetchPage = (url) => {
+      if (!pageCache.has(url)) {
+        pageCache.set(
+          url,
+          fetch(url)
+            .then((res) => (res.ok ? res.text() : ""))
+            .then((html) => (html ? new DOMParser().parseFromString(html, "text/html") : null))
+            .catch(() => null)
+        );
+      }
+      return pageCache.get(url);
+    };
+
+    const previewCache = new Map();
+    const loadPreview = async (pageUrl, id) => {
+      const key = `${pageUrl}#${id}`;
+      if (previewCache.has(key)) return previewCache.get(key);
+      const doc = await fetchPage(pageUrl);
+      const target = doc?.getElementById(id);
+      if (!target) return null;
+      const clone = target.cloneNode(true);
+      clone.querySelectorAll("a.anchorjs-link").forEach((el) => el.remove());
+      clone.querySelectorAll('a[href^="#"]').forEach((a) => {
+        a.setAttribute("href", pageUrl + a.getAttribute("href"));
+      });
+      formatTheoremLabels(clone);
+      const wrapper = document.createElement("div");
+      while (clone.firstChild) wrapper.append(clone.firstChild);
+      if (window.MathJax?.typesetPromise) {
+        await window.MathJax.typesetPromise([wrapper]);
+      } else if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(wrapper);
+      }
+      previewCache.set(key, wrapper);
+      return wrapper;
+    };
+
+    content.querySelectorAll('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)').forEach((link) => {
+      let parsed;
+      try {
+        parsed = new URL(link.getAttribute("href"), window.location.href);
+      } catch {
+        return;
+      }
+      const id = parsed.hash.replace(/^#/, "");
+      if (!id || parsed.origin !== window.location.origin || parsed.pathname === window.location.pathname) return;
+      if (!/^(thm|def|cor|lem|prp|exr|exm)-/.test(id)) return;
+      const pageUrl = `${parsed.origin}${parsed.pathname}`;
+      window.tippy(link, {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: () => link.parentElement,
+        interactive: true,
+        interactiveBorder: 10,
+        theme: "quarto",
+        placement: "bottom-start",
+        content: "Loading…",
+        onShow(instance) {
+          const key = `${pageUrl}#${id}`;
+          if (previewCache.has(key)) {
+            instance.setContent(previewCache.get(key));
+            return;
+          }
+          loadPreview(pageUrl, id).then((node) => {
+            if (node) instance.setContent(node);
+            else instance.hide();
+          });
+        },
+      });
+    });
+  }
+
+  // Mark each pseudocode function signature.
+  content.querySelectorAll("pre code > span").forEach((line) => {
+    if (/^(?!(?:for|if|while)\b)\S.*\):\s*$/.test(line.textContent)) line.classList.add("notes-code-head");
+  });
+
+  // Opening a section in the sidebar closes its siblings, so the list stays short.
+  document.getElementById("quarto-sidebar")?.addEventListener("show.bs.collapse", (event) => {
+    const item = event.target.parentElement;
+    [...item.parentElement.children].forEach((sibling) => {
+      const section = sibling === item ? null : sibling.querySelector(":scope > .collapse.show");
+      if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
+    });
+  });
+
+  // Reading progress along the top of the window.
+  const bar = document.createElement("div");
+  bar.className = "notes-progress";
+  bar.setAttribute("aria-hidden", "true");
+  document.body.append(bar);
+  let pending = false;
+  const update = () => {
+    pending = false;
+    const range = document.documentElement.scrollHeight - window.innerHeight;
+    bar.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
+  };
+  const schedule = () => {
+    if (!pending) {
+      pending = true;
+      requestAnimationFrame(update);
+    }
+  };
+  window.addEventListener("scroll", schedule, { passive: true });
+  window.addEventListener("resize", schedule);
+  update();
+})();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const toggle = window.document.createElement('button');
+      toggle.type = "button";
+      toggle.setAttribute("role", "switch");
+      toggle.setAttribute("aria-checked", "false");
+      toggle.classList.add('top-right');
+      toggle.classList.add('quarto-color-scheme-toggle');
+      toggle.setAttribute("aria-label", "Toggle dark mode");
+      toggle.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      toggle.appendChild(i);
+      // Put the toggle in a landmark of its own, so that landmark navigation
+      // can reach it.
+      //
+      // The container is always a fresh direct child of body, and the toggle is
+      // never moved into page furniture that the theme or the author controls.
+      // The toggle is positioned against the page, so any ancestor that
+      // establishes a containing block captures it: a positioned element or a
+      // grid for position: absolute, and transform, filter, will-change or
+      // contain for position: fixed. A direct child of body has none of these
+      // to inherit, and the shift when one appears is silent and visual.
+      //
+      // ARIA says a document should have at most one banner, and axe reports a
+      // duplicate whether or not the banners carry distinct labels. So use a
+      // header when the page has no banner yet, and a named region otherwise.
+      //
+      // A header is a banner wherever it sits, unless it is inside sectioning
+      // content, so this cannot just look at the children of body: a custom
+      // page layout wraps the title block header in a plain div. An explicit
+      // role="banner" always counts.
+      const sectioning = 'article, aside, main, nav, section, [role="article"], [role="complementary"], [role="main"], [role="navigation"], [role="region"]';
+      const hasBanner = Array.from(
+        window.document.querySelectorAll('header:not([role]), [role="banner"]')
+      ).some(function(el) {
+        return el.hasAttribute("role") || el.closest(sectioning) === null;
+      });
+      const container = window.document.createElement(hasBanner ? "div" : "header");
+      if (hasBanner) {
+        container.setAttribute("role", "region");
+        container.setAttribute("aria-label", "Toggle dark mode");
+      }
+      container.classList.add('quarto-color-scheme-toggle-container');
+      container.appendChild(toggle);
+      window.document.body.appendChild(container);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/bobby50792\.com");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="../../../content/notes/advanced-computer-graphics/9.html" class="pagination-link" aria-label="Simulation I">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Simulation I</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../../../content/notes/artificial-intelligence/index.html" class="pagination-link" aria-label="Artificial Intelligence">
+        <span class="nav-page-text">Artificial Intelligence</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+
+
+
+
+</body></html>
