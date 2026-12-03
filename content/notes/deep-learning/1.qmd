@@ -1,332 +1,277 @@
 ---
-title: "Supervised Learning"
-description: "Classification, backpropagation, regularization, convolutional networks, and optimization methods."
+title: "Neural Networks and Backpropagation"
+description: "What makes deep learning different, a short history from the McCulloch–Pitts neuron to large models, perceptrons and the XOR problem, logistic regression and softmax classification, multilayer perceptrons, backpropagation, and activation functions."
 page-layout: article
 search: true
 number-offset: [1]
 
 crossref:
-  chapters: true      
-
+  chapters: true
 ---
 
-## Classification
+Deep learning is machine learning with neural networks that learn their own features from raw data. This chapter builds the basic machinery. It starts with the simplest task, classification. A linear classifier with a smooth output can be trained by gradient descent; stacking such units gives the multilayer perceptron; and **backpropagation** computes all the gradients in one backward sweep. Everything later in these notes, from CNNs to Transformers and diffusion models, is trained with exactly this recipe: a differentiable network, a loss, and gradients.
 
-### Logistic Regression
-::: {#def-dl-1-1 name="Logistic Regression"}
+## What Is Deep Learning?
 
-* $P(y = 1) = f(x; \theta) = \sigma(w^T x + b)$
-* Logistic function (sigmoid function): $\sigma(x) = \frac{1}{1 + e^{-x}}$
-* $err(f(x; \theta), y) = \begin{cases} -\log \sigma(w^T x + b) & y = 1 \\ -\log(1 - \sigma(w^T x + b)) & y = 0 \end{cases}$
-:::
+::: {#def-dl-1-1 name="Representation Learning"}
 
-#### The Gradient Descent Algorithm
+Classical machine learning first hand-designs features $\phi(x)$ and then learns a simple model on top:
 
-* Choose $X^0$
-* $X^{k+1} = X^k - \eta^k \nabla_X f(X^k)^T$
-* Convergence: $|f(X^{k+1}) - f(X^k)| < \epsilon$
+$$
+y=f\bigl(\phi(x);\theta_f\bigr),\qquad\phi\ \text{fixed}.
+$$
 
-### Single-Layer Perceptron
-::: {#def-dl-1-2 name="Single-Layer Perceptron"}
-* Gradient Descent
-    * Initialize $w^0$; $w^{k+1} = w^k - \eta^k \nabla_w L(w)$ until convergence
-* Compute the Gradient
-    * $\nabla_w L(w) = \frac{1}{N} \sum_i \nabla_w \text{err}(f(x^i; w), y^i)$
-    * $y = 1$: $\nabla_w \text{err} = -\nabla_w \log \sigma(w^T x^i) = -\frac{1}{\text{err}} \nabla_w \sigma(w^T x^i)$
-    * $y = 0$: $\nabla_w \text{err} = -\nabla_w \log(1 - \sigma(w^T x + b)) = \frac{1}{\text{err}} \nabla_w \sigma(w^T x^i)$
-* Gradient of Sigmoid neuron
-    * $\sigma(z) = \frac{1}{1 + e^{-z}}$ where $z = w^T x$
-    * $\nabla_{w_i} \sigma(z) = \sigma'(z)x_i \quad \text{and} \quad \nabla_{x_i} \sigma(z) = \sigma'(z)w_i$
-    * $\sigma'(z) = \sigma(z)(1 - \sigma(z))$
+**Deep learning** replaces the hand-designed features with a neural network and learns everything **end to end**:
+
+$$
+y=f\bigl(\mathrm{NN}(x;\theta_{\mathrm{NN}});\theta_f\bigr).
+$$
 
 :::
 
-### Multi-Class Classification
+- This rests on two assumptions: a neural network can approximately represent any function we need, and a good learning algorithm can find suitable weights from data.
+- It changes what an "algorithm" is. A conventional ML pipeline is a short program: data → features → model → output. In deep learning the algorithm is the **network architecture** plus weights fitted to data. Designing the architecture is a central task.
+- The course splits problems into **discriminative** models (learn $X\to Y$, e.g. classification) and **generative** models (learn to produce $X$, possibly given $Y$).
 
-::: {#def-dl-1-3 name="Multi-Class Classification"}
+::: {.callout-note title="A Short History" collapse="true"}
 
-* A multi-class perceptron
-    * $C$ classes, $z = Wx$,
-    * $f(x; W) = \text{softmax}(z), \quad f_c(x; W) = \frac{e^{z_c}}{\sum_{j=1}^C e^{z_j}}$
-* Learning
-    * Given $X = \{(x^i, y^i)\}$, Loss function $L(W) = \frac{1}{N} \sum_i \text{err}(f(x^i; W), y^i)$
-* The error function
-    * The probability of a class $c$ given input $x^i$ is $P(y = c | x^i) = f_c(x^i; W)$
-    * Maximize the log probability of desired class $y^i$
-    * $\text{err}(f(x^i; W), y^i) = -\log f_{y^i}(x^i; W)$
-:::
+| Year | Milestone |
+|---|---|
+| 1943 | McCulloch–Pitts neuron: a Boolean threshold unit $y=\mathbb 1[\sum_ix_i>\theta]$ that can represent any Boolean function |
+| 1949 | Hebbian learning, "cells that fire together wire together": $w_i\leftarrow w_i+\eta x_iy$ |
+| 1958 | Rosenblatt's perceptron: the first learning machine, built in hardware for image recognition |
+| 1969 | Minsky and Papert's *Perceptrons*: a single perceptron cannot compute XOR. Training even small threshold networks is later shown to be NP-complete (Blum and Rivest, 1992). First AI winter |
+| 1986 | Rumelhart, Hinton and Williams: backpropagation in differentiable networks learns useful internal features |
+| 1989–98 | LeCun's convolutional networks read handwritten digits (LeNet), the first commercial use |
+| 2000–15 | Bengio's neural language model (2000) and neural machine translation with attention (2015) |
+| 2012 | The "magic year": deep speech recognition, unsupervised "cat" neurons from YouTube, and AlexNet winning ImageNet by a wide margin |
+| 2014–16 | Deep Q-learning (Atari), AlphaGo beats Lee Sedol |
+| 2020– | GPT-3 (few-shot learning), AlphaFold, ChatGPT (2022), text-to-video, reasoning models (o1, DeepSeek-R1), coding agents |
 
-### Multi-Layer Perception 
-
-::: {.callout-note collapse="true"}
-
-## Backpropagation
-
-* Run forward pass to save all the values and then compute gradients in the reverse order
-* Output layer ($N$):
-    * Directly compute gradients $\frac{\partial L}{\partial y_i^{(N)}}$ and $\frac{\partial L}{\partial z_i^{(N)}} = \frac{\partial L}{\partial y_i^{(N)}} \cdot \frac{\partial y_i^{(N)}}{\partial z_i^{(N)}}$
-* For layer $k = N - 1$ downto 0
-    * $\frac{\partial L}{\partial w_{i,j}^{(k+1)}} = y_i^{(k)} \cdot \frac{\partial L}{\partial z_j^{(k+1)}}$
-    * $\frac{\partial L}{\partial y_i^k} = \sum_j w_{i,j}^{(k+1)} \frac{\partial L}{\partial z_j^{(k+1)}}$
-    * $\frac{\partial L}{\partial z_i^{(k)}} = \frac{\partial L}{\partial y_i^{(k)}} f_k'\left(z_i^{(k)}\right)$
-:::
-
-::: {.callout-note collapse="true"}
-
-## Regularization
-
-* Tricks to stabilize the learning process
-* L2 norm on all the weights.
-* $L(w) = \text{Loss}(w) + \frac{1}{2} \alpha |w|^2$
-* This is also called weight decay
-    * $\nabla_w L = \nabla \text{Loss}(w) + \alpha w$
-:::
-
-## Convolutional Neural Network
-
-::: {#def-dl-1-5 name="Convolutional Neural Network"}
-
-* Input Stage
-    * Raw Image Data: $Y^{(0)} = \text{Image}$ with dimensions $H \times W \times D_0$
-* Feature Extraction Loop (Hidden Layers)
-    * For layer $l = 1$ to $L$:
-        * Convolution Layer (Distributed Scanning): 
-          $$z(l, j, x, y) = \sum_{i=1}^{D_{l-1}} \sum_{x'=1}^{K_l} \sum_{y'=1}^{K_l} w(l, i, j, x', y') \cdot Y(l-1, i, x+x'-1, y+y'-1)$$
-        * Activation Function: $Y(l, j, x, y) = \text{activation}(z(l, j, x, y))$
-        * Max-Pooling Layer (Spatial Downsampling): Spatially reduces feature maps to capture invariant features.
-* Classification Stage (Final MLP)
-    * Flatten the final feature map into a 1D vector.
-    * Output Layer:
-
-      $$
-      Y = \text{softmax}\left( Y(L, :, 1, 1) \dots Y(L, :, W_{\text{final}}, H_{\text{final}}) \right)
-      $$
+Hinton, LeCun and Bengio received the 2018 Turing Award; Hinton shared the 2024 Nobel Prize in Physics. The lesson of this history: most ideas were proposed decades before they worked, and making them work at scale was the hard part.
 
 :::
 
-::: {.callout-note collapse="true"}
+## From Perceptrons to Logistic Regression
 
-## Distributed Scanning
+::: {#def-dl-1-2 name="Perceptron"}
 
-An elegant alternative to the traditional sliding window. Instead of cropping images into separate chunks for MLP processing, it applies a local convolutional kernel uniformly across the entire input tensor. This approach inherently shares weights across different spatial locations and dramatically accelerates grid-like computation.
+A **perceptron** outputs a hard threshold of a weighted sum:
+
+$$
+y(x)=\mathbb 1\Bigl[\sum_iw_ix_i-T>0\Bigr].
+$$
+
+The **perceptron learning rule** updates the weights only when the output is wrong, with $d(x)$ the desired label:
+
+$$
+w\leftarrow w+\eta\bigl(d(x)-y(x)\bigr)x.
+$$
+
 :::
 
-::: {.callout-note collapse="true"}
+- If the data are linearly separable, the perceptron rule converges. A single perceptron can implement AND, OR and NOT, but **not XOR**, whose two classes cannot be separated by one line.
+- **Multilayer perceptrons (MLPs)** fix this. A two-layer network of threshold units can compute any Boolean function, and with real inputs MLPs can carve out arbitrarily complex decision regions: the first layer draws lines, the second intersects them into convex regions, the third unites regions.
+- **Depth matters.** The parity (XOR) of $N$ bits needs $O(2^{N-1})$ units in a two-layer network, and depth-$k$ circuits need size $\exp\bigl(\Omega(N^{1/(k-1)})\bigr)$ (Håstad). A deep network can do it with $O(N)$ units.
+- **The training problem.** With hard thresholds, changing a weight slightly usually changes nothing, so there is no signal about which direction improves the error. Learning becomes a combinatorial search.
 
-## Output Map Dimension
+::: {.callout-note title="Example: XOR with Two Layers" collapse="true"}
 
-The spatial size of a feature map after a convolution operation. Without padding, the map shrinks according to the structural step-size of the scan, defined by the formula: 
-$$\text{Output Size} = \left\lfloor \frac{N - M}{S} \right\rfloor + 1$$
-where $N$ is input size, $M$ is filter size, and $S$ is stride.
+With inputs $x_1,x_2\in\{0,1\}$, take two hidden threshold units and one output unit:
+
+$$
+h_1=\mathbb 1[x_1+x_2-0.5>0]\ (\text{OR}),
+\qquad
+h_2=\mathbb 1[x_1+x_2-1.5>0]\ (\text{AND}),
+\qquad
+y=\mathbb 1[h_1-h_2-0.5>0].
+$$
+
+$y=1$ exactly when at least one input is on but not both: XOR. The hidden layer re-represents the input so that the output problem becomes linearly separable. This is representation learning in miniature, except that here the features were designed by hand.
+
 :::
 
-::: {.callout-note collapse="true"}
+The fix for the training problem is to replace the hard threshold by a **smooth** one, so that the loss becomes a differentiable function of the weights and its gradient points toward improvement.
 
-## Padding
+::: {#def-dl-1-3 name="Logistic Regression"}
 
-The technique of symmetric zero-boundary expansion applied to the edges of input maps before scanning. It resolves the problem of spatial dimensionality shrinking over deep networks, preventing valuable edge information from fading away as the layer depth $L$ grows arbitrarily large.
+For binary labels $y\in\{0,1\}$, **logistic regression** models
+
+$$
+P(y=1\mid x)=\sigma(w^\top x+b),
+\qquad
+\sigma(z)=\frac1{1+e^{-z}},
+$$
+
+and is trained by minimizing the **negative log-likelihood** (binary cross-entropy) over the training set $X=\{(x_i,y_i)\}_{i=1}^N$:
+
+$$
+L(w)=\frac1N\sum_{i=1}^N\Bigl[-y_i\log\sigma(w^\top x_i+b)-(1-y_i)\log\bigl(1-\sigma(w^\top x_i+b)\bigr)\Bigr].
+$$
+
 :::
 
-::: {.callout-note collapse="true"}
+- This is **empirical risk minimization**: the ideal goal is to minimize the expected error $\int\mathrm{err}(f(x;\theta),y(x))P(x)\,\mathrm dx$ over the unknown data distribution; we minimize its average over samples instead. Whether the result works on new data is the question of generalization ([Ch. 12](12.qmd)).
+- $\sigma'(z)=\sigma(z)\bigl(1-\sigma(z)\bigr)$, and the gradient of the loss for one example is simply $\bigl(\sigma(w^\top x+b)-y\bigr)x$: prediction error times input.
+- The logistic loss is convex in $w$, so gradient descent finds the global optimum. Neural networks are **not** convex; deep learning is non-convex optimization with no guarantee of a global optimum, which nevertheless works well in practice ([Ch. 2](2.qmd)).
 
-## Max-Pooling Layer
+::: {#def-dl-1-4 name="Softmax and Cross-Entropy"}
 
-A downsampling operation that extracts the maximum value within localized spatial grids (e.g., $2 \times 2$). It reduces the data footprint to stabilize memory constraints while granting the network local translation invariance against distortions or positional shifts.
+For $C$ classes, a linear layer produces a vector of **logits** $z=Wx\in\mathbb R^C$. The **softmax** turns logits into a probability distribution:
+
+$$
+p_c=\operatorname{softmax}(z)_c=\frac{e^{z_c}}{\sum_{j=1}^Ce^{z_j}}.
+$$
+
+The **cross-entropy** (negative log-likelihood) loss of an example with label $y$ is
+
+$$
+\ell=-\log p_y=-z_y+\log\sum_je^{z_j}.
+$$
+
 :::
 
-### Convex Optimization
+- Softmax is a smooth version of the max (argmax) operator. Adding the same constant to all logits does not change it; implementations subtract $\max_jz_j$ first to avoid overflow.
+- The loss equals the cross-entropy $-\sum_cq_c\log p_c$ between the model's $p$ and the **one-hot** label vector $q=e_y$. With $C=2$ it reduces to logistic regression.
 
-::: {#def-dl-1-6 name="Lipschitz Continuous"}
+::: {#prp-dl-1-1 name="Gradient of Softmax Cross-Entropy"}
 
-* A function $g(x)$ is Lipschitz continuous: $|g(x) - g(y)| \le L|x - y|$
+$$
+\frac{\partial\ell}{\partial z}=p-e_y,
+\qquad
+\frac{\partial\ell}{\partial W}=(p-e_y)\,x^\top.
+$$
 
-* Assumption: a "smooth" convex function $f(x)$
-    * $f(x)$ is convex
-    * Gradient of $f(x)$ is Lipschitz continuous: $|\nabla f(x) - \nabla f(y)| \le L|x - y|$
-    * "Gradient can't change arbitrarily fast"
-        * $\nabla^2 f(x) \le LI$
 :::
 
-::: {#lem-dl-1-1 name="Descent Lemma"}
+::: {.callout-note title="Proof" collapse="true"}
 
-* $f(y) \le f(x) + \nabla f(x)^T(y - x) + \frac{L}{2}|x - y|^2$
+$\partial\ell/\partial z_c=-\mathbb 1[c=y]+e^{z_c}/\sum_je^{z_j}=p_c-\mathbb 1[c=y]$. Since $z_c=\sum_jW_{cj}x_j$, $\partial z_c/\partial W_{cj}=x_j$, and the chain rule gives the outer product.
 
-* A convex quadratic upper bound on $f(x)$
-    * Minimize the upper bound of $y$
-    * $\eta = \frac{1}{L}$ (optimal)
-    * Remark: any $0 < \eta < \frac{2}{L}$, decreases $f(x)$
 :::
 
-::: {.callout-note collapse="true"}
+- The gradient pushes the correct logit up by $1-p_y$ and every other logit down by its own probability. Once the model is confident and correct, the gradient vanishes.
 
-## Convergence Rate with Constant Learning Rate $\eta = \frac{1}{L}$
+## Gradient Descent
 
-* Convergence Rate with constant learning rate $\eta = \frac{1}{L}$
-    * $X^{k+1} = X^k - \frac{1}{L}\nabla_X f(X^k)$
-    * $f(X^{k+1}) \le f(X^k) - \frac{1}{2L}|\nabla f(X^k)|^2$ (decent lemma)
-    * $|\nabla f(X^k)|^2 \le 2L\left(f(X^k) - f(X^{k+1})\right)$ (progress bound)
-    * $k \min_{i=0\dots k} \left\{ |\nabla f(X^i)|^2 \right\} \le 2L\left(f(X^0) - f(X^*)\right)$
-* For $X^k$ with $|\nabla f(X^k)|^2 \le \epsilon$
-    * $k = O\left(\frac{1}{\epsilon}\right)$, a sublinear convergence rate
+::: {#def-dl-1-5 name="Gradient Descent"}
+
+To minimize a differentiable loss $L(\theta)$, start from $\theta^{(0)}$ and repeat
+
+$$
+\theta^{(k+1)}=\theta^{(k)}-\eta_k\nabla L\bigl(\theta^{(k)}\bigr)
+$$
+
+until the change in $L$ is below a tolerance. The step size $\eta_k$ is the **learning rate**.
+
 :::
 
-::: {.callout-note collapse="true"}
+- The gradient points in the direction of steepest increase and is perpendicular to the level sets, so $-\nabla L$ is the locally best direction.
+- At a stationary point $\nabla L=0$; it is a local minimum if the Hessian $\nabla^2L$ is positive definite. Gradient descent may also stop near saddle points or poor local minima.
+- **Learning rate:** too small is safe but slow; too large oscillates or diverges. How to choose it, and better optimizers, are the topic of [Ch. 2](2.qmd).
 
-## Strongly Convex Functions
+::: {.callout-note title="Example: Learning Rate on a Quadratic" collapse="true"}
 
- * Strongly convexity (for some $\mu > 0$)
-    * $f(y) \ge f(x) + \nabla f(x)^T(y - x) + \frac{\mu}{2}|y - x|^2$
-    * A quadratic lower bound!
-* Better rate for $L$-smooth strongly convex function
-    * $LI \succeq \nabla^2 f(x) \succ 0$
-    * For $f(X^k) - f^* \le \epsilon$, we have $k = O\left(\log \frac{1}{\epsilon}\right)$
+Minimize $f(x_1,x_2)=x_1^2+x_1x_2+4x_2^2$ from $(3,3)$. The Hessian is $\begin{bmatrix}2&1\\1&8\end{bmatrix}$ with eigenvalues $5\pm\sqrt{10}\approx1.84$ and $8.16$. Along each eigenvector, gradient descent multiplies the error by $1-\eta\lambda$ per step, so it converges iff $|1-\eta\lambda|<1$ for both:
+
+$$
+\eta<\frac{2}{\lambda_{\max}}\approx0.245.
+$$
+
+At $\eta=0.2$ the steep direction oscillates (factor $-0.63$) while the flat direction crawls (factor $0.63$); at $\eta=0.25$ the steep direction diverges. One learning rate must serve all directions, which is the root of most optimization difficulties.
+
 :::
 
-::: {.callout-note collapse="true"}
+## Multilayer Perceptrons and Backpropagation
 
-## Second-Order Optimization
+::: {#def-dl-1-6 name="Multilayer Perceptron"}
 
-* Second-order optimization
-    * $X^{k+1} = X^k - \eta^k \nabla^2 f(X^k)^{-1}\nabla f(X^k)$
-* Convergence Rate (with $\eta^k = 1$ near optimum $X^*$)
-    * Under $\mu$-strong convexity and $C^3$ smoothness, the error $e_k = \|X^k - X^*\|$ satisfies:
-      $$\|X^{k+1} - X^*\| \le M \|X^k - X^*\|^2 \quad \text{where } M = \frac{\| \nabla^3 f(\xi) \|}{2\mu}$$
-    * For $f(X^k) - f^* \le \epsilon$, the iteration complexity is a blazing fast $k = O\left(\log \log \frac{1}{\epsilon}\right)$.
+An $N$-layer **multilayer perceptron** (fully connected feedforward network) computes, from $a^{(0)}=x$,
+
+$$
+z^{(l)}=W^{(l)}a^{(l-1)}+b^{(l)},
+\qquad
+a^{(l)}=\phi\bigl(z^{(l)}\bigr),
+\qquad l=1,\ldots,N,
+$$
+
+with an elementwise nonlinear **activation** $\phi$, and a final softmax for classification. The parameters are all weights $W^{(l)}$ and biases $b^{(l)}$.
+
 :::
 
-::: {.callout-note collapse="true"}
+- Without the nonlinearity, the layers would collapse into a single linear map. With it, an MLP is a **universal approximator**: one wide enough hidden layer can approximate any continuous function on a compact set.
+- **What an MLP learns.** A neuron $\phi(w^\top a)$ fires when its input correlates with $w$: weights act as pattern detectors ("filters"), and layers build a cascade from low-level to high-level features.
 
-## Accelerated Methods
+::: {#thm-dl-1-1 name="Backpropagation"}
 
-* Gradient Descent with Momentum (Polyak's Heavy-ball Method)
-    * $X^{k+1} = X^k - \eta \nabla f(X^k) + \beta(X^k - X^{k-1})$
+Let $\ell$ be the loss of one example and define the error at layer $l$ as $\delta^{(l)}=\partial\ell/\partial z^{(l)}$. Then
 
-* Nesterov's Accelerated Gradient Descent (NAG)
-    * $X^{k+1} = X^k - \eta \nabla f\left(X^k + \beta(X^k - X^{k-1})\right) + \beta(X^k - X^{k-1})$
+$$
+\delta^{(l)}=\Bigl(\bigl(W^{(l+1)}\bigr)^\top\delta^{(l+1)}\Bigr)\odot\phi'\bigl(z^{(l)}\bigr),
+\qquad
+\frac{\partial\ell}{\partial W^{(l)}}=\delta^{(l)}\bigl(a^{(l-1)}\bigr)^\top,
+\qquad
+\frac{\partial\ell}{\partial b^{(l)}}=\delta^{(l)},
+$$
+
+starting from the output layer (for softmax cross-entropy, $\delta^{(N)}=p-e_y$). One forward pass storing all $z^{(l)},a^{(l)}$ followed by one backward pass computes every gradient, at a cost comparable to the forward pass.
+
 :::
 
-::: {#def-dl-1-7 name="Stochastic Gradient Descent"}
+::: {.callout-note title="Derivation" collapse="true"}
 
-* Stochastic Gradient Descent (SGD)
-    * Given training data $\mathcal{X} = \{(x^i, y^i)\}$
-    * Random sample a data point $(x^j, y^j) \in \mathcal{X}$
-    * Incremental update: $\theta^{k+1} \leftarrow \theta^k - \eta^k \nabla L_j(\theta^k)$
+$z^{(l)}$ influences the loss only through $z^{(l+1)}=W^{(l+1)}\phi(z^{(l)})+b^{(l+1)}$. By the multivariate chain rule, summing over all paths,
+
+$$
+\frac{\partial\ell}{\partial z^{(l)}_i}
+=\sum_j\frac{\partial\ell}{\partial z^{(l+1)}_j}\frac{\partial z^{(l+1)}_j}{\partial z^{(l)}_i}
+=\sum_j\delta^{(l+1)}_jW^{(l+1)}_{ji}\,\phi'\bigl(z^{(l)}_i\bigr).
+$$
+
+For the weights, $z^{(l)}_i=\sum_jW^{(l)}_{ij}a^{(l-1)}_j+b^{(l)}_i$, so $\partial\ell/\partial W^{(l)}_{ij}=\delta^{(l)}_ia^{(l-1)}_j$.
+
+The forward pass must store the intermediate values because the backward formulas need $a^{(l-1)}$ and $\phi'(z^{(l)})$. Computing each gradient separately by the chain rule would repeat the same products over and over; backpropagation is dynamic programming over the computational graph, reusing $\delta^{(l+1)}$ for all of layer $l$.
+
 :::
 
-::: {.callout-note collapse="true"}
+- Backpropagation is a special case of **reverse-mode automatic differentiation**, which applies to any computational graph built from differentiable operations. Frameworks such as PyTorch record the graph during the forward pass and run this recursion automatically.
+- **Shared parameters.** If one parameter is used on several edges $S$ (as in convolutions and RNNs), its gradient is the sum of the gradients over those edges: $\nabla_w\ell=\sum_{e\in S}\nabla_{w_e}\ell$.
+- **Mini-batches.** For a batch, the gradient is the average of the per-example gradients; in matrix form the outer products become $\Delta^{(l)}(A^{(l-1)})^\top$.
 
-## Convergence of SGD
+### Activation Functions
 
-* Convergence Condition
-    * A diminishing learning rate: $\sum_k \eta^k = \infty$ and $\sum_k (\eta^k)^2 < \infty$
-    * Typical usage: $\eta^k \propto \frac{1}{k}$
-    * Why wouldn't a constant learning rate work?
-* Convergence Rate (ML Course Recap.)
-    * Convex function: $\mathbb{E}[f(X^k)] - f^* = O\left(\frac{1}{\sqrt{k}}\right)$ (no improvement w. $L$-smooth)
-    * Strongly convex function: $\mathbb{E}[f(X^k)] - f^* = O\left(\frac{1}{k}\right)$
+The error signal $\delta^{(l)}$ is multiplied by $\phi'(z)$ at every layer. In a deep network these factors multiply, so the choice of $\phi$ decides whether gradients survive.
+
+| Activation | Formula | Notes |
+|---|---|---|
+| Sigmoid | $\sigma(z)=1/(1+e^{-z})$ | probabilistic meaning, but outputs always positive and $\sigma'\le\frac14$: gradients **vanish** across layers, and saturate for large $|z|$ |
+| Tanh | $\tanh z=\dfrac{e^{2z}-1}{e^{2z}+1}$ | zero-centered, $\tanh'(0)=1$, still saturates |
+| ReLU | $\max(0,z)$ | derivative $1$ for $z>0$: no vanishing on the active side; cheap. Units can "die" if always negative |
+| Leaky ReLU, ELU, GELU, ... | small slope or smooth curve for $z<0$ | keep a gradient for negative inputs |
+
+::: {#def-dl-1-7 name="Subgradient"}
+
+For a convex function $f$, a vector $g$ is a **subgradient** at $x$ if $f(y)\ge f(x)+g^\top(y-x)$ for all $y$. At points where $f$ is differentiable the gradient is the only subgradient; at kinks there are many.
+
 :::
 
-::: {.callout-note collapse="true"}
+- ReLU is **not differentiable** at $z=0$; any value in $[0,1]$ is a subgradient there, and frameworks simply use $0$. This never matters in practice.
+- For $f(x)=\max(x_1,\ldots,x_n)$, the unit vector $e_{i^*}$ with $i^*=\arg\max_ix_i$ is a subgradient. Backpropagation through a max (as in max-pooling, [Ch. 3](3.qmd)) sends the whole gradient to the winning input.
 
-## Mini-Batch Gradient Descent
+### Practical Advice
 
-* Mini-batches!
-    * We choose a random subset of indices $I_j \subset \{1, \dots, N\}$ and $|I_j| = b$ (batch-size)
-    * $\mathcal{X} = \{(x^i, y^i) : i \in I_j\}$: a mini-batch of training data
-    * $L_{I_j}(\theta) = \frac{1}{b}\sum_{i \in I_j} L_i(\theta)$ estimate the gradient over a mini-batch
-    * $\theta^{k+1} = \theta^k - \eta^k \nabla L_{I_j}(\theta^k)$
-* Mini-batch gradient is still an unbiased estimate of the gradient
-    * Reduce the variance by $\frac{1}{b}$
-:::
-
-### Advanced Neural Network Training Regimes & Tricks
-
-#### Regularization & Anti-Overfitting
-
-* Overfitting!
-    * Neural networks are universal functions
-    * Overfitted responses facilitated by large weights $\rightarrow$ Weight Decay (L2-norm)
-* Dropout
-    * Training: for each input, at each iteration, randomly "turn off" each neuron with a probability $1 - \alpha$
-        * In practice, we change a neuron to 0 by sampling a Bernoulli variable with prob. $1 - \alpha$
-        * Random "turn-off" prevent overfitting to particular neurons or weights
-        * **Gradient only propagated from non-zero neurons**
-* Early Stopping
-    * Continue training may lead to training data overfitting
-    * Track performance on a held-out validation set
-
-#### Data Preparation & Augmentation
-
-* Data Preparation and Augmentation
-    * Subtract the mean activity over the training set from each pixel
-    * Crop $224 \times 224$ patches (and their horizontal reflections.)
-    * At test time, average the predictions on the 10 patches (ensemble)
-    * Change the intensity of RGB channels, add PCA components
-      $$[I_R, I_G, I_B] += \alpha[P_R, P_G, P_B][\lambda_R, \lambda_G, \lambda_B]^T, \quad \alpha \sim N(0, 0.1)$$
-
-#### Network Initialization & Stable Design
-
-* Initialization
-    * Zero initialization makes all neurons learn the same pattern $\rightarrow$ random init
-    * A too-large initialization leads to exploding gradients $\rightarrow$ small init
-* Design Principle
-    * Zero activation mean $\rightarrow$ value at 0 (softsign, tanh) or large gradient (sigmoid)
-    * Activation variance remains same across layers $\rightarrow$ prevent gradient vanishing/explosion
-* Gradient Clipping
-    * The loss can occasionally lead to a steep decent
-    * This can result in immediate instability
-    * If $\nabla\theta_i > 5$, then set $\nabla\theta_i$ to 5. (you can also scale the norm of $|\nabla\theta|$)
-
-#### Normalization Techniques
-
-* The problem of covariance shift
-    * Assumption: mini-batches share a similar data distribution
-    * Reality: each minibatch may have a different distribution
-    * Solution: make each batch same mean and standard deviation for training
-* Batch Normalization
-    * BatchNorm Layer
-        * $u_i$ : scaled activations with zero-mean and unit std dev
-        * $\hat{z}_i = \gamma u_i + \beta$ : Then shift to a proper location, $\gamma, \beta$ are parameters
-* Layer Normalization
-    * LayerNorm layer
-        * Scales the mean and std-dev of a hidden layer
-        * $$h^t = f\left[ \frac{g}{\sigma^t} \odot (a^t - \mu^t) + b \right], \quad \mu^t = \frac{1}{H}\sum_{i=1}^H a_i^t, \quad \sigma^t = \sqrt{\frac{1}{H}\sum_{i=1}^H (a_i^t - \mu^t)^2}$$
-* Group cream
-    * GroupNorm
-        * Batch-independent, improve BatchNorm for small batch size
-
-### Residual Network
-
-::: {#def-dl-1-8 name="Residual Connection"}
-
-* Residual Connection
-    * $z = \sigma\left(f(x) + x\right)$
-* Justification from the paper
-    * A trivial solution with good precondition for arbitrarily deep network
-        * $W^{(k)} = I$
-    * Hypothesis: hard to learn identity but easy to learn zero
-    * Solution: fit the residual function $H(x) = f(x) - x$
-:::
+- **Width and depth.** Give low layers enough neurons to capture the important low-level features. Deeper networks are more expressive but harder to train, because gradients are products over layers; the remedies (initialization, normalization, residual connections) are in [Ch. 3](3.qmd).
+- **Weight decay.** Adding $\frac\alpha2\|w\|^2$ to the loss adds $\alpha w$ to the gradient, shrinking weights each step. It discourages the large weights that overfitted networks need.
+- **Tuning.** Watch training and validation loss; start by making the network fit (even overfit) the training data, then regularize. Interactive tools such as the TensorFlow Playground are useful for building intuition.
 
 ## Supplementary Notes {.supplementary-notes}
 
 ### Key Results
 
-- @lem-dl-1-1: A smooth function has a convex quadratic upper bound, which gradient descent minimizes.
-- @def-dl-1-6: Lipschitz continuity bounds how fast the gradient changes.
-- @def-dl-1-7: SGD replaces the full gradient with one from a sampled data point.
-- @def-dl-1-8: A residual connection computes $z=\sigma(f(x)+x)$.
-
-### Extensions
-
-::: {#thm-1 name="Strong Convexity Inequality"}
-
-Let $f: \mathbb{R}^d \to \mathbb{R}$ be a differentiable, $\mu$-strongly-convex function. Then for any $x, y \in \mathbb{R}^d$:
-$$\langle\nabla f(x) - \nabla f(y), x - y\rangle \ge \mu\|x - y\|^2$$
-:::
-
-::: {#thm-2 name="Co-Coercivity of Smooth Convex Functions"}
-
-Let $f: \mathbb{R}^d \to \mathbb{R}$ be a differentiable, $L$-smooth convex function. Then for any $x, y \in \mathbb{R}^d$:
-$$\langle\nabla f(x) - \nabla f(y), x - y\rangle \ge \frac{1}{L}\|\nabla f(x) - \nabla f(y)\|^2$$
-:::
+- @def-dl-1-1: deep learning learns features end to end, $y=f(\mathrm{NN}(x;\theta))$.
+- @def-dl-1-2: perceptron $y=\mathbb 1[w^\top x>T]$; cannot represent XOR; MLPs can.
+- @def-dl-1-3: logistic regression $P(y=1|x)=\sigma(w^\top x+b)$, gradient $(\sigma-y)x$.
+- @def-dl-1-4: softmax $p_c=e^{z_c}/\sum_je^{z_j}$, loss $-\log p_y$; @prp-dl-1-1: $\nabla_z\ell=p-e_y$.
+- @def-dl-1-5: gradient descent $\theta\leftarrow\theta-\eta\nabla L$.
+- @thm-dl-1-1: $\delta^{(l)}=((W^{(l+1)})^\top\delta^{(l+1)})\odot\phi'(z^{(l)})$, $\nabla_{W^{(l)}}\ell=\delta^{(l)}(a^{(l-1)})^\top$.
+- @def-dl-1-7: ReLU is not differentiable at $0$; use a subgradient.

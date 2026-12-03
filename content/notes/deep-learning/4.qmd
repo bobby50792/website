@@ -1,459 +1,289 @@
 ---
-title: "Normalizing Flow & Variational Autoencoder"
-description: "Normalizing flows, variational autoencoders, the evidence lower bound, and hierarchical VAEs."
+title: "Energy-Based Models"
+description: "Generative modeling with energies: Hopfield networks as associative memories, Boltzmann machines and restricted Boltzmann machines, maximum-likelihood training with positive and negative phases, contrastive divergence, and sampling by importance sampling, Metropolis–Hastings, Gibbs sampling, and Langevin dynamics."
 page-layout: article
 search: true
 number-offset: [4]
 
 crossref:
-  chapters: true      
-
+  chapters: true
 ---
 
-## Normalizing Flow
+The previous chapters learned discriminative models $P(y\mid x)$. A **generative model** learns the distribution of the data itself, $P(x)$ (or $P(x\mid y)$), so it can produce new samples: generate a cat, complete a half-erased image, or classify through Bayes' rule. Chapters 4–7 present four ways to build one. This chapter covers the oldest and most flexible: assign every configuration an **energy**, and make low energy mean high probability. Any function can serve as the energy, but the normalizing constant becomes intractable, and **sampling** becomes the central difficulty, both for generating and for training.
 
-::: {#def-dl-4-1 name="Normalizing Flows Formulation"}
+## Hopfield Networks
 
-* Generative Models
-    * Generator: transform a simple distribution to the data distribution
-    * Generation: sample $z_0 \sim \pi(z)$, $x = G(z_0)$
-* Change Variables
-    * For invertible neural networks, the change of variable formula:
-      $$p(x) = \pi(z) \left| \det(J_{G^{-1}}(x)) \right|, \quad z = G^{-1}(x)$$
-    * $J_{G^{-1}}$: Jacobian matrix of $G^{-1}$
-    * Intuition:
-      $$p(x')\Delta x = \pi(z')\Delta z \implies p(x') = \pi(z')\frac{\Delta z}{\Delta x} \implies p(x') = \pi(z')\left|\frac{dz}{dx}\right|$$
-* Normalizing Flows
-    * Loss function:
-      $$\log p(x) = \log \pi(G^{-1}(x)) + \log \left| \det(J_{G^{-1}}(x)) \right|$$
-    * Decompose $G$ into the decomposition of many sub-net:
-      $$z_K = f_{\theta^K} \circ f_{\theta^{K-1}} \circ \dots \circ f_{\theta^1}(z_0)$$
-    * Chain rule (given $\left|\det(J_{G^{-1}})\right| = 1/\left|\det(J_G)\right|$):
-      $$\log p(z_K) = \log \pi(z_0) - \sum_{k=1}^K \log \left| \det\left(\frac{\partial f_{\theta^k}}{\partial z_k}\right) \right|$$
-:::
+::: {#def-dl-4-1 name="Hopfield Network"}
 
-::: {#def-dl-4-2 name="Coupling Layers Formulation"}
+A **Hopfield network** has $N$ binary neurons $y_i\in\{-1,+1\}$, every pair connected by a **symmetric** weight $w_{ij}=w_{ji}$ (with $w_{ii}=0$) and biases $b_i$. Each neuron feels the local **field** $z_i=\sum_{j\neq i}w_{ij}y_j+b_i$. The network evolves by flipping any neuron whose sign disagrees with its field,
 
-* Coupling Layers
-    * $f(x) = \begin{bmatrix} x^A \\ \hat{f}(x^B \mid \theta(x^A)) \end{bmatrix}$
-    * Jacobian
-      $$J_f = \begin{bmatrix} I & 0 \\ \partial\hat{f}(x^B \mid \theta(x^A)) / \partial x^A & J_{\hat{f}} \end{bmatrix}$$
-    * Determinant
-      $$\det(J_f) = \det(J_{\hat{f}})$$
-* Coupling Layers
-    * $\theta(x^A)$ can be arbitrary network
-    * Splitting is important for the expressivity of the invertible net.
-    * Coupling Transform
-        * Linear [NICE, Dinh et al. 2014]
-          $$\hat{f}(x \mid t) = x + t$$
-        * Affine [RealNVP, Dinh et al. 2016]
-          $$\hat{f}(x \mid s, t) = s \odot x + t$$
-:::
+$$
+y_i\leftarrow-y_i\quad\text{if}\quad y_iz_i<0,
+$$
 
-::: {#def-dl-4-3 name="Glow (Kingma & Dhariwal, NeurIPS 2018) Formulation"}
+until no neuron flips. Its **energy** is
 
-* Glow
-    * Input $h: c \times h \times w$, $W: c \times c$, Output: $c \times h \times w$
-      $$\log \left| \det \left( \frac{d \text{ conv2D}(h; W)}{d h} \right) \right| = h \cdot w \cdot \log |\det(W)|$$
-    * Compute $|\det(W)|$: $\mathcal{O}(c^3)$ (Vs. complexity of conv $\mathcal{O}(hwc^2)$)
-    * Reparametrize $W$ in LU decomposition
-      $$W = P L (U + \text{diag}(s))$$
-      $$\log |\det(W)| = \text{sum}(\log |s|)$$
-    * Components of LU decomposition:
-        * $P$ (fixed): Permutation matrix
-        * $L$: A lower triangular matrix with diagonal elements equal to 1.
-        * $U$: An upper triangular matrix with diagonal elements equal to 0.
-    * complexity: $\mathcal{O}(c)$
-:::
-
-::: {#def-dl-4-4 name="Continuous-Time Normalizing Flows & Neural ODE Formulation"}
-
-* Continuous-time Normalizing Flows
-    * Neural ODE
-      $$\frac{dz(t)}{dt} = f(z(t), t, \theta)$$
-      $$\text{forward: } z(t_1) = z(t_0) + \int_{t_0}^{t_1} f(z(t), t, \theta) \quad (\text{discretization} = \text{ResNet})$$
-      $$\text{reverse: } z(t_0) = z(t_1) + \int_{t_1}^{t_0} f(z(t), t, \theta)$$
-    * Flow map of an ODE is always invertible.
-    * Instantaneous Change of Variables
-      $$\frac{d\log p(z(t))}{dt} = -\text{Tr}\left(\frac{df}{dz(t)}\right) = -\text{div}(f)$$
-* Continuous-time Normalizing Flows
-    * Loss
-      $$L(z(t)) = -\log p(z(t)) = -\log p(z(0)) + \int_{0}^{t} \text{Tr}\left(\frac{df}{dz(t)}\right)$$
-      $$\underbrace{\begin{bmatrix} z_0 \\ \log p(\mathbf{x}) - \log p_{z_0}(\mathbf{z}_0) \end{bmatrix}}_{\text{solutions}} = \int_{t_1}^{t_0} \underbrace{\begin{bmatrix} f(\mathbf{z}(t), t; \theta) \\ -\text{Tr}\left(\frac{\partial f}{\partial\mathbf{z}(t)}\right) \end{bmatrix}}_{\text{dynamics}} dt, \quad \underbrace{\begin{bmatrix} \mathbf{z}(t_1) \\ \log p(\mathbf{x}) - \log p(\mathbf{z}(t_1)) \end{bmatrix} = \begin{bmatrix} \mathbf{x} \\ 0 \end{bmatrix}}_{\text{initial values}}$$
-    * Dynamics of adjoint $\mathbf{a}(t) = \partial L / \partial\mathbf{z}(t)$
-      $$\frac{d\mathbf{a}(t)}{dt} = -\mathbf{a}(t)^T \frac{\partial f(\mathbf{z}(t), t, \theta)}{\partial\mathbf{z}}$$
-      $$\frac{dL}{d\theta} = -\int_{t_1}^{t_0} \left(\frac{\partial L}{\partial\mathbf{z}(t)}\right)^T \frac{\partial f(\mathbf{z}(t), t; \theta)}{\partial\theta} dt$$
-:::
-
-## Variational Autoencoders
-
-::: {#def-dl-4-5 name="Gaussian Mixture Model"}
-
-* Gaussian Mixture Model
-    * $z$: latent variable
-    * If $z$ can only take finite number of values, e.g.
-      $$p(z = i) = \pi_i, \quad i = 1, 2, \dots, N.$$
-    * and $p(x \mid z)$ is Gaussian, then
-      $$p(x) = \sum_{i=1}^N \pi_i \mathcal{N}(\mu_i, \Sigma_i)$$
-    * Gaussian Mixture Model (Generalized K-means with soft assignments)
-* Recaps: K-means
-    * K-means solves the following problem alternatively
-      $$\min_{\gamma_{ij} \in S, c_j} \frac{1}{2N} \sum_{ij} \gamma_{ij} \|x_i - c_j\|_2^2$$
-    * K-means Clustering Algorithm
-        * Input: $\mathcal{D} = \{x_i\}_{i=1}^N$, $x_i \in \mathbb{R}^d$, K (number of clusters)
-        * Initialize: $C = (c_1, c_2, \dots, c_K)$.
-        * Iterate Until Converge:
-            * Update $\gamma$: 
-              $$\gamma_{ij} = \begin{cases} 1 & \text{if } j = \text{argmin}_k \|x_i - c_k\|_2^2 \\ 0 & \text{else} \end{cases}$$
-            * Update $C$: 
-              $$c_j = \left(\sum_i \gamma_{ij} x_i\right) \Big/ \sum_i \gamma_{ij}$$
-        * Output: Cluster centers C and cluster assignment $\gamma$.
-* Gaussian Mixture Model
-    * GMM optimization
-    * update assignment $\gamma_{ij} = p(z_i = j \mid x_i)$ (posterior)
-      $$\gamma_{ij} := p(z_i = j \mid x_i) = \frac{p(z_i = j) p(x_i \mid z_i = j)}{p(x_i)} = \frac{p(z_i = j) p(x_i \mid z_i = j)}{\sum_j p(z_i = j) p(x_i \mid z_i = j)} = \frac{\pi_j^{(k)} \mathcal{N}(x_i \mid \mu_j^{(k)}, \Sigma_j^{(k)})}{\sum_j \pi_j^{(k)} \mathcal{N}(x_i \mid \mu_j^{(k)}, \Sigma_j^{(k)})}$$
-    * update center $(\mu, \Sigma)$ and $\pi_i = p(z = i)$ (prior)
-      $$\pi_j = p(z = j) = \int p(z = j \mid x) p(x) dx \approx \frac{\sum_{i=1}^N p(z = j \mid x_i)}{N} = \frac{\sum_i \gamma_{ij}}{N}$$
-:::
-
-::: {.callout-note collapse="true"}
-
-## EM Algorithm (Variational Inference) Formulation
-
-* Expectation Maximization (EM) Algorithm (Variational Inference)
-    $$\sum_{i} \log \left( \sum_{j} \gamma_{ij} \pi_j \mathcal{N}(x_i \mid \mu_j, \Sigma_j) \big/ \gamma_{ij} \right) \ge \sum_{i} \left( \sum_{j} \gamma_{ij} \log \frac{\pi_j \mathcal{N}(x_i \mid \mu_j, \Sigma_j)}{\gamma_{ij}} \right) \quad \text{Jensen's Inequality}$$
-* Expectation Step:
-    $$\gamma_{ij}^{(k+1)} = \arg\max_{\{\gamma_{ij} : \sum_j \gamma_{ij} = 1, \gamma_{ij} \in [0, 1]\}} \sum_{i} \sum_{j} \gamma_{ij} \log \pi_i^{(k)} \mathcal{N}\left(x_i \mid \mu_j^{(k)}, \Sigma_j^{(k)}\right) - \gamma_{ij} \log \gamma_{ij}$$
-* Maximization Step:
-    $$\left(\pi_j^{(k+1)}, \mu_j^{(k+1)}, \Sigma_j^{(k+1)}\right) = \arg\max_{\theta} \sum_{i} \sum_{j} \gamma_{ij}^{(k+1)} \log \pi_j \mathcal{N}(x_i \mid \mu_j, \Sigma_j)$$
-:::
-
-::: {.callout-note collapse="true"}
-
-## Evidence Lower Bound (ELBO) Formulation
-
-* Jensen's Inequality
-  $$\log \int p(z)f(z)dz \ge \int p(z)\log f(z)dz$$
-* Evidence Lower Bound (ELBO)
-  $$\log p(x) = \log \int p(z)p(x \mid z)dz = \log \int q_x(z) \frac{p(z)p(x \mid z)}{q_x(z)} dz$$
-  $$\ge \int q_x(z) \log \frac{p(z)p(x \mid z)}{q_x(z)} dz$$
-  $$= \int q_x(z) \log p(x \mid z)dz - KL(q_x(z) \parallel p(z))$$
-
-* Gap between $\log p(x)$ and ELBO
-  $$\log p(x) - \left( \int q_x(z)\log p(x \mid z)dz - KL(q_x(z) \parallel p(z)) \right)$$
-  $$= \log p(x) - \int q_x(z)\log p(x \mid z)dz + KL(q_x(z) \parallel p(z))$$
-  $$= \int q_x(z)\log p(x)dz - \int q_x(z)\log p(x \mid z)dz + KL(q_x(z) \parallel p(z))$$
-  $$= \int q_x(z) \left[ \log p(x) - \log p(x \mid z) - \log p(z) \right] dz + \int q_x(z)\log q_x(z)dz$$
-  $$= -\int q_x(z) \log \frac{p(x \mid z)p(z)}{p(x)} dz + \int q_x(z)\log q_x(z)dz$$
-  $$= -\int q_x(z) \log p(z \mid x)dz + \int q_x(z)\log q_x(z)dz = KL(q_x(z) \parallel p(z \mid x))$$
-* When $q_x(z) = p(z \mid x)$, the gap is closed.
-* (In GMM, $q_{x_i}(z = j) = \gamma_{ij} = p(z = j \mid x_i)$)
+$$
+E(y)=-\sum_{i<j}w_{ij}y_iy_j-\sum_ib_iy_i.
+$$
 
 :::
 
-::: {.callout-note collapse="true"}
+::: {#thm-dl-4-1 name="Hopfield Networks Converge"}
 
-## Evidence Lower Bound
-
-* EM Algorithm: Alternately Maximize ELBO
-
-  $$
-  \max_{\phi,\psi}
-  \int q_{\phi(x)}(z)\log p_\psi(x \mid z)dz
-  -
-  KL(q_{\phi(x)}(z) \parallel p(z))
-  $$
-
-  * Expectation:
-    $$
-    \max_\phi ELBO
-    \Rightarrow
-    q_{\phi(x)}(z) = p(z \mid x)
-    $$
-
-  However, we can't obtain $p(z \mid x)$ in general; propose a parameterized distribution $q_{\phi(x)}(z)$ we know we can work with easily to approximate $p(z \mid x)$.
-
-  * Maximization:
-    $$
-    \max_\psi ELBO
-    $$
-
-* For Gaussian Mixture Models, the negative log-likelihood (NLL) function is non-convex, and directly minimizing it can lead to poor performance due to local optima. In contrast, the EM algorithm guarantees a monotonic decrease in the NLL at each iteration.
+Every flip strictly decreases the energy. Hence the evolution reaches a stable state, a local minimum of $E$, in finitely many flips.
 
 :::
 
-::: {#def-dl-4-6 name="VAEs"}
+::: {.callout-note title="Proof" collapse="true"}
 
-* Parametrize
-  $$
-  q_x(z)=\mathcal N(\mu_\theta(x), \sigma_\theta(x))
-  $$
-  and
-  $$
-  p_\psi(x \mid z)=\mathcal N(\psi(z), \beta I)
-  $$
+A flip of neuron $i$ from $y_i^-$ to $y_i^+=-y_i^-$ happens only when $y_i^-z_i<0$. Only the terms of $E$ involving $y_i$ change, by
 
-* ELBO:
-  $$
-  ELBO
-  =
-  \int q_x(z)\log p(x \mid z)dz
-  -
-  KL(q_x(z)\parallel p(z))
-  $$
+$$
+\Delta E=-\bigl(y_i^+-y_i^-\bigr)z_i=-2y_i^+z_i<0,
+$$
 
-  $$
-  =
-  -\frac{1}{2\beta}
-  \mathbb E_{q_x(z)}
-  \left\|
-  \psi(z)-x
-  \right\|_2^2
-  -
-  KL(q_x(z)\parallel p(z))
-  $$
-
-  $$
-  =
-  -\frac{1}{2\beta}
-  \mathbb E_{\epsilon\sim\mathcal N(0,I)}
-  \left\|
-  \psi(z)-x
-  \right\|_2^2
-  -
-  KL(q_x(z)\parallel p(z))
-  $$
-
-  where
-  $$
-  z=\mu_\theta(x)+\sigma_\theta(x)\epsilon
-  $$
-
-* If
-  $$
-  p(z)=\mathcal N(0,I),
-  $$
-
-  then
-  $$
-  KL(q_x(z)\parallel p(z))
-  =
-  \frac{1}{2}\|\mu_\theta(x)\|_2^2
-  +
-  \frac{1}{2}\sigma_\theta^2(x)
-  -
-  \log \sigma_\theta(x)
-  +
-  c
-  $$
-
-* Gaussian KL formula:
-
-  Let
-  $$
-  p(x)=\mathcal N(\mu_1,\sigma_1)
-  $$
-  and
-  $$
-  q(x)=\mathcal N(\mu_2,\sigma_2).
-  $$
-
-  $$
-  KL(p,q)
-  =
-  \log \frac{\sigma_2}{\sigma_1}
-  +
-  \frac{\sigma_1^2+(\mu_1-\mu_2)^2}{2\sigma_2^2}
-  -
-  \frac{1}{2}
-  $$
+since $y_i^+z_i=-y_i^-z_i>0$. The state space is finite, so $E$ is bounded below and each decrease is at least $\min 2|z_i|>0$ (over the finitely many states with $z_i\neq0$). Only finitely many flips are possible.
 
 :::
 
-::: {.callout-note collapse="true"}
+- The model comes from physics: the **Ising model** of magnetic dipoles, each aligning with the field of the others. Energy is the physicist's name for "badness".
+- **Associative memory.** Each local minimum is a stored pattern. Starting near one (a noisy or partially erased image), the network slides into it and recovers the whole pattern: memory addressed by content, not by location.
 
-## Hierarchical PixelVAE
+### Storing Patterns
 
-#### Hierarchical Latent Space Decomposition
+- **Hebbian rule.** To store patterns $\{y^p\}_{p=1}^{N_p}$, set $w_{ij}=\frac1{N_p}\sum_py^p_iy^p_j$. For one pattern this gives the lowest possible energy at $y$, but also at $-y$: patterns are always stored in pairs.
+- **Spurious minima.** With several patterns, Hebbian learning creates "fake memories" (mixtures of patterns) and may lose real ones.
+- **Capacity.** For any $K\le N$ patterns, weights exist that make all of them stable. For random patterns stored by the Hebbian rule, reliable recall needs $K\lesssim N/(4\log N)$.
 
-* Ordinary VAE uses one latent variable:
-  $$
-  z \sim p(z), \qquad x \sim p(x \mid z)
-  $$
+A better way to learn $W$ is to **lower** the energy of the desired patterns and **raise** the energy of everything else. With $E(y)=-\frac12y^\top Wy$, gradient descent on $\sum_{y\in P}E(y)-\sum_{y'\notin P}E(y')$ gives
 
-* Hierarchical PixelVAE uses multiple latent variables:
-  $$
-  z_L \rightarrow z_{L-1} \rightarrow \cdots \rightarrow z_1 \rightarrow x
-  $$
+$$
+W\leftarrow W+\eta\Bigl(\mathbb E_{y\in P}\bigl[yy^\top\bigr]-\mathbb E_{y'}\bigl[y'y'^\top\bigr]\Bigr).
+$$
 
-* Generative model:
-  $$
-  p(x,z_1,\dots,z_L)
-  =
-  p(z_L)
-  \prod_{l=1}^{L-1}p(z_l\mid z_{l+1})
-  p(x\mid z_1)
-  $$
+Raising every other state is wasteful. It suffices to raise the **valleys near the desired patterns**: take $y'$ by starting the network **at** a desired pattern and running it for only a few ($2$–$4$) steps. This "positive minus negative" structure returns in every model below.
 
-* Encoder / inference model:
-  $$
-  x \rightarrow h_1 \rightarrow h_2 \rightarrow \cdots \rightarrow h_L
-  $$
+::: {.callout-note title="Example: Too Many Orthogonal Patterns" collapse="true"}
 
-  The encoder produces approximate posteriors:
-  $$
-  q(z_l\mid x)
-  $$
-
-* Reconstruction term:
-  $$
-  -\mathbb E_{z_1\sim q(z_1\mid x)}
-  \log p(x\mid z_1)
-  $$
-
-* KL terms at different latent levels:
-  $$
-  D_{KL}(q(z_L\mid x)\parallel p(z_L))
-  $$
-  $$
-  D_{KL}(q(z_{L-1}\mid x)\parallel p(z_{L-1}\mid z_L))
-  $$
-  $$
-  \cdots
-  $$
-  $$
-  D_{KL}(q(z_1\mid x)\parallel p(z_1\mid z_2))
-  $$
-
-* Training loss:
-  $$
-  \mathcal L
-  =
-  -\mathbb E_q[\log p(x\mid z_1)]
-  +
-  D_{KL}(q(z_L\mid x)\parallel p(z_L))
-  +
-  \sum_{l=1}^{L-1}
-  D_{KL}(q(z_l\mid x)\parallel p(z_l\mid z_{l+1}))
-  $$
-
-* ELBO form:
-  $$
-  ELBO
-  =
-  \mathbb E_q[\log p(x\mid z_1)]
-  -
-  D_{KL}(q(z_L\mid x)\parallel p(z_L))
-  -
-  \sum_{l=1}^{L-1}
-  D_{KL}(q(z_l\mid x)\parallel p(z_l\mid z_{l+1}))
-  $$
-
-* Intuition:
-  high-level latent variables model global structure, while low-level latent variables model local details.
-
-* PixelVAE combines hierarchical latent variables with an autoregressive PixelCNN-style decoder.
+Store $N$ mutually orthogonal patterns $y^p\in\{\pm1\}^N$ with $W=\frac1N\sum_py^py^{p\top}$. The vectors $y^p/\sqrt N$ form an orthonormal basis, so $\sum_py^py^{p\top}=NI$ and $W=I$. Then $y^\top Wy=\|y\|^2=N$ for **every** $\pm1$ vector: all $2^N$ states have the same energy and each is (weakly) a local minimum. The network "remembers" every pattern, which means it remembers nothing in particular. Capacity is limited by $N$.
 
 :::
 
-::: {.callout-note collapse="true"}
+## Boltzmann Machines
 
-## NVAE
+A deterministic Hopfield network always falls into the nearest valley. Making it stochastic turns it into a probabilistic model of patterns, which can be trained by maximum likelihood and extended with hidden units.
 
-#### Hierarchical Architecture
+::: {#def-dl-4-2 name="Boltzmann Distribution"}
 
-* Hierarchical latent variables:
-  $$
-  z=(z_1,z_2,\dots,z_L)
-  $$
+Given an energy $E(y)$, the **Boltzmann (Gibbs) distribution** at temperature $T$ is
 
-* Exact chain-rule decomposition:
-  $$
-  q(z)=\prod_{l=1}^{L} q(z_l\mid z_{<l})
-  $$
-  $$
-  p(z\mid x)=\prod_{l=1}^{L} p(z_l\mid z_{<l},x)
-  $$
+$$
+P(y)=\frac1Z\exp\Bigl(-\frac{E(y)}{T}\Bigr),
+\qquad
+Z=\sum_{y'}\exp\Bigl(-\frac{E(y')}{T}\Bigr).
+$$
 
-  This is an exact decomposition and does not introduce additional assumptions.
+:::
 
-* Conditional prior at layer $l$:
+- In physics this is the equilibrium distribution of a system with energy $E$: it minimizes the free energy $F=\langle E\rangle-T\,H$, trading low energy against high entropy $H$.
+- For the Hopfield energy with $\pm1$ units and $T=1$, flipping one unit while others stay fixed gives the **sigmoid conditional**
   $$
-  q(z_l\mid z_{<l})
-  =
-  \mathcal N
-  \left(
-  z_l;
-  \mu(z_{<l}),
-  \sigma^2(z_{<l})
-  \right)
+  P\bigl(y_i=+1\mid y_{j\neq i}\bigr)=\sigma(2z_i),
+  \qquad z_i=\sum_{j\neq i}w_{ij}y_j+b_i
   $$
+  (for $0/1$ units it is $\sigma(z_i)$). Resampling one unit at a time from this conditional is **Gibbs sampling** (@prp-dl-4-3); after many sweeps the states are samples from $P(y)$.
+- **Simulated annealing.** Sampling at temperature $T$ uses $\sigma(2z_i/T)$. Starting hot and slowly cooling ($T\leftarrow\alpha T$) lets the network escape shallow valleys and settle into a deep minimum.
 
-* Approximate posterior at layer $l$:
-  $$
-  p(z_l\mid z_{<l},x)
-  =
-  \mathcal N
-  \left(
-  z_l;
-  \mu(z_{<l})+\Delta\mu(z_{<l},x),
-  \sigma^2(z_{<l})\otimes\Delta\sigma^2(z_{<l},x)
-  \right)
-  $$
+::: {#thm-dl-4-2 name="Boltzmann Machine Learning"}
 
-* The posterior is parameterized as a residual correction to the prior:
-  $$
-  \mu_{\text{post}}
-  =
-  \mu_{\text{prior}}
-  +
-  \Delta \mu
-  $$
-  $$
-  \sigma^2_{\text{post}}
-  =
-  \sigma^2_{\text{prior}}
-  \otimes
-  \Delta\sigma^2
-  $$
+A **Boltzmann machine** models $P(y)\propto\exp\bigl(\frac12y^\top Wy\bigr)$. With visible units $v$ and hidden units $h$, $y=(v,h)$, it is trained to maximize $\frac1{|P|}\sum_{v\in P}\log P(v)$, where $P(v)=\sum_hP(v,h)$. The gradient is
 
-* Layer-wise KL decomposition:
-  $$
-  KL(p(z\mid x)\parallel q(z))
-  =
-  KL(p(z_1\mid x)\parallel q(z_1))
-  +
-  \sum_{l=2}^{L}
-  \mathbb E_{p(z_{<l}\mid x)}
-  \left[
-  KL(
-  p(z_l\mid z_{<l},x)
-  \parallel
-  q(z_l\mid z_{<l})
-  )
-  \right]
-  $$
+$$
+\nabla_WL=\frac1{|P|}\sum_{v\in P}\mathbb E_{h\sim P(h\mid v)}\bigl[yy^\top\bigr]-\mathbb E_{y'\sim P}\bigl[y'y'^\top\bigr].
+$$
 
-* For diagonal Gaussian distributions, each layer has closed-form KL:
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+For one $v$, $\log P(v)=\log\sum_h\exp\bigl(\tfrac12y^\top Wy\bigr)-\log\sum_{y'}\exp\bigl(\tfrac12y'^\top Wy'\bigr)$. Differentiating a log-sum-exp gives a weighted average of the derivatives of the exponents, $\nabla_W\frac12y^\top Wy=\frac12yy^\top$ (doubled by symmetry of $W$), with weights proportional to $\exp(\cdot)$:
+
+$$
+\nabla_W\log P(v)=\sum_h\frac{e^{\frac12y^\top Wy}}{\sum_{h'}e^{\frac12y'^\top Wy'}}yy^\top-\sum_{y'}\frac{e^{\frac12y'^\top Wy'}}{Z}y'y'^\top.
+$$
+
+The first weights are $P(h\mid v)$, the second $P(y')$.
+
+:::
+
+- **Positive (clamped) phase:** fix the visible units to a training pattern and sample the hidden units by Gibbs sampling. **Negative (free) phase:** sample all units freely. Learning makes the two sets of correlations agree.
+- Both expectations are estimated by Monte Carlo. The model can generate (free sampling), complete patterns (clamp the known units), and classify (add label units $c$ and sample $P(c\mid v)$).
+- **The problem:** Gibbs sampling in a fully connected machine can take extremely long to mix, so training is impractical for large problems.
+
+::: {#def-dl-4-3 name="Restricted Boltzmann Machine"}
+
+A **restricted Boltzmann machine** (RBM) has connections only between visible and hidden units, none within a layer. With $0/1$ units and energy $E(v,h)=-v^\top Wh-b^\top v-c^\top h$, the units of one layer are conditionally independent given the other:
+
+$$
+P(h_j=1\mid v)=\sigma\Bigl(\sum_iw_{ij}v_i+c_j\Bigr),
+\qquad
+P(v_i=1\mid h)=\sigma\Bigl(\sum_jw_{ij}h_j+b_i\Bigr).
+$$
+
+:::
+
+- Gibbs sampling alternates between sampling all of $h$ and all of $v$ at once (**block Gibbs sampling**), and the clamped phase is exact: $P(h\mid v)$ is sampled in one step.
+- **Contrastive divergence** (CD-$k$, Hinton): start the chain at a training example $v_0$, run only $k$ steps ($k=1$ to $3$), and use
   $$
-  KL(
-  p(z_l\mid z_{<l},x)
-  \parallel
-  q(z_l\mid z_{<l})
-  )
-  =
-  \frac{1}{2}
-  \sum_{i=1}^{|z_l|}
-  \left(
-  \frac{\Delta\mu_i^2}{\sigma_i^2}
-  +
-  \Delta\sigma_i^2
-  -
-  \log \Delta\sigma_i^2
-  -
-  1
-  \right)
+  \Delta W\propto v_0h_0^\top-v_kh_k^\top.
   $$
+  As with the Hopfield trick, it raises energy only near the data instead of over the whole space.
+- **Continuous data.** Any conditional that is easy to sample works (exponential-family harmoniums). In the **Gaussian RBM**, $E(v,h)=\frac12\|v-b\|^2-v^\top Wh$ with $v\in\mathbb R^n$, $h\in\{\pm1\}^m$, completing the square gives $P(v\mid h)=\mathcal N(b+Wh,\,I)$, and the likelihood gradient for $b$ is $v-\mathbb E_{v'\sim P}[v']$.
+- **Deep versions.** Stacking RBMs gives deep belief networks (2006) and deep Boltzmann machines (2009), trained layer by layer: the first deep generative models, and an early form of unsupervised pretraining.
+
+## General Energy-Based Models
+
+::: {#def-dl-4-4 name="Energy-Based Model"}
+
+An **energy-based model** (EBM) defines a density through any parameterized energy $E_\theta:\mathbb R^d\to\mathbb R$:
+
+$$
+p_\theta(x)=\frac{\exp\bigl(-E_\theta(x)\bigr)}{Z(\theta)},
+\qquad
+Z(\theta)=\int\exp\bigl(-E_\theta(x)\bigr)\,\mathrm dx.
+$$
+
+:::
+
+- **Pros:** extremely flexible: $E_\theta$ can be any network (an MLP, a CNN), and the exponential handles probabilities spanning many orders of magnitude. Gaussians and other exponential families are special cases.
+- **Cons:** the **partition function** $Z(\theta)$ is an intractable integral, so neither the likelihood nor exact samples are available.
+
+::: {#thm-dl-4-3 name="Maximum-Likelihood Gradient of an EBM"}
+
+$$
+\nabla_\theta\log p_\theta(x)=-\nabla_\theta E_\theta(x)+\mathbb E_{x'\sim p_\theta}\bigl[\nabla_\theta E_\theta(x')\bigr].
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+$\log p_\theta(x)=-E_\theta(x)-\log Z(\theta)$, and
+
+$$
+\nabla_\theta\log Z=\frac1Z\int e^{-E_\theta(x')}\bigl(-\nabla_\theta E_\theta(x')\bigr)\,\mathrm dx'=-\mathbb E_{x'\sim p_\theta}\bigl[\nabla_\theta E_\theta(x')\bigr].
+$$
+
+:::
+
+- Training pushes **down** the energy of data (positive phase) and pushes **up** the energy of the model's own samples (negative phase). At the optimum the two balance. The Boltzmann machine rule is the special case $E=-\frac12y^\top Wy$.
+- The gradient needs samples from the model. **Sampling is the core problem** for both training and generation, and the rest of the chapter is about it. Later chapters avoid it: VAEs and flows ([Ch. 6](6.qmd)) use models that are easy to sample, and score matching ([Ch. 7](7.qmd)) learns $\nabla_x\log p$, where $Z$ drops out.
+
+## Sampling Methods
+
+- **Inverse CDF.** For a categorical or 1-D distribution, draw $u\sim\mathrm{Unif}[0,1]$ and return the value where the cumulative distribution first exceeds $u$.
+- **Transforming easy samples.** Gaussians come from uniforms by the Box–Muller transform; then $x=\mu+Az$ with $z\sim\mathcal N(0,I)$ and $AA^\top=\Sigma$ (e.g. Cholesky) gives $\mathcal N(\mu,\Sigma)$. Normalizing flows ([Ch. 6](6.qmd)) push this idea to learned transforms.
+
+::: {#prp-dl-4-1 name="Importance Sampling"}
+
+For a proposal $q$ that is positive wherever $p f\neq0$,
+
+$$
+\mathbb E_{x\sim p}[f(x)]=\mathbb E_{x\sim q}\Bigl[\frac{p(x)}{q(x)}f(x)\Bigr]\approx\frac1N\sum_{i=1}^N\frac{p(x_i)}{q(x_i)}f(x_i),\quad x_i\sim q.
+$$
+
+The variance of this estimator is minimized by $q^\star(x)\propto p(x)|f(x)|$.
+
+:::
+
+::: {.callout-note title="Proof of the Optimal Proposal" collapse="true"}
+
+The variance per sample is $\mathbb E_q\bigl[(pf/q)^2\bigr]-\bigl(\mathbb E_p f\bigr)^2$; only the first term depends on $q$. By Jensen (or Cauchy–Schwarz),
+
+$$
+\mathbb E_q\Bigl[\Bigl(\frac{p|f|}{q}\Bigr)^2\Bigr]\ge\Bigl(\mathbb E_q\Bigl[\frac{p|f|}{q}\Bigr]\Bigr)^2=\Bigl(\int p|f|\Bigr)^2,
+$$
+
+with equality iff $p|f|/q$ is constant, i.e. $q\propto p|f|$.
+
+:::
+
+- A good proposal must resemble $p$ (more precisely $p|f|$). In high dimensions a "blind" global proposal almost never lands where $p$ is large, and the weights degenerate.
+
+::: {#def-dl-4-5 name="Markov Chain Monte Carlo"}
+
+**MCMC** builds a Markov chain with transition probabilities $T(s\to s')$ whose stationary distribution is the target $p$; running the chain long enough gives (correlated) samples from $p$. Two conditions suffice:
+
+- **Detailed balance:** $p(s)\,T(s\to s')=p(s')\,T(s'\to s)$ for all $s,s'$, which makes $p$ stationary;
+- **Ergodicity:** every state can be reached from every other with positive probability, which makes the stationary distribution unique and reached from any start.
+
+:::
+
+::: {#prp-dl-4-2 name="Metropolis–Hastings"}
+
+From the current state $s$, propose $s'\sim q(s'\mid s)$ and accept it with probability
+
+$$
+\alpha(s\to s')=\min\Bigl(1,\frac{p(s')\,q(s\mid s')}{p(s)\,q(s'\mid s)}\Bigr);
+$$
+
+otherwise stay at $s$. This chain satisfies detailed balance with respect to $p$.
+
+:::
+
+- **Proof of detailed balance:** for $s\neq s'$, $p(s)q(s'\mid s)\alpha(s\to s')=\min\bigl(p(s)q(s'\mid s),\,p(s')q(s\mid s')\bigr)$, which is symmetric in $s$ and $s'$.
+- **For an EBM**, only the ratio $p(s')/p(s)=e^{E(s)-E(s')}$ is needed, so **$Z$ cancels**. With a symmetric random-walk proposal $s'=s+\text{noise}$: always accept a move downhill in energy, accept an uphill move with probability $e^{-(E(s')-E(s))}$.
+- **Proposal in MH vs importance sampling:** MH uses a **local** proposal $q(s'\mid s)$ around the current state; importance sampling uses a global, "blind" $q(s)$. MH still suffers in high dimensions: changing all coordinates at once usually gets rejected.
+
+::: {#prp-dl-4-3 name="Gibbs Sampling"}
+
+**Gibbs sampling** updates one coordinate at a time, drawing $s_i'\sim p(s_i'\mid s_{j\neq i})$ from its exact conditional. It is Metropolis–Hastings with this proposal, and its acceptance probability is always $1$.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+The proposal changes only coordinate $i$: $q(s\to s')=p(s_i'\mid s_{-i})$ with $s'_{-i}=s_{-i}$. Then
+
+$$
+\frac{p(s')\,q(s'\to s)}{p(s)\,q(s\to s')}
+=\frac{p(s_i'\mid s_{-i})p(s_{-i})\cdot p(s_i\mid s_{-i})}{p(s_i\mid s_{-i})p(s_{-i})\cdot p(s_i'\mid s_{-i})}=1.
+$$
+
+Cycling through the coordinates in a fixed order instead of at random gives the same stationary distribution, as long as the chain can still reach all states.
+
+:::
+
+- Gibbs sampling needs conditionals that are easy to sample: this is why Boltzmann machines use sigmoid units and RBMs a bipartite graph. Conjugate priors play the same role in Bayesian statistics. From about 2002 to 2012, MCMC was the default inference tool in machine learning.
+
+::: {#def-dl-4-6 name="Langevin Dynamics"}
+
+When $\log p$ is differentiable, **Langevin dynamics** uses the gradient to propose moves:
+
+$$
+x_{k+1}=x_k+\frac{\epsilon^2}2\nabla_x\log p(x_k)+\epsilon z_k
+=x_k-\frac{\epsilon^2}2\nabla_xE(x_k)+\epsilon z_k,
+\qquad z_k\sim\mathcal N(0,I).
+$$
+
+As $\epsilon\to0$ and $k\to\infty$ the samples follow $p$, with no accept/reject step and no $Z$.
+
+:::
+
+- It is gradient descent on the energy plus noise: the gradient pulls samples toward high density, the noise keeps them spread according to $p$.
+- **Stochastic gradient Langevin dynamics** (SGLD, Welling and Teh, 2011) samples Bayesian posteriors over parameters: $\theta\leftarrow\theta+\frac{\epsilon_t}2\bigl(\nabla\log p(\theta)+\frac N{|B|}\sum_{i\in B}\nabla\log p(x_i\mid\theta)\bigr)+\mathcal N(0,\epsilon_tI)$, with $\sum\epsilon_t=\infty$, $\sum\epsilon_t^2<\infty$. Early on it behaves like SGD toward a mode; later the noise dominates and it explores the posterior. Hamiltonian Monte Carlo adds momentum.
+- Langevin sampling with a learned $\nabla_x\log p$ is the basis of score-based diffusion models ([Ch. 7](7.qmd)).
+
+::: {.callout-note title="Example: Energies of Undirected Graphical Models" collapse="true"}
+
+An undirected graphical model factorizes as a product of nonnegative factors over cliques, e.g.
+
+$$
+P(A,B,C,D,E,F)=\tfrac1Zf_{AD}(A,D)f_{AC}(A,C)f_{AE}(A,E)f_{BC}(B,C)f_{EF}(E,F).
+$$
+
+Taking $-\log$ shows that it is an EBM whose energy is a **sum** of clique energies, $E=E_{AD}+E_{AC}+E_{AE}+E_{BC}+E_{EF}$ with $E_{XY}=-\log f_{XY}$. Independence is read off the graph: variables are conditionally independent given a set that separates them. $D$ and $F$ are connected through $A$ and $E$, so they are dependent in general; given $A$, the only path between $B$ and $E$ is blocked, so $B\perp E\mid A$. A Boltzmann machine is the special case with pairwise factors $e^{w_{ij}y_iy_j}$.
 
 :::
 
@@ -461,6 +291,11 @@ crossref:
 
 ### Key Results
 
-- @def-dl-4-1: A normalizing flow transforms a simple distribution into the data distribution.
-- @def-dl-4-2: Coupling layers keep the transformation easy to invert and the Jacobian easy to compute.
-- @def-dl-4-6: A VAE parametrizes $q_x(z)$ and $p_\psi(x\mid z)$ with Gaussians.
+- @def-dl-4-1, @thm-dl-4-1: Hopfield energy $E=-\sum_{i<j}w_{ij}y_iy_j-\sum b_iy_i$ decreases with every flip.
+- @def-dl-4-2: $P(y)\propto e^{-E(y)/T}$; Gibbs conditional is a sigmoid of the local field.
+- @thm-dl-4-2: $\nabla_WL=\mathbb E_{\text{data}}[yy^\top]-\mathbb E_{\text{model}}[yy^\top]$.
+- @def-dl-4-3: RBM conditionals factorize; CD-$k$: $\Delta W\propto v_0h_0^\top-v_kh_k^\top$.
+- @thm-dl-4-3: $\nabla_\theta\log p_\theta(x)=-\nabla_\theta E_\theta(x)+\mathbb E_{p_\theta}\nabla_\theta E_\theta$.
+- @prp-dl-4-1: importance sampling, optimal $q\propto p|f|$.
+- @prp-dl-4-2: MH acceptance $\min\bigl(1,\frac{p(s')q(s|s')}{p(s)q(s'|s)}\bigr)$; @prp-dl-4-3: Gibbs accepts always.
+- @def-dl-4-6: Langevin $x\leftarrow x-\frac{\epsilon^2}2\nabla E(x)+\epsilon z$.
