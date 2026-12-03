@@ -1,357 +1,553 @@
 ---
 title: "Optimization"
-description: "Gradient descent, its exact dynamics on linear regression, and learning rates for quadratic objectives."
+description: "Gradient descent and its exact dynamics on quadratic objectives, learning rates and the condition number, smoothness, convexity and the Polyak–Łojasiewicz condition, logistic regression, and stochastic gradient descent as a Markov chain, with its noise floor and learning rate schedules."
 page-layout: article
 search: true
 number-offset: [6]
 
 crossref:
-  chapters: true      
-
+  chapters: true
 ---
 
-## Introduction to Gradient Descent
+Many machine learning problems are optimization problems. In supervised learning we observe a training set $S=\{(\mathbf x_i,y_i)\}_{i=1}^n$ of inputs $\mathbf x_i\in\mathbb R^{d_0}$ and labels $y_i\in\mathbb R$, for example images labeled as dogs or cats, or weather histories labeled with tomorrow's temperature. A model is a parameterized function $f_{\boldsymbol\theta}$ with parameters $\boldsymbol\theta\in\mathbb R^d$. It may be linear, $f_{\boldsymbol\theta}(\mathbf x)=\langle\mathbf x,\boldsymbol\theta\rangle$, or a neural network with far more parameters than input dimensions. We want $f_{\boldsymbol\theta}(\mathbf x_i)\approx y_i$, which for regression is usually formulated as minimizing the mean squared error
 
-### Gradient Descent
+$$
+\min_{\boldsymbol\theta\in\mathbb R^d}L(\boldsymbol\theta),\qquad L(\boldsymbol\theta):=\frac1n\sum_{i=1}^n\ell_i(\boldsymbol\theta),\qquad\ell_i(\boldsymbol\theta):=\frac12\bigl(f_{\boldsymbol\theta}(\mathbf x_i)-y_i\bigr)^2.
+$$
+
+Why fitting the training data should generalize to new inputs is a question for learning theory. Here we focus on the optimization itself. Behind the success of deep learning is a surprisingly simple family of algorithms. They do not solve the problem exactly; instead they improve the parameters step by step, following the gradient.
+
+## Gradient Descent
+
+### Following the Gradient
+
+The gradient $\nabla L(\boldsymbol\theta)=\bigl(\frac{\partial L}{\partial\theta_1},\dots,\frac{\partial L}{\partial\theta_d}\bigr)$ vanishes at every minimizer. When $L$ has a simple closed form, we can solve $\nabla L=\mathbf 0$ directly. In general this is as hard as the original problem, for instance when $L$ is the cross-entropy loss of a language model over the whole Internet. But a tiny step against a non-zero gradient always helps: by Taylor expansion,
+
+$$
+L(\boldsymbol\theta-\eta\nabla L(\boldsymbol\theta))\approx L(\boldsymbol\theta)-\eta\|\nabla L(\boldsymbol\theta)\|_2^2.
+$$
 
 ::: {#def-mc-6-1 name="Gradient Descent"}
 
-Given a differentiable loss function $\mathcal{L} : \mathbb{R}^d \to \mathbb{R}$, an initial parameter vector $\boldsymbol{\theta}_0 \in \mathbb{R}^d$, and a learning rate $\eta > 0$ (also called a step size), gradient descent (GD) iteratively updates the parameter vector according to the following rule:
+Given a differentiable loss $L:\mathbb R^d\to\mathbb R$, an initial point $\boldsymbol\theta_0$, and a **learning rate** (or step size) $\eta>0$, **gradient descent** (GD) iterates
 
 $$
-\boldsymbol{\theta}_{t+1} = \boldsymbol{\theta}_t - \eta \nabla \mathcal{L}(\boldsymbol{\theta}_t).
+\boldsymbol\theta_{t+1}=\boldsymbol\theta_t-\eta\nabla L(\boldsymbol\theta_t).
 $$
+
 :::
 
-::: {.callout-note collapse="true"}
+GD can find its way to the minimizer even through a curved, non-convex valley such as $L(x,y)=(y-\sin x)^2+0.2x^2$. Yet a step along the negative gradient does not always decrease the loss. As the learning rate grows from $0$, the loss after one step first decreases and then increases again. Over many steps, a learning rate that is too large makes the iterates unstable. Anyone who has trained a neural network knows that picking the learning rate is tricky. To build intuition, we start, as physics starts from point masses, with the simplest system: a quadratic objective.
 
-## Gradient Descent for Linear Regression
-The loss function can be written as
+### Linear Regression and Quadratic Objectives
 
-$$
-\mathcal{L}(\boldsymbol{\theta}) = \frac{1}{2n}\|\boldsymbol{X}\boldsymbol{\theta} - \boldsymbol{y}\|_2^2.
-$$
-
-We can further expand the square to obtain a quadratic objective:
+In **linear regression**, $f_{\boldsymbol\theta}(\mathbf x)=\langle\mathbf x,\boldsymbol\theta\rangle$ and $\ell_i(\boldsymbol\theta)=\frac12(\langle\mathbf x_i,\boldsymbol\theta\rangle-y_i)^2$. The factor $\frac12$ cancels when differentiating. With the data matrix $X\in\mathbb R^{n\times d}$, whose rows are $\mathbf x_i^\top$, and label vector $\mathbf y$,
 
 $$
-\begin{aligned}
-\mathcal{L}(\boldsymbol{\theta}) &= \frac{1}{2n}(\boldsymbol{X}\boldsymbol{\theta} - \boldsymbol{y})^\top (\boldsymbol{X}\boldsymbol{\theta} - \boldsymbol{y}) \\
-&= \frac{1}{2n}\left(\boldsymbol{\theta}^\top \boldsymbol{X}^\top \boldsymbol{X} \boldsymbol{\theta} - 2\boldsymbol{\theta}^\top \boldsymbol{X}^\top \boldsymbol{y} + \boldsymbol{y}^\top \boldsymbol{y}\right) \\
-&= \frac{1}{2}\boldsymbol{\theta}^\top \boldsymbol{H}\boldsymbol{\theta} - \boldsymbol{b}^\top \boldsymbol{\theta} + C_0,
-\end{aligned}
+L(\boldsymbol\theta)=\frac1{2n}\|X\boldsymbol\theta-\mathbf y\|_2^2=\frac12\boldsymbol\theta^\top H\boldsymbol\theta-\mathbf b^\top\boldsymbol\theta+C_0,\qquad H=\frac1nX^\top X,\quad\mathbf b=\frac1nX^\top\mathbf y,\quad C_0=\frac1{2n}\|\mathbf y\|_2^2.
 $$
 
-where
+::: {.callout-note title="Example: Least Squares as Maximum Likelihood" collapse="true"}
+
+The squared loss penalizes large mistakes heavily, and it also arises from a **Gaussian noise model**: $y_i=\langle\mathbf x_i,\boldsymbol\theta\rangle+\varepsilon_i$ with i.i.d. $\varepsilon_i\sim\mathcal N(0,\sigma^2)$. The **likelihood** of the data, as a function of $\boldsymbol\theta$, is $\prod_i\varphi_\sigma(y_i-\langle\mathbf x_i,\boldsymbol\theta\rangle)$, where $\varphi_\sigma$ is the density of $\mathcal N(0,\sigma^2)$. Its logarithm is
 
 $$
-\boldsymbol{H} := \frac{1}{n}\boldsymbol{X}^\top \boldsymbol{X}, \quad \boldsymbol{b} := \frac{1}{n}\boldsymbol{X}^\top \boldsymbol{y}, \quad C_0 := \frac{1}{2n}\|\boldsymbol{y}\|_2^2.
+-\frac1{2\sigma^2}\sum_i(y_i-\langle\mathbf x_i,\boldsymbol\theta\rangle)^2-\frac n2\log(2\pi\sigma^2)=-\frac n{\sigma^2}L(\boldsymbol\theta)-\frac n2\log(2\pi\sigma^2).
 $$
+
+So least squares is **maximum likelihood estimation** (MLE) under Gaussian noise.
+
 :::
+
+More generally, consider $L(\boldsymbol\theta)=\frac12\boldsymbol\theta^\top H\boldsymbol\theta-\mathbf b^\top\boldsymbol\theta+C_0$ with $H$ symmetric.
 
 ::: {#def-mc-6-2 name="Positive Definite and Semidefinite Matrices"}
 
-A symmetric matrix $\boldsymbol{A} \in \mathbb{R}^{d \times d}$ is positive definite, denoted by $\boldsymbol{A} \succ \mathbf{0}$, if for all $\boldsymbol{v} \in \mathbb{R}^d \setminus \{\mathbf{0}\}$,
+A symmetric $A\in\mathbb R^{d\times d}$ is **positive definite**, $A\succ0$, if $\mathbf v^\top A\mathbf v>0$ for all $\mathbf v\ne\mathbf 0$, and **positive semidefinite**, $A\succeq0$, if $\mathbf v^\top A\mathbf v\ge0$ for all $\mathbf v$. We write $A\succ B$ if $A-B\succ0$ and $A\succeq B$ if $A-B\succeq0$.
 
-$$
-\boldsymbol{v}^\top \boldsymbol{A} \boldsymbol{v} > 0.
-$$
-
-A symmetric matrix $\boldsymbol{A} \in \mathbb{R}^{d \times d}$ is positive semidefinite, denoted by $\boldsymbol{A} \succeq \mathbf{0}$, if for all $\boldsymbol{v} \in \mathbb{R}^d \setminus \{\mathbf{0}\}$,
-
-$$
-\boldsymbol{v}^\top \boldsymbol{A} \boldsymbol{v} \geq 0.
-$$
-
-If $\boldsymbol{A}$ and $\boldsymbol{B}$ are two symmetric matrices and $\boldsymbol{A} - \boldsymbol{B}$ is positive definite, then we write $\boldsymbol{A} \succ \boldsymbol{B}$. Similarly, we write $\boldsymbol{A} \succeq \boldsymbol{B}$ if $\boldsymbol{A} - \boldsymbol{B}$ is positive semidefinite.
 :::
 
-::: {#prp-mc-6-1 name="Properties of Symmetric Matrices"}
+::: {#prp-mc-6-1 name="Spectral Theorem for Symmetric Matrices"}
 
-Let $\boldsymbol{A} \in \mathbb{R}^{d \times d}$ be a symmetric matrix, i.e., $\boldsymbol{A} = \boldsymbol{A}^\top$. Then it satisfies the following properties:
+Let $A\in\mathbb R^{d\times d}$ be symmetric. Then:
 
-1. All eigenvalues of $\boldsymbol{A}$ are real.
-2. $\boldsymbol{A}$ has an orthonormal eigenbasis. That is, there exists an orthonormal basis of $\mathbb{R}^d$, $\{\boldsymbol{v}_1, \boldsymbol{v}_2, \dots, \boldsymbol{v}_d\}$, such that $\boldsymbol{v}_i$ is an eigenvector of $\boldsymbol{A}$ with eigenvalue $\lambda_i$, i.e., $\boldsymbol{A}\boldsymbol{v}_i = \lambda_i \boldsymbol{v}_i$.
-3. $\boldsymbol{A}$ is orthogonally diagonalizable. That is, there exist an orthogonal matrix $\boldsymbol{Q} \in \mathbb{R}^{d \times d}$ ($\boldsymbol{Q}^\top \boldsymbol{Q} = \boldsymbol{Q}\boldsymbol{Q}^\top = \boldsymbol{I}$) and a diagonal matrix $\boldsymbol{\Lambda}$ such that $\boldsymbol{A} = \boldsymbol{Q}\boldsymbol{\Lambda}\boldsymbol{Q}^\top$.
-4. $\boldsymbol{A} = \sum_{i=1}^d \lambda_i \boldsymbol{v}_i \boldsymbol{v}_i^\top$, where $\{\boldsymbol{v}_1, \boldsymbol{v}_2, \dots, \boldsymbol{v}_d\}$ is an orthonormal eigenbasis of $\boldsymbol{A}$ and $\lambda_i$ is the eigenvalue associated with $\boldsymbol{v}_i$.
-5. $\boldsymbol{A} \succeq \mathbf{0}$ if and only if all its eigenvalues are non-negative.
-6. $\boldsymbol{A} \succ \mathbf{0}$ if and only if all its eigenvalues are positive.
+1. all eigenvalues of $A$ are real;
+2. $A$ has an orthonormal eigenbasis $\mathbf v_1,\dots,\mathbf v_d$ with $A\mathbf v_i=\lambda_i\mathbf v_i$;
+3. $A=Q\Lambda Q^\top$ for an orthogonal $Q$ and diagonal $\Lambda$, equivalently $A=\sum_i\lambda_i\mathbf v_i\mathbf v_i^\top$;
+4. $A\succeq0$ if and only if all eigenvalues are non-negative, and $A\succ0$ if and only if all are positive.
+
 :::
 
-::: {.callout-note collapse="true"}
+If $H$ has an eigenvalue $\lambda_i<0$ with unit eigenvector $\mathbf v_i$, then $L(\alpha\mathbf v_i)=\frac12\lambda_i\alpha^2-\alpha\mathbf b^\top\mathbf v_i+C_0\to-\infty$, and there is no minimum. For linear regression $H=\frac1nX^\top X\succeq0$; for convenience we assume $H\succ0$. Then $\nabla L(\boldsymbol\theta)=H\boldsymbol\theta-\mathbf b$, and the unique minimizer is $\boldsymbol\theta^*=H^{-1}\mathbf b$. Computing it by Gaussian elimination takes $O(d^3)$ time; GD may be faster if it converges quickly.
 
-## Exact Dynamics of Gradient Descent
+### Exact Dynamics on Quadratics
 
-When $\boldsymbol{H}$ is positive definite, around the minimizer $\boldsymbol{\theta}^* = \boldsymbol{H}^{-1}\boldsymbol{b}$, we can write the quadratic objective as
-
-$$
-\begin{aligned}
-\mathcal{L}(\boldsymbol{\theta}) &= \frac{1}{2}\boldsymbol{\theta}^\top \boldsymbol{H}\boldsymbol{\theta} - \boldsymbol{\theta}^\top \boldsymbol{H}\boldsymbol{H}^{-1}\boldsymbol{b} + C_0 \\
-&= \frac{1}{2}\boldsymbol{\theta}^\top \boldsymbol{H}\boldsymbol{\theta} - \boldsymbol{\theta}^\top \boldsymbol{H}\boldsymbol{\theta}^* + C_0 \\
-&= \frac{1}{2}(\boldsymbol{\theta} - \boldsymbol{\theta}^*)^\top \boldsymbol{H}(\boldsymbol{\theta} - \boldsymbol{\theta}^*) + \underbrace{C_0 - \frac{1}{2}{\boldsymbol{\theta}^*}^\top \boldsymbol{H}\boldsymbol{\theta}^*}_{=: \, \mathcal{L}_{\min}}.
-\end{aligned}
-$$
-
-Taking the derivative with respect to $\boldsymbol{\theta}$ gives
+Around the minimizer,
 
 $$
-\nabla \mathcal{L}(\boldsymbol{\theta}) = \boldsymbol{H}(\boldsymbol{\theta} - \boldsymbol{\theta}^*).
+L(\boldsymbol\theta)=\frac12(\boldsymbol\theta-\boldsymbol\theta^*)^\top H(\boldsymbol\theta-\boldsymbol\theta^*)+L_{\min},\qquad\nabla L(\boldsymbol\theta)=H(\boldsymbol\theta-\boldsymbol\theta^*),
 $$
 
-So gradient descent with learning rate $\eta$ updates the parameter vector by
+so GD is a **linear dynamical system**: $\boldsymbol\theta_{t+1}-\boldsymbol\theta^*=(I-\eta H)(\boldsymbol\theta_t-\boldsymbol\theta^*)$. Along an eigenvector $\mathbf v_i$, the objective is the one-dimensional parabola $L(\boldsymbol\theta^*+\alpha\mathbf v_i)=\frac12\lambda_i\alpha^2+L_{\min}$, so large eigenvalues are **high-curvature directions** and small eigenvalues are **low-curvature directions**. Writing $\boldsymbol\theta_t-\boldsymbol\theta^*=\sum_i\alpha_{t,i}\mathbf v_i$ with $\alpha_{t,i}=\langle\boldsymbol\theta_t-\boldsymbol\theta^*,\mathbf v_i\rangle$, the coordinates evolve independently, $\alpha_{t+1,i}=(1-\eta\lambda_i)\alpha_{t,i}$, and therefore
 
 $$
-\boldsymbol{\theta}_{t+1} = \boldsymbol{\theta}_t - \eta \boldsymbol{H}(\boldsymbol{\theta}_t - \boldsymbol{\theta}^*).
+\boldsymbol\theta_t-\boldsymbol\theta^*=\sum_{i=1}^d\alpha_{0,i}(1-\eta\lambda_i)^t\mathbf v_i,\qquad L(\boldsymbol\theta_t)=\frac12\sum_{i=1}^d\lambda_i\alpha_{0,i}^2(1-\eta\lambda_i)^{2t}+L_{\min}.
 $$
 
-Subtracting the minimizer $\boldsymbol{\theta}^*$ on both sides gives
+Each coordinate is multiplied by $1-\eta\lambda_i$ at every step:
 
-$$
-\boldsymbol{\theta}_{t+1} - \boldsymbol{\theta}^* = (\boldsymbol{I} - \eta \boldsymbol{H})(\boldsymbol{\theta}_t - \boldsymbol{\theta}^*).
-$$
+- $\eta<\frac1{\lambda_i}$: the multiplier lies in $(0,1)$, and the coordinate **converges monotonically**;
+- $\frac1{\lambda_i}<\eta<\frac2{\lambda_i}$: the multiplier lies in $(-1,0)$, and the coordinate **oscillates** around $0$ while converging;
+- $\eta>\frac2{\lambda_i}$: the multiplier is below $-1$, and the coordinate **diverges**.
 
-Now we write $\boldsymbol{\theta}_t - \boldsymbol{\theta}^*$ in the eigenbasis of $\boldsymbol{H}$: let $\alpha_{t,1}, \dots, \alpha_{t,d}$ be the coefficients of $\boldsymbol{\theta}_t - \boldsymbol{\theta}^*$ in the eigenbasis, i.e.,
+All coordinates converge if and only if $0<\eta<2/\lambda_{\max}$. A tiny $\eta$ makes slow progress in every direction. A moderate $\eta$ makes fast progress along high-curvature directions but is still slow along low-curvature ones. A large $\eta$ makes high-curvature coordinates oscillate or diverge. Choosing $\eta$ balances progress along low-curvature directions against stability along high-curvature ones.
 
-$$
-\boldsymbol{\theta}_t - \boldsymbol{\theta}^* = \sum_{i=1}^d \alpha_{t,i} \boldsymbol{v}_i.
-$$
+::: {#thm-mc-6-1 name="Gradient Descent on Quadratic Objectives"}
 
-Here $\alpha_{t,i}$ can explicitly be written as $\alpha_{t,i} = \langle\boldsymbol{\theta}_t - \boldsymbol{\theta}^*, \boldsymbol{v}_i\rangle$, which is due to the orthogonality of the eigenbasis.
+Let $H\succ0$ have eigenvalues $\lambda_1,\dots,\lambda_d$, and define the **contraction factor** $\rho(\eta):=\max_i|1-\eta\lambda_i|$. Then:
 
-After multiplying both sides by $\boldsymbol{I} - \eta\boldsymbol{H}$, we get
+1. if $\eta>2/\lambda_{\max}$ and all $\alpha_{0,i}\ne0$, then $L(\boldsymbol\theta_t)\to+\infty$;
+2. if $\eta<2/\lambda_{\max}$, then $L(\boldsymbol\theta_t)-L_{\min}\le(L(\boldsymbol\theta_0)-L_{\min})\,\rho(\eta)^{2t}$;
+3. if $\eta<2/\lambda_{\max}$ and all $\alpha_{0,i}\ne0$, then $L(\boldsymbol\theta_t)-L_{\min}\ge c\,\rho(\eta)^{2t}$ for some $c>0$.
 
-$$
-\boldsymbol{\theta}_{t+1} - \boldsymbol{\theta}^* = \sum_{i=1}^d \alpha_{t,i}(1 - \eta\lambda_i) \boldsymbol{v}_i.
-$$
-
-Thus we can see that each coordinate in the eigenbasis evolves independently:
-
-$$
-\alpha_{t+1,i} = \alpha_{t,i}(1 - \eta\lambda_i).
-$$
-
-Unrolling this recursion gives
-
-$$
-\alpha_{t,i} = \alpha_{0,i}(1 - \eta\lambda_i)^t.
-$$
-
-Therefore, the parameter vector and objective value at step $t$ are
-
-$$
-\begin{cases}
-\boldsymbol{\theta}_t - \boldsymbol{\theta}^* = \sum_{i=1}^d \alpha_{0,i}(1 - \eta\lambda_i)^t \boldsymbol{v}_i, \\
-\mathcal{L}(\boldsymbol{\theta}_t) = \frac{1}{2} \sum_{i=1}^d \lambda_i \alpha_{0,i}^2 (1 - \eta\lambda_i)^{2t} + \mathcal{L}_{\min}.
-\end{cases}
-$$
 :::
 
-::: {#thm-5}
-## Convergence Behaviors on Quadratic Objectives
+::: {.callout-note title="Proof" collapse="true"}
 
-Let $\mathcal{L}(\boldsymbol{\theta}) = \frac{1}{2}\boldsymbol{\theta}^\top \boldsymbol{H}\boldsymbol{\theta} - \boldsymbol{b}^\top \boldsymbol{\theta} + C_0$ be a quadratic objective. Assume that $\boldsymbol{H}$ is symmetric and positive definite. Let $\lambda_1, \dots, \lambda_d$ be the eigenvalues of $\boldsymbol{H}$, and $\lambda_{\max}$ be the largest eigenvalue. Define $\rho(\eta)$ as
+All three follow from the exact formula for $L(\boldsymbol\theta_t)$. If $|1-\eta\lambda_i|>1$ for some $i$, that term blows up. If every $|1-\eta\lambda_i|\le\rho(\eta)$, bound each term by $\frac12\lambda_i\alpha_{0,i}^2\rho(\eta)^{2t}$ and sum. For the lower bound, keep only the term with $|1-\eta\lambda_i|=\rho(\eta)$, giving $c=\frac12\lambda_i\alpha_{0,i}^2$.
 
-$$
-\rho(\eta) := \max_{i \in [d]} |1 - \eta\lambda_i|.
-$$
-
-Then gradient descent with learning rate $\eta > 0$ exhibits the following behaviors as $t \to \infty$:
-
-1. If $\eta > \frac{2}{\lambda_{\max}}$ and $\alpha_{0,i} \neq 0$ for all $i \in [d]$, then
-   
-   $$
-   \mathcal{L}(\boldsymbol{\theta}_t) \to +\infty.
-   $$
-
-2. If $\eta < \frac{2}{\lambda_{\max}}$, then
-   
-   $$
-   \mathcal{L}(\boldsymbol{\theta}_t) - \mathcal{L}_{\min} \leq \left(\mathcal{L}(\boldsymbol{\theta}_0) - \mathcal{L}_{\min}\right) \rho(\eta)^{2t},
-   $$
-   
-   where $\rho(\eta) := \max_{i \in [d]} |1 - \eta\lambda_i|$.
-
-3. If $\eta < \frac{2}{\lambda_{\max}}$ and $\alpha_{0,i} \neq 0$ for all $i \in [d]$, then for some $c > 0$,
-   
-   $$
-   \mathcal{L}(\boldsymbol{\theta}_t) - \mathcal{L}_{\min} \geq c \cdot \rho(\eta)^{2t}.
-   $$
-
-    Therefore, 
-    $$
-    \mathcal{L}(\boldsymbol{\theta}_t) - \mathcal{L}_{\min} = \Theta\left(\rho(\eta)^{2t}\right).
-    $$
 :::
 
-::: {.callout-note collapse="true"}
+A random initialization from a continuous distribution has all $\alpha_{0,i}\ne0$ with probability $1$. So for almost every initialization, $L(\boldsymbol\theta_t)-L_{\min}=\Theta(\rho(\eta)^{2t})$.
 
-## Optimal Learning Rate for Quadratic Objectives
+::: {.callout-note title="Example: Gradient Descent Escapes Saddle Points" collapse="true"}
 
-Solving for $\eta$ gives
+Let $L(\boldsymbol\theta)=\frac12\boldsymbol\theta^\top H\boldsymbol\theta$ with $H$ symmetric and at least one eigenvalue $\lambda_i<0$, so that $\boldsymbol\theta=\mathbf 0$ is a **saddle point**: the gradient vanishes but the point is not a local minimizer. Run GD with $0<\eta<2/\lambda_{\max}$ from $\boldsymbol\theta_0\sim\mathcal N(0,I)$. The coordinates with $\lambda_j>0$ stay bounded. But $|1-\eta\lambda_i|=1+\eta|\lambda_i|>1$, and $\alpha_{0,i}\ne0$ with probability $1$, so the term $\frac12\lambda_i\alpha_{0,i}^2(1+\eta|\lambda_i|)^{2t}\to-\infty$. Hence, almost surely, $L(\boldsymbol\theta_t)<-M$ eventually for every $M$. More generally, by the stable manifold theorem, randomly initialized GD almost surely avoids saddle points whose Hessian has a negative eigenvalue.
 
-$$
-\eta^* = \frac{2}{\lambda_{\min} + \lambda_{\max}}.
-$$
-
-Substituting $\eta^*$ into $\rho(\eta)$ gives
-
-$$
-\rho(\eta^*) = 1 - \frac{2}{\lambda_{\min} + \lambda_{\max}} \cdot \lambda_{\min} = 1 - \frac{2}{1 + \lambda_{\max}/\lambda_{\min}}.
-$$
-::: 
-
-::: {#def-mc-6-3 name="Condition Number of a Matrix"}
-
-Let $\boldsymbol{H} \in \mathbb{R}^{d \times d}$ be a symmetric positive definite matrix. Then the *condition number* of $\boldsymbol{H}$ is defined as
-
-$$
-\kappa(\boldsymbol{H}) := \frac{\lambda_{\max}(\boldsymbol{H})}{\lambda_{\min}(\boldsymbol{H})},
-$$
-
-where $\lambda_{\min}(\boldsymbol{H})$ and $\lambda_{\max}(\boldsymbol{H})$ are the smallest and largest eigenvalues of $\boldsymbol{H}$, respectively.
 :::
 
-### Optimization of Smooth Function
+### The Optimal Learning Rate and the Condition Number
 
-::: {#def-mc-6-4 name="Smoothness"}
-
-A twice differentiable function $\mathcal{L} : \mathbb{R}^d \to \mathbb{R}$ is $\beta$-smooth if for all $\boldsymbol{\theta} \in \mathbb{R}^d$,
+Which $\eta$ minimizes $\rho(\eta)$? Every multiplier lies in $[1-\eta\lambda_{\max},1-\eta\lambda_{\min}]$. Both endpoints decrease from $1$ as $\eta$ grows, the left one faster. While $1-\eta\lambda_{\min}$ dominates, increasing $\eta$ helps. Once $1-\eta\lambda_{\max}$ becomes too negative, increasing $\eta$ hurts. The optimum balances them, $1-\eta\lambda_{\max}=-(1-\eta\lambda_{\min})$:
 
 $$
-\|\nabla^2 \mathcal{L}(\boldsymbol{\theta})\|_2 \leq \beta.
+\eta^*=\frac2{\lambda_{\min}+\lambda_{\max}},\qquad\rho(\eta^*)=1-\frac2{1+\lambda_{\max}/\lambda_{\min}}.
 $$
+
+::: {#def-mc-6-3 name="Condition Number"}
+
+The **condition number** of a symmetric positive definite matrix $H$ is $\kappa(H):=\lambda_{\max}(H)/\lambda_{\min}(H)\ge1$. The matrix, or the quadratic objective, is **well-conditioned** if $\kappa$ is small and **ill-conditioned** otherwise.
+
 :::
 
-::: {#def-mc-6-5 name="Hessian Matrix"}
-
-Let $\mathcal{L} : \mathbb{R}^d \to \mathbb{R}$ be a function that is twice differentiable. Then the Hessian matrix of $\mathcal{L}(\boldsymbol{\theta})$ is defined as
+For a general matrix $A$, $\kappa(A)=\sigma_{\max}(A)/\sigma_{\min}(A)$, the ratio of its extreme singular values, as in numerical analysis. With the optimal learning rate,
 
 $$
-\nabla^2 \mathcal{L}(\boldsymbol{\theta}) := \begin{bmatrix}
-\frac{\partial^2 \mathcal{L}(\boldsymbol{\theta})}{\partial \theta_1^2} & \frac{\partial^2 \mathcal{L}(\boldsymbol{\theta})}{\partial \theta_1 \partial \theta_2} & \dots & \frac{\partial^2 \mathcal{L}(\boldsymbol{\theta})}{\partial \theta_1 \partial \theta_d} \\
-\frac{\partial^2 \mathcal{L}(\boldsymbol{\theta})}{\partial \theta_2 \partial \theta_1} & \frac{\partial^2 \mathcal{L}(\boldsymbol{\theta})}{\partial \theta_2^2} & \dots & \frac{\partial^2 \mathcal{L}(\boldsymbol{\theta})}{\partial \theta_2 \partial \theta_d} \\
-\vdots & \vdots & \ddots & \vdots \\
-\frac{\partial^2 \mathcal{L}(\boldsymbol{\theta})}{\partial \theta_d \partial \theta_1} & \frac{\partial^2 \mathcal{L}(\boldsymbol{\theta})}{\partial \theta_d \partial \theta_2} & \dots & \frac{\partial^2 \mathcal{L}(\boldsymbol{\theta})}{\partial \theta_d^2}
-\end{bmatrix}.
+\eta^*=\frac2{\lambda_{\max}(1+\kappa^{-1})},\qquad L(\boldsymbol\theta_t)-L_{\min}=\Theta\Bigl(\Bigl(1-\frac2{1+\kappa}\Bigr)^{2t}\Bigr).
 $$
 
-That is, the Hessian matrix is a matrix whose $(i, j)$-th entry is the second partial derivative of $\mathcal{L}(\boldsymbol{\theta})$ with respect to the $i$-th and $j$-th variables. We denote the Hessian matrix of $\mathcal{L}(\boldsymbol{\theta})$ as $\nabla^2 \mathcal{L}(\boldsymbol{\theta})$.
+The number of steps $T(\epsilon)$ needed to reach $L(\boldsymbol\theta_t)\le L_{\min}+\epsilon$ is
+
+$$
+T(\epsilon)\sim\frac{\log\frac1\epsilon}{-2\log\bigl(1-\frac2{1+\kappa}\bigr)}\sim\frac\kappa4\log\frac1\epsilon\qquad(\epsilon\to0,\ \kappa\to\infty).
+$$
+
+Each step costs $O(d^2)$ for the matrix-vector product, so for well-conditioned $H$ with $\kappa\ll d$, GD beats Gaussian elimination. Geometrically:
+
+- a small condition number means nearly circular level sets, and a large one means elongated ellipses;
+- under $\eta^*$, convergence oscillates along the high-curvature direction and is monotone along the low-curvature direction;
+- the larger the condition number, the slower the convergence.
+
+::: {.callout-note title="Example: Insisting on Monotone Convergence" collapse="true"}
+
+To avoid oscillation, require $1-\eta\lambda_i\in[0,1)$ for all $i$, that is, $\eta\le1/\lambda_{\max}$. The best choice is then $\eta=1/\lambda_{\max}$, with $\rho=1-\lambda_{\min}/\lambda_{\max}=1-\frac1\kappa$. This gives $T(\epsilon)\sim\frac\kappa2\log\frac1\epsilon$, twice as many steps as with $\eta^*$. Some oscillation is the price of speed.
+
 :::
 
-::: {#def-mc-6-6 name="Operator Norm"}
+::: {.callout-note title="Example: Grid Search over Learning Rates" collapse="true"}
 
-The operator norm of a matrix $\boldsymbol{A} \in \mathbb{R}^{k \times d}$ is defined as
+Since $\lambda_{\min}$ and $\lambda_{\max}$ are unknown in practice, learning rates are tuned by **grid search** over $\eta_k=a^k\eta_0$, $k\in\mathbb Z$, for a ratio $a>1$. Typical choices are $a=\sqrt2$, $2$, $\sqrt{10}$, or $10$, depending on the compute budget. In the worst case over the offset $\eta_0$, how good is the best grid point?
+
+For $\eta\le\eta^*$, $\rho(\eta)=1-\eta\lambda_{\min}$ decreases, and for $\eta\ge\eta^*$, $\rho(\eta)=\eta\lambda_{\max}-1$ increases. Only the two grid points around $\eta^*$ matter, $\eta_-\le\eta^*\le a\eta_-$. The adversary maximizes $\min\{1-\eta_-\lambda_{\min},\ a\eta_-\lambda_{\max}-1\}$, which happens when the two are equal, at $\eta_-=\frac2{\lambda_{\min}+a\lambda_{\max}}$. Hence
 
 $$
-\|\boldsymbol{A}\|_2 := \max_{\boldsymbol{x} \in \mathbb{R}^d \setminus \{\mathbf{0}\}} \frac{\|\boldsymbol{A}\boldsymbol{x}\|_2}{\|\boldsymbol{x}\|_2}.
+\rho^*_a:=\sup_{\eta_0>0}\inf_{k\in\mathbb Z}\rho(a^k\eta_0)=1-\frac2{1+a\kappa},\qquad T(\epsilon)\sim\frac{a\kappa}4\log\frac1\epsilon.
 $$
+
+A grid with ratio $a$ costs at most a factor $a$ in the number of steps. Constant factors like this matter in practice: halving a six-month training run is a big deal.
+
 :::
 
-::: {#prp-mc-6-2 name="Properties of Matrix Operator Norms"}
+### Smooth Functions
 
-The following statements on operator norms of matrices are true:
+For quadratics, $\lambda_{\max}$ decides whether GD is stable. For general functions, the analogous quantity is the **smoothness**, which bounds the curvature everywhere.
 
-1. For any matrix $\boldsymbol{A} \in \mathbb{R}^{k \times d}$,
-   
-   $$
-   \|\boldsymbol{A}\|_2 = \sqrt{\lambda_{\max}(\boldsymbol{A}^\top \boldsymbol{A})}.
-   $$
+::: {#def-mc-6-4 name="Hessian Matrix"}
 
-2. If $\boldsymbol{A} \in \mathbb{R}^{d \times d}$ is symmetric, then
-   
-   $$
-   \|\boldsymbol{A}\|_2 = \max\left\{|\lambda_{\max}(\boldsymbol{A})|, |\lambda_{\min}(\boldsymbol{A})|\right\}.
-   $$
+The **Hessian** of a twice differentiable $L:\mathbb R^d\to\mathbb R$ is the symmetric matrix $\nabla^2L(\boldsymbol\theta)$ with entries $\bigl(\nabla^2L(\boldsymbol\theta)\bigr)_{ij}=\frac{\partial^2L(\boldsymbol\theta)}{\partial\theta_i\partial\theta_j}$.
 
-3. If $\boldsymbol{A} \in \mathbb{R}^{d \times d}$ is symmetric positive semidefinite, then
-   
-   $$
-   \|\boldsymbol{A}\|_2 = \lambda_{\max}(\boldsymbol{A}).
-   $$
-
-Here $\lambda_{\max}(\cdot)$ and $\lambda_{\min}(\cdot)$ denote the largest and smallest eigenvalues of a matrix, respectively.
 :::
 
-### Strong Convex Optimization
+At a local minimizer the Hessian is positive semidefinite; elsewhere it need not be.
 
-::: {#thm-6 name="One Step of Gradient Descent on a Smooth Function"}
+::: {#def-mc-6-5 name="Operator Norm"}
 
-Let $\mathcal{L} : \mathbb{R}^d \to \mathbb{R}$ be a $\beta$-smooth function. Suppose we perform one step of gradient descent with learning rate $\eta$ from $\boldsymbol{\theta}_t$ to $\boldsymbol{\theta}_{t+1}$, i.e.,
+The **operator norm** of $A\in\mathbb R^{k\times d}$ is $\|A\|_2:=\max_{\mathbf x\ne\mathbf 0}\|A\mathbf x\|_2/\|\mathbf x\|_2$.
 
-$$
-\boldsymbol{\theta}_{t+1} = \boldsymbol{\theta}_t - \eta \nabla \mathcal{L}(\boldsymbol{\theta}_t).
-$$
-
-Then
-
-$$
-\mathcal{L}(\boldsymbol{\theta}_{t+1}) \leq \mathcal{L}(\boldsymbol{\theta}_t) - \eta \left(1 - \frac{\eta\beta}{2}\right) \|\nabla \mathcal{L}(\boldsymbol{\theta}_t)\|_2^2.
-$$
 :::
+
+::: {#prp-mc-6-2 name="Operator Norm via Eigenvalues"}
+
+1. $\|A\|_2=\sqrt{\lambda_{\max}(A^\top A)}=\sigma_{\max}(A)$ for every $A\in\mathbb R^{k\times d}$.
+2. If $A$ is symmetric, $\|A\|_2=\max\{|\lambda_{\max}(A)|,|\lambda_{\min}(A)|\}$.
+3. If $A\succeq0$, $\|A\|_2=\lambda_{\max}(A)$.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+$\|A\|_2^2=\max_{\|\mathbf x\|_2=1}\mathbf x^\top A^\top A\mathbf x$. In an orthonormal eigenbasis of $A^\top A$ this is a weighted average of its eigenvalues, maximized by the top eigenvector. If $A$ is symmetric, $A^\top A=A^2$ has eigenvalues $\lambda_i^2$, whose maximum is $\lambda_{\max}^2$ or $\lambda_{\min}^2$. If $A\succeq0$, all eigenvalues are non-negative and the maximum is $\lambda_{\max}$.
+
+:::
+
+::: {#def-mc-6-6 name="Smoothness"}
+
+A twice differentiable $L:\mathbb R^d\to\mathbb R$ is **$\beta$-smooth** if $\|\nabla^2L(\boldsymbol\theta)\|_2\le\beta$ for all $\boldsymbol\theta$, equivalently $-\beta I\preceq\nabla^2L(\boldsymbol\theta)\preceq\beta I$.
+
+:::
+
+More generally, a differentiable $L$ is $\beta$-smooth if its gradient is $\beta$-Lipschitz: $\|\nabla L(\boldsymbol\theta)-\nabla L(\boldsymbol\theta')\|_2\le\beta\|\boldsymbol\theta-\boldsymbol\theta'\|_2$. A quadratic with Hessian $H$ is $\beta$-smooth if and only if all eigenvalues of $H$ lie in $[-\beta,\beta]$.
+
+::: {#thm-mc-6-2 name="Taylor's Theorem with Hessian Remainder"}
+
+If $L$ is twice differentiable, then for all $\boldsymbol\theta,\boldsymbol\theta'$ there is $\xi\in(0,1)$ with
+
+$$
+L(\boldsymbol\theta')=L(\boldsymbol\theta)+\langle\nabla L(\boldsymbol\theta),\boldsymbol\theta'-\boldsymbol\theta\rangle+\frac12(\boldsymbol\theta'-\boldsymbol\theta)^\top\nabla^2L\bigl(\boldsymbol\theta+\xi(\boldsymbol\theta'-\boldsymbol\theta)\bigr)(\boldsymbol\theta'-\boldsymbol\theta).
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Apply the one-dimensional Taylor theorem $f(1)=f(0)+f'(0)+\frac12f''(\xi)$ to $f(x)=L(\boldsymbol\theta+x(\boldsymbol\theta'-\boldsymbol\theta))$. By the chain rule, $f'(0)=\langle\nabla L(\boldsymbol\theta),\boldsymbol\theta'-\boldsymbol\theta\rangle$ and $f''(x)=(\boldsymbol\theta'-\boldsymbol\theta)^\top\nabla^2L(\boldsymbol\theta+x(\boldsymbol\theta'-\boldsymbol\theta))(\boldsymbol\theta'-\boldsymbol\theta)$.
+
+:::
+
+::: {#lem-mc-6-1 name="Descent Lemma"}
+
+If $L$ is $\beta$-smooth and $\boldsymbol\theta_{t+1}=\boldsymbol\theta_t-\eta\nabla L(\boldsymbol\theta_t)$, then
+
+$$
+L(\boldsymbol\theta_{t+1})\le L(\boldsymbol\theta_t)-\eta\Bigl(1-\frac{\eta\beta}2\Bigr)\|\nabla L(\boldsymbol\theta_t)\|_2^2.
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+By Taylor's theorem with $\boldsymbol\theta'-\boldsymbol\theta=-\eta\nabla L(\boldsymbol\theta_t)$, $L(\boldsymbol\theta_{t+1})=L(\boldsymbol\theta_t)-\eta\|\nabla L(\boldsymbol\theta_t)\|_2^2+\frac{\eta^2}2\nabla L(\boldsymbol\theta_t)^\top\nabla^2L(\cdot)\nabla L(\boldsymbol\theta_t)$. Smoothness bounds the last quadratic form by $\beta\|\nabla L(\boldsymbol\theta_t)\|_2^2$.
+
+:::
+
+So the loss is guaranteed to decrease whenever $0<\eta<2/\beta$, matching the quadratic condition $\eta<2/\lambda_{\max}$, since the smallest valid $\beta$ for a quadratic with $H\succ0$ is $\lambda_{\max}$. But the descent lemma only guarantees one step of progress. A convergence rate over many steps needs more structure.
+
+### Smooth Convex Optimization
 
 ::: {#def-mc-6-7 name="Convex and Strongly Convex Functions"}
 
-A twice differentiable function $\mathcal{L} : \mathbb{R}^d \to \mathbb{R}$ is convex if for all $\boldsymbol{\theta} \in \mathbb{R}^d$,
+A twice differentiable $L:\mathbb R^d\to\mathbb R$ is **convex** if $\nabla^2L(\boldsymbol\theta)\succeq0$ for all $\boldsymbol\theta$, and **$\alpha$-strongly convex** if $\nabla^2L(\boldsymbol\theta)\succeq\alpha I$ for all $\boldsymbol\theta$, that is, $\lambda_{\min}(\nabla^2L(\boldsymbol\theta))\ge\alpha$.
 
-$$
-\nabla^2 \mathcal{L}(\boldsymbol{\theta}) \succeq \mathbf{0}.
-$$
-
-It is $\alpha$-strongly convex if for all $\boldsymbol{\theta} \in \mathbb{R}^d$,
-
-$$
-\nabla^2 \mathcal{L}(\boldsymbol{\theta}) \succeq \alpha \boldsymbol{I}.
-$$
 :::
 
-::: {#prp-mc-6-3 name="Basic Consequences of Strong Convexity"}
+Strong convexity plays the role of $\lambda_{\min}(H)$, but as a uniform bound over all Hessians; a quadratic is $\alpha$-strongly convex if and only if $\alpha\le\lambda_{\min}(H)$. In one dimension it means $L''\ge\alpha$. For example, $x^2+\sin x+1$ is $1$-strongly convex since its second derivative is $2-\sin x\ge1$. The logistic loss $\log(1+e^{-z})$ is convex but not strongly convex, since its second derivative tends to $0$ as $z\to\infty$.
 
-Let $\mathcal{L} : \mathbb{R}^d \rightarrow \mathbb{R}$ be twice differentiable and $\alpha$-strongly convex. Then:
+::: {#prp-mc-6-3 name="Consequences of Convexity"}
 
-1. For all $\boldsymbol{\theta}, \boldsymbol{u} \in \mathbb{R}^d$,
-   
-   $$
-   \mathcal{L}(\boldsymbol{u}) \geq \mathcal{L}(\boldsymbol{\theta}) + \langle\nabla\mathcal{L}(\boldsymbol{\theta}), \boldsymbol{u} - \boldsymbol{\theta}\rangle + \frac{\alpha}{2}\|\boldsymbol{u} - \boldsymbol{\theta}\|_2^2.
-   $$
+Let $L$ be twice differentiable and convex. Then:
 
-2. The function $\mathcal{L}$ has a unique minimizer $\boldsymbol{\theta}^*$.
+1. $L(\mathbf u)\ge L(\boldsymbol\theta)+\langle\nabla L(\boldsymbol\theta),\mathbf u-\boldsymbol\theta\rangle$ for all $\boldsymbol\theta,\mathbf u$;
+2. $\nabla L(\boldsymbol\theta^*)=\mathbf 0$ if and only if $\boldsymbol\theta^*$ is a minimizer of $L$.
 
-3. At the unique minimizer $\boldsymbol{\theta}^*$, it holds that for all $\boldsymbol{u} \in \mathbb{R}^d$,
-   
-   $$
-   \mathcal{L}(\boldsymbol{u}) \geq \mathcal{L}(\boldsymbol{\theta}^*) + \frac{\alpha}{2}\|\boldsymbol{u} - \boldsymbol{\theta}^*\|_2^2.
-   $$
 :::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+The first claim follows from Taylor's theorem, since the Hessian remainder is non-negative. If $\nabla L(\boldsymbol\theta^*)=\mathbf 0$, the first claim gives $L(\mathbf u)\ge L(\boldsymbol\theta^*)$ for all $\mathbf u$. Conversely, if $\boldsymbol\theta^*$ is a minimizer but $\mathbf g=\nabla L(\boldsymbol\theta^*)\ne\mathbf 0$, then $\phi(t)=L(\boldsymbol\theta^*+t\mathbf g)$ has $\phi'(0)=\|\mathbf g\|_2^2>0$, so $\phi(t)<\phi(0)$ for small $t<0$, a contradiction.
+
+:::
+
+::: {#prp-mc-6-4 name="Consequences of Strong Convexity"}
+
+Let $L$ be twice differentiable and $\alpha$-strongly convex. Then:
+
+1. $L(\mathbf u)\ge L(\boldsymbol\theta)+\langle\nabla L(\boldsymbol\theta),\mathbf u-\boldsymbol\theta\rangle+\frac\alpha2\|\mathbf u-\boldsymbol\theta\|_2^2$ for all $\boldsymbol\theta,\mathbf u$;
+2. $L$ has a unique minimizer $\boldsymbol\theta^*$;
+3. $L(\mathbf u)-L(\boldsymbol\theta^*)\ge\frac\alpha2\|\mathbf u-\boldsymbol\theta^*\|_2^2$ for all $\mathbf u$.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+The first claim is Taylor's theorem with the remainder bounded below by $\frac\alpha2\|\mathbf u-\boldsymbol\theta\|_2^2$. For existence, the first claim at a fixed $\boldsymbol\theta_0$ shows $L(\mathbf u)\to\infty$ as $\|\mathbf u\|_2\to\infty$. So $L>L(\boldsymbol\theta_0)$ outside some closed ball, and the minimum of the continuous $L$ on that ball is a global minimum. The third claim is the first at $\boldsymbol\theta=\boldsymbol\theta^*$, where the gradient vanishes, and it implies uniqueness.
+
+:::
+
+### Logistic Regression
+
+For binary classification with labels $y_i\in\{-1,+1\}$, a **linear classifier** predicts the sign of $\langle\mathbf x,\boldsymbol\theta\rangle$. The **margin** $\gamma_i(\boldsymbol\theta)=y_i\langle\mathbf x_i,\boldsymbol\theta\rangle$ is large and positive for confident correct predictions and negative for mistakes. The 0–1 loss $\mathbf 1[\gamma_i<0]$ is not even continuous. **Logistic regression** instead minimizes a smooth convex surrogate, the **logistic loss** $\ell(z)=\log(1+e^{-z})$, which is decreasing and satisfies $\ell(z)\ge\log2\cdot\mathbf 1[z<0]$. Scaling $\boldsymbol\theta$ up keeps the classifier but makes it more confident and lowers the loss. Since some labels may be wrong, a **regularization** term discourages overconfidence:
+
+$$
+L(\boldsymbol\theta)=\frac1n\sum_{i=1}^n\ell(y_i\langle\mathbf x_i,\boldsymbol\theta\rangle)+\frac\lambda2\|\boldsymbol\theta\|_2^2,\qquad\nabla^2L(\boldsymbol\theta)=\frac1n\sum_{i=1}^n\ell''(\gamma_i)\,\mathbf x_i\mathbf x_i^\top+\lambda I.
+$$
+
+Since $0\le\ell''(z)=\frac{e^z}{(1+e^z)^2}\le\frac14$,
+
+$$
+\lambda I\preceq\nabla^2L(\boldsymbol\theta)\preceq\frac1{4n}X^\top X+\lambda I,
+$$
+
+so $L$ is $\lambda$-strongly convex (only convex if $\lambda=0$) and $\beta$-smooth with $\beta=\frac1{4n}\lambda_{\max}(X^\top X)+\lambda$.
+
+::: {.callout-note title="Example: Logistic Loss Is Softmax Cross-Entropy" collapse="true"}
+
+In practice, multi-class classification uses softmax with cross-entropy, $-\log\mathrm{softmax}(\mathbf z)_y$ with $\mathrm{softmax}(\mathbf z)_y=e^{z_y}/\sum_ce^{z_c}$. With two classes and logits whose difference is $z_{+1}-z_{-1}=\langle\mathbf x,\boldsymbol\theta\rangle$,
+
+$$
+-\log\mathrm{softmax}(\mathbf z)_y=\log\bigl(1+e^{z_{-y}-z_y}\bigr)=\log\bigl(1+e^{-y\langle\mathbf x,\boldsymbol\theta\rangle}\bigr).
+$$
+
+So the logistic loss is exactly binary softmax cross-entropy. Studying it is a simplification, not an unrealistic toy, and many conclusions extend to the multi-class case.
+
+:::
+
+### Convergence for Smooth Strongly Convex Functions
+
+Now let $L$ be twice differentiable with $\alpha I\preceq\nabla^2L\preceq\beta I$, and unique minimizer $\boldsymbol\theta^*$. To turn the descent lemma into a rate, we need the gradient to be large whenever the loss is far from optimal.
 
 ::: {#def-mc-6-8 name="Polyak–Łojasiewicz Condition"}
 
-Let $\mathcal{L} : \mathbb{R}^d \to \mathbb{R}$ be differentiable and have a minimizer $\boldsymbol{\theta}^*$. We say that $\mathcal{L}$ satisfies the Polyak–Łojasiewicz condition, or PL condition, with parameter $\mu > 0$ if
+A differentiable $L$ with minimizer $\boldsymbol\theta^*$ satisfies the **Polyak–Łojasiewicz (PL) condition** with parameter $\mu>0$ if
 
 $$
-\frac{1}{2}\|\nabla \mathcal{L}(\boldsymbol{\theta})\|_2^2 \geq \mu\left(\mathcal{L}(\boldsymbol{\theta}) - \mathcal{L}(\boldsymbol{\theta}^*)\right) \quad \text{for all } \boldsymbol{\theta} \in \mathbb{R}^d.
+\frac12\|\nabla L(\boldsymbol\theta)\|_2^2\ge\mu\bigl(L(\boldsymbol\theta)-L(\boldsymbol\theta^*)\bigr)\qquad\text{for all }\boldsymbol\theta.
 $$
+
 :::
 
-::: {#prp-mc-6-4 name="Strong Convexity Implies PL"}
+The PL condition can hold even for some non-convex functions; here we only need it as a consequence of strong convexity.
 
-If $\mathcal{L}(\boldsymbol{\theta})$ is twice differentiable and $\alpha$-strongly convex, then $\mathcal{L}(\boldsymbol{\theta})$ satisfies the PL condition with parameter $\alpha$.
+::: {#lem-mc-6-2 name="Strong Convexity Implies the PL Condition"}
+
+A twice differentiable $\alpha$-strongly convex function satisfies the PL condition with parameter $\alpha$.
+
 :::
 
-::: {#thm-7 name="Linear Convergence Under Strong Convexity"}
+::: {.callout-note title="Proof" collapse="true"}
 
-Let $\mathcal{L}(\boldsymbol{\theta})$ be a twice differentiable, $\alpha$-strongly convex and $\beta$-smooth objective function. Let $\mathcal{L}_{\min}$ be the minimum value of $\mathcal{L}(\boldsymbol{\theta})$. For gradient descent with learning rate $\eta \in (0, 2/\beta)$, we have
+By @prp-mc-6-4 with $\mathbf u=\boldsymbol\theta^*$, and then minimizing over all displacements $\mathbf v$,
 
 $$
-\mathcal{L}(\boldsymbol{\theta}_t) - \mathcal{L}_{\min} \leq \rho(\eta)^t \left(\mathcal{L}(\boldsymbol{\theta}_0) - \mathcal{L}_{\min}\right),
+L(\boldsymbol\theta^*)\ge L(\boldsymbol\theta)+\inf_{\mathbf v}\Bigl\{\langle\nabla L(\boldsymbol\theta),\mathbf v\rangle+\frac\alpha2\|\mathbf v\|_2^2\Bigr\}=L(\boldsymbol\theta)-\frac1{2\alpha}\|\nabla L(\boldsymbol\theta)\|_2^2.
 $$
 
-where $\rho(\eta) := 1 - 2\alpha\eta + \alpha\beta\eta^2$.
 :::
+
+::: {#thm-mc-6-3 name="Gradient Descent on Smooth Strongly Convex Functions"}
+
+If $L$ is twice differentiable, $\alpha$-strongly convex, and $\beta$-smooth, then GD with $\eta\in(0,2/\beta)$ satisfies
+
+$$
+L(\boldsymbol\theta_t)-L_{\min}\le\rho(\eta)^t\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr),\qquad\rho(\eta):=1-2\alpha\eta+\alpha\beta\eta^2.
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Combine the descent lemma with $\|\nabla L(\boldsymbol\theta_t)\|_2^2\ge2\alpha(L(\boldsymbol\theta_t)-L_{\min})$:
+
+$$
+L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta}2\Bigr)\Bigr)\bigl(L(\boldsymbol\theta_t)-L_{\min}\bigr)=\rho(\eta)\bigl(L(\boldsymbol\theta_t)-L_{\min}\bigr),
+$$
+
+and iterate.
+
+:::
+
+Minimizing $\rho$ gives $\eta^*=1/\beta$ and $\rho(\eta^*)=1-\alpha/\beta$. Since $\alpha$ and $\beta$ play the roles of $\lambda_{\min}$ and $\lambda_{\max}$, we meet the condition number again.
+
+::: {#def-mc-6-9 name="Condition Number of a Function"}
+
+If $L$ is $\alpha$-strongly convex and $\beta$-smooth with the best possible constants, its **condition number** is $\kappa(L):=\beta/\alpha$. For a quadratic with $H\succ0$, $\kappa(L)=\kappa(H)$.
+
+:::
+
+With $\eta=1/\beta$, $L(\boldsymbol\theta_t)-L_{\min}\le(1-\frac1\kappa)^t(L(\boldsymbol\theta_0)-L_{\min})$: again, the larger the condition number, the slower the convergence. This is slower than the quadratic rate $(1-\frac2{1+\kappa})^{2t}$, and $1/\beta$ is not optimal for quadratics, because the analysis above is loose. A refined analysis tracks the distance to the minimizer.
+
+::: {#thm-mc-6-4 name="Refined Convergence Rate"}
+
+Under the assumptions of @thm-mc-6-3, with $\rho(\eta):=\max\{|1-\eta\alpha|,|1-\eta\beta|\}$,
+
+$$
+\|\boldsymbol\theta_{t+1}-\boldsymbol\theta^*\|_2\le\rho(\eta)\|\boldsymbol\theta_t-\boldsymbol\theta^*\|_2,\qquad L(\boldsymbol\theta_t)-L_{\min}\le\kappa\,\rho(\eta)^{2t}\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr).
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Since $\nabla L(\boldsymbol\theta^*)=\mathbf 0$, the fundamental theorem of calculus along the segment gives
+
+$$
+\nabla L(\boldsymbol\theta_t)=A_t(\boldsymbol\theta_t-\boldsymbol\theta^*),\qquad A_t:=\int_0^1\nabla^2L\bigl(\boldsymbol\theta^*+s(\boldsymbol\theta_t-\boldsymbol\theta^*)\bigr)\,ds.
+$$
+
+$A_t$ is symmetric with eigenvalues in $[\alpha,\beta]$, as an average of such matrices. So $\boldsymbol\theta_{t+1}-\boldsymbol\theta^*=(I-\eta A_t)(\boldsymbol\theta_t-\boldsymbol\theta^*)$, and $\|I-\eta A_t\|_2\le\rho(\eta)$, as in the quadratic case. For the loss, smoothness and strong convexity give $L(\boldsymbol\theta_t)-L_{\min}\le\frac\beta2\|\boldsymbol\theta_t-\boldsymbol\theta^*\|_2^2\le\frac\beta2\rho^{2t}\|\boldsymbol\theta_0-\boldsymbol\theta^*\|_2^2\le\frac\beta\alpha\rho^{2t}(L(\boldsymbol\theta_0)-L_{\min})$.
+
+:::
+
+This recovers the quadratic answer exactly: $\eta^*=\frac2{\alpha+\beta}$ and $\rho(\eta^*)=\frac{\beta-\alpha}{\beta+\alpha}=1-\frac2{1+\kappa}$. Should we then always use $\frac2{\alpha+\beta}$? For quadratics, yes. In general, no: $\alpha$ and $\beta$ are **global** constants and may not reflect the landscape that GD actually explores.
+
+::: {.callout-note title="Example: Global Constants Can Be Too Conservative" collapse="true"}
+
+Let $L(x,y)=\frac12x^2+5y^2$ for $x\le1$ and $L(x,y)=\frac12x^2+5y^2+100(x-1)^2$ for $x>1$. The Hessian is $\mathrm{diag}(1,10)$ on the left and $\mathrm{diag}(201,10)$ beyond a high-curvature wall at $x=1$, so $\alpha=1$ and $\beta=201$. Start at $(-1.25,0.95)$.
+
+- **Global rate** $\eta^*=\frac2{202}\approx0.01$. The run is stable but very slow: the $x$-coordinate shrinks by only $1-\frac1{101}$ per step. The iterates never reach the wall, yet the step size pays for stability there.
+- **Local rate** $\eta=\frac2{1+10}\approx0.18$, optimal for the left quadratic. The iterates stay in the left half-plane, both coordinates contract by $\frac9{11}$ per step, and the $y$-coordinate oscillates with steadily decreasing amplitude.
+
+In practice, the learning rate should match the local landscape explored by the algorithm, not worst-case global constants.
+
+:::
+
+## Stochastic Gradient Descent
+
+When $L(\boldsymbol\theta)=\frac1n\sum_i\ell_i(\boldsymbol\theta)$ averages over millions or billions of data points, each full gradient costs $O(n)$ gradient evaluations. **Mini-batch SGD** instead samples $B$ data points, the **batch size**, at each step and uses their average gradient:
+
+$$
+\mathbf g_t=\frac1B\sum_{b=1}^B\nabla\ell_{i_{t,b}}(\boldsymbol\theta_t),\qquad\boldsymbol\theta_{t+1}=\boldsymbol\theta_t-\eta_t\mathbf g_t.
+$$
+
+To distinguish them, the deterministic method is called **full-batch GD**. SGD needs only $O(B)$ gradient evaluations per step but adds noise. For logistic regression, at the same number of data points processed, SGD reduces the loss faster at first, while full-batch GD makes steadier progress in the long run. Can SGD be analyzed?
+
+### SGD as a Stochastic Process
+
+With randomness, $(\boldsymbol\theta_t)_{t\ge0}$ is a sequence of random vectors.
+
+::: {#def-mc-6-10 name="Stochastic Process"}
+
+A **stochastic process** is a collection $(X_t)_{t\in T}$ of random variables (or random vectors or other random objects) on a common probability space, indexed by a set $T$. It is a **discrete-time** process if $T$ is countable, such as $\mathbb N$, and a **continuous-time** process if $T$ is an interval, such as $[0,\infty)$.
+
+:::
+
+Random walks and martingales ([Def. 2.5](2.qmd#def-mc-2-5)) are discrete-time processes; continuous-time processes appear in [Ch. 7](7.qmd).
+
+::: {#def-mc-6-11 name="Markov Chain"}
+
+A discrete-time process $(X_t)_{t\ge0}$ is a **Markov chain** if, whenever the conditioning event has positive probability,
+
+$$
+\Pr[X_{t+1}\in A_{t+1}\mid X_0\in A_0,\dots,X_t\in A_t]=\Pr[X_{t+1}\in A_{t+1}\mid X_t\in A_t].
+$$
+
+Given the present state, the next state is independent of the past.
+
+:::
+
+A Markov chain is an iterative algorithm whose next state is sampled by a rule that depends only on the current state. On a finite state space the rule is given by transition probabilities $p_t(x,y)=\Pr[X_{t+1}=y\mid X_t=x]$. On $\mathbb R^d$ it is given by the **transition kernel** $K_t(x,B)=\Pr[X_{t+1}\in B\mid X_t=x]$, with $K_t(x,B)=\sum_{y\in B}p_t(x,y)$ in the finite case. The chain is **time-homogeneous** if $K_t=K$ does not depend on $t$.
+
+::: {#def-mc-6-12 name="Stochastic Gradient Descent"}
+
+Let $L:\mathbb R^d\to\mathbb R$ be differentiable, and suppose a **stochastic gradient oracle**, queried at $\boldsymbol\theta$, returns a random $\mathbf g\sim\mathcal G_{\boldsymbol\theta}$ that is **unbiased**: $\mathbb E_{\mathbf g\sim\mathcal G_{\boldsymbol\theta}}[\mathbf g]=\nabla L(\boldsymbol\theta)$. **Stochastic gradient descent** with learning rate $\eta$ iterates
+
+$$
+\mathbf g_t\sim\mathcal G_{\boldsymbol\theta_t},\qquad\boldsymbol\theta_{t+1}=\boldsymbol\theta_t-\eta\mathbf g_t.
+$$
+
+It is a time-homogeneous Markov chain with kernel $K(\boldsymbol\theta,B)=\Pr_{\mathbf g\sim\mathcal G_{\boldsymbol\theta}}[\boldsymbol\theta-\eta\mathbf g\in B]$.
+
+:::
+
+- **Single-sample SGD.** The oracle returns $\nabla\ell_i(\boldsymbol\theta)$ for uniform $i\in[n]$. It has mean $\nabla L(\boldsymbol\theta)$ and covariance equal to the **gradient noise covariance** $\Sigma(\boldsymbol\theta)=\frac1n\sum_i(\nabla\ell_i-\nabla L)(\nabla\ell_i-\nabla L)^\top$.
+- **Mini-batch SGD** with i.i.d. indices $i_1,\dots,i_B$ has mean $\nabla L(\boldsymbol\theta)$ and covariance $\frac1B\Sigma(\boldsymbol\theta)$, so larger batches reduce noise. In practice batches are often drawn without replacement, which breaks the Markov property; the i.i.d. version is the standard one in theory.
+- **Gaussian noise model.** For large $B$, the CLT suggests $\mathbf g\approx\mathcal N(\nabla L(\boldsymbol\theta),\frac1B\Sigma(\boldsymbol\theta))$. Theoretical papers sometimes study $\mathbf g=\nabla L(\boldsymbol\theta)+\boldsymbol\xi$ with Gaussian $\boldsymbol\xi$; this variant is for analysis, not practice.
+
+### SGD for Smooth Strongly Convex Functions
+
+Keep $L$ twice differentiable, $\alpha$-strongly convex, and $\beta$-smooth, and assume the oracle is unbiased with **bounded noise**:
+
+$$
+\mathbb E[\mathbf g_t\mid\boldsymbol\theta_t]=\nabla L(\boldsymbol\theta_t),\qquad\mathbb E\bigl[\|\mathbf g_t-\nabla L(\boldsymbol\theta_t)\|_2^2\mid\boldsymbol\theta_t\bigr]\le\sigma^2.
+$$
+
+For mini-batch SGD, $\sigma^2$ scales as $1/B$. A uniform bound may fail in some problems, but it shows clearly how the noise affects convergence. Since $L(\boldsymbol\theta_{t+1})$ is now random even given $\boldsymbol\theta_t$, we bound its conditional expectation.
+
+::: {#lem-mc-6-3 name="Descent Lemma for SGD"}
+
+If $L$ is $\beta$-smooth and the oracle satisfies the assumptions above, then
+
+$$
+\mathbb E[L(\boldsymbol\theta_{t+1})\mid\boldsymbol\theta_t]\le L(\boldsymbol\theta_t)-\eta\Bigl(1-\frac{\beta\eta}2\Bigr)\|\nabla L(\boldsymbol\theta_t)\|_2^2+\frac{\beta\eta^2}2\sigma^2.
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Taylor's theorem and smoothness give $L(\boldsymbol\theta_{t+1})\le L(\boldsymbol\theta_t)-\eta\langle\nabla L(\boldsymbol\theta_t),\mathbf g_t\rangle+\frac{\beta\eta^2}2\|\mathbf g_t\|_2^2$. Take conditional expectations. The linear term becomes $\|\nabla L(\boldsymbol\theta_t)\|_2^2$ by unbiasedness. Writing $\mathbf g_t=\nabla L(\boldsymbol\theta_t)+\boldsymbol\xi_t$ with $\mathbb E[\boldsymbol\xi_t\mid\boldsymbol\theta_t]=\mathbf 0$, the cross term vanishes, so $\mathbb E[\|\mathbf g_t\|_2^2\mid\boldsymbol\theta_t]=\|\nabla L(\boldsymbol\theta_t)\|_2^2+\mathbb E[\|\boldsymbol\xi_t\|_2^2\mid\boldsymbol\theta_t]\le\|\nabla L(\boldsymbol\theta_t)\|_2^2+\sigma^2$.
+
+:::
+
+The only difference from the full-batch lemma is the extra noise term $\frac{\beta\eta^2}2\sigma^2$. SGD suffers most when the smoothness, the learning rate, or the noise is large.
+
+::: {#thm-mc-6-5 name="Convergence of SGD"}
+
+Under the assumptions above, SGD with $\eta\in(0,2/\beta)$ satisfies
+
+$$
+\mathbb E[L(\boldsymbol\theta_t)]-L_{\min}\le\underbrace{\rho(\eta)^t\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr)}_{\text{contraction}}+\underbrace{\frac{\beta\eta\sigma^2}{4\alpha(1-\beta\eta/2)}}_{\text{noise}},\qquad\rho(\eta)=1-2\alpha\eta+\alpha\beta\eta^2.
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+As in @thm-mc-6-3, the PL inequality turns the descent lemma into $\mathbb E[L(\boldsymbol\theta_{t+1})-L_{\min}\mid\boldsymbol\theta_t]\le\rho(\eta)(L(\boldsymbol\theta_t)-L_{\min})+\frac{\beta\eta^2}2\sigma^2$. Taking expectations by the law of total expectation and iterating,
+
+$$
+\mathbb E[L(\boldsymbol\theta_t)]-L_{\min}\le\rho^t\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr)+\frac{\beta\eta^2\sigma^2}2\sum_{s\ge0}\rho^s=\rho^t\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr)+\frac{\beta\eta^2\sigma^2}{2(1-\rho)},
+$$
+
+and $1-\rho(\eta)=2\alpha\eta(1-\beta\eta/2)$.
+
+:::
+
+To show that $L(\boldsymbol\theta_t)$ is small with high probability, not just in expectation, use Azuma's inequality ([Thm. 2.9](2.qmd#thm-mc-2-9)).
+
+### Learning Rates for SGD
+
+The contraction term is the same as for full-batch GD; the noise term is new. Minimizing $\rho(\eta)$ alone gives $\eta=1/\beta$ and
+
+$$
+\mathbb E[L(\boldsymbol\theta_t)]-L_{\min}\le\Bigl(1-\frac1\kappa\Bigr)^t\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr)+\frac{\sigma^2}{2\alpha},
+$$
+
+where the first term decays exponentially but the second is a **noise floor** that never goes away. The two terms compete: a larger $\eta$ contracts faster but raises the floor.
+
+- **Fixed horizon.** For a run of $T$ steps with constant $\eta$, $\rho(\eta)^T=\exp(-2\alpha\eta T+O(\eta^2T))$, so the bound is $O(e^{-2\alpha\eta T}+\eta)$. Balancing the terms gives $\eta=\Theta(\frac{\log T}T)$ and $\mathbb E[L(\boldsymbol\theta_T)]-L_{\min}=O(\frac{\log T}T)$. Unlike full-batch GD, the best learning rate depends on the training horizon.
+- **Decaying schedule.** Letting the learning rate decay, for example $\eta_t=\frac2{\alpha t+\beta}$, removes the logarithm: $\mathbb E[L(\boldsymbol\theta_T)]-L_{\min}=O(\frac1T)$.
+
+In SGD, the learning rate must balance progress against noise over the whole run.
 
 ## Supplementary Notes {.supplementary-notes}
 
 ### Key Results
 
-- @thm-5: On quadratic objectives, the learning rate determines how gradient descent behaves.
-- @thm-6: One gradient step on a $\beta$-smooth function decreases the objective for a suitable $\eta$.
-- @thm-7: Strong convexity and smoothness give linear convergence.
+- On a quadratic with Hessian $H\succ0$, GD multiplies each eigencoordinate by $1-\eta\lambda_i$. It converges if and only if $\eta<2/\lambda_{\max}$, with $L(\boldsymbol\theta_t)-L_{\min}=\Theta(\rho(\eta)^{2t})$ and $\rho(\eta)=\max_i|1-\eta\lambda_i|$ (@thm-mc-6-1).
+- The optimal $\eta^*=\frac2{\lambda_{\min}+\lambda_{\max}}$ gives $\rho=1-\frac2{1+\kappa}$ and $T(\epsilon)\sim\frac\kappa4\log\frac1\epsilon$, where $\kappa=\lambda_{\max}/\lambda_{\min}$ is the condition number (@def-mc-6-3).
+- $\beta$-smoothness ($\|\nabla^2L\|_2\le\beta$) gives the descent lemma $L(\boldsymbol\theta_{t+1})\le L(\boldsymbol\theta_t)-\eta(1-\frac{\eta\beta}2)\|\nabla L\|_2^2$, so the loss decreases for $\eta<2/\beta$ (@def-mc-6-6, @lem-mc-6-1).
+- $\alpha$-strong convexity ($\nabla^2L\succeq\alpha I$) gives a unique minimizer, quadratic growth, and the PL inequality $\frac12\|\nabla L\|_2^2\ge\alpha(L-L_{\min})$ (@prp-mc-6-4, @lem-mc-6-2).
+- Regularized logistic regression is $\lambda$-strongly convex and $(\frac1{4n}\lambda_{\max}(X^\top X)+\lambda)$-smooth.
+- For smooth strongly convex $L$, GD converges linearly. With $\eta=1/\beta$ the loss gap shrinks by $1-\frac1\kappa$ per step; with $\eta=\frac2{\alpha+\beta}$ it is at most $\kappa(1-\frac2{1+\kappa})^{2t}$ times the initial gap. Global constants can be overly conservative (@thm-mc-6-3, @thm-mc-6-4).
+- SGD is a time-homogeneous Markov chain. With unbiased gradients of noise $\sigma^2$, $\mathbb E[L(\boldsymbol\theta_t)]-L_{\min}\le\rho^t(\cdots)+\frac{\beta\eta\sigma^2}{4\alpha(1-\beta\eta/2)}$: a contraction plus a noise floor (@def-mc-6-12, @lem-mc-6-3, @thm-mc-6-5).
+- A constant learning rate tuned to horizon $T$ gives $O(\frac{\log T}T)$; a decaying schedule $\eta_t=\frac2{\alpha t+\beta}$ gives $O(\frac1T)$.

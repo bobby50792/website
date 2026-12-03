@@ -1,1002 +1,809 @@
 ---
 title: "Generating Functions"
-description: "Generating functions of sequences, the complex analysis behind them, and generating functions of random variables."
+description: "Ordinary and exponential generating functions for counting, Catalan and Bernoulli numbers, complex analysis from Cauchy's integral formula to the residue theorem, generating functions of random variables with inversion, cumulants and exponential tilting, a first look at the central limit theorem, and the Riemann hypothesis."
 page-layout: article
 search: true
 number-offset: [3]
 
 crossref:
   chapters: true
-
 ---
+
+If a problem looks hard, perhaps we are looking at it the wrong way. A **generating function** packs a whole sequence $(a_0,a_1,a_2,\dots)$ into one function $A(x)=\sum_ka_kx^k$. Relations between sequences then become algebra on functions, and the numbers are "generated" back at the end. Encoding a sequence as a function also exposes global properties. We already saw this with the MGF $M_X(t)=\sum_k\frac{t^k}{k!}\mathbb E[X^k]$ in [Ch. 2](2.qmd), whose single formula yields all Chernoff bounds.
+
+The chapter covers generating functions of sequences, the complex analysis needed to read off their coefficients, generating functions of random variables, and finally the most famous generating function of all, the Riemann zeta function.
 
 ## Generating Functions of Sequences
 
-::: {#def-mc-3-1 name="Ordinary Generating Functions"}
+::: {#def-mc-3-1 name="Ordinary Generating Function"}
 
-The ordinary generating function (OGF) of a sequence of real numbers $(a_k)_{k \ge 0}$ is the power series
+The **ordinary generating function** (OGF) of a sequence $(a_k)_{k\ge0}$ is the power series
+
 $$
-\begin{aligned}
-A(x) := \sum_{k \ge 0} a_k x^k.
-\end{aligned}
+A(x):=\sum_{k\ge0}a_kx^k.
+$$
+
+The variable $x$ is a placeholder that marks the index. The coefficients are recovered by Taylor expansion, $a_k=A^{(k)}(0)/k!$.
+
+:::
+
+- **Geometric sequences.** $a_k=\beta^k$ gives $A(x)=\frac1{1-\beta x}$. In particular, $\frac1{1-x}$ encodes $1,1,1,\dots$ and $\frac1{1+x}$ encodes $1,-1,1,\dots$.
+- **Factorials.** $e^x=\sum_k\frac{x^k}{k!}$ encodes $a_k=\frac1{k!}$. By contrast, $\sum_kk!\,x^k$ diverges for every $x\ne0$. Treating generating functions as **formal power series**, with all operations defined on coefficients, avoids convergence issues; we mostly deal with series that converge near $0$.
+
+::: {#prp-mc-3-1 name="Newton's Binomial Theorem"}
+
+For every $r\in\mathbb R$ and $|x|<1$,
+
+$$
+(1+x)^r=\sum_{k\ge0}\binom rkx^k,\qquad\binom rk:=\frac{r(r-1)\cdots(r-k+1)}{k!}.
+$$
+
+For a non-negative integer $r=n$ the series stops at $k=n$, giving the binomial theorem $(1+x)^n=\sum_{k=0}^n\binom nkx^k$.
+
+:::
+
+### Tiling a Strip
+
+Let $a_n$ be the number of tilings of a $2\times n$ strip by $1\times2$ dominoes. The right end is either one vertical domino or two stacked horizontal ones, so $a_n=a_{n-1}+a_{n-2}$ with $a_0=a_1=1$, the Fibonacci recurrence. Multiply by $x^n$ and sum over $n\ge2$:
+
+$$
+A(x)-1-x=x\bigl(A(x)-1\bigr)+x^2A(x)\quad\Longrightarrow\quad A(x)=\frac1{1-x-x^2}.
+$$
+
+Factor $1-x-x^2=(1-\varphi x)(1-\psi x)$ with $\varphi=\frac{1+\sqrt5}2$ and $\psi=\frac{1-\sqrt5}2$. Then decompose into partial fractions and expand each as a geometric series:
+
+$$
+A(x)=\frac{\varphi/\sqrt5}{1-\varphi x}-\frac{\psi/\sqrt5}{1-\psi x}\quad\Longrightarrow\quad a_n=\frac{\varphi^{n+1}-\psi^{n+1}}{\sqrt5}.
+$$
+
+Algebra on the generating function solved a combinatorial problem and produced a **closed form**: a fixed number of basic operations on constants such as $\pi$, $e$, and $\sqrt5$.
+
+### Basic Manipulations
+
+With $A(x)=\sum a_nx^n$ and $B(x)=\sum b_nx^n$:
+
+| generating function | sequence |
+|---|---|
+| $x^mA(x)$ | $a_{n-m}$ (shift right) |
+| $x^{-m}\bigl(A(x)-a_0-\dots-a_{m-1}x^{m-1}\bigr)$ | $a_{n+m}$ (shift left) |
+| $\alpha A(x)+\beta B(x)$ | $\alpha a_n+\beta b_n$ |
+| $A(x)B(x)$ | $\sum_{k=0}^na_kb_{n-k}$ (convolution) |
+| $\frac1{1-x}A(x)$ | $\sum_{k=0}^na_k$ (prefix sums) |
+| $A(cx)$ | $c^na_n$ |
+| $xA'(x)$ | $na_n$ |
+| $\int_0^x\frac{A(t)-a_0}t\,dt$ | $a_n/n$ |
+
+The product rule is the key one: the coefficient of $x^n$ in $A(x)B(x)$ collects $a_kx^k\cdot b_{n-k}x^{n-k}$ over all $k$. This is a **convolution**: reverse one sequence, slide it along the other, and add up the products of overlapping entries.
+
+### Parenthesizing a Sum
+
+Let $a_n$ be the number of ways to fully parenthesize $x_1+x_2+\dots+x_n$, that is, to evaluate the sum with binary additions in this order. For example, $a_4=5$. The last addition splits the sum into $x_1+\dots+x_k$ and $x_{k+1}+\dots+x_n$, so
+
+$$
+a_1=1,\qquad a_n=\sum_{k=1}^{n-1}a_ka_{n-k}\quad(n\ge2),
+$$
+
+a convolution of the sequence with itself. With $A(x)=\sum_{n\ge1}a_nx^n$ this reads $A(x)-x=A(x)^2$. Of the two roots, $A(0)=0$ selects
+
+$$
+A(x)=\frac{1-\sqrt{1-4x}}2.
+$$
+
+Expanding $\sqrt{1-4x}$ by Newton's theorem and simplifying $\binom{1/2}n$ gives
+
+$$
+a_n=\frac{(2n-2)!}{(n-1)!\,n!}=C_{n-1},\qquad C_n:=\frac1{n+1}\binom{2n}n,
+$$
+
+the **Catalan numbers**.
+
+::: {.callout-note title="Example: A Combinatorial Proof by Reflection" collapse="true"}
+
+Encode a parenthesization recursively by $\phi(x_i)=$ "" and $\phi((a+b))=\phi(a)+$"("$+\phi(b)+$")". This is a bijection onto **valid bracket sequences** with $n-1$ pairs, those in which every prefix has at least as many "(" as ")". Write "(" as $+1$ and ")" as $-1$: valid sequences are $\pm1$ walks of length $2n-2$ with $n-1$ steps of each kind whose partial sums never go below $0$.
+
+There are $\binom{2n-2}{n-1}$ walks in total. For a bad walk, let $t$ be the first time its partial sum hits $-1$, and flip the signs of the first $t$ steps. The result is a walk with $n$ steps of $+1$ and $n-2$ of $-1$. Conversely, every such walk first reaches $+1$ at some time $t$, and flipping its first $t$ steps gives back a bad walk. So bad walks number $\binom{2n-2}n$, and
+
+$$
+a_n=\binom{2n-2}{n-1}-\binom{2n-2}n=\frac{(2n-2)!}{(n-1)!\,n!}.
+$$
+
+The bijection is elegant but needs insight. The generating function reaches the same answer by routine algebra.
+
+:::
+
+### Exponential Generating Functions
+
+Now also allow **reordering** the operands, with each addition commutative. With $n=3$ there are three ways: $(x_1+(x_2+x_3))$, $(x_2+(x_1+x_3))$, and $(x_3+(x_1+x_2))$. The two blocks of the last addition now hold arbitrary subsets of the variables, and the blocks are unordered, so
+
+$$
+a_n=\frac12\sum_{k=1}^{n-1}\binom nka_ka_{n-k}.
+$$
+
+This is a **binomial convolution**, which OGFs do not turn into a product. Rescaling by factorials fixes this.
+
+::: {#def-mc-3-2 name="Exponential Generating Function"}
+
+The **exponential generating function** (EGF) of $(a_k)_{k\ge0}$ is
+
+$$
+\hat A(x):=\sum_{k\ge0}a_k\frac{x^k}{k!}.
+$$
+
+Since $\frac{x^k}{k!}\cdot\frac{x^\ell}{\ell!}=\binom{k+\ell}k\frac{x^{k+\ell}}{(k+\ell)!}$, the product $\hat A\hat B$ is the EGF of the binomial convolution $\sum_k\binom nka_kb_{n-k}$.
+
+:::
+
+OGFs suit **unlabeled** structures, where only sizes combine. EGFs suit **labeled** structures, where we must also choose which labels go to which part. The EGF of $\beta^n$ is $e^{\beta x}$, finite for every $x$, whereas the OGF $\frac1{1-\beta x}$ blows up at $x=1/\beta$. With $\hat A(x)=\sum a_n\frac{x^n}{n!}$ and $\hat B(x)=\sum b_n\frac{x^n}{n!}$:
+
+| generating function | sequence |
+|---|---|
+| $\hat A^{(m)}(x)$ | $a_{n+m}$ (shift left) |
+| $m$-fold integral $\int_0^x\!\cdots\!\int_0^{t_2}\hat A$ | $a_{n-m}$ (shift right) |
+| $\hat A(x)\hat B(x)$ | $\sum_k\binom nka_kb_{n-k}$ (binomial convolution) |
+| $a_0e^x+\int_0^x\hat A'(t)e^{x-t}dt$ | $\sum_{k=0}^na_k$ (prefix sums) |
+| $\hat A(cx)$, $x\hat A'(x)$, $\int_0^x\frac{\hat A(t)-a_0}tdt$ | $c^na_n$, $na_n$, $a_n/n$ |
+
+For prefix sums $s_n$, the relation $s_{n+1}=s_n+a_{n+1}$ becomes the differential equation $\hat S'=\hat S+\hat A'$, which is solved with the integrating factor $e^{-x}$. An EGF converts back to the OGF through the **Laplace transform** $\mathcal L[f](s)=\int_0^\infty f(t)e^{-st}dt$. Since $\int_0^\infty t^ne^{-st}dt=n!/s^{n+1}$, we get $\frac1z\mathcal L[\hat A](\frac1z)=A(z)$. The MGF of a density on $[0,\infty)$ is likewise a Laplace transform, evaluated at $s=-t$.
+
+Back to sums with reordering. In EGF form the recurrence becomes $\hat A(x)-x=\frac12\hat A(x)^2$, so $\hat A(x)=1-\sqrt{1-2x}$, and Newton's theorem gives
+
+$$
+a_n=(2n-3)!!=1\cdot3\cdot5\cdots(2n-3).
+$$
+
+There is also a direct count: insert $x_n$ into a computation of $x_1,\dots,x_{n-1}$. It can be merged with one of the $n-1$ variables, or with the result of one of the $n-2$ internal additions, which gives $2n-3$ choices at step $n$.
+
+### Sums of Powers and Bernoulli Numbers
+
+Sums $S_k(n)=1^k+2^k+\dots+n^k$ appear throughout probability (the expected minimum in [Ch. 1](1.qmd), the birthday analysis). The formulas $S_1=\frac{n^2}2+\frac n2$, $S_2=\frac{n^3}3+\frac{n^2}2+\frac n6$, $S_3=\frac{n^4}4+\frac{n^3}2+\frac{n^2}4$ look tame, but $S_4=\frac{n^5}5+\frac{n^4}2+\frac{n^3}3-\frac n{30}$ already looks mysterious. Fix $n$ and take the EGF in $k$:
+
+$$
+F_n(x)=\sum_{k\ge0}S_k(n)\frac{x^k}{k!}=\sum_{j=1}^ne^{jx}=\frac{e^{nx}-1}x\cdot\frac x{1-e^{-x}}.
+$$
+
+The first factor has coefficients $\frac{n^{k+1}}{k+1}$. The second is $\hat B(-x)$, where $\hat B(x)=\frac x{e^x-1}$. (Its reflection $\frac x{1-e^{-x}}$ is the SiLU/Swish activation function.)
+
+::: {#def-mc-3-3 name="Bernoulli Numbers"}
+
+The **Bernoulli numbers** $B_m$ are defined by
+
+$$
+\frac x{e^x-1}=\sum_{m\ge0}B_m\frac{x^m}{m!},
+$$
+
+with $\hat B(0)=1$ by continuity. The first values are $B_0=1$, $B_1=-\frac12$, $B_2=\frac16$, $B_3=0$, $B_4=-\frac1{30}$, $B_6=\frac1{42}$, $B_8=-\frac1{30}$, $B_{10}=\frac5{66}$, and $B_{12}=-\frac{691}{2730}$.
+
+:::
+
+::: {#thm-mc-3-1 name="Faulhaber's Formula"}
+
+For all $k\ge0$ and $n\ge1$,
+
+$$
+S_k(n)=\frac1{k+1}\sum_{j=0}^k\binom{k+1}j(-1)^jB_j\,n^{k+1-j}=\frac{n^{k+1}}{k+1}+\frac{n^k}2+\frac k{12}n^{k-1}+O(n^{k-3}).
 $$
 
 :::
 
-::: {.callout-note collapse="true"}
+::: {.callout-note title="Proof" collapse="true"}
 
-## Example: Tile Covering
-
-Consider a $2 \times n$ rectangle. We want to tile it using $1 \times 2$ dominoes, placed either horizontally or vertically, without overlap and without leaving any square uncovered. Let $a_n$ denote the number of such tilings. Considering the leftmost tile gives $a_n=a_{n-1}+a_{n-2}$ for $n\ge2$. The first two values are:
-
-$$
-\begin{aligned}
-a_0 = 1, \quad a_1 = 1.
-\end{aligned}
-$$
-
-What is the value of $a_n$ for general $n$?
-
-$$
-\begin{aligned}
-A(x) = \frac{1}{1 - x - x^2}.
-\end{aligned}
-$$
-
-Then we can decompose $A(x)$ into partial fractions:
-
-$$
-\begin{aligned}
-A(x) = \frac{\alpha}{1 - \varphi x} + \frac{\beta}{1 - \psi x}
-\end{aligned}
-$$
-
-where $\varphi=(1+\sqrt5)/2$, $\psi=(1-\sqrt5)/2$, and $(\alpha, \beta)$ is the solution to $\alpha(1 - \psi x) + \beta(1 - \varphi x) = 1$:
-
-$$
-\begin{aligned}
-\alpha = \frac{\sqrt{5} + 1}{2\sqrt{5}}, \quad \beta = \frac{\sqrt{5} - 1}{2\sqrt{5}}.
-\end{aligned}
-$$
-
-Expanding each term as a geometric series gives
-
-$$
-\begin{aligned}
-A(x) = \sum_{n \ge 0} \alpha \varphi^n x^n + \sum_{n \ge 0} \beta \psi^n x^n = \sum_{n \ge 0} (\alpha \varphi^n + \beta \psi^n) x^n.
-\end{aligned}
-$$
-
-Therefore, we obtain that the number of domino tilings of a $2 \times n$ rectangle is
-
-$$
-\begin{aligned}
-a_n = \alpha \varphi^n + \beta \psi^n = \frac{\sqrt{5} + 1}{2\sqrt{5}} \left( \frac{1 + \sqrt{5}}{2} \right)^n + \frac{\sqrt{5} - 1}{2\sqrt{5}} \left( \frac{1 - \sqrt{5}}{2} \right)^n.
-\end{aligned}
-$$
+$F_n(x)$ is the EGF product of $\bigl(\frac{n^{k+1}}{k+1}\bigr)_k$ and $\bigl((-1)^mB_m\bigr)_m$, so $S_k(n)=\sum_j\binom kj(-1)^jB_j\frac{n^{k+1-j}}{k+1-j}$. Then use $\binom kj\frac1{k+1-j}=\binom{k+1}j\frac1{k+1}$. The expansion uses $B_1=-\frac12$, $B_2=\frac16$, and $B_3=0$.
 
 :::
 
-::: {.callout-note collapse="true"}
+::: {#lem-mc-3-1 name="Odd Bernoulli Numbers Vanish"}
 
-## Example: Parenthesizing Expressions
-
-Let $a_n$ be the number of ways to fully parenthesize the following expression:
-
-$$
-\begin{aligned}
-x_1 + x_2 + \dots + x_n.
-\end{aligned}
-$$
-
-Here, "fully parenthesized" means that every addition operation is enclosed in parentheses. Equivalently, $a_n$ is the number of ways to evaluate the expression using only binary additions.
-
-$$
-\begin{aligned}
-a_1 = 1, \quad a_n = \sum_{k=1}^{n-1} a_k a_{n-k} \quad \text{for all } n \ge 2.
-\end{aligned}
-$$
-
-This can be further simplified as the following quadratic equation:
-
-$$
-\begin{aligned}
-A(x)^2 - A(x) + x = 0.
-\end{aligned}
-$$
-
-Solving this quadratic equation gives
-
-$$
-\begin{aligned}
-A(x) = \frac{1 \pm \sqrt{1 - 4x}}{2}.
-\end{aligned}
-$$
-
-There are two possible solutions, but since $A(0) = \sum_{n \ge 1} a_n 0^n = 0$, we must choose the minus sign:
-
-$$
-\begin{aligned}
-A(x) = \frac{1 - \sqrt{1 - 4x}}{2}.
-\end{aligned}
-$$
+$B_m=0$ for every odd $m>1$.
 
 :::
 
-::: {#def-mc-3-2 name="Catalan Numbers"}
+::: {.callout-note title="Proof" collapse="true"}
 
-we get
-
-$$
-\begin{aligned}
-a_n = -\frac{1}{2}(-4)^n \cdot \frac{(-1)^{n-1}}{2^{2n-1}} \cdot \frac{(2n-2)!}{(n-1)!n!} = \frac{(2n-2)!}{(n-1)!n!}.
-\end{aligned}
-$$
-
-In combinatorics, Catalan numbers, named after the French mathematician Eugène Catalan, are a sequence of natural numbers that appear in many counting problems. These numbers are defined as:
-
-$$
-\begin{aligned}
-C_n = \frac{1}{n + 1} \binom{2n}{n} = \frac{(2n)!}{n!(n + 1)!}
-\end{aligned}
-$$
+$\frac x{e^x-1}=\frac x2\coth\frac x2-\frac x2$, where $\coth z=\frac{e^z+e^{-z}}{e^z-e^{-z}}$. Since $\coth$ is odd, $\frac x2\coth\frac x2$ is even (and smooth at $0$ with value $1$), so the only odd-degree term of $\hat B$ is $-\frac x2$.
 
 :::
 
-::: {.callout-note collapse="true"}
-
-## Example: Summing Variables with Reordering
-
-We ask: Given $n$ variables $x_1, \dots, x_n$, how many essentially different ways are there to compute their sum by repeatedly adding two terms at a time, where the order of operands in each addition is ignored?
-
-Using $a_1=1$ and the exponential generating function $A(x)=\sum_{n\ge1}a_nx^n/n!$, the recurrence is
-
-$$
-\begin{aligned}
-a_n = \frac{1}{2} \sum_{k=1}^{n-1} \binom{n}{k} a_k a_{n-k}.
-\end{aligned}
-$$
-
-$$
-\begin{aligned}
-A(x)^2 - 2A(x) + 2x = 0.
-\end{aligned}
-$$
-
-$$
-\begin{aligned}
-{A}(x) = 1 - \sqrt{1 - 2x}.
-\end{aligned}
-$$
-
-Therefore, the number of ways to compute the sum of $n$ variables is
-
-$$
-\begin{aligned}
-a_n = (2n - 3)!!.
-\end{aligned}
-$$
-
-:::
-
-::: {#def-mc-3-3 name="Exponential Generating Functions"}
-
-The exponential generating function (EGF) of a sequence of real numbers $(a_k)_{k \ge 0}$ is the power series
-
-$$
-\begin{aligned}
-\widehat{A}(x) := \sum_{k \ge 0} a_k \frac{x^k}{k!}.
-\end{aligned}
-$$
-
-:::
-
-::: {#thm-math3-sequences-1 name="EGF of Prefix Sums"}
-
-Let $s_n=\sum_{k=0}^n a_k$, $\hat A(x)=\sum_{n\ge0}a_nx^n/n!$, and $\hat S(x)=\sum_{n\ge0}s_nx^n/n!$. Since $s_{n+1}=s_n+a_{n+1}$, differentiating term by term gives
-$$
-\begin{aligned}
-\hat{S}'(x) &= \sum_{n \ge 0} s_{n+1} \frac{x^n}{n!} \\
-&= \sum_{n \ge 0} s_n \frac{x^n}{n!} + \sum_{n \ge 0} a_{n+1} \frac{x^n}{n!} \\
-&= \hat{S}(x) + \hat{A}'(x).
-\end{aligned}
-$$
-
-So $\hat{S}$ satisfies the linear differential equation
-$$
-\begin{aligned}
-\hat{S}'(x) - \hat{S}(x) &= \hat{A}'(x), & \hat{S}(0) &= s_0 = a_0.
-\end{aligned}
-$$
-
-Multiplying by $e^{-x}$ on both sides gives
-$$
-\begin{aligned}
-\frac{\text{d}}{\text{dx}} (\hat{S}(x)e^{-x}) = \hat{A}'(x)e^{-x}.
-\end{aligned}
-$$
-
-Integrating both sides from $0$ to $x$, we obtain
-$$
-\begin{aligned}
-\hat{S}(x)e^{-x} = a_0 + \int_0^x \hat{A}'(t)e^{-t} \text{dt},
-\end{aligned}
-$$
-
-where we used the initial condition $\hat{S}(0) = a_0$. Therefore, the EGF of the prefix sums is
-$$
-\begin{aligned}
-\hat{S}(x) = a_0 e^x + \int_0^x \hat{A}'(t)e^{x-t} \text{dt}.
-\end{aligned}
-$$
-
-Equivalently, by integrating by parts, we can also write this as
-$$
-\begin{aligned}
-\hat{S}(x) = \hat{A}(x) + \int_0^x \hat{A}(t)e^{x-t} \text{dt}.
-\end{aligned}
-$$
-
-:::
-
-::: {#def-mc-3-4 name="Laplace Transform"}
-
-The Laplace transform of a function $f$ is defined by
-$$
-\begin{aligned}
-\mathcal{L}[f](s) := \int_0^\infty f(t)e^{-st} \text{dt}.
-\end{aligned}
-$$
-
-If the OGF and EGF of a sequence $(a_n)_{n \ge 0}$ are given by
-$$
-\begin{aligned}
-A(z) := \sum_{n \ge 0} a_n z^n \quad \text{and} \quad \hat{A}(t) := \sum_{n \ge 0} a_n \frac{t^n}{n!},
-\end{aligned}
-$$
-
-then, whenever termwise integration is justified (for example by absolute convergence),
-$$
-\begin{aligned}
-\mathcal{L}[\hat{A}](s) &= \int_0^\infty \left( \sum_{n \ge 0} a_n \frac{t^n}{n!} \right) e^{-st} \text{dt} \\
-&= \sum_{n \ge 0} \frac{a_n}{n!} \int_0^\infty t^n e^{-st} \text{dt}.
-\end{aligned}
-$$
-With the change of variables $u = st$, we can rewrite the integral in terms of the Gamma function $\Gamma(z) := \int_0^\infty u^{z-1}e^{-u} \text{ du}$:
-$$
-\begin{aligned}
-\int_0^\infty t^n e^{-st} \text{ dt} = \frac{1}{s^{n+1}} \int_0^\infty u^n e^{-u} \text{ du} = \frac{1}{s^{n+1}} \Gamma(n+1) = \frac{n!}{s^{n+1}},
-\end{aligned}
-$$
-
-where the last step uses the fact that $\Gamma(n+1) = n!$ for all integers $n \ge 0$.
-
-Plugging this back into the Laplace transform, we obtain
-$$
-\begin{aligned}
-\mathcal{L}[\hat{A}](s) = \sum_{n \ge 0} \frac{a_n}{n!} \cdot \frac{n!}{s^{n+1}} = \frac{1}{s} A \left( \frac{1}{s} \right).
-\end{aligned}
-$$
-
-Setting $s = \frac{1}{z}$ gives
-$$
-\begin{aligned}
-\frac{1}{z} \mathcal{L}[\hat{A}] \left( \frac{1}{z} \right) = A(z).
-\end{aligned}
-$$
-
-:::
-
-::: {.callout-note collapse="true"}
-
-## Example: Sum of Powers
-
-Let $S_k(n)=\sum_{j=1}^n j^k$. Define the Bernoulli numbers by $x/(e^x-1)=\sum_{m\ge0}B_mx^m/m!$, so $B_0=1$ and $B_1=-1/2$.
-
-$$
-\begin{aligned}
-F_n(x) := \sum_{k \ge 0} S_k(n) \frac{x^k}{k!}.
-\end{aligned}
-$$
-
-$$
-\begin{aligned}
-F_n(x) &= \sum_{k \ge 0} \left( \sum_{j=1}^n j^k \right) \frac{x^k}{k!}
-= \sum_{k \ge 0} \sum_{j=1}^n \frac{(jx)^k}{k!}
-= \sum_{j=1}^n \sum_{k \ge 0} \frac{(jx)^k}{k!}
-= \sum_{j=1}^n e^{jx}.
-\end{aligned}
-$$
-
-Of course, we can rewrite $F_n(x)$ as
-$$
-\begin{aligned}
-F_n(x) = \frac{e^{nx} - 1}{x} \cdot \frac{xe^x}{e^x - 1}.
-\end{aligned}
-$$
-
-Since $\frac{xe^x}{e^x - 1} = \frac{x}{1 - e^{-x}}$, we can further rewrite $F_n(x)$ as
-$$
-\begin{aligned}
-F_n(x) = \frac{e^{nx} - 1}{x} \cdot \frac{x}{1 - e^{-x}}.
-\end{aligned}
-$$
-
-The coefficients of the first term $\frac{e^{nx} - 1}{x}$ are easy to extract:
-$$
-\begin{aligned}
-\frac{e^{nx} - 1}{x} = \frac{1}{x} \sum_{k \ge 0} (n^k - \mathbb{1}_{[k=0]}) \frac{x^k}{k!} = \sum_{k \ge 0} \frac{n^{k+1}}{k+1} \frac{x^k}{k!}.
-\end{aligned}
-$$
-
-$$
-\begin{aligned}
-\hat{B}(x) = \frac{x}{e^x - 1}.
-\end{aligned}
-$$
-
-It is easy to check that
-$$
-\begin{aligned}
-\frac{x}{1 - e^{-x}} = \frac{-x}{e^{-x} - 1} = \hat{B}(-x).
-\end{aligned}
-$$
-
-$$
-\begin{aligned}
-\frac{x}{e^x - 1} = \sum_{m \ge 0} B_m \frac{x^m}{m!}.
-\end{aligned}
-$$
-
-$$
-\begin{aligned}
-F_n(x) &= \frac{e^{nx} - 1}{x} \cdot \hat{B}(-x)
-= \left( \sum_{k \ge 0} \frac{n^{k+1}}{k+1} \frac{x^k}{k!} \right) \left( \sum_{m \ge 0} (-1)^m B_m \frac{x^m}{m!} \right).
-\end{aligned}
-$$
-
-:::
-
-::: {#thm-math3-sequences-2 name="Faulhaber's Formula"}
-
-For all $k \ge 0$ and $n \ge 1$,
-$$
-\begin{aligned}
-S_k(n) = \frac{1}{k+1} \sum_{j=0}^k (-1)^j \binom{k+1}{j} B_j n^{k+1-j}.
-\end{aligned}
-$$
-
-:::
+The even Bernoulli numbers are harder. Computing them, and seeing why $\pi$ governs their growth, is where complex analysis enters.
 
 ## Complex Analysis
 
-::: {#def-mc-3-5 name="Complex Numbers"}
+Complex analysis answers the key question of this chapter: once a generating function is known, how do we recover information about its coefficients? The same tools answer seemingly unrelated questions: what are the Bernoulli numbers, what is $\int_{-\infty}^\infty\frac{dx}{1+x^4}$, and how far from $0$ does the Taylor series of the sigmoid converge? Complex analysis is not a workhorse of computer science. It is included as a model of what a good theory does: **it makes difficult problems trivial.** As in the lectures, rigor is sometimes traded for clarity.
 
-A complex number is a number of the form
-$$
-\begin{aligned}
-z = x + iy, \quad x, y \in \mathbb{R},
-\end{aligned}
-$$
+### Complex Numbers and Power Series
 
-where $i$ is the imaginary unit. The number $x$ is called the real part of $z$, and $y$ is called the imaginary part. We write
-$$
-\begin{aligned}
-\Re(z) = x, \quad \Im(z) = y.
-\end{aligned}
-$$
+::: {#def-mc-3-4 name="Complex Numbers"}
 
-The set of all complex numbers is denoted by $\mathbb{C}$.
+A **complex number** is $z=x+iy$ with $x,y\in\mathbb R$ and $i^2=-1$. Its real and imaginary parts are $\Re z=x$ and $\Im z=y$, its **conjugate** is $\bar z=x-iy$, and its **modulus** is $|z|=\sqrt{z\bar z}=\sqrt{x^2+y^2}$. In polar form $z=r(\cos\theta+i\sin\theta)$ with $r=|z|$ and **argument** $\theta$.
 
 :::
 
-::: {#def-mc-3-6 name="Complex Conjugate and Absolute Value"}
+Functions such as $e^z$, $\sin z$, and $\cos z$ on $\mathbb C$ are defined by their power series $\sum_na_n(z-z_0)^n$, which converge when their partial sums do. Complex functions are drawn by **domain coloring**: hue encodes $\arg f(z)$ and brightness encodes $|f(z)|$.
 
-If $z = x + iy$, then its conjugate is
-$$
-\begin{aligned}
-\bar{z} = x - iy,
-\end{aligned}
-$$
-and its absolute value or modulus is
-$$
-\begin{aligned}
-|z| = (z\bar{z})^{1/2} = \sqrt{x^2 + y^2}.
-\end{aligned}
-$$
+::: {#thm-mc-3-2 name="Cauchy–Hadamard Theorem"}
+
+Let $R=1/\limsup_n|a_n|^{1/n}\in[0,\infty]$, equivalently $R=\sup\{r>0:|a_n|=O(r^{-n})\}$. Then $\sum_na_nz^n$ converges absolutely for $|z|<R$ and diverges for $|z|>R$. This $R$ is the **radius of convergence**; the behavior on $|z|=R$ is not determined.
 
 :::
 
-### Complex Functions and Power Series
+::: {.callout-note title="Proof" collapse="true"}
 
-::: {.callout-note collapse="true"}
+If $|z|<r<R$, then $|a_nz^n|=O((|z|/r)^n)$, a convergent geometric bound. If $|z|>R$, then $|a_n|\ne O(|z|^{-n})$, so the terms $a_nz^n$ do not even stay bounded.
 
-## Complex Functions
-
-Let $S \subseteq \mathbb{C}$ be a set of complex numbers. A complex function on $S$ is a function $f : S \to \mathbb{C}$.
 :::
 
-::: {#def-mc-3-7 name="Power Series"}
+::: {#thm-mc-3-3 name="Euler's Formula"}
 
-A power series is an infinite sum of the form
+For every $x\in\mathbb R$, $e^{ix}=\cos x+i\sin x$. In particular $e^{i\pi}+1=0$.
 
-$$
-\sum_{n \geq 0} a_n z^n,
-$$
-
-where $a_n \in \mathbb{C}$ is the coefficient of the $n$-th term $z^n$. More generally, a power series with respect to a center $z_0 \in \mathbb{C}$ is an infinite sum of the form
-
-$$
-\sum_{n \geq 0} a_n (z - z_0)^n.
-$$
 :::
 
-::: {#def-mc-3-8 name="Limits of Complex Sequences"}
+::: {.callout-note title="Proof" collapse="true"}
 
-We say that a sequence $(z_n)_{n \geq 0}$ of complex numbers converges to $A \in \mathbb{C}$ if for every $\epsilon > 0$ there exists $N$ such that
+Split $\sum_n\frac{(ix)^n}{n!}$ into even and odd $n$. Using $i^{2m}=(-1)^m$, these are the series of $\cos x$ and $i\sin x$.
 
-$$
-|z_n - A| < \epsilon \quad \text{for all } n \geq N.
-$$
 :::
 
-::: {#thm-1}
-## Cauchy–Hadamard Theorem
-
-Let $\sum_{n \geq 0} a_n z^n$. Define
-
-$$
-R := \frac{1}{\limsup_{n \to \infty} |a_n|^{1/n}} \in [0, +\infty) \cup \{+\infty\}.
-$$
-
-Then, for all $z \in \mathbb{C}$,
-
-1. if $|z| < R$, then the series converges absolutely;
-2. if $|z| > R$, then the series does not converge.
-
-This $R$ is called the radius of convergence of the power series.
-:::
-
-::: {#thm-2}
-## Euler's Formula
-
-For every $x \in \mathbb{R}$,
-
-$$
-e^{ix} = \cos x + i \sin x.
-$$
-:::
-
-### Continuous Functions
-
-::: {#def-mc-3-9 name="Continuity"}
-
-Let $f : S \to \mathbb{C}$ be a complex function. We say that $f$ is continuous at $z_0 \in S$ if the limit of $f(z)$ as $z \in S$ approaches $z_0$ exists and is equal to $f(z_0)$. That is,
-
-$$
-\lim_{z \to z_0} f(z) = f(z_0).
-$$
-
-We say that $f$ is continuous on $S$ if it is continuous at every point of $S$.
-:::
+So every non-zero $z=re^{i\theta}$, and multiplying complex numbers multiplies moduli and adds arguments. The exponential is $2\pi i$-periodic, so $e^w=z$ has infinitely many solutions $w$. The **principal logarithm** $\mathrm{Log}\,z=\log|z|+i\arg z$ with $\arg z\in(-\pi,\pi]$ is discontinuous along the negative real axis.
 
 ### Holomorphic Functions
 
-::: {#def-mc-3-10 name="Open and Closed Sets"}
+A complex function is **differentiable** at $z_0$ if $f'(z_0)=\lim_{h\to0}\frac{f(z_0+h)-f(z_0)}h$ exists, with $h\to0$ from **every** direction in $\mathbb C$. This is far more demanding than real differentiability. For instance $z^2$ is differentiable everywhere, but $\bar z$ is differentiable nowhere: the difference quotient $\bar h/h$ is $1$ along the real axis and $-1$ along the imaginary axis.
 
-Let $S \subseteq \mathbb{C}$ be a set. We say that $S$ is open if for every $z_0 \in S$, there exists some $\delta > 0$ such that for all $z \in \mathbb{C}$ with $|z - z_0| < \delta$, we have
+::: {#thm-mc-3-4 name="Cauchy–Riemann Equations"}
 
-$$
-z \in S.
-$$
-
-We say that $S$ is closed if its complement $\mathbb{C} \setminus S$ is open. An equivalent definition is that $S$ is closed if for every convergent sequence $(z_n)_{n \geq 0}$ in $S$, the limit $\lim_{n \to \infty} z_n$ is also in $S$.
-:::
-
-::: {#def-mc-3-11 name="Differentiability"}
-
-Let $f : S \to \mathbb{C}$ be a complex function defined on an open set $S \subseteq \mathbb{C}$. We say that $f$ is differentiable at $z_0 \in S$ if the limit
+If $f=u+iv$ is differentiable at $z_0=x_0+iy_0$, then the partial derivatives of $u,v$ exist there and satisfy
 
 $$
-f'(z_0) := \lim_{z \to z_0} \frac{f(z) - f(z_0)}{z - z_0}
-$$
-
-exists. Further, we say that $f$ is differentiable on $S$ if it is differentiable at every point of $S$.
-:::
-
-::: {#def-mc-3-12 name="Infinite Differentiability"}
-
-Let $f : S \to \mathbb{C}$ be a complex function defined on an open set $S \subseteq \mathbb{C}$. We say that $f$ is infinitely differentiable at $z_0 \in S$ if all the higher order derivatives of $f$,
-
-$$
-f'(z_0), f''(z_0), f^{(3)}(z_0), f^{(4)}(z_0), \dots
-$$
-
-exist at $z_0$. Further, we say that $f$ is infinitely differentiable on $S$ if it is infinitely differentiable at every point of $S$.
-:::
-
-::: {#def-mc-3-13 name="Analyticity"}
-
-Let $f : S \to \mathbb{C}$ be a complex function defined on an open set $S \subseteq \mathbb{C}$. We say that $f$ is analytic at $z_0 \in S$ if there exists a sequence of complex numbers $(a_n)_{n \geq 0}$ such that for some $\delta > 0$, for all $z \in S$ with $|z - z_0| < \delta$,
-
-$$
-f(z) = \sum_{n \geq 0} a_n (z - z_0)^n.
-$$
-
-Further, we say that $f$ is analytic on $S$ if it is analytic at every point of $S$.
-:::
-
-::: {#thm-3 name="Holomorphic Equivalences"}
-
-Let $f : S \to \mathbb{C}$ be a complex function defined on an open set $S \subseteq \mathbb{C}$. Then the following properties are equivalent:
-
-(i) $f$ is differentiable on $S$;
-(ii) $f$ is infinitely differentiable on $S$;
-(iii) $f$ is analytic on $S$.
-:::
-
-::: {#def-mc-3-14 name="Holomorphic Function"}
-
-Let $f : S \to \mathbb{C}$ be a complex function defined on an open set $S \subseteq \mathbb{C}$. We say that $f$ is holomorphic at $z_0 \in S$ if it is differentiable in an open set containing $z_0$. Further, we say that $f$ is holomorphic on $S$ if it is differentiable at every point of $S$.
-:::
-
-::: {#thm-math3-cr-1 name="Cauchy–Riemann Equations"}
-
-Let $f$ be differentiable at $z_0 = x_0 + iy_0$, and write
-$$
-\begin{aligned}
-f(x + iy) = u(x, y) + iv(x, y).
-\end{aligned}
-$$
-
-Then the following four partial derivatives exist at $(x_0, y_0)$:
-
-$$
-\begin{aligned}
-\frac{\partial u}{\partial x}, \quad \frac{\partial u}{\partial y}, \quad \frac{\partial v}{\partial x}, \quad \frac{\partial v}{\partial y}.
-\end{aligned}
-$$
-
-Furthermore, they satisfy the Cauchy–Riemann equations:
-
-$$
-\begin{aligned}
-\frac{\partial u}{\partial x}(x_0, y_0) = \frac{\partial v}{\partial y}(x_0, y_0), \quad \frac{\partial u}{\partial y}(x_0, y_0) = -\frac{\partial v}{\partial x}(x_0, y_0).
-\end{aligned}
+\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y},\qquad\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}.
 $$
 
 :::
 
-::: {#def-mc-3-15 name="Curve"}
+::: {.callout-note title="Proof" collapse="true"}
 
-A curve in $\mathbb{C}$ is a continuous function $\gamma : [a, b] \to \mathbb{C}$. Furthermore,
-
-* We say that $\gamma$ is smooth if it is continuously differentiable and its derivative $\gamma'$ is nowhere zero.
-* We say that $\gamma$ is simple if it is injective. That is, $\gamma$ does not cross itself.
-* We say that $\gamma$ is closed if $\gamma(a) = \gamma(b)$. That is, $\gamma$ returns to its starting point at the very end.
-* We say that $\gamma$ is a simple closed curve if it is closed and is injective on $[a, b)$. That is, $\gamma$ does not cross itself except at the endpoints.
-:::
-
-### Complex Integrals
-
-::: {#def-mc-3-16 name="Contour"}
-
-A contour is a sequence of smooth curves
-
-$$
-\gamma = \{\gamma_1, \gamma_2, \dots, \gamma_n\}
-$$
-
-such that the end point of $\gamma_i$ is the starting point of $\gamma_{i+1}$ for $i \in [n - 1]$.
-:::
-
-::: {#def-mc-3-17 name="Line Integral"}
-
-Let $f : S \to \mathbb{C}$ be a complex function defined on an open set $S \subseteq \mathbb{C}$. If $\gamma : [a, b] \to S$ is a smooth curve in $S$, then the integral of $f$ along $\gamma$ is defined by
-
-$$
-\int_\gamma f(z) \, \mathrm{d}z := \int_a^b f(\gamma(t))\gamma'(t) \, \mathrm{d}t.
-$$
-
-If $\gamma = \gamma_1 + \dots + \gamma_n$ is a contour, then the contour integral of $f$ along $\gamma$ is defined as the sum of the integrals of $f$ along the smooth curves that make up the contour:
-
-$$
-\int_\gamma f(z) \, \mathrm{d}z := \sum_{i=1}^n \int_{\gamma_i} f(z) \, \mathrm{d}z.
-$$
-:::
-
-::: {#thm-math3-reparam-1 name="Reparameterization and Reversal of Direction"}
-
-Let $f : S \to \mathbb{C}$ be a complex function defined on an open set $S \subseteq \mathbb{C}$. Let $\gamma_1 : [a, b] \to S$ and $\gamma_2 : [c, d] \to S$ be two smooth curves. If there exists an increasing continuously differentiable function $\phi : [c, d] \to [a, b]$ such that $\phi(c) = a$, $\phi(d) = b$, and $\gamma_2(t) = \gamma_1(\phi(t))$ for all $t \in [c, d]$, then
-$$
-\begin{aligned}
-\int_{\gamma_2} f(z) \mathrm{d}z = \int_{\gamma_1} f(z) \mathrm{d}z.
-\end{aligned}
-$$
+Compute $f'(z_0)$ along $h\in\mathbb R$, which gives $u_x+iv_x$, and along $h\in i\mathbb R$, which gives $\frac1i(u_y+iv_y)=v_y-iu_y$. Then equate real and imaginary parts.
 
 :::
 
-::: {#thm-4}
-## ML Inequality
+::: {#def-mc-3-5 name="Holomorphic Function"}
 
-Let $f : S \to \mathbb{C}$ be a complex function defined on an open set $S \subseteq \mathbb{C}$. If $\gamma : [a, b] \to S$ is a smooth curve in $S$ and $|f(\gamma(t))| \leq M$ for all $t \in [a, b]$, then
+A function $f$ on an open set $S\subseteq\mathbb C$ is **holomorphic** on $S$ if it is differentiable at every point of $S$. It is holomorphic at $z_0$ if it is differentiable on an open set containing $z_0$.
 
-$$
-\left| \int_\gamma f(z) \, \mathrm{d}z \right| \leq M \cdot L(\gamma).
-$$
 :::
 
-::: {#thm-5}
-## Cauchy–Goursat Theorem
+On the real line the three notions of regularity are distinct. $x|x|$ is differentiable but not twice differentiable at $0$. The smooth transition function, equal to $e^{-1/x}$ for $x>0$ and $0$ for $x\le0$, is infinitely differentiable but not analytic at $0$: all its derivatives vanish there. Neither example survives in $\mathbb C$: $z|z|$ is differentiable only at $0$, and $e^{-1/z^2}$ is not even continuous at $0$. In fact, on an open set, **differentiable, infinitely differentiable, and analytic coincide** (@thm-mc-3-8). "Holomorphic" means all three.
 
-Let $f : S \to \mathbb{C}$ be a holomorphic function defined on an open set $S \subseteq \mathbb{C}$. Let $\gamma$ be a simple closed contour such that the region enclosed by $\gamma$ is contained in $S$. Then the contour integral of $f$ along $\gamma$ is zero. That is,
+### Contour Integrals
+
+::: {#def-mc-3-6 name="Contour Integral"}
+
+A **curve** is a continuous map $\gamma:[a,b]\to\mathbb C$, and a **contour** is a concatenation of smooth curves. The integral of $f$ along a smooth $\gamma$ is
 
 $$
-\int_\gamma f(z) \, \mathrm{d}z = 0.
+\int_\gamma f(z)\,dz:=\int_a^bf(\gamma(t))\,\gamma'(t)\,dt.
 $$
+
+It does not depend on the parameterization, and reversing the direction flips its sign.
+
 :::
 
-### Integrals Around Singularities
+The fundamental example: on the circle $\gamma(t)=Re^{it}$, $t\in[0,2\pi]$,
 
-::: {#def-mc-3-18 name="Singularity"}
+$$
+\oint z^n\,dz=\int_0^{2\pi}R^{n+1}e^{i(n+1)t}\,i\,dt=\begin{cases}2\pi i&n=-1,\\0&n\ne-1.\end{cases}
+$$
 
-Let $f : S \to \mathbb{C}$ be a complex function. We say that $z_0$ is a singular point, or a singularity of $f$ if $f$ is either not defined at $z_0$ or not holomorphic at $z_0$, but for every $\epsilon > 0$, there exists a complex number $z \in S$ such that $|z - z_0| < \epsilon$ and $f$ is holomorphic at $z$.
+For $n\ne-1$, $z^n$ has the antiderivative $\frac{z^{n+1}}{n+1}$, so its integral around **any** closed curve vanishes. The power $z^{-1}$ is special because $\mathrm{Log}\,z$ is not single-valued.
+
+::: {#thm-mc-3-5 name="ML Inequality"}
+
+If $|f(\gamma(t))|\le M$ along a contour $\gamma$ of length $L(\gamma)$, then $\bigl|\int_\gamma f(z)\,dz\bigr|\le M\cdot L(\gamma)$.
+
 :::
 
-::: {#def-mc-3-19 name="Isolated Singularity"}
+::: {#thm-mc-3-6 name="Cauchy–Goursat Theorem"}
 
-Let $f : S \to \mathbb{C}$ be a complex function. We say that $z_0$ is an isolated singularity of $f$ if $f$ is either not defined at $z_0$ or not holomorphic at $z_0$, but there exists an $\epsilon > 0$ such that $f$ is holomorphic on the punctured disk $\{z \in \mathbb{C} : 0 < |z - z_0| < \epsilon\}$.
+If $f$ is holomorphic on an open set containing a simple closed contour $\gamma$ and its interior, then $\oint_\gamma f(z)\,dz=0$.
+
 :::
 
-::: {#thm-6}
-## Cauchy's Integral Formula
+::: {.callout-note title="Proof Sketch" collapse="true"}
 
-Let $f : S \to \mathbb{C}$ be a holomorphic function on an open set $S \subseteq \mathbb{C}$. Let $\gamma$ be a simple closed counterclockwise contour such that the region enclosed by $\gamma$ is contained in $S$. Then for every $z$ enclosed by $\gamma$,
+Write $f\,dz=(u+iv)(dx+i\,dy)$, so $\oint_\gamma f\,dz=\oint(u\,dx-v\,dy)+i\oint(v\,dx+u\,dy)$. By Green's theorem these equal $\iint(-v_x-u_y)\,dA$ and $\iint(u_x-v_y)\,dA$, and both integrands vanish by the Cauchy–Riemann equations. Goursat's proof removes the assumption that $f'$ is continuous.
 
-$$
-f(z) = \frac{1}{2\pi i} \int_\gamma \frac{f(w)}{w - z} \, \mathrm{d}w.
-$$
 :::
 
-::: {#thm-7}
-## Cauchy's Estimate
+Consequently, a contour may be deformed freely through regions where $f$ is holomorphic without changing the integral.
 
-Let $f : S \to \mathbb{C}$ be a holomorphic function on an open set $S \subseteq \mathbb{C}$. Let $z_0 \in S$ and $r > 0$ be such that the closed disk $\overline{D}(z_0, r) \subseteq S$. If $|f(z)| \leq M$ for all $z \in \overline{D}(z_0, r)$, then for all $n \geq 0$,
+### Cauchy's Integral Formula
+
+A **singularity** of $f$ is a point where $f$ is not holomorphic. It is **isolated** if $f$ is holomorphic on a punctured disk around it. Write $C_r(z_0)$ for the counterclockwise circle of radius $r$ around $z_0$ and $D_r(z_0)$ for the open disk.
+
+::: {#thm-mc-3-7 name="Cauchy's Integral Formula"}
+
+If $f$ is holomorphic on an open set containing a simple closed counterclockwise contour $\gamma$ and its interior, then for every $z$ inside $\gamma$,
 
 $$
-|f^{(n)}(z_0)| \leq \frac{n! M}{r^n}.
+f(z)=\frac1{2\pi i}\oint_\gamma\frac{f(w)}{w-z}\,dw.
 $$
+
 :::
 
-::: {#thm-8 name="Taylor Series of a Holomorphic Function"}
+::: {.callout-note title="Proof" collapse="true"}
 
-Let $f : S \to \mathbb{C}$ be a holomorphic function on an open set $S \subseteq \mathbb{C}$. Fix $z_0 \in S$ and $r > 0$ such that the circle $C_r$ centered at $z_0$ and its interior $D_r$ are both contained in $S$. Then for every $z \in D_r$,
+The integrand is holomorphic except at $w=z$, so $\gamma$ can be shrunk to $C_\epsilon(z)$. There $\frac{f(w)}{w-z}=\frac{f(z)}{w-z}+\frac{f(w)-f(z)}{w-z}$. The first term integrates to $2\pi i\,f(z)$. The second is bounded near $z$, so by the ML inequality its integral is $O(\epsilon)\to0$.
 
-$$
-f(z) = \sum_{n \geq 0} a_n(z-z_0)^n, \quad \text{where } a_n = \frac{1}{2\pi i} \int_{C_r} \frac{f(w)}{(w - z_0)^{n+1}} \, \mathrm{d}w.
-$$
 :::
 
-::: {#thm-9}
-## Cauchy Integral Formula for Derivatives
+A local value is recovered from a global integral. This has no analogue in real calculus.
 
-Let $f : S \to \mathbb{C}$ be a holomorphic function on an open set $S \subseteq \mathbb{C}$. Let $\gamma$ be a simple closed counterclockwise contour such that the region enclosed by $\gamma$ is contained in $S$. Then for every $z$ enclosed by $\gamma$ and every integer $n \geq 0$,
+::: {#thm-mc-3-8 name="Holomorphic Functions Are Analytic"}
+
+If $f$ is holomorphic on an open set containing the closed disk $\bar D_r(z_0)$, then for all $z\in D_r(z_0)$,
 
 $$
-f^{(n)}(z) = \frac{n!}{2\pi i} \int_\gamma \frac{f(w)}{(w - z)^{n+1}} \, \mathrm{d}w.
+f(z)=\sum_{n\ge0}a_n(z-z_0)^n,\qquad a_n=\frac{f^{(n)}(z_0)}{n!}=\frac1{2\pi i}\oint_{C_r(z_0)}\frac{f(w)}{(w-z_0)^{n+1}}\,dw.
 $$
+
+Hence on an open set, differentiable, infinitely differentiable, and analytic are equivalent.
+
 :::
 
-::: {#thm-10}
-## Identity Theorem
+::: {.callout-note title="Proof" collapse="true"}
 
-Let $S \subseteq \mathbb{C}$ be a connected open set, and let $f,g : S \rightarrow \mathbb{C}$ be holomorphic. If there exists a non-empty open set $U \subseteq S$ such that $f(z)=g(z)$ for every $z\in U$, then $f(z)=g(z)$ for every $z\in S$.
+In Cauchy's formula, expand $\frac1{w-z}=\sum_{n\ge0}\frac{(z-z_0)^n}{(w-z_0)^{n+1}}$, which converges uniformly for $w\in C_r$ because $|z-z_0|<|w-z_0|$, and integrate term by term.
+
 :::
 
-::: {#def-mc-3-20 name="Removable and Non-Removable Singularities"}
+::: {#cor-mc-3-1 name="Cauchy's Estimate"}
 
-Let $f : S \to \mathbb{C}$ be a complex function with an isolated singularity at $z_0$. We say that $z_0$ is a removable singularity of $f$ if there exists a complex number $w \in \mathbb{C}$ such that assigning the value $w$ to $f(z_0)$ makes $f$ holomorphic at $z_0$. We say that $z_0$ is a non-removable singularity of $f$ if it is not removable.
+If $|f|\le M$ on $C_r(z_0)$, then $|a_n|\le M/r^n$.
+
 :::
 
-::: {#thm-11 name="Radius of Convergence from Singularities"}
+::: {#thm-mc-3-9 name="Identity Theorem"}
 
-Let $f : S \to \mathbb{C}$ be a holomorphic function on an open set $S \subseteq \mathbb{C}$. Fix $z_0 \in S$. If the following holds for some $R > 0$:
+If $f,g$ are holomorphic on a connected open set $S$ and agree on a non-empty open subset, then $f=g$ on all of $S$.
 
-1. $f$ is holomorphic on the open disk $D_R$ centered at $z_0$ with radius $R$;
-2. $f$ has a non-removable singularity at some point $s$ with $|s - z_0| = R$,
-
-Then the radius of convergence of the Taylor series of $f$ around $z_0$,
-
-$$
-\sum_{n \geq 0} \frac{f^{(n)}(z_0)}{n!} (z - z_0)^n,
-$$
-
-is exactly $R$.
 :::
 
-### Expansion Around Isolated Singularities
+::: {.callout-note title="Proof" collapse="true"}
 
-::: {#thm-12}
-## Laurent's Theorem
+Let $h=f-g$, and let $Z$ be the set of points where all derivatives of $h$ vanish. $Z$ is open, since $h$ equals its Taylor series near each point of $Z$, and that series is zero. $Z$ is closed, by continuity of the derivatives. $Z$ is non-empty by assumption, so $Z=S$ because $S$ is connected.
 
-Let $f$ be holomorphic on a punctured disk $D_r(z_0) \setminus \{z_0\}$ for some $z_0 \in \mathbb{C}$ and some $r > 0$. Then there exists a unique sequence $(a_n)_{n \geq 0}$ and a unique sequence $(b_n)_{n \geq 1}$ such that
-
-$$
-f(z) = \sum_{n=0}^\infty a_n (z - z_0)^n + \sum_{n=1}^\infty b_n (z - z_0)^{-n}
-$$
-
-for every $z \in D_r(z_0) \setminus \{z_0\}$.
 :::
 
-::: {#def-mc-3-21 name="Classification of Isolated Singularities"}
-Let $z_0$ be an isolated singularity of $f$ with Laurent series expansion
+A holomorphic function is thus determined everywhere by its values on any small patch. This rigidity is what makes **analytic continuation**, such as that of the zeta function, well defined.
 
-$$
-f(z) = \sum_{n=-\infty}^\infty a_n (z - z_0)^n.
-$$
+::: {#thm-mc-3-10 name="Radius of Convergence from Singularities"}
 
-* If $a_j = 0$ for all $j < 0$, then $z_0$ is a removable singularity of $f$.
-* If $a_{-m} \neq 0$ for some positive integer $m$ and $a_j = 0$ for all $j < -m$, then we say that $z_0$ is a pole of order $m$ of $f$. A pole of order 1 is called a simple pole.
-* If $a_j \neq 0$ for infinitely many negative integers $j$, then we say that $z_0$ is an essential singularity of $f$.
+If $f$ is holomorphic on $D_R(z_0)$ and has a non-removable singularity $s$ with $|s-z_0|=R$, then the Taylor series of $f$ at $z_0$ has radius of convergence exactly $R$.
+
 :::
 
-::: {#def-mc-3-22 name="Residue"}
+::: {.callout-note title="Proof" collapse="true"}
 
-Let $z_0$ be an isolated singularity of $f$ that admits a Laurent series expansion around $z_0$:
+The radius is at least $R$ by @thm-mc-3-8, applied on every smaller disk. If it were larger, the series would define a holomorphic function near $s$ that agrees with $f$ near $s$, making $s$ removable.
 
-$$
-f(z) = \sum_{n=-\infty}^\infty a_n (z - z_0)^n
-$$
-
-Then the coefficient $a_{-1}$ of $(z - z_0)^{-1}$ is called the residue of $f$ at $z_0$, which is denoted by $\operatorname{Res}(f, z_0)$.
 :::
 
-::: {#thm-13}
-## Cauchy's Residue Theorem
+So the coefficients of a generating function grow like $R^{-n}$, where $R$ is the distance to the nearest singularity. For the **sigmoid** $s(z)=\frac1{1+e^{-z}}$, the singularities solve $e^{-z}=-1$, so they are $z=(2k+1)\pi i$. The Taylor series at $0$ therefore has radius $\pi$, and at a real point $x_0$ it has radius $\sqrt{\pi^2+x_0^2}$, which is invisible from the real line.
 
-Let $f$ be a holomorphic function on an open set $S \subseteq \mathbb{C}$. Let $\gamma$ be a simple closed counterclockwise contour such that the region enclosed by $\gamma$ is contained in $S$ except for $m$ isolated singularities $z_1, \dots, z_m$. Then
+### Laurent Series and Residues
+
+::: {#thm-mc-3-11 name="Laurent's Theorem"}
+
+If $f$ is holomorphic on a punctured disk $D_r(z_0)\setminus\{z_0\}$, then there are unique coefficients $(a_n)_{n\in\mathbb Z}$ with
 
 $$
-\frac{1}{2\pi i} \int_\gamma f(z) \, \mathrm{d}z = \sum_{j=1}^m \operatorname{Res}(f, z_j).
+f(z)=\sum_{n=-\infty}^\infty a_n(z-z_0)^n,\qquad a_n=\frac1{2\pi i}\oint_{C_\rho(z_0)}\frac{f(w)}{(w-z_0)^{n+1}}\,dw\quad(0<\rho<r).
 $$
+
 :::
 
-::: {#prp-mc-3-1 name="How to Compute Residues"}
+The negative powers form the **principal part**; they are the only obstruction to $f$ being holomorphic at $z_0$.
+
+::: {#def-mc-3-7 name="Poles and Residues"}
+
+Let $z_0$ be an isolated singularity with Laurent coefficients $(a_n)$.
+
+- If $a_n=0$ for all $n<0$, the singularity is **removable**.
+- If $a_{-m}\ne0$ and $a_n=0$ for $n<-m$, it is a **pole of order $m$** (a **simple pole** if $m=1$).
+- If $a_n\ne0$ for infinitely many $n<0$, it is an **essential singularity**, as for $e^{1/z}$ at $0$.
+
+The **residue** is $\mathrm{Res}(f,z_0):=a_{-1}$.
+
+:::
+
+::: {#thm-mc-3-12 name="Cauchy's Residue Theorem"}
+
+If $f$ is holomorphic inside and on a simple closed counterclockwise contour $\gamma$, except at finitely many isolated singularities $z_1,\dots,z_m$ inside $\gamma$, then
+
+$$
+\oint_\gamma f(z)\,dz=2\pi i\sum_{k=1}^m\mathrm{Res}(f,z_k).
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Cut the region along segments joining $\gamma$ to small circles around each $z_k$; the resulting pieces contain no singularities, so by Cauchy–Goursat $\oint_\gamma=\sum_k\oint_{C_\epsilon(z_k)}$. On each small circle, integrate the Laurent series term by term: only $(z-z_k)^{-1}$ survives, contributing $2\pi i\,a_{-1}$.
+
+:::
+
+With $g(z)=\frac{f(z)}{z-z_0}$, whose residue at $z_0$ is $f(z_0)$, the theorem gives back Cauchy's integral formula.
+
+::: {#prp-mc-3-2 name="Computing Residues"}
 
 Let $z_0$ be an isolated singularity of $f$.
 
-1. If $\lim_{z \to z_0} (z - z_0)f(z)$ exists, then
+1. If $\lim_{z\to z_0}(z-z_0)f(z)$ exists, it equals $\mathrm{Res}(f,z_0)$, and $z_0$ is at worst a simple pole.
+2. If $f=g/h$ with $g,h$ holomorphic, $h(z_0)=0$, and $h'(z_0)\ne0$, then $\mathrm{Res}(f,z_0)=g(z_0)/h'(z_0)$.
+3. If $z_0$ is a pole of order at most $m$, then $\mathrm{Res}(f,z_0)=\frac1{(m-1)!}\lim_{z\to z_0}\frac{d^{m-1}}{dz^{m-1}}\bigl[(z-z_0)^mf(z)\bigr]$.
 
-   $$
-   \operatorname{Res}(f, z_0) = \lim_{z \to z_0} (z - z_0)f(z).
-   $$
+More generally, $z_0$ is a pole of order at most $m$ if and only if $\lim_{z\to z_0}(z-z_0)^mf(z)$ exists, and then this limit is $a_{-m}$.
 
-   Moreover, $z_0$ is a simple pole if $\operatorname{Res}(f, z_0) \neq 0$, or a removable singularity if $\operatorname{Res}(f, z_0) = 0$.
-
-2. If $f(z) = \frac{g(z)}{h(z)}$ for some holomorphic functions $g$ and $h$ near $z_0$, with $h(z_0) = 0$ and $h'(z_0) \neq 0$, then
-
-   $$
-   \operatorname{Res}(f, z_0) = \frac{g(z_0)}{h'(z_0)},
-   $$
-
-   Moreover, $z_0$ is a simple pole if $\operatorname{Res}(f, z_0) \neq 0$, or a removable singularity if $\operatorname{Res}(f, z_0) = 0$.
-
-3. If $z_0$ is a pole of order at most $m$, then
-
-   $$
-   \operatorname{Res}(f, z_0) = \frac{1}{(m - 1)!} \lim_{z \to z_0} \frac{\mathrm{d}^{m-1}}{\mathrm{d}z^{m-1}} \left[ (z - z_0)^m f(z) \right].
-   $$
 :::
 
-::: {#thm-14 name="Taylor Coefficients as Residues"}
+::: {.callout-note title="Example: A Real Integral via Residues" collapse="true"}
 
-If $f$ is holomorphic at $0$, then for every $n \geq 0$,
+To compute $\int_{-\infty}^\infty\frac{dx}{1+x^4}$, close $[-R,R]$ with the upper semicircle $\Gamma_R$. Inside lie the simple poles $e^{i\pi/4}$ and $e^{3i\pi/4}$ of $f(z)=\frac1{1+z^4}$. By rule 2, $\mathrm{Res}(f,z_0)=\frac1{4z_0^3}=-\frac{z_0}4$, since $z_0^4=-1$. The residues sum to $-\frac14(e^{i\pi/4}+e^{3i\pi/4})=-\frac{i\sqrt2}4$. On $\Gamma_R$, $|f|\le\frac1{R^4-1}$ and the length is $\pi R$, so that integral vanishes as $R\to\infty$. Hence
 
 $$
-\frac{f^{(n)}(0)}{n!} = \operatorname{Res}\left( \frac{f(z)}{z^{n+1}}, 0 \right).
+\int_{-\infty}^\infty\frac{dx}{1+x^4}=2\pi i\cdot\Bigl(-\frac{i\sqrt2}4\Bigr)=\frac\pi{\sqrt2}.
 $$
+
+The general recipe: find the singularities inside the contour, compute their residues, multiply their sum by $2\pi i$, and show that any added pieces of contour are negligible.
+
+:::
+
+### Bernoulli Numbers Revisited
+
+The singularities of $\hat B(z)=\frac z{e^z-1}$ are the zeros of $e^z-1$, namely $z=2\pi ik$. The one at $0$ is removable. The others are simple poles with residue $\frac{2\pi ik}{e^{2\pi ik}}=2\pi ik$, by rule 2.
+
+- **Growth.** The nearest poles $\pm2\pi i$ are at distance $2\pi$, so by @thm-mc-3-2 and @thm-mc-3-10, $|B_m|=O(m!/r^m)$ for every $r<2\pi$, but for no $r>2\pi$. The constant $\pi$ appears for geometric reasons.
+- **Exact values.** Coefficients are residues, and residues can be traded for others.
+
+::: {#prp-mc-3-3 name="Coefficients as Residues"}
+
+If $f$ is holomorphic at $0$, then $\frac{f^{(n)}(0)}{n!}=\mathrm{Res}\bigl(\frac{f(z)}{z^{n+1}},0\bigr)$.
+
+:::
+
+::: {#thm-mc-3-13 name="Bernoulli Numbers and the Zeta Function"}
+
+For every $d\ge1$,
+
+$$
+B_{2d}=(-1)^{d+1}\frac{2\,(2d)!}{(2\pi)^{2d}}\,\zeta(2d),\qquad\zeta(s):=\sum_{n\ge1}\frac1{n^s}.
+$$
+
+In particular $\zeta(2)=\frac{\pi^2}6$ and $\zeta(4)=\frac{\pi^4}{90}$, and since $\zeta(2d)=1+O(2^{-2d})$, the asymptotic $B_{2d}\approx(-1)^{d+1}\frac{2(2d)!}{(2\pi)^{2d}}$ has relative error $O(2^{-2d})$.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Let $g_m(z)=\frac{\hat B(z)}{z^{m+1}}=\frac1{z^m(e^z-1)}$, so $B_m=m!\,\mathrm{Res}(g_m,0)$ by @prp-mc-3-3. Integrate $g_m$ around the square $\gamma_N$ with sides at $\pm(2N+1)\pi$ in both directions. On the vertical sides $|e^z-1|\ge1-e^{-(2N+1)\pi}\ge\frac12$; on the horizontal sides $e^z$ is a negative real, so $|e^z-1|\ge1$. Hence $|g_m|=O(N^{-m})$ on a contour of length $O(N)$, and for $m\ge2$ the integral tends to $0$. By the residue theorem, the residues inside sum to a quantity tending to $0$:
+
+$$
+\mathrm{Res}(g_m,0)=-\lim_{N\to\infty}\sum_{0<|k|\le N}\mathrm{Res}(g_m,2\pi ik)=-\sum_{k\ne0}\frac1{(2\pi ik)^m},
+$$
+
+using $\mathrm{Res}(g_m,2\pi ik)=\frac1{(2\pi ik)^m}\lim_{z\to2\pi ik}\frac{z-2\pi ik}{e^z-1}=\frac1{(2\pi ik)^m}$. For odd $m$, the terms for $\pm k$ cancel, recovering @lem-mc-3-1. For $m=2d$, the sum is $\frac{2(-1)^d}{(2\pi)^{2d}}\zeta(2d)$. With $B_2=\frac16$, this gives $\zeta(2)=\frac{\pi^2}6$, the Basel problem.
+
+:::
+
+The same strategy works for any generating function whose singularities away from $0$ are isolated. To get $a_n$:
+
+1. write $a_n=\mathrm{Res}(f(z)/z^{n+1},0)$;
+2. find large contours on which $f(z)/z^{n+1}=o(1/R)$, so that their integrals vanish;
+3. conclude that $a_n$ equals minus the sum of the other residues, which usually sit at low-order poles and are easy to compute.
+
+::: {#thm-mc-3-14 name="Lagrange Inversion"}
+
+Let $f$ be holomorphic near $0$ with $f(0)=0$ and $f'(0)\ne0$, and let $g$ be its compositional inverse near $0$. Then $g(z)=\sum_{n\ge1}g_nz^n$ with
+
+$$
+g_n=\frac1n\,\mathrm{Res}\Bigl(\frac1{f(w)^n},0\Bigr)=\frac1n[w^{n-1}]\Bigl(\frac w{f(w)}\Bigr)^n.
+$$
+
+:::
+
+::: {.callout-note title="Proof Sketch" collapse="true"}
+
+By @prp-mc-3-3, $ng_n=\mathrm{Res}(g'(z)/z^n,0)=\frac1{2\pi i}\oint\frac{g'(z)}{z^n}dz$. Substitute $z=f(w)$, so $g'(z)\,dz=dw$: this becomes $\frac1{2\pi i}\oint\frac{dw}{f(w)^n}=\mathrm{Res}(f^{-n},0)$.
+
+:::
+
+::: {.callout-note title="Example: Cayley's Formula for Labeled Trees" collapse="true"}
+
+Let $a_n$ be the number of rooted trees on vertices $[n]$. A rooted tree is a root together with a **set** of rooted subtrees, and the EGF of sets of labeled structures is the exponential of the EGF of one structure. So $\hat A(x)=x\,e^{\hat A(x)}$. Thus $\hat A$ is the inverse of $f(w)=we^{-w}$, and Lagrange inversion gives
+
+$$
+\frac{a_n}{n!}=\frac1n[w^{n-1}]e^{nw}=\frac1n\cdot\frac{n^{n-1}}{(n-1)!}\quad\Longrightarrow\quad a_n=n^{n-1}.
+$$
+
+Each unrooted tree has $n$ choices of root, so there are $n^{n-2}$ labeled trees on $n$ vertices (**Cayley's formula**). In the same way, a search tree in which each node independently expands into $m$ children with probability $p$ has a total size $T$ whose PGF satisfies $G(z)=z(1-p+pG(z)^m)$, and Lagrange inversion gives the distribution of $T$ in closed form.
+
 :::
 
 ## Generating Functions of Random Variables
 
-### Probability Generating Functions
+In [Ch. 2](2.qmd) the MGF was a tool for bounding tails. Here generating functions encode a distribution as faithfully as possible, so that we can both manipulate it and recover it.
 
-::: {#def-mc-3-23 name="Probability Generating Function"}
+### Probability and Moment Generating Functions
 
-Let $X$ be a random variable taking values in non-negative integers. Its probability generating function (PGF) is defined as
+::: {#def-mc-3-8 name="Probability Generating Function"}
+
+For $X$ taking values in $\{0,1,2,\dots\}$, the **probability generating function** (PGF) is the OGF of its mass function:
 
 $$
-G_X(z) := \sum_{k \geq 0} \operatorname{Pr}[X = k] z^k.
+G_X(z):=\sum_{k\ge0}\Pr[X=k]\,z^k=\mathbb E[z^X],\qquad G_X(1)=1.
 $$
+
 :::
 
-::: {#thm-15}
-## Expectation and Variance from the PGF
+::: {#thm-mc-3-15 name="Moments from the PGF"}
 
-Let $X$ be a random variable taking values in non-negative integers. Then
+$\mathbb E[X]=G_X'(1)$, $\mathbb E[X(X-1)]=G_X''(1)$, and hence $\mathrm{Var}(X)=G_X''(1)+G_X'(1)-G_X'(1)^2$.
 
-$$
-\begin{aligned}
-\mathbb{E}[X] &= G_X'(1), \\
-\mathbb{E}[X^2] &= G_X''(1) + G_X'(1), \\
-\operatorname{Var}(X) &= G_X''(1) + G_X'(1) - \left(G_X'(1)\right)^2.
-\end{aligned}
-$$
 :::
 
-::: {#thm-16 name="PGF of Independent Sums"}
+For a Bernoulli$(p)$ variable, $G(z)=1-p+pz$ gives mean $p$ and variance $0+p-p^2$.
 
-Let $X$ and $Y$ be independent random variables taking values in non-negative integers. Then
+The MGF $M_X(t)=\mathbb E[e^{tX}]=\sum_k\frac{t^k}{k!}\mathbb E[X^k]$ is the **EGF of the moments**, and it works for any real-valued $X$. For integer-valued $X$, $M_X(t)=G_X(e^t)$: the PGF attaches $\Pr[X=k]$ to $z^k$ and the MGF to $e^{tk}$.
+
+::: {#thm-mc-3-16 name="Generating Functions of Independent Sums"}
+
+If $X,Y$ are independent and integer-valued, then $G_{X+Y}=G_XG_Y$. If $X_1,\dots,X_n$ are independent and $X=\sum_kc_kX_k$, then
 
 $$
-G_{X+Y}(z) = G_X(z)G_Y(z).
+M_X(t)=\prod_{k=1}^nM_{X_k}(c_kt).
 $$
+
 :::
 
-### Moment Generating Functions
+::: {.callout-note title="Proof" collapse="true"}
 
-::: {#def-mc-3-24 name="Moment Generating Function"}
+Two views. **Factorization:** $\mathbb E[z^{X+Y}]=\mathbb E[z^X]\,\mathbb E[z^Y]$ by independence, and likewise for $e^{tc_kX_k}$. **Convolution:** the mass function of $X+Y$ is the convolution $\sum_j\Pr[X=j]\Pr[Y=k-j]$, so the OGFs multiply; the moments of $X+Y$ are the binomial convolution $\mathbb E(X+Y)^k=\sum_j\binom kj\mathbb E[X^j]\mathbb E[Y^{k-j}]$, so the EGFs multiply.
 
-The moment generating function (MGF) of a random variable $X$ is defined as
-
-$$
-M_X(t) := \mathbb{E}[e^{tX}].
-$$
 :::
 
-::: {#thm-17 name="MGF of Weighted Sums"}
+### Recovering a Distribution from Its MGF
 
-Let $X_1, \dots, X_n$ be independent random variables, and let $X$ be a weighted sum of these random variables:
+Does the MGF determine the distribution? For a finite discrete $X$, $M_X(t)=\sum_xp_X(x)e^{tx}$ is a combination of exponentials with distinct exponents. To isolate one term we need an operation on function values that keeps one exponential and kills the others, just as $\oint\frac{f(z)}{z^{n+1}}dz$ isolates one power.
 
-$$
-X := \sum_{k=1}^n c_k X_k,
-$$
+::: {#lem-mc-3-2 name="A Step Function as a Contour Integral"}
 
-where $c_1, \dots, c_n \in \mathbb{R}$ are constants. Then
+For $c>0$ and $\delta\in\mathbb R$,
 
 $$
-M_X(t) = \prod_{k=1}^n M_{X_k}(c_k t).
+\lim_{T\to\infty}\frac1{2\pi i}\int_{c-iT}^{c+iT}\frac{e^{\delta z}}z\,dz=\begin{cases}0&\delta<0,\\\frac12&\delta=0,\\1&\delta>0.\end{cases}
 $$
+
 :::
 
-### Recovering Distributions from MGFs
+::: {.callout-note title="Proof Sketch" collapse="true"}
 
-::: {#thm-18 name="Contour Integral of the Step Function"}
+$e^{\delta z}/z$ has a single simple pole at $0$ with residue $1$. Move the vertical segment to $\Re z=a$, using the residue theorem on the rectangle between them; the top and bottom sides contribute $O\bigl(\frac1T|e^{\delta a}-e^{\delta c}|/|\delta|\bigr)$. For $\delta<0$, send $a\to+\infty$ without crossing the pole: the integral tends to $0$. For $\delta>0$, send $a\to-\infty$, crossing the pole: the integral tends to $1$. For $\delta=0$, integrate directly.
 
-Let $c > 0$. For every $\delta \in \mathbb{R}$, we have
-
-$$
-\lim_{T \to +\infty} \frac{1}{2\pi i} \int_{c-iT}^{c+iT} \frac{e^{\delta z}}{z} \, \mathrm{d}z =
-\begin{cases}
-0 & \text{if } \delta < 0, \\
-1/2 & \text{if } \delta = 0, \\
-1 & \text{if } \delta > 0,
-\end{cases}
-$$
-
-where $\int_{c-iT}^{c+iT}$ means integrating along the line segment from $c - iT$ to $c + iT$, i.e., $\gamma_{c,T}(t) = c + it$ for $t \in [-T, T]$.
 :::
 
-::: {#thm-19}
-## Inversion Formula for the MGF
+::: {#thm-mc-3-17 name="Inversion Formula for the MGF"}
 
-Let $X$ be a random variable with MGF $M_X(t)$. For every $x_1 < x_2$, define
-
-$$
-p_X(x_1, x_2) := \frac{1}{2} \operatorname{Pr}[X = x_1] + \operatorname{Pr}[x_1 < X < x_2] + \frac{1}{2} \operatorname{Pr}[X = x_2].
-$$
-
-Then for every $c > 0$,
+For $x_1<x_2$ and every $c>0$,
 
 $$
-p_X(x_1, x_2) = \frac{1}{2\pi i} \lim_{T \to +\infty} \int_{c-iT}^{c+iT} \frac{e^{-x_1 z} - e^{-x_2 z}}{z} M_X(z) \, \mathrm{d}z.
+\tfrac12\Pr[X=x_1]+\Pr[x_1<X<x_2]+\tfrac12\Pr[X=x_2]=\lim_{T\to\infty}\frac1{2\pi i}\int_{c-iT}^{c+iT}\frac{e^{-x_1z}-e^{-x_2z}}z\,M_X(z)\,dz.
 $$
+
+Hence the MGF determines the distribution: two variables with the same MGF have the same distribution.
+
 :::
 
-### Cumulant Generating Functions
+::: {.callout-note title="Proof" collapse="true"}
 
-::: {#def-mc-3-25 name="Cumulant Generating Function"}
+Substitute $M_X(z)=\sum_xp_X(x)e^{xz}$ and apply @lem-mc-3-2 to each term with $\delta=x-x_1$ and $\delta=x-x_2$. Their difference is $1$ on $(x_1,x_2)$, $\frac12$ at the endpoints, and $0$ elsewhere. Shrinking $[x_1,x_2]$ around a point isolates $p_X(x)$.
 
-The cumulant generating function (CGF) of a random variable $X$ is defined as
-
-$$
-K_X(t) := \log M_X(t) = \sum_{m \geq 1} \kappa_m(X) \frac{t^m}{m!}, \quad \kappa_m(X) = K_X^{(m)}(0).
-$$
 :::
 
-::: {#prp-mc-3-2 name="Moments and Cumulants"}
+- The formula is rarely evaluated; its main use is **uniqueness**: to show two distributions are equal, compare their MGFs.
+- The sum and integral cannot be swapped to get a formula directly in terms of the moments.
+- The formula also holds with $c=0$, using $M_X(it)=\mathbb E[e^{itX}]=:\varphi_X(t)$, the **characteristic function**. Unlike the MGF it always exists, and inverting it is Fourier inversion.
 
-Let $X$ be a random variable with MGF $M_X(t)$ and CGF $K_X(t)$. The relationship between its moments (derived from $M_X$) and cumulants (derived from $K_X$) evaluated at $t=0$ is given by the following table:
+### Cumulants
 
-| Statistic | From MGF ($M_X$) | From CGF ($K_X$) |
-| :--- | :---: | :---: |
-| Expectation<br>$\mathbb{E}[X]$ | $M_X'(0)$ | $K_X'(0)$ |
-| Second Moment<br>$\mathbb{E}[X^2]$ | $M_X''(0)$ | $K_X''(0) + K_X'(0)^2$ |
-| Variance<br>$\operatorname{Var}(X)$ | $M_X''(0) - M_X'(0)^2$ | $K_X''(0)$ |
+::: {#def-mc-3-9 name="Cumulant Generating Function"}
+
+The **cumulant generating function** is $K_X(t):=\log M_X(t)=\sum_{m\ge1}\kappa_m(X)\frac{t^m}{m!}$, and $\kappa_m(X)$ is the $m$-th **cumulant**. It is the log-MGF of [Ch. 2](2.qmd).
+
 :::
 
-::: {#thm-20 name="CGF of Weighted Sums"}
+::: {#thm-mc-3-18 name="Additivity of Cumulants"}
 
-Let $X_1, \dots, X_n$ be independent random variables, and let $X$ be a weighted sum of these random variables:
+If $X_1,\dots,X_n$ are independent and $X=\sum_kc_kX_k$, then $K_X(t)=\sum_kK_{X_k}(c_kt)$ and $\kappa_m(X)=\sum_kc_k^m\kappa_m(X_k)$.
 
-$$
-X := \sum_{k=1}^n c_k X_k,
-$$
-
-where $c_1, \dots, c_n \in \mathbb{R}$ are constants. Then
-
-$$
-K_X(t) = \sum_{k=1}^n K_{X_k}(c_k t), \quad \kappa_m(X) = \sum_{k=1}^n \kappa_m(c_k X_k).
-$$
 :::
+
+Moments of sums are painful to compute; cumulants simply add.
+
+::: {#prp-mc-3-4 name="Low-Order Cumulants"}
+
+With $\mu_k=\mathbb E[(X-\mathbb EX)^k]$,
+
+$$
+\kappa_1=\mathbb E[X],\quad\kappa_2=\mathrm{Var}(X),\quad\kappa_3=\mu_3,\quad\kappa_4=\mu_4-3\,\mathrm{Var}(X)^2,\quad\kappa_5=\mu_5-10\,\mu_3\mathrm{Var}(X).
+$$
+
+:::
+
+::: {.callout-note title="Proof of the First Two" collapse="true"}
+
+$K'=M'/M$ gives $K'(0)=\mathbb E[X]$. Then $K''=M''/M-(M'/M)^2$ gives $K''(0)=\mathbb E[X^2]-\mathbb E[X]^2$.
+
+:::
+
+For example, $X\sim\mathrm{Binomial}(n,p)$ has $K_X(t)=n\log(1-p+pe^t)$, so $\kappa_1=np$, $\kappa_2=np(1-p)$, and $\kappa_3=np(1-p)(1-2p)$.
 
 ### Exponential Tilting
 
-::: {#def-mc-3-26 name="Exponential Tilting"}
+::: {#def-mc-3-10 name="Exponential Tilting"}
 
-Let $X$ be a random variable with probability mass function $p_X(x)$. The $\lambda$-tilted distribution of $X$, denoted by $\mathcal{T}_{X,\lambda}$, is defined by the distribution corresponding to the probability mass function
+The **$\lambda$-tilted** distribution of $X$ has mass function
 
 $$
-q(x) = \frac{p_X(x)e^{\lambda x}}{M_X(\lambda)}, \quad \forall x \in \mathbb{R}.
+q(x)=\frac{p_X(x)\,e^{\lambda x}}{M_X(\lambda)}.
 $$
+
+It reweights $X$ toward larger values if $\lambda>0$ and toward smaller values if $\lambda<0$, keeping the same support.
+
 :::
 
-::: {#thm-21 name="MGF and CGF of a Tilted Distribution"}
+::: {#thm-mc-3-19 name="Tilting Shifts the CGF"}
 
-Let $X$ be a random variable and $Y \sim \mathcal{T}_{X,\lambda}$ be a random variable drawn from the $\lambda$-tilted distribution of $X$. Then
+If $Y$ has the $\lambda$-tilted distribution of $X$, then $M_Y(t)=\frac{M_X(\lambda+t)}{M_X(\lambda)}$ and $K_Y(t)=K_X(\lambda+t)-K_X(\lambda)$. Consequently $K_X^{(m)}(\lambda)=\kappa_m(Y)$: in particular $K_X'(\lambda)=\mathbb E[Y]$ and $K_X''(\lambda)=\mathrm{Var}(Y)$.
 
-$$
-\begin{aligned}
-M_Y(t) &= \frac{M_X(\lambda + t)}{M_X(\lambda)}, \\
-K_Y(t) &= K_X(\lambda + t) - K_X(\lambda), \\
-K_Y^{(m)}(0) &= K_X^{(m)}(\lambda), \quad \forall m \geq 1.
-\end{aligned}
-$$
 :::
+
+Derivatives of the CGF away from $0$ thus have a probabilistic meaning.
+
+- **Hoeffding's lemma.** For $X\in[\ell,u]$, $K_X''(\xi)$ is the variance of a tilted variable that still lies in $[\ell,u]$, so $K_X''(\xi)\le\frac{(u-\ell)^2}4$. A Taylor expansion of $K_X$ then gives the lemma ([Lem. 2.3](2.qmd#lem-mc-2-3)).
+- **Cramér's theorem** ([Thm. 2.7](2.qmd#thm-mc-2-7)). Tilting turns a rare event into a typical one. Choose $\lambda$ with $K'(\lambda)$ slightly above $a$, the optimizer in $I(a)=\sup_t\{ta-K(t)\}$. Under the tilt, the average of i.i.d. tilted samples concentrates near $a$, so $\{\bar Y\ge a\}$ has probability close to $1$. Undoing the tilt multiplies probabilities by about $e^{-n(\lambda a-K(\lambda))}=e^{-nI(a)}$, which gives the matching lower bound $\Pr[\bar X\ge a]\ge e^{-n(I(a)+o(1))}$.
+
+### A First Look at the Central Limit Theorem
+
+Let $X_1,\dots,X_n$ be i.i.d. with CGF $K(t)=\mu t+\frac{\sigma^2}2t^2+O(t^3)$. By additivity:
+
+- **Law of large numbers.** $K_{\bar X}(t)=nK(t/n)=\mu t+O(\frac1n)\to\mu t$, which is the CGF of the point mass at $\mu$. The average collapses onto the mean.
+- **Central limit theorem.** Zoom in at the fluctuation scale with $Z^{(n)}=\sqrt n(\bar X-\mu)$. Then
+
+  $$
+  K_{Z^{(n)}}(t)=nK\Bigl(\frac t{\sqrt n}\Bigr)-\sqrt n\mu t=\frac{\sigma^2t^2}2+O\Bigl(\frac1{\sqrt n}\Bigr)\to\frac{\sigma^2t^2}2.
+  $$
+
+The quadratic limit is the CGF of the **Gaussian** $\mathcal N(0,\sigma^2)$, a continuous distribution with density $\frac1{\sigma\sqrt{2\pi}}e^{-x^2/(2\sigma^2)}$. It gives probability $\int_a^bf$ to intervals and probability zero to each single point. Since the CGF determines the distribution, $Z^{(n)}$ approaches $\mathcal N(0,\sigma^2)$, that is, $\bar X\approx\mathcal N(\mu,\sigma^2/n)$. For a Gaussian, $\Pr[|X|>2\sigma]\approx4.55\%$, $\Pr[|X|>3\sigma]\approx0.27\%$, and $\Pr[|X|>5\sigma]\approx5.7\times10^{-7}$. The precise statement and proof are in [Ch. 5](5.qmd). Historically, Laplace proved a version before Gauss used the distribution for measurement errors.
+
+This also explains Hoeffding's inequality. Its quadratic exponent is no artifact, since at the scale $1/\sqrt n$ the CGF really is quadratic. But the true coefficient is the **variance** $\sigma^2$, not the worst case $(u-\ell)^2/4$. Bernstein's inequality ([Ch. 5](5.qmd)) recovers the variance.
+
+## The Riemann Hypothesis
+
+Will AI prove the Riemann hypothesis? To even discuss the question one should know what it says. The main messages: number theory can be studied through generating functions, the hypothesis is a statement about one generating function $\zeta(s)$, and if it holds, much about the primes follows easily.
+
+### Primes and Their Distribution
+
+Searching for the first prime after $n$ by testing $n+1,n+2,\dots$ takes $P(n)-n$ primality tests, where $P(n)$ is the next prime. This depends on the **prime-counting function** $\pi(x)=|\{p\le x:p\text{ prime}\}|$.
+
+::: {#thm-mc-3-20 name="Prime Number Theorem"}
+
+$\pi(x)\sim\frac x{\log x}$ as $x\to\infty$.
+
+:::
+
+So near $x$ the average gap between primes is about $\log x$. The theorem gives $\pi((1+\epsilon)n)/\pi(n)\to1+\epsilon$, hence $P(n)-n=o(n)$. A sharper estimate of $\pi(x)$ gives a sharper bound.
+
+### The Zeta Function
+
+::: {#def-mc-3-11 name="Riemann Zeta Function"}
+
+The **Riemann zeta function** is the unique holomorphic function on $\mathbb C\setminus\{1\}$ with
+
+$$
+\zeta(s)=\sum_{n\ge1}\frac1{n^s}\qquad\text{for }\Re s>1.
+$$
+
+Uniqueness follows from the identity theorem; existence of the continuation requires more work.
+
+:::
+
+- **Special values.** $\zeta(-m)=(-1)^m\frac{B_{m+1}}{m+1}$ for integers $m\ge0$. Thus $\zeta(0)=-\frac12$, and $\zeta(-1)=-\frac1{12}$, the value attached to "$1+2+3+\cdots$". Since odd Bernoulli numbers vanish, $\zeta(-2d)=0$: these are the **trivial zeros**.
+- **Known structure.** $\zeta$ has a simple pole at $1$ and simple zeros at $-2,-4,\dots$. All other zeros lie in the **critical strip** $0<\Re s<1$, and the number of zeros with $|\Im\rho|\le T$ is $O(T\log T)$.
+
+::: {#cnj-mc-3-1 name="Riemann Hypothesis"}
+
+Every non-trivial zero $\rho$ of $\zeta$ satisfies $\Re\rho=\frac12$.
+
+:::
+
+The right tool for primes is the **Dirichlet generating function** $\sum_na_nn^{-s}$, with basis $n^{-s}$ instead of $z^n$. By unique factorization, $\zeta$ is an **Euler product**:
+
+$$
+\zeta(s)=\prod_{p\text{ prime}}\bigl(1+p^{-s}+p^{-2s}+\cdots\bigr)=\prod_p\frac1{1-p^{-s}}\qquad(\Re s>1),
+$$
+
+because choosing one term from each factor is the same as choosing a prime factorization.
+
+::: {#thm-mc-3-21 name="Logarithmic Derivative of Zeta"}
+
+Let the **von Mangoldt function** be $\Lambda(n)=\log p$ if $n=p^k$ for a prime $p$ and $k\ge1$, and $\Lambda(n)=0$ otherwise. Then for $\Re s>1$,
+
+$$
+-\frac{\zeta'(s)}{\zeta(s)}=\sum_{n\ge1}\frac{\Lambda(n)}{n^s}.
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Informally take logarithms: $-\log\zeta(s)=\sum_p\log(1-p^{-s})=-\sum_p\sum_{k\ge1}\frac{p^{-ks}}k$. Differentiating term by term gives $-\frac{\zeta'}\zeta=\sum_p\sum_k(\log p)\,p^{-ks}=\sum_n\Lambda(n)n^{-s}$. A rigorous version uses the logarithm only locally.
+
+:::
+
+### From Zeros to Primes
+
+The **Chebyshev function** $\psi(x)=\sum_{n\le x}\Lambda(n)$ counts prime powers with weight $\log p$. The step-function integral (@lem-mc-3-2), applied with $\delta=\log(x/n)$, picks out exactly the terms with $n<x$. This gives **Perron's formula**: for $c>1$ and non-integer $x$,
+
+$$
+\psi(x)=\lim_{T\to\infty}\frac1{2\pi i}\int_{c-iT}^{c+iT}\Bigl(-\frac{\zeta'(s)}{\zeta(s)}\Bigr)\frac{x^s}s\,ds.
+$$
+
+Shifting the line of integration far to the left and collecting residues gives the following.
+
+::: {#thm-mc-3-22 name="Explicit Formula"}
+
+For non-integer $x>1$, with the sum over non-trivial zeros taken symmetrically ($|\Im\rho|\le T$, $T\to\infty$),
+
+$$
+\psi(x)=x-\sum_\rho\frac{x^\rho}\rho-\log(2\pi)-\frac12\log\bigl(1-x^{-2}\bigr).
+$$
+
+:::
+
+The pole of $\zeta$ at $1$ contributes the main term $x$, and each non-trivial zero contributes an oscillation of size $x^{\Re\rho}/|\rho|$; the point $s=0$ and the trivial zeros contribute the last two terms. The primes are controlled by the zeros, and the hypothesis says that every oscillation has the smallest possible size, $\sqrt x$.
+
+::: {#thm-mc-3-23 name="Primes Under the Riemann Hypothesis"}
+
+Assume the Riemann hypothesis. Then
+
+$$
+\psi(x)=x+O(\sqrt x\log^2x),\qquad\pi(x)=\sum_{2\le n\le x}\frac1{\log n}+O(\sqrt x\log x),
+$$
+
+and consequently the gap to the next prime is $P(n)-n=O(\sqrt n\log^2n)$.
+
+:::
+
+::: {.callout-note title="Proof Sketch" collapse="true"}
+
+Truncate the explicit formula at height $T\approx x$, which costs $O(\log^2x)$ extra error. Under RH, $|x^\rho|=\sqrt x$, and $\sum_{|\Im\rho|\le T}\frac1{|\rho|}=O(\log^2T)$ by the zero-counting estimate, which gives the bound on $\psi$. Removing higher prime powers ($O(\sqrt x)$) and summing by parts converts $\psi$ into $\pi$. For the gap, take $h=C\sqrt n\log^2n$. Then $\pi(n+h)-\pi(n)\ge\frac h{\log(n+h)}-O(\sqrt n\log n)=\Omega(C\sqrt n\log n)-O(\sqrt n\log n)>0$ for large $C$.
+
+:::
+
+RH in fact gives $P(n)-n=O(\sqrt n\log n)$. **Cramér's conjecture**, motivated by modeling the primes as random, predicts $O(\log^2n)$, which is out of reach even assuming RH.
 
 ## Supplementary Notes {.supplementary-notes}
 
 ### Key Results
 
-- @thm-1: Cauchy–Hadamard gives the radius of convergence from $\limsup|a_n|^{1/n}$.
-- @thm-3: On an open set, differentiable, infinitely differentiable, and analytic are equivalent.
-- @thm-6: Cauchy's integral formula recovers $f$ from a contour integral.
-- @thm-13: The residue theorem reduces a contour integral to residues.
-- @thm-16: $G_{X+Y}(z)=G_X(z)G_Y(z)$ for independent $X,Y$.
-
-### Extensions
-
-::: {#thm-22 name="Lagrange Inversion via Residues"}
-
-Let $S$ and $U$ be two open subsets of $\mathbb{C}$ containing $0$. Let $f : S \to U$ and $g : U \to S$ be holomorphic functions that are inverse to each other, meaning $f(g(z)) = z$ for all $z \in U$ and $g(f(w)) = w$ for all $w \in S$. Assume further that $f(0) = 0$.
-
-Then there exists a radius $r > 0$ such that for all $z \in D_r(0)$, the inverse function $g(z)$ can be expanded as the power series
-
-$$
-g(z) = \sum_{n \geq 1} g_n z^n,
-$$
-
-where the coefficients $g_n$ are given by $g_n := \frac{1}{n} \operatorname{Res}(h_n, 0)$ and $h_n$ is the holomorphic function defined by
-
-$$
-h_n(w) = \left( \frac{1}{f(w)} \right)^n.
-$$
-:::
-
-::: {#thm-23}
-## Laurent Series Coefficient Representation and Uniqueness
-
-Let $f(z)$ be a holomorphic function defined in an open annulus centered at $z_0$. If $f(z)$ can be represented as a Laurent series of the form
-
-$$
-f(z) = \sum_{n=-\infty}^{\infty} a_n (z - z_0)^n
-$$
-
-for some sequence of complex coefficients $(a_n)_{n \in \mathbb{Z}}$, then for all $n \in \mathbb{Z}$, these coefficients are uniquely determined and given by the contour integral
-
-$$
-a_n = \frac{1}{2\pi i} \int_{C_r(z_0)} \frac{f(w)}{(w - z_0)^{n+1}} \, \mathrm{d}w,
-$$
-
-where $C_r(z_0)$ is any positively oriented circle of radius $r$ centered at $z_0$ lying entirely within the domain of holomorphy. Consequently, this integral representation guarantees the uniqueness of the coefficients in the Laurent series.
-:::
+- OGFs turn convolutions into products, and EGFs turn binomial convolutions into products; OGFs suit unlabeled structures, EGFs labeled ones (@def-mc-3-1, @def-mc-3-2).
+- Domino tilings: $A=\frac1{1-x-x^2}$, $a_n=(\varphi^{n+1}-\psi^{n+1})/\sqrt5$. Parenthesizations: $A=\frac{1-\sqrt{1-4x}}2$, $a_n=C_{n-1}$. Commutative sums: $\hat A=1-\sqrt{1-2x}$, $a_n=(2n-3)!!$.
+- Faulhaber: $S_k(n)=\frac1{k+1}\sum_j\binom{k+1}j(-1)^jB_jn^{k+1-j}$; odd Bernoulli numbers after $B_1$ vanish (@thm-mc-3-1, @lem-mc-3-1).
+- The radius of convergence is $1/\limsup|a_n|^{1/n}$, which equals the distance to the nearest non-removable singularity; the sigmoid's radius is $\pi$ (@thm-mc-3-2, @thm-mc-3-10).
+- Cauchy–Riemann, Cauchy–Goursat, Cauchy's integral formula; holomorphic functions are analytic, with $a_n=\frac1{2\pi i}\oint\frac{f(w)}{(w-z_0)^{n+1}}dw$ (@thm-mc-3-4, @thm-mc-3-6, @thm-mc-3-7, @thm-mc-3-8).
+- Residue theorem: $\oint_\gamma f=2\pi i\sum\mathrm{Res}$; for $f=g/h$ at a simple zero of $h$, the residue is $g/h'$ (@thm-mc-3-12, @prp-mc-3-2).
+- $B_{2d}=(-1)^{d+1}\frac{2(2d)!}{(2\pi)^{2d}}\zeta(2d)$, which gives $\zeta(2)=\pi^2/6$ (@thm-mc-3-13). Lagrange inversion gives Cayley's $n^{n-2}$ (@thm-mc-3-14).
+- PGF: $\mathbb E X=G'(1)$ and $\mathrm{Var}X=G''(1)+G'(1)-G'(1)^2$. Generating functions of independent sums multiply (@thm-mc-3-15, @thm-mc-3-16).
+- The MGF determines the distribution, via the inversion formula (@thm-mc-3-17).
+- Cumulants add; $\kappa_1$ is the mean, $\kappa_2$ the variance. Tilting gives $K_Y(t)=K_X(\lambda+t)-K_X(\lambda)$ (@thm-mc-3-18, @thm-mc-3-19).
+- $K_{\sqrt n(\bar X-\mu)}(t)\to\sigma^2t^2/2$, the Gaussian CGF: a first look at the CLT.
+- $-\zeta'/\zeta=\sum\Lambda(n)n^{-s}$, and the explicit formula $\psi(x)=x-\sum_\rho x^\rho/\rho-\dots$ links primes to zeros. Under RH, $\pi(x)=\sum_{n\le x}\frac1{\log n}+O(\sqrt x\log x)$ (@thm-mc-3-21, @thm-mc-3-22, @thm-mc-3-23).

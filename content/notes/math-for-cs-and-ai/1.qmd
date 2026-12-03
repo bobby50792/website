@@ -1,683 +1,861 @@
 ---
 title: "Discrete Probability"
-description: "Asymptotic notation, probability spaces, conditional probability, random variables, and linearity of expectation."
+description: "Probability spaces and asymptotic notation, counting with the secretary problem and the locker puzzle, the union bound with hashing and Ramsey numbers, conditional probability, random variables and expectation, hashing with chaining, and MinHash deduplication."
 page-layout: article
 search: true
 number-offset: [1]
 
 crossref:
   chapters: true
-
 ---
 
-## Asymptotic Notations
+Probability theory gives a quantitative language for uncertainty. In **discrete** probability every outcome can be listed and probabilities are sums over outcomes: coin flips, dice, and randomized algorithms driven by random bits. This chapter builds the discrete theory together with the asymptotic notation used to analyze it, and applies both to puzzles (birthdays, secretaries, lockers), to data structures (hashing), to combinatorics (Ramsey numbers), and to large-scale data cleaning (MinHash).
 
-::: {#def-mc-1-1 name="Big-$\mathcal{O}$ Notation"}
+## Probability Spaces and Events
 
-Let $f,g : \mathbb{N} \to \mathbb{R}$ be functions defined on $\mathbb{N}$. We write $f(n) = \mathcal{O}(g(n))$ if there exist constants $C > 0$ and $N \in \mathbb{N}$ such that
-$$
-\begin{equation*}
-|f(n)| \le Cg(n), \quad \forall n \ge N.
-\end{equation*}
-$$
+::: {#def-mc-1-1 name="Finite Discrete Probability Space"}
 
-$$
-\begin{equation*}
-\mathcal{O}(g) := \{f : \exists C > 0, \exists N \in \mathbb{N} \text{ s.t. } |f(n)| \le Cg(n), \text{ for all } n \ge N\}.
-\end{equation*}
-$$
-:::
+A **finite discrete probability space** is a pair $\mathcal P=(\Omega,p)$ consisting of
 
-::: {#prp-mc-1-1 name="Big-$\mathcal{O}$ Notation Properties"}
-
-Let $f, g : \mathbb{N} \to \mathbb{R}$ and $c \in \mathbb{R}$. If $f(n), g(n) \ge 0$ for all $n$, then
-\begin{align*}
-f(n) &= \mathcal{O}(f(n)) \\
-c \cdot f(n) &= \mathcal{O}(f(n)) \\
-\mathcal{O}(\mathcal{O}(f(n))) &= \mathcal{O}(f(n)) \\
-\mathcal{O}(f(n)) + \mathcal{O}(g(n)) &= \mathcal{O}(f(n) + g(n)) \\
-\mathcal{O}(f(n)) + \mathcal{O}(g(n)) &= \mathcal{O}(\max\{f(n), g(n)\}) \\
-\mathcal{O}(f(n)) \cdot \mathcal{O}(g(n)) &= \mathcal{O}(f(n) \cdot g(n)) \\
-\mathcal{O}(f(n)g(n)) &= f(n) \cdot \mathcal{O}(g(n)). \\
-\end{align*}
-:::
-
-::: {#thm-1}
-## Big-$\mathcal{O}$ Notation Defined Using limsup
-Let $f, g : \mathbb{N} \to \mathbb{R}$, where $g(n) > 0$ for all sufficiently large $n$. We write $f(n) = \mathcal{O}(g(n))$ if and only if
-$$
-\begin{equation*}
-\limsup_{n \to \infty} \frac{|f(n)|}{g(n)} < +\infty.
-\end{equation*}
-$$
-:::
-
-::: {#def-mc-1-2 name="$\Omega, \Theta, \sim, o, \omega$ Notations"}
-
-Let $f,g : \mathbb{N} \to \mathbb{R}$, where $g(n) > 0$ for all sufficiently large $n$.
-
-* We write $f(n) = \Omega(g(n))$ if $\liminf\limits_{n \to \infty} \frac{|f(n)|}{g(n)} > 0$.
-* We write $f(n) = \Theta(g(n))$ if $f(n) = \mathcal{O}(g(n))$ and $f(n) = \Omega(g(n))$.
-* We write $f(n) \sim g(n)$ if $\lim\limits_{n \to \infty} \frac{|f(n)|}{g(n)} = 1$.
-* We write $f(n) = o(g(n))$ if $\lim\limits_{n \to \infty} \frac{|f(n)|}{g(n)} = 0$.
-* We write $f(n) = \omega(g(n))$ if $\lim\limits_{n \to \infty} \frac{|f(n)|}{g(n)} = +\infty$.
+- a non-empty finite set $\Omega$, the **sample space**, whose elements are the possible outcomes of an experiment;
+- a function $p:\Omega\to[0,1]$, the **probability mass function**, with $\sum_{\omega\in\Omega}p(\omega)=1$.
 
 :::
 
-::: {#thm-2 name="Summing Big-O Bounds"}
+::: {#def-mc-1-2 name="Event"}
 
-Let $f,g : \mathbb{N} \to \mathbb{R}$ with $g(n) > 0$ for all $n \ge 1$. If
+An **event** is a subset $A\subseteq\Omega$. Its probability is
+
 $$
-\begin{equation*}
-f(k) = \mathcal{O}(g(k)) \quad \text{as } k \to \infty,
-\end{equation*}
+\Pr[A]:=\sum_{\omega\in A}p(\omega).
 $$
-then
+
+The event $\{\omega\}$ is an **elementary event**, with $\Pr[\{\omega\}]=p(\omega)$; and $\Pr[\Omega]=1$.
+
+:::
+
+An event "occurs" when the observed outcome lies in it. For two fair dice, $\Omega=[6]^2$ with $p\equiv1/36$; the event "sum is 7" has six outcomes and probability $1/6$, while "sum is 2" has the single outcome $(1,1)$ and probability $1/36$. Countably infinite sample spaces work the same way and appear in [Ch. 4](4.qmd).
+
+### The Birthday Paradox
+
+In a class of $n$ students with birthdays independent and uniform over 365 days, how likely is it that two students share a birthday? The sample space is $\Omega=[365]^n$ with $p\equiv365^{-n}$. The complement $\bar A$ (all birthdays distinct) is easier to count: the first student has 365 choices, the second 364, and so on, so
+
 $$
-\begin{equation*}
-\sum_{k=1}^n f(k) = \mathcal{O}\left(\sum_{k=1}^n g(k)\right) \quad \text{as } n \to \infty.
-\end{equation*}
+\Pr[A]=1-\frac{365\cdot364\cdots(365-n+1)}{365^n}=1-\prod_{k=0}^{n-1}\Bigl(1-\frac{k}{365}\Bigr).
+$$
+
+For $n=30$ this is about $70.6\%$, and it already passes $50\%$ at $n=23$. The reason is that collisions are about **pairs**: $n$ students form $N=\binom n2$ pairs, each colliding with probability $1/365$. Treating the pairs as independent and using $\ln(1+x)\approx x$,
+
+$$
+\Pr[A]\approx1-\Bigl(1-\frac1{365}\Bigr)^N\approx1-e^{-N/365}.
+$$
+
+| $n$ | $N=\binom n2$ | $\Pr[A]$ | $1-e^{-N/365}$ |
+|---:|---:|---:|---:|
+| 10 | 45 | 11.69% | 11.60% |
+| 20 | 190 | 41.14% | 40.58% |
+| 30 | 435 | 70.63% | 69.63% |
+| 40 | 780 | 89.12% | 88.20% |
+| 50 | 1225 | 97.04% | 96.51% |
+
+Since $N$ grows quadratically, a collision becomes likely once $N$ exceeds the number of days, that is, once $n\gtrsim\sqrt{365}$. This is a **back-of-the-envelope** calculation: the "$\approx$" signs are informal. Asymptotic notation makes such approximations rigorous without drowning the idea in remainder terms.
+
+## Asymptotic Notation
+
+On a planet with $m$ days per year the same reasoning suggests $\Pr[A]\approx1-e^{-N/m}$. To say how good this is for large $m$, we need notation for error terms.
+
+::: {#def-mc-1-3 name="Big-O Notation"}
+
+Let $f,g:\mathbb N\to\mathbb R$. We write $f(n)=O(g(n))$ if there are constants $C>0$ and $N\in\mathbb N$ such that
+
+$$
+|f(n)|\le C\,g(n)\qquad\text{for all }n\ge N.
+$$
+
+Formally $O(g)=\{f:\exists C>0,\exists N,\ |f(n)|\le Cg(n)\ \forall n\ge N\}$ is a set of functions, and $f(n)=O(g(n))$ means $f\in O(g)$.
+
+:::
+
+For example $\log n=O(n)$, $3n^3+5n^2+100n=O(n^3)$, and $\frac1{n^2+10}=O(\frac1{n^2})$.
+
+- **Expressions with $O$.** When $O(g(n))$ appears inside a formula, it stands for an unknown function in $O(g)$, and the formula denotes the set of all possible results: $\alpha(n)+O(g(n))=\{\alpha+f:f\in O(g)\}$, and in general $h(n,O(g(n)))=\{n\mapsto h(n,f(n)):f\in O(g)\}$.
+- **The equals sign is one-way.** $F=O(g(n))$ for a set $F$ means $F\subseteq O(g)$. So $O(O(f))=O(f)$ is true but cannot be read backwards, just as "a bird is an animal" cannot.
+
+::: {#lem-mc-1-1 name="Rules for Big-O"}
+
+Let $f,g:\mathbb N\to\mathbb R$ be non-negative and $c\in\mathbb R$. Then
+
+$$
+\begin{aligned}
+f(n)&=O(f(n)), & c\cdot f(n)&=O(f(n)), & O(O(f(n)))&=O(f(n)),\\
+O(f(n))+O(g(n))&=O(f(n)+g(n)), & O(f(n))+O(g(n))&=O(\max\{f(n),g(n)\}), & O(f(n))\cdot O(g(n))&=O(f(n)g(n)),
+\end{aligned}
+$$
+
+and $O(f(n)g(n))=f(n)\cdot O(g(n))$ if $f(n)>0$ for all $n$.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Each rule follows by unwinding the definition. For the sum rule: if $|F(n)|\le C_1f(n)$ for $n\ge N_1$ and $|G(n)|\le C_2g(n)$ for $n\ge N_2$, then with $C=\max\{C_1,C_2\}$ and $N=\max\{N_1,N_2\}$ we get $|F(n)+G(n)|\le C(f(n)+g(n))$ for $n\ge N$. For the last rule: if $|F(n)|\le Cf(n)g(n)$ for $n\ge N$, put $h(n)=F(n)/f(n)$; then $|h(n)|\le Cg(n)$ for $n\ge N$, so $h\in O(g)$ and $F=f\cdot h$.
+
+:::
+
+::: {.callout-note title="Example: Squaring an Approximation" collapse="true"}
+
+If $f(n)=c+O(\frac1n)$, then
+
+$$
+f(n)^2=c^2+2c\cdot O(\tfrac1n)+O(\tfrac1{n^2})=c^2+O(\tfrac1n).
+$$
+
+An approximation of a constant with error $O(\frac1n)$ gives an approximation of its square with the same order of error.
+
+:::
+
+The same idea applies in other limiting regimes.
+
+::: {#def-mc-1-4 name="Variants of Big-O Notation"}
+
+- **Over a domain.** For $f,g:D\to\mathbb R$, $f(n)=O(g(n))$ for all $n\in D$ means $|f(n)|\le Cg(n)$ for **every** $n\in D$, with one constant $C>0$.
+- **Several variables.** For $f,g:\mathbb N^d\to\mathbb R$, $f=O(g)$ means $|f(n_1,\dots,n_d)|\le Cg(n_1,\dots,n_d)$ whenever all $n_i\ge N$.
+- **As $x\to0$.** For $f,g:\mathbb R\to\mathbb R$, $f(x)=O(g(x))$ as $x\to0$ means $|f(x)|\le Cg(x)$ for all $0<|x|<\delta$, for some constants $C,\delta>0$. The regimes $x\to\pm\infty$ are analogous.
+
+By default, $O$ refers to $n\to\infty$ as in @def-mc-1-3.
+
+:::
+
+- $n+1=O(n)$ as $n\to\infty$ and for all $n\ge1$, but not for all $n\in\mathbb N$, because of $n=0$. If $g(n)>0$ for all $n\in\mathbb N$, the two versions are equivalent.
+- In algorithm analysis several parameters often grow together under constraints. Dijkstra's algorithm with a binary heap on a simple graph runs in $O((n+m)\log n)$: one constant $C$ works for all $n\ge N$ and all $0\le m\le\binom n2$.
+- $\ln(1+x)=x+O(x^2)$ as $x\to0$; $\frac1{1+x}=O(\frac1x)$ as $x\to+\infty$; $\ln(1+x+y)=x+y+O(x^2+y^2)$ as $(x,y)\to(0,0)$.
+
+::: {#prp-mc-1-1 name="Taylor Expansion"}
+
+If $\varphi:\mathbb R\to\mathbb R$ is $(r+1)$ times continuously differentiable near $0$, then as $x\to0$,
+
+$$
+\varphi(x)=\sum_{j=0}^r\frac{\varphi^{(j)}(0)}{j!}x^j+O(x^{r+1}).
+$$
+
+In particular $\ln(1+x)=x+O(x^2)$, $e^x=1+x+O(x^2)$, and $(1+x)^\alpha=1+\alpha x+O(x^2)$.
+
+:::
+
+Big-O is an asymptotic "$\le$". The other notations play the roles of "$\ge$", "$\approx$", "$<$", and "$>$".
+
+::: {#def-mc-1-5 name="$\Omega$, $\Theta$, $\sim$, $o$, and $\omega$ Notations"}
+
+Let $f,g:\mathbb N\to\mathbb R$ with $g(n)>0$ for all large $n$. Then $f(n)=O(g(n))$ if and only if $\limsup_{n\to\infty}|f(n)|/g(n)<\infty$, and we write
+
+- $f(n)=\Omega(g(n))$ if $\liminf_{n\to\infty}|f(n)|/g(n)>0$;
+- $f(n)=\Theta(g(n))$ if $f(n)=O(g(n))$ and $f(n)=\Omega(g(n))$;
+- $f(n)\sim g(n)$ if $\lim_{n\to\infty}|f(n)|/g(n)=1$;
+- $f(n)=o(g(n))$ if $\lim_{n\to\infty}|f(n)|/g(n)=0$;
+- $f(n)=\omega(g(n))$ if $\lim_{n\to\infty}|f(n)|/g(n)=+\infty$.
+
+:::
+
+For instance, $\frac{n(n-1)}2$ is $O(n^2)$, $o(n^3)$, $\Omega(n^2)$, $\omega(n)$, $\Theta(n^2)$, and $\sim\frac12n^2$. Some authors write $f\lesssim g$, $f\gtrsim g$, $f\asymp g$ for $O$, $\Omega$, $\Theta$.
+
+### The Birthday Paradox, Rigorously
+
+::: {#thm-mc-1-1 name="Alien Birthday Paradox"}
+
+For $n$ aliens on a planet with $m$ days per year, if $n=O(\sqrt m)$ as $m\to\infty$, then with $N=n(n-1)/2$ the collision probability is
+
+$$
+\Pr[A]=1-e^{-N/m}+O\Bigl(\frac1{\sqrt m}\Bigr).
 $$
 
 :::
 
-\
+::: {.callout-note title="Proof" collapse="true"}
 
-::: {#thm-3 name="Summing Uniform Big-O Bounds"}
+As for Earth, $\Pr[\bar A]=\prod_{k=0}^{n-1}(1-\frac km)$, so $\ln\Pr[\bar A]=\sum_{k=0}^{n-1}\ln(1-\frac km)$. Since $n=O(\sqrt m)$, for all large $m$ we have $0\le\frac km\le\frac12$ for every $k\le n-1$, and $\ln(1+x)=x+O(x^2)$ holds uniformly on $|x|\le\frac12$. Hence, by @lem-mc-1-3 below,
 
-Let $f,g : \mathbb{N}^2 \to \mathbb{R}$ with $g(m,n) > 0$ for all $m,n \ge 1$. If for some function $U(m) \ge 1$, we have
 $$
-\begin{equation*}
-f(m,k) = \mathcal{O}(g(m,k)), \quad \text{for } 1 \le k \le U(m), \text{ as } m \to \infty,
-\end{equation*}
+\ln\Pr[\bar A]=\sum_{k=0}^{n-1}\Bigl(-\frac km+O\Bigl(\frac{k^2}{m^2}\Bigr)\Bigr)=-\frac Nm+O\Bigl(\frac{n^3}{m^2}\Bigr)=-\frac Nm+O\Bigl(\frac1{\sqrt m}\Bigr),
 $$
-Then,
-$$
-\begin{equation*}
-\sum_{k=1}^n f(m,k) = \mathcal{O}\left(\sum_{k=1}^n g(m,k)\right), \quad \text{for } 1 \le n \le U(m), \text{ as } m \to \infty.
-\end{equation*}
-$$
-:::
 
-::: {#def-mc-1-3 name="Big-$\mathcal{O}$ Notation for Multivariate Functions"}
+using $\sum_{k<n}k=N$ and $\sum_{k<n}k^2=O(n^3)=O(m^{3/2})$. Exponentiating, with $e^x=1+O(x)$ for bounded $x$ and $e^{-N/m}\le1$,
 
-Let $f,g : \mathbb{N}^d \to \mathbb{R}$ be functions defined on $\mathbb{N}^d$. We write
 $$
-\begin{equation*}
-f(n_1,\dots,n_d) = \mathcal{O}(g(n_1,\dots,n_d))
-\end{equation*}
-$$
-if there exist constants $C > 0$ and $N \in \mathbb{N}$ such that
-$$
-\begin{equation*}
-|f(n_1,\dots,n_d)| \le Cg(n_1,\dots,n_d), \quad \forall n_1,\dots,n_d \ge N.
-\end{equation*}
-$$
-:::
-
-::: {#def-mc-1-4 name="Big-$\mathcal{O}$ Notation over a Domain"}
-
-Let $f,g : D \to \mathbb{R}$ be functions defined on a domain $D$. We say that $f(n) = \mathcal{O}(g(n))$ for all $n \in D$ if there exists a constant $C > 0$ such that
-$$
-|f(n)| \le Cg(n), \quad \forall n \in D.
+\Pr[\bar A]=e^{-N/m}\,e^{O(1/\sqrt m)}=e^{-N/m}\bigl(1+O(\tfrac1{\sqrt m})\bigr)=e^{-N/m}+O\Bigl(\frac1{\sqrt m}\Bigr).
 $$
 
 :::
 
-::: {#def-mc-1-5 name="Big-$\mathcal{O}$ Notation for $x \to 0$"}
+The statement in fact holds for all $n\ge1$: when $n\ge C\sqrt m$ both $\Pr[\bar A]$ and $e^{-N/m}$ are tiny. When splitting into cases, compare $n\le C\sqrt m$ with $n>C\sqrt m$ for a fixed constant $C$; splitting into "$n=O(\sqrt m)$" and "$n=\omega(\sqrt m)$" misses values such as $n=(C+1)\sqrt m$.
 
-Let $f,g : \mathbb{R} \to \mathbb{R}$ be functions defined on $\mathbb{R}$. We say that $f(x) = \mathcal{O}(g(x))$ as $x \to 0$ if there exist constants $C > 0$ and $\delta > 0$ such that
+### Summing Big-O Terms
+
+The proof above summed $n$ error terms at once, which needs care. Each term of $10+10+\dots+10$ ($n$ terms) is $O(1)$, and the sum of two $O(1)$ terms is $O(1)$; applying that rule $n-1$ times would "prove" that the sum is $O(1)$, while it equals $10n=\Theta(n)$. The rules of @lem-mc-1-1 may only be applied a **constant** number of times: otherwise the hidden constants pile up.
+
+::: {#lem-mc-1-2 name="Summing Big-O Terms"}
+
+Let $f,g:\mathbb N\to\mathbb R$ with $g(n)>0$ for all $n\ge1$. If $f(k)=O(g(k))$ as $k\to\infty$, then
+
 $$
-|f(x)| \le Cg(x), \quad \forall x \in \mathbb{R} \text{ with } 0 < |x| < \delta.
+\sum_{k=1}^nf(k)=O\Bigl(\sum_{k=1}^ng(k)\Bigr)\qquad\text{as }n\to\infty.
 $$
 
 :::
 
-## Probability Spaces and Event
+::: {.callout-note title="Proof" collapse="true"}
 
-::: {#def-mc-1-6 name="Discrete Probability Space"}
+Take $C,N$ with $|f(k)|\le Cg(k)$ for $k\ge N$, and let $G(n)=\sum_{k\le n}g(k)$. For $n\ge N$, split the sum at $N$. The first part $\sum_{k<N}f(k)$ is a constant, hence $O(g(1))=O(G(n))$. The rest satisfies $\bigl|\sum_{k=N}^nf(k)\bigr|\le C\sum_{k=N}^ng(k)\le CG(n)$.
 
-A discrete probability space is a pair $\mathcal{P} = (\Omega, p)$ consisting of:
-
-* A non-empty finite set $\Omega$, called the sample space, whose elements represent all possible outcomes of an experiment.
-* A function $p : \Omega \to [0, 1]$, called the probability mass function, which assigns probabilities to outcomes and satisfies $\sum_{\omega \in \Omega} p(\omega) = 1$.
 :::
 
-::: {#def-mc-1-7 name="Event"}
+For example $\sum_{k=1}^n(1+\frac1k)2^k=O(\sum_{k\le n}2^k)=O(2^n)$.
 
-An event $A$ is a subset of $\Omega$ ($A \subseteq \Omega$), and its probability is defined as
+With two variables, a termwise bound valid in the joint limit $m,k\to\infty$ does **not** pass through a sum over $k$, because the ignored small-$k$ terms may depend badly on $m$ and dominate. What works is a bound that is **uniform** over the range of summation.
+
+::: {#lem-mc-1-3 name="Summing Uniform Big-O Terms"}
+
+Let $f,g:\mathbb N^2\to\mathbb R$ with $g>0$, and let $U(m)\ge1$. If $f(m,k)=O(g(m,k))$ for $1\le k\le U(m)$ as $m\to\infty$ (one constant $C$ for all such $k$), then
+
 $$
-\begin{equation*}
-\Pr[A] := \sum_{\omega \in A} p(\omega).
-\end{equation*}
+\sum_{k=1}^nf(m,k)=O\Bigl(\sum_{k=1}^ng(m,k)\Bigr)\qquad\text{for }1\le n\le U(m),\text{ as }m\to\infty.
 $$
+
 :::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+There are $C>0$ and $M$ such that $|f(m,k)|\le Cg(m,k)$ for all $m\ge M$ and $1\le k\le U(m)$. Then for $m\ge M$ and $n\le U(m)$, $\bigl|\sum_{k\le n}f(m,k)\bigr|\le C\sum_{k\le n}g(m,k)$. The index range may be shifted or made to depend on $m$ in the same way.
+
+:::
+
+In @thm-mc-1-1 the expansion $\ln(1-\frac km)=-\frac km+O(\frac{k^2}{m^2})$ is used for $0\le k\le U(m)-1$ with $U(m)=O(\sqrt m)$, which is exactly this setting. Several conventions for multivariate big-O coexist, so outside the standard univariate case, state the definition you use.
 
 ## Uniform Probability Means Counting
 
-::: {#thm-math1-counting-1 name="Addition Principle"}
+When $p(\omega)=1/|\Omega|$ for every $\omega$, probability is counting: $\Pr[A]=|A|/|\Omega|$.
 
-If a set $A$ is the union of $m$ disjoint sets $S_1, \dots, S_m$, i.e., $A = S_1 \sqcup \dots \sqcup S_m$, then
-$$
-\begin{aligned}
-|A| = |S_1 \sqcup \dots \sqcup S_m| = \sum_{i=1}^m |S_i|,
-\end{aligned}
-$$
-where $\sqcup$ denotes the union of two disjoint sets.
+::: {#thm-mc-1-2 name="Addition and Multiplication Principles"}
+
+If $A=S_1\sqcup\dots\sqcup S_m$ is a disjoint union, then $|A|=\sum_{i=1}^m|S_i|$. If $A=S_1\times\dots\times S_m$ is a Cartesian product, then $|A|=\prod_{i=1}^m|S_i|$.
 
 :::
 
-::: {#thm-math1-counting-2 name="Multiplication Principle"}
+Disjoint cases add; sequential choices multiply. The birthday count $365\cdot364\cdots(365-n+1)$ is the multiplication principle in disguise: send each collision-free assignment $(b_1,\dots,b_n)$ to $(s_1,\dots,s_n)$, where $s_i$ is the rank of $b_i$ in $[365]\setminus\{b_1,\dots,b_{i-1}\}$. This is a bijection onto $[365]\times[364]\times\dots\times[365-n+1]$.
 
-If a set $A$ is the Cartesian product of $m$ sets $S_1, \dots, S_m$, i.e., $A = S_1 \times S_2 \times \dots \times S_m$, then
-$$
-\begin{aligned}
-|A| = |S_1 \times S_2 \times \dots \times S_m| = \prod_{i=1}^m |S_i|,
-\end{aligned}
-$$
-where $\times$ denotes the Cartesian product of two sets, i.e., $A \times B = \{(a, b) : a \in A, b \in B\}$.
+### The Secretary Problem
 
-:::
+You inspect $n$ apartments in uniformly random order. After each visit you learn how it compares with those seen so far and must immediately sign or reject; rejected options cannot be recalled. The goal is to maximize the probability of picking the **best** one. Random choice succeeds with probability $1/n$, yet one can succeed with probability above $1/e\approx37\%$ for every $n$.
 
-::: {.callout-note collapse="true"}
+Formally, the options have distinct values $v_1,\dots,v_n$, chosen arbitrarily in advance by an adversary and presented in the order of a uniformly random permutation $\sigma$. At step $t$ only the relative order of $v_{\sigma_1},\dots,v_{\sigma_t}$ is useful. This is the simplest **online** decision problem: picking the maximum of a sequence revealed one item at a time.
 
-## The Secretary Problem
+- Only a **record high** (an option beating everything seen so far) can be the global best, so all other options should be rejected.
+- By symmetry of the random order, when a record appears at time $t$, the chance that a better option is still to come depends only on $t$, not on the observed values. So the only meaningful parameter is how long to wait.
 
-[Problem Description](https://en.wikipedia.org/wiki/Secretary_problem)
+::: {#def-mc-1-6 name="Threshold Strategy"}
 
-### Threshold Strategy
-
-For a fixed integer $k$ satisfying $1 \le k \le n - 1$, the $k$-strategy is an online decision strategy defined as follows:
-
-* Reject the first $k$ options and record the maximum value observed;
-* Starting from step $k + 1$, accept the first option whose value exceeds the recorded maximum.
-
-### Conclusion
-
-For $n \ge 2$, the following two statements hold:
-
-1.  the optimal success probability satisfies
-
-$$
-\begin{align*}
-p_n = 1/e + \mathcal{O}\left(\frac{1}{n}\right);
-\end{align*}
-$$
-
-2.  the optimal threshold satisfies
-
-$$
-\begin{align*}
-k^* = n/e + \mathcal{O}(1).
-\end{align*}
-$$
+For $1\le k\le n-1$, the **$k$-strategy** rejects the first $k$ options while recording their maximum, then accepts the first later option that exceeds this maximum.
 
 :::
 
-::: {.callout-note collapse="true"}
+Assume $v_1<\dots<v_n$, so the best option is $n$. The $k$-strategy succeeds exactly when the best option sits at a position $j>k$ and the largest of the first $j-1$ values lies among the first $k$ positions. Count the successful permutations with the best option at position $j$ by the multiplication principle: choose which $j-1$ values come before it ($\binom{n-1}{j-1}$ ways), place the largest of them in one of the first $k$ slots ($k$ ways), arrange the other $j-2$ ($(j-2)!$ ways), and arrange the values after position $j$ ($(n-j)!$ ways). This gives $n!\cdot\frac kn\cdot\frac1{j-1}$, and summing over $j$ gives the success probability
 
-## The Locker Puzzle
-
-[Problem Description](https://zh.wikipedia.org/wiki/百囚問題)
-
-### Pointer Chasing Strategy
-
-Before opening any locker, students discuss and agree on a bijection between student names and $[n]$,
 $$
-\begin{align*}
-\phi : \{\text{student names}\} \to [n],
-\end{align*}
+p_{n,k}=\frac kn\sum_{j=k+1}^n\frac1{j-1}=\frac kn\sum_{i=k}^{n-1}\frac1i,\qquad p_n:=\max_{1\le k<n}p_{n,k}.
 $$
-which assigns each student a unique ID in $[n]$.
 
-For each student $s$, let $x \leftarrow \phi(s)$. The search rule is:
+::: {#def-mc-1-7 name="Harmonic Numbers"}
 
-* open locker $x$;
-* if the revealed name tag is $s$, stop (success);
-* otherwise, let $x \leftarrow \phi(t)$, where $t$ is the revealed student name, and continue.
+The $n$-th harmonic number is $H_n:=\sum_{k=1}^n\frac1k$.
 
-If no success occurs, stop after $n/2$ opens (failure).
-
-### Conclusion
-For all even $n \ge 2$, the success probability of the pointer chasing strategy is
-$$
-\begin{align*} \Pr[\text{success}] = 1 - \sum_{j=n/2+1}^n \frac{1}{j} = 1 - \ln 2 + \mathcal{O}\left(\frac{1}{n}\right) \approx 0.307. \end{align*}
-$$
 :::
+
+::: {#prp-mc-1-2 name="Asymptotics of Harmonic Numbers"}
+
+There is a constant $\gamma\approx0.5772$, the **Euler–Mascheroni constant**, such that $H_n=\ln n+\gamma+O(\frac1n)$ for all $n\ge1$.
+
+:::
+
+The proof compares $\sum\frac1k$ with $\int\frac{dx}x$ and bounds the error with Euler's summation formula.
+
+::: {#thm-mc-1-3 name="Optimal Threshold Strategy"}
+
+For $n\ge2$, the best threshold strategy succeeds with probability $p_n=\frac1e+O(\frac1n)$, and the optimal threshold is $k^\ast=\frac ne+O(1)$.
+
+:::
+
+For large $n$: **skip the first $1/e\approx37\%$ of the options, then take the first record high.**
+
+::: {.callout-note title="Proof of the Success Probability" collapse="true"}
+
+In terms of harmonic numbers, $p_{n,k}=\frac kn(H_{n-1}-H_{k-1})$. By @prp-mc-1-2, $H_{n-1}=\ln n+\gamma+O(\frac1n)$ and $H_{k-1}=\ln k+\gamma+O(\frac1k)$, so
+
+$$
+p_{n,k}=\frac kn\Bigl(\ln\frac nk+O\Bigl(\frac1k\Bigr)\Bigr)=f\Bigl(\frac kn\Bigr)+O\Bigl(\frac1n\Bigr),\qquad f(x):=x\ln\frac1x.
+$$
+
+Since $f'(x)=\ln\frac1x-1$, $f$ increases on $(0,e^{-1})$, decreases on $(e^{-1},1)$, and peaks at $f(e^{-1})=e^{-1}$. Hence $p_n\le e^{-1}+O(\frac1n)$. For the matching lower bound take $k=\lceil n/e\rceil$, so $\frac kn=e^{-1}+\delta$ with $\delta=O(\frac1n)$. Because $f'(e^{-1})=0$, Taylor expansion gives $f(e^{-1}+\delta)=e^{-1}+O(\delta^2)$, and therefore $p_n\ge e^{-1}+O(\frac1{n^2})+O(\frac1n)$.
+
+:::
+
+The threshold strategy is in fact optimal among **all** strategies, as a dynamic-programming argument shows. If instead the values are drawn independently from **known** distributions, the problem becomes the setting of **prophet inequalities** in online algorithms and mechanism design.
+
+### The Locker Puzzle
+
+$n$ students ($n$ even) each put a bag carrying their own name tag into one of $n$ lockers, and nobody remembers which locker holds which bag: the assignment is a uniformly random bijection. One at a time, each student may open at most $n/2$ lockers looking for their own bag; the lockers are closed again after each search, and no communication is allowed once searching starts. The team wins only if **every** student succeeds.
+
+- **Random guessing.** Each student succeeds independently with probability $\frac12$, so the team wins with probability $2^{-n}$.
+- **Static strategies.** Split the students into two halves; the first half searches lockers $1,\dots,n/2$ and the second half the rest. Everyone succeeds exactly when the first half's tags all lie in the first half of the lockers, which has probability $\frac{(n/2)!^2}{n!}=\binom n{n/2}^{-1}$. The successes are now strongly correlated, which is why this beats $2^{-n}$. No fixed assignment of lockers does better: a static strategy is a bipartite graph in which every student has degree $n/2$, global success means the random placement is a perfect matching of this graph, and by **Bregman's theorem** such a graph has at most $(n/2)!^2$ perfect matchings.
+- **Pointer chasing.** Number the students $1,\dots,n$ in advance. Student $s$ opens locker $s$; if it holds tag $t\ne s$, the student next opens locker $t$, and so on, for at most $n/2$ opens.
+
+Let $\sigma(k)$ be the number on the tag in locker $k$. Then $\sigma$ is a uniformly random permutation, and student $s$ walks along the cycle of $\sigma$ that contains $s$. The student succeeds exactly when that cycle has length at most $n/2$, so the team wins exactly when **every cycle of $\sigma$ has length at most $n/2$**.
+
+::: {#thm-mc-1-4 name="Pointer Chasing Wins with Constant Probability"}
+
+For every even $n\ge2$, the pointer chasing strategy succeeds with probability
+
+$$
+1-\sum_{j=n/2+1}^n\frac1j=1-\ln2+O\Bigl(\frac1n\Bigr)\approx0.307.
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+The team fails exactly when $\sigma$ has a cycle of length $j>n/2$, and at most one such cycle can exist, so the events $F_j$ ("$\sigma$ has a cycle of length $j$") for $j>n/2$ are disjoint. To count $F_j$: choose the $j$ elements of the cycle ($\binom nj$ ways), arrange them into a cycle ($(j-1)!$ ways), and permute the rest ($(n-j)!$ ways). This gives $|F_j|=n!/j$. Hence
+
+$$
+\Pr[\text{failure}]=\sum_{j=n/2+1}^n\frac1j=H_n-H_{n/2}=\ln n-\ln\frac n2+O\Bigl(\frac1n\Bigr)=\ln2+O\Bigl(\frac1n\Bigr).
+$$
+
+:::
+
+No strategy beats $1-(H_n-H_{n/2})$. To see this, relax the game: opened lockers stay open, everyone sees all opened lockers, and a student stops as soon as their tag is found. Any strategy for the original game can be simulated in the relaxed game without extra opens. But in the relaxed game, **every** strategy wins exactly when all cycles have length at most $n/2$.
 
 ## Intersection and Union of Events
 
-::: {#def-mc-1-8 name="Intersection and Union of Event"}
+Events are sets, so $A\cap B$ (both happen) and $A\cup B$ (at least one happens) are set operations. Events with $A\cap B=\varnothing$ are **mutually exclusive**, and for them $\Pr[A\cup B]=\Pr[A]+\Pr[B]$.
 
-For events $A, B \subseteq \Omega$:
+::: {#lem-mc-1-4 name="Inclusion–Exclusion for Two Events"}
 
-- The intersection of two events $A$ and $B$, denoted by $A \cap B$, is the event that both $A$ and $B$ are happen.
+For any events $A,B$, $\Pr[A\cup B]=\Pr[A]+\Pr[B]-\Pr[A\cap B]$.
 
-- The union of two events $A$ and $B$, denoted by $A \cup B$, is the event that at least one of $A, B$  happens.
-
-As events are subsets of the sample space $\Omega$, the operations $\cap$ and $\cup$ are the same as set operations.
 :::
 
-::: {#prp-mc-1-2 name="Properties of Probability Measures"}
+::: {.callout-note title="Proof" collapse="true"}
 
-1. For any events $A, B \subseteq \Omega$,
-$$
-\begin{align*}
-\Pr[A \cup B] = \Pr[A] + \Pr[B] - \Pr[A \cap B].
-\end{align*}
-$$
+Write $A=(A\setminus B)\sqcup(A\cap B)$, $B=(B\setminus A)\sqcup(A\cap B)$, and $A\cup B=(A\setminus B)\sqcup(B\setminus A)\sqcup(A\cap B)$, and add up probabilities.
 
-2. For ans two events $A, B \subseteq \Omega$,
-$$
-\begin{align*}
-\Pr [A \cup B] \leq \Pr[A] + \Pr[B].
-\end{align*}
-$$
-
-3. For any sequence of events $A_1, \dots, A_m \subseteq \Omega$ with $m \geq 2$,
-$$
-\begin{align*}
-\Pr\left[\bigcup_{i=1}^m A_i\right] \le \sum_{i=1}^m \Pr[A_i].
-\end{align*}
-$$
 :::
 
-::: {.callout-note collapse="true"}
+::: {#thm-mc-1-5 name="Union Bound"}
 
-## Hashing Collision
+For any events $A_1,\dots,A_m$,
 
-### Linear Hash Function
-Here
 $$
-\begin{align*}
-h_{a,b,p,m} : K \to \mathbb{Z}_m, \quad x \mapsto ((ax + b) \bmod p) \bmod m,
-\end{align*}
-$$
-
-The corresponding linear hash family is defined as follows:
-$$
-\begin{align*}
-\mathcal{H}_{p,m} := \{h_{a,b,p,m} : a \in \mathbb{Z}_p \setminus \{0\}, b \in \mathbb{Z}_p\}.
-\end{align*}
-$$
-That is, $\mathcal{H}_{p,m}$ is a family of linear hash functions with fixed prime $p$ and bucket number $m$.
-
-### Conclusion
-
-1. For any two distinct integers $k, k' \in K$, if a hash function $h$ is sampled uniformly at random from $\mathcal{H}_{p,m}$, then
-$$
-\begin{align*}
-\Pr[h(k) = h(k')] \le \frac{1}{m}.
-\end{align*}
-$$
-
-2. For any universal hash family $\mathcal{H}$ and any $n$ distinct keys $k_1, \dots, k_n \in K$, the collision probability admits the upper bound
-$$
-\begin{align*}
-\Pr[C] \le \frac{1}{m} \binom{n}{2}.
-\end{align*}
-$$
-:::
-
-::: {.callout-note collapse="true"}
-
-## Ramsey Numbers
-
-[Problem Description](https://en.wikipedia.org/wiki/Ramsey%27s_theorem)
-
-### Definition of Ramsey Number
-1. For every integer $k \ge 2$, there exists an integer $N > 0$ such that every red/blue coloring of the edges of $K_N$ contains a monochromatic $K_k$. The Ramsey number $R(k)$ is the smallest integer $N$ such that every red/blue coloring of the edges of $K_N$ contains a monochromatic $K_k$.
-
-2. For any integers $r \ge 1$ and $k \ge m \ge 1$, there exists an integer $N$ such that for every coloring of the $m$-element subsets of an $N$-element set with $r$ colors, there exists a $k$-element subset whose $m$-element subsets are all assigned the same color.
-
-### Conclusion
-1. For all $k \ge 3$,
-$$
-\begin{align*}
-2 ^ {k / 2} < R(k) < \binom{2k - 2}{k - 1} < 4 ^ k.
-\end{align*}
-$$
-Thus $R(k) = 2^{\Theta(k)}$.
-
-2. For all $r, k, m \geq 2$, the multicolor Ramsey number $R_r^{(m)}(k)$ satisfies the following lower bound:
-$$
-R_r^{(m)}(k) > r^{\frac{1}{m} \left( \binom{k}{m} - 1 \right)}.
+\Pr\Bigl[\bigcup_{i=1}^mA_i\Bigr]\le\sum_{i=1}^m\Pr[A_i].
 $$
 
 :::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+For $m=2$ this is @lem-mc-1-4 with $\Pr[A\cap B]\ge0$. For larger $m$, apply the two-event case to $\bigcup_{i<m}A_i$ and $A_m$, and use induction.
+
+:::
+
+The typical use: define many **bad events**, bound each separately, and add up.
+
+### Hashing Collisions
+
+A **dictionary** stores $n$ key–value pairs with distinct keys from a key space $K=\{0,\dots,|K|-1\}$ and answers "what is the value of key $k$?".
+
+- **Searching** a sorted array takes $O(\log n)$ time per query and $\Theta(n)$ space.
+- **Direct addressing** (store pair $(k,v)$ at index $k$) takes $O(1)$ time but $\Theta(|K|)$ space, which is hopeless for, say, 18-digit ID numbers.
+- A **hash table** picks $h:K\to\{0,\dots,m-1\}$ and stores $(k,v)$ in bucket $h(k)$, giving $O(1)$ time and $\Theta(m)$ space. It answers correctly unless two keys **collide**, $h(k_i)=h(k_j)$.
+
+To make collisions rare whatever the keys are, choose $h$ at random from a family. The **linear hash family** of Carter and Wegman is
+
+$$
+\mathcal H_{p,m}=\bigl\{h_{a,b}(x)=((ax+b)\bmod p)\bmod m:\ a\in\mathbb Z_p\setminus\{0\},\ b\in\mathbb Z_p\bigr\},
+$$
+
+where $p$ is a prime with $K\subseteq\mathbb Z_p$ and $m\le p$ need not be prime.
+
+::: {#def-mc-1-8 name="Universal Hash Family"}
+
+A family $\mathcal H$ of functions $K\to\{0,\dots,m-1\}$ is **universal** if for all distinct keys $k\ne k'$, when $h$ is drawn uniformly from $\mathcal H$,
+
+$$
+\Pr[h(k)=h(k')]\le\frac1m.
+$$
+
+If only $\Pr[h(k)=h(k')]\le\epsilon$ holds, $\mathcal H$ is **$\epsilon$-almost-universal**.
+
+:::
+
+::: {#prp-mc-1-3 name="Linear Hashing Is Universal"}
+
+The family $\mathcal H_{p,m}$ is universal.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+The proof uses that for prime $p$ every non-zero residue has a multiplicative inverse. One way to see this: for $a\ne0$, the map $x\mapsto ax\bmod p$ is injective on $\mathbb Z_p$, since $p\mid a(x-y)$ forces $p\mid x-y$, hence it is a bijection, and some $x$ satisfies $ax\equiv1$. Multiplying all of $\{ax\bmod p:x\ne0\}$ together also gives **Fermat's little theorem**, $a^{p-1}\equiv1\pmod p$.
+
+Fix $k\ne k'$ and set $r=(ak+b)\bmod p$, $s=(ak'+b)\bmod p$. Given any pair $(r,s)$, the system has the unique solution $a=(r-s)(k-k')^{-1}$, $b=r-ak$ in $\mathbb Z_p$, and $a\ne0$ exactly when $r\ne s$. So $(a,b)\mapsto(r,s)$ is a bijection onto the $p(p-1)$ pairs with $r\ne s$, and $(r,s)$ is uniform over them. A collision means $r\equiv s\pmod m$. For each $r$, at most $\lceil p/m\rceil-1\le(p-1)/m$ values $s\ne r$ in $\mathbb Z_p$ satisfy this, so
+
+$$
+\Pr[h(k)=h(k')]\le\frac{p\cdot(p-1)/m}{p(p-1)}=\frac1m.
+$$
+
+:::
+
+With $b=0$ fixed instead, the family is only $\frac2m$-almost-universal.
+
+::: {#thm-mc-1-6 name="Collision Bound for Universal Hashing"}
+
+For a universal family $\mathcal H$ and any $n$ distinct keys, the probability $\Pr[C]$ that some two of them collide satisfies
+
+$$
+\Pr[C]\le\frac1m\binom n2.
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+$C=\bigcup_{i<j}C_{ij}$ with $C_{ij}=\{h(k_i)=h(k_j)\}$, and $\Pr[C_{ij}]\le\frac1m$ by universality. Apply the union bound.
+
+:::
+
+To keep the failure probability below $\delta$, take $m\ge\binom n2/\delta$, which costs $\Theta(n^2/\delta)$ space. Hashing with chaining (below) and FKS perfect hashing ([Ch. 2](2.qmd)) do much better.
+
+The birthday problem is hashing with the family of **all** functions $K\to\{0,\dots,m-1\}$ (universal, but impractical to store). There the union bound reads $\Pr[C]\le\frac1m\binom n2$, which also follows from $\prod_k(1-a_k)\ge1-\sum_ka_k$ for $a_k\in[0,1]$. It is nearly exact while $\Pr[C]$ is small, since the neglected terms are $O(\sum_{i<j}a_ia_j)$, and it loosens only once a collision is already likely.
+
+### Ramsey Numbers and the Probabilistic Method
+
+Ramsey theory studies how sufficiently large objects must contain regular substructures. Ramsey himself was motivated by the **Entscheidungsproblem**, the question of whether an algorithm can decide the validity of any logical formula, which Church and Turing showed to be impossible in 1936.
+
+::: {#thm-mc-1-7 name="Friends and Strangers"}
+
+Among any 6 people there are 3 mutual friends or 3 mutual strangers.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Fix a person $v$. Of the other 5, at least 3 are on the same side of $v$; by symmetry, say $a,b,c$ are friends of $v$. If any two of $a,b,c$ are friends, they form a friendly triple with $v$. Otherwise $a,b,c$ are mutual strangers.
+
+:::
+
+In graph language: color the edges of the complete graph $K_6$ red or blue; then some triangle is **monochromatic**.
+
+::: {#thm-mc-1-8 name="Ramsey's Theorem for Graphs"}
+
+For every $k\ge2$ there is an $N$ such that every red/blue coloring of the edges of $K_N$ contains a monochromatic $K_k$.
+
+:::
+
+::: {#def-mc-1-9 name="Ramsey Number"}
+
+The **Ramsey number** $R(k)$ is the smallest such $N$. More generally, $R(k,\ell)$ is the least $N$ such that every red/blue coloring of $K_N$ contains a red $K_k$ or a blue $K_\ell$.
+
+:::
+
+Coloring the 5-cycle red and its 5 diagonals blue gives $K_5$ with no monochromatic triangle, so together with @thm-mc-1-7, $R(3)=6$. Ramsey's original theorem is more general: for any number of colors $r$ and any $k\ge m$, coloring the $m$-subsets of a large enough set yields a $k$-subset whose $m$-subsets all share one color.
+
+::: {.callout-note title="Example: An Upper Bound on Ramsey Numbers" collapse="true"}
+
+**Claim.** $R(k,\ell)\le R(k-1,\ell)+R(k,\ell-1)$, and consequently $R(k)\le\binom{2k-2}{k-1}<4^k$.
+
+Let $N=R(k-1,\ell)+R(k,\ell-1)$ and fix a vertex $v$ of a colored $K_N$. Its $N-1$ neighbors cannot have fewer than $R(k-1,\ell)$ red edges to $v$ **and** fewer than $R(k,\ell-1)$ blue edges to $v$, since that would give at most $N-2$ neighbors. If $v$ has at least $R(k-1,\ell)$ red neighbors, those neighbors contain a red $K_{k-1}$, which together with $v$ is a red $K_k$, or they contain a blue $K_\ell$. The blue case is symmetric. With $R(k,1)=R(1,\ell)=1$, induction and Pascal's rule give $R(k,\ell)\le\binom{k+\ell-2}{k-1}$.
+
+:::
+
+Lower bounds require **constructing** a coloring with no monochromatic $K_k$, which is hard to do explicitly. Erdős (1947) avoided constructing one by using the **probabilistic method**: define a random object and show that it has the desired property with positive probability, so such an object must exist.
+
+::: {#thm-mc-1-9 name="Erdős's Lower Bound"}
+
+For all $k\ge3$, $R(k)>2^{k/2}$.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Let $N=\lfloor2^{k/2}\rfloor$ and color each edge of $K_N$ red or blue independently with probability $\frac12$. For a $k$-set $S$, the event $A_S$ that $S$ is monochromatic has probability $2\cdot2^{-\binom k2}$. By the union bound, using $\binom Nk\le N^k/k!$ and $N^k\le2^{k^2/2}$,
+
+$$
+\Pr\Bigl[\bigcup_SA_S\Bigr]\le\binom Nk2^{1-\binom k2}\le\frac{2^{k^2/2}\cdot2^{1-k(k-1)/2}}{k!}=\frac{2^{1+k/2}}{k!}<1\qquad(k\ge3).
+$$
+
+So with positive probability no $K_k$ is monochromatic, and some coloring of $K_N$ has no monochromatic $K_k$. Hence $R(k)>N=\lfloor2^{k/2}\rfloor$, and since $R(k)$ is an integer, $R(k)>2^{k/2}$.
+
+:::
+
+Thus $2^{k/2}<R(k)<4^k$, that is, $R(k)=2^{\Theta(k)}$. Here $2^{\Theta(k)}$ means $2^{f(k)}$ for some **non-negative** $f(k)=\Theta(k)$; say so explicitly if readers might be confused. Ramsey theory also yields data-structure lower bounds. In Yao's *Should Tables Be Sorted?*, it shows that a membership structure storing exactly $n$ keys with no extra space needs about $\log n$ probes in the worst case when the universe is large.
 
 ## Conditional Probability and Independence
 
-::: {#def-mc-1-9 name="Conditional Probability"}
+::: {#def-mc-1-10 name="Conditional Probability"}
 
-Let $A, B$ be events with $\Pr[B] > 0$. The conditional probability of $A$ given $B$ is defined as:
+For events $A,B$ with $\Pr[B]>0$, the probability of $A$ given $B$ is
 
 $$
-\Pr[A \mid B] = \frac{\Pr[A \cap B]}{\Pr[B]}
+\Pr[A\mid B]:=\frac{\Pr[A\cap B]}{\Pr[B]}.
 $$
 
-We leave $\Pr[A \mid B]$ undefined if $\Pr[B] = 0$.
+It is left undefined when $\Pr[B]=0$.
+
 :::
 
-::: {#def-mc-1-10 name="Independence"}
+Conditioning on $B$ restricts the mass to $B$ and renormalizes. It is the same as working in the new space $(\Omega,p_B)$ with $p_B(\omega)=p(\omega)/\Pr[B]$ on $B$ and $0$ elsewhere. The rearranged form $\Pr[A\cap B]=\Pr[B]\Pr[A\mid B]$ is the probabilistic multiplication principle: first $B$, then $A$ given $B$. For example, among the 12 face cards of a deck, $\Pr[\text{queen}\mid\text{face card}]=\frac{4/52}{12/52}=\frac13$.
 
-Two events $A, B$ are said to be independent if
+::: {#def-mc-1-11 name="Independence of Events"}
 
-$$
-\Pr[A \cap B] = \Pr[A] \Pr[B].
-$$
-
-If $\Pr[B] > 0$, this is equivalent to
+Events $A,B$ are **independent** if $\Pr[A\cap B]=\Pr[A]\Pr[B]$, equivalently $\Pr[A\mid B]=\Pr[A]$ when $\Pr[B]>0$. Events $A_1,\dots,A_m$ are **mutually independent** if
 
 $$
-\Pr[A \mid B] = \Pr[A].
-$$
-:::
-
-::: {#def-mc-1-11 name="Mutual Independence"}
-
-Events $A_1, \dots, A_m$ are mutually independent if for every non-empty subset $I \subseteq [m]$,
-
-$$
-\Pr \left[ \bigcap_{i \in I} A_i \right] = \prod_{i \in I} \Pr[A_i].
-$$
-:::
-
-::: {#thm-math1-chain-1 name="Chain Rule for Conditional Probability"}
-
-For $m \geq 2$, let $A_1, \ldots, A_m$ be events with all relevant conditional probabilities well-defined. Then
-$$
-\begin{aligned}
-\Pr\left[\bigcap_{i=1}^m A_i\right] &= \Pr[A_1] \prod_{i=2}^m \Pr\left[A_i \mid \bigcap_{j=1}^{i-1} A_j\right].
-\end{aligned}
+\Pr\Bigl[\bigcap_{i\in I}A_i\Bigr]=\prod_{i\in I}\Pr[A_i]\qquad\text{for every non-empty }I\subseteq[m].
 $$
 
 :::
 
-::: {#thm-4 name="Law of Total Probability"}
+**Pairwise independence does not imply mutual independence.** Let $A,B$ be independent with probability $\frac12$ each, and let $C$ be "exactly one of $A,B$". Then $\Pr[C]=\frac12$ and $\Pr[A\cap C]=\Pr[A](1-\Pr[B])=\frac14=\Pr[A]\Pr[C]$, and likewise for $B,C$; but $\Pr[A\cap B\cap C]=0\ne\frac18$.
 
-Let $B_1, \dots, B_m$ be mutually exclusive events that satisfy $\bigcup_{i=1}^m B_i = \Omega$ and $\Pr[B_i] > 0$ for all $i \in [m]$. Then for any event $A$,
+::: {.callout-note title="Example: Attraction Is Symmetric" collapse="true"}
+
+Say $A$ **attracts** $B$ if $\Pr[B\mid A]>\Pr[B]$. Since $\Pr[B\mid A]>\Pr[B]\iff\Pr[A\cap B]>\Pr[A]\Pr[B]\iff\Pr[A\mid B]>\Pr[A]$, attraction is symmetric. A surprising instance: if two poker players each get 5 cards, then "player 1 has a royal flush" attracts "player 2 has a royal flush". Given the first royal flush, 47 cards remain and only 3 royal flushes are still possible, so $\Pr[B\mid A]=3/\binom{47}5$, which exceeds $\Pr[B]=4/\binom{52}5$.
+
+:::
+
+::: {#thm-mc-1-10 name="Chain Rule"}
+
+For events $A_1,\dots,A_m$ with all conditional probabilities defined,
 
 $$
-\Pr[A] = \sum_{i=1}^m \Pr[A \mid B_i] \Pr[B_i].
+\Pr\Bigl[\bigcap_{i=1}^mA_i\Bigr]=\Pr[A_1]\prod_{i=2}^m\Pr\Bigl[A_i\Bigm|\bigcap_{j<i}A_j\Bigr].
 $$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Induct on $m$, using $\Pr[E\cap A_m]=\Pr[E]\Pr[A_m\mid E]$ with $E=\bigcap_{i<m}A_i$.
+
+:::
+
+For birthdays, let $E_i$ be "student $i$ avoids students $1,\dots,i-1$". Given $E_1,\dots,E_{i-1}$, the first $i-1$ birthdays are distinct, so $\Pr[E_i\mid E_1\cap\dots\cap E_{i-1}]=\frac{365-i+1}{365}$, and the chain rule reproduces the product formula.
+
+::: {#thm-mc-1-11 name="Law of Total Probability"}
+
+If $B_1,\dots,B_m$ partition $\Omega$ and $\Pr[B_i]>0$ for all $i$, then for every event $A$,
+
+$$
+\Pr[A]=\sum_{i=1}^m\Pr[A\mid B_i]\Pr[B_i].
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+$A=\bigsqcup_i(A\cap B_i)$, and $\Pr[A\cap B_i]=\Pr[A\mid B_i]\Pr[B_i]$.
+
+:::
+
+::: {.callout-note title="Example: The Monty Hall Problem" collapse="true"}
+
+One of three doors hides a prize at position $G$. You pick door 1; the host opens another door that is empty, and you may switch to the remaining closed door. Let $A$ be "switching wins". If $G\ne1$, the host must open the only other empty door, so the remaining door is $G$ and $\Pr[A\mid G\ne1]=1$. If $G=1$, switching loses. Hence
+
+$$
+\Pr[A]=1\cdot\tfrac23+0\cdot\tfrac13=\tfrac23.
+$$
+
+Switching wins with probability $\frac23$.
+
+:::
+
+::: {.callout-note title="Example: The Secretary Problem by Conditioning" collapse="true"}
+
+Condition on the position $j$ of the best option, which is uniform. If $j\le k$, the $k$-strategy fails. If $j>k$, it succeeds exactly when the best of the first $j-1$ options lies among the first $k$, which has probability $\frac k{j-1}$. So $p_{n,k}=\frac1n\sum_{j=k+1}^n\frac k{j-1}$, matching the count above with no counting at all.
+
+:::
+
+::: {.callout-note title="Example: Simpson's Paradox" collapse="true"}
+
+Can $\Pr[A\mid B\cap D]>\Pr[A\mid C\cap D]$ and $\Pr[A\mid B\cap\bar D]>\Pr[A\mid C\cap\bar D]$ hold while $\Pr[A\mid B]<\Pr[A\mid C]$? Yes. Take 200 equally likely people:
+
+| group | $B$: admitted / total | $C$: admitted / total |
+|---|---:|---:|
+| $D$ | 9 / 10 (90%) | 72 / 90 (80%) |
+| $\bar D$ | 18 / 90 (20%) | 1 / 10 (10%) |
+| overall | 27 / 100 (27%) | 73 / 100 (73%) |
+
+$B$ wins inside each group but loses overall, because most of $B$ sits in the group where admission is hard. By the law of total probability, $\Pr[A\mid B]$ averages the group rates with weights $\Pr[D\mid B]$ and $\Pr[\bar D\mid B]$, and these weights differ between $B$ and $C$.
 
 :::
 
 ## Random Variables
 
-::: {#def-mc-1-12 name="Random Variable"}
+::: {#def-mc-1-12 name="Random Variable and Probability Mass Function"}
 
-Let $\mathcal{P} = (\Omega, p)$ be a discrete probability space. A random variable is a function
-
-$$
-X : \Omega \to \mathbb{R}.
-$$
-:::
-
-::: {#def-mc-1-13 name="Probability Distribution"}
-
-A random variable defined on a probability space induces a probability distribution on the real numbers. Here, the probability distribution of $X$ is defined as a function that assigns a probability to each subset of possible values of $X$. That is, for any subset $A \subseteq \mathbb{R}$,
-$$
-\begin{aligned}
-\Pr[X \in A] &= \sum_{\omega \in \Omega} \mathbb{1}_{[X(\omega) \in A]} p(\omega),
-\end{aligned}
-$$
+A **random variable** on a discrete probability space $(\Omega,p)$ is a function $X:\Omega\to\mathbb R$. It induces a distribution $\Pr[X\in A]=\sum_{\omega}\mathbf 1[X(\omega)\in A]\,p(\omega)$, described by its **probability mass function** $p_X(x):=\Pr[X=x]$. Here $\mathbf 1[\cdot]$ is the **indicator**, equal to $1$ when the condition holds and $0$ otherwise.
 
 :::
 
-::: {#def-mc-1-14 name="Indicator Function"}
+A random variable is not random as a function: the randomness is in $\omega$. Sums, products, and quotients of random variables are defined pointwise.
 
-The indicator function of a condition $C$ is:
+::: {#def-mc-1-13 name="Expectation"}
 
-$$
-\mathbb{1}_{[C]} = \begin{cases}
-1 & \text{if the condition } C \text{ holds}, \\
-0 & \text{otherwise}.
-\end{cases}
-$$
-
-For a set $A \subseteq U$, where $U$ is some universe, the indicator function of $A$ is:
+The **expectation** (mean) of $X$ is
 
 $$
-\mathbb{1}_A : U \to \{0, 1\}, \quad \mathbb{1}_A(x) = \begin{cases}
-1 & \text{if } x \in A, \\
-0 & \text{otherwise}.
-\end{cases}
-$$
-:::
-
-::: {#def-mc-1-15 name="Probability Mass Function"}
-
-For a random variable $X$, its probability mass function $p_X : \mathbb{R} \to [0, 1]$ is defined as
-
-$$
-p_X(x) := \Pr[X = x], \quad \forall x \in \mathbb{R}.
-$$
-:::
-
-::: {#def-mc-1-16 name="Expectation"}
-
-Let $X$ be a random variable on a discrete probability space $(\Omega, p)$. The expectation, expected value or mean of $X$ is defined as
-
-$$
-\mathbb{E}[X] = \sum_{\omega \in \Omega} X(\omega)p(\omega).
-$$
-:::
-
-::: {#thm-5}
-
-## Linearity of Expectation
-For any random variables $X_1, \dots, X_n$ and constants $c_1, \dots, c_n \in \mathbb{R}$,
-
-$$
-\mathbb{E} \left[ \sum_{i=1}^n c_i X_i \right] = \sum_{i=1}^n c_i \mathbb{E}[X_i].
-$$
-:::
-
-::: {#thm-6 name="Tail Sum Formula"}
-
-If $X$ is a random variable that takes values in non-negative integers, then
-
-$$
-\mathbb{E}[X] = \sum_{t \geq 0} \Pr[X > t].
-$$
-:::
-
-::: {#def-mc-1-17 name="Conditional Expectation Given an Event"}
-
-Let $X$ be a random variable and $B$ be an event with $\Pr[B] > 0$. The conditional expectation of $X$ given $B$ is defined as
-
-$$
-\mathbb{E}[X \mid B] = \frac{\mathbb{E}[\mathbb{1}_B \cdot X]}{\Pr[B]}.
-$$
-:::
-
-::: {#def-mc-1-18 name="Conditional Expectation Given a Random Variable"}
-
-Let $X$ and $Y$ be random variables. The conditional expectation of $X$ given $Y$ is defined as the following random variable:
-
-$$
-\mathbb{E}[X \mid Y] : \Omega \to \mathbb{R}, \quad \omega \mapsto \mathbb{E}[X \mid Y = Y(\omega)].
-$$
-:::
-
-::: {#thm-7 name="Law of Total Expectation"}
-
-Let $X$ be a random variable and $B_1, \dots, B_m$ be mutually exclusive events that satisfy $\bigcup_{i=1}^m B_i = \Omega$ and $\Pr[B_i] > 0$ for all $i \in [m]$. Then
-
-$$
-\mathbb{E}[X] = \sum_{i=1}^m \mathbb{E}[X \mid B_i] \Pr[B_i].
-$$
-:::
-
-::: {#thm-8 name="Tower Property"}
-
-Let $X$ and $Y$ be random variables. Then
-
-$$
-\mathbb{E}[X] = \mathbb{E}[\mathbb{E}[X \mid Y]].
-$$
-:::
-
-::: {#def-mc-1-19 name="Independence of Random Variables"}
-
-We say that random variables $X$ and $Y$ are independent if for all sets $A, B \subseteq \mathbb{R}$,
-
-$$
-\Pr[X \in A, Y \in B] = \Pr[X \in A] \Pr[Y \in B].
-$$
-:::
-
-::: {#thm-9 name="Expectation of a Product"}
-
-If $X, Y$ are independent random variables, then
-
-$$
-\mathbb{E}[XY] = \mathbb{E}[X]\mathbb{E}[Y].
-$$
-:::
-
-::: {#def-mc-1-20 name="Mutual Independence of Random Variables"}
-
-We say that random variables $X_1, \dots, X_n$ are mutually independent if for all sets $A_1, \dots, A_n \subseteq \mathbb{R}$,
-
-$$
-\Pr[X_1 \in A_1, \dots, X_n \in A_n] = \prod_{i=1}^n \Pr[X_i \in A_i].
-$$
-:::
-
-::: {#thm-10 name="Expectation of Independent Products"}
-
-If $X_1, \dots, X_n$ are mutually independent random variables, then
-
-$$
-\mathbb{E} \left[ \prod_{i=1}^n X_i \right] = \prod_{i=1}^n \mathbb{E}[X_i].
-$$
-:::
-
-::: {#def-mc-1-21 name="Independent and Identically Distributed Random Variables"}
-
-We say that random variables $X_1, \dots, X_n$ are independent and identically distributed, abbreviated i.i.d., if
-
-- $X_1, \dots, X_n$ are mutually independent, and
-- $X_1, \dots, X_n$ have the same probability distribution.
-:::
-
-## Data Deduplication via Hashing
-
-::: {#def-mc-1-22 name="Jaccard Similarity"}
-
-Let $S(D)$ be the set of 5-grams of document $D$. Define **Jaccard similarity** between two documents $D_1$ and $D_2$ as
-$$
-\begin{aligned}
-J(D_1, D_2) &= \frac{|S(D_1) \cap S(D_2)|}{|S(D_1) \cup S(D_2)|}.
-\end{aligned}
+\mathbb E[X]:=\sum_{\omega\in\Omega}X(\omega)p(\omega)=\sum_xx\,p_X(x).
 $$
 
-Assume each document has a nonempty set of 5-grams. Fix a threshold $\tau \in (0, 1)$ and a tolerance $\epsilon \in (0, 1)$. Given a corpus of $n$ documents $D_1, \dots, D_n$, we build a graph where each document is a node. For any two documents $D_1$ and $D_2$, we compute their Jaccard similarity $J(D_1, D_2)$ and discuss the following three cases:
-
-* If $J(D_1, D_2) \ge \tau + \epsilon$, we add an edge between $D_1$ and $D_2$.
-* If $J(D_1, D_2) \le \tau - \epsilon$, we do nothing.
-* If $\tau - \epsilon < J(D_1, D_2) < \tau + \epsilon$, it is both ok to add an edge between $D_1$ and $D_2$ and not to add an edge.
+For an event $A$, $\mathbb E[\mathbf 1_A]=\Pr[A]$.
 
 :::
 
-::: {#def-mc-1-23 name="MinHash"}
+The expectation is a weighted average; [Ch. 2](2.qmd) shows that averages of repeated experiments concentrate around it. If $X\le Y$ pointwise, then $\mathbb E[X]\le\mathbb E[Y]$.
 
-First, we collect all 5-grams appearing in the $n$ documents in the corpus, and denote this set by $\mathcal{G}$. Next, we sample a random permutation on $\mathcal{G}$, and construct a hash function $h$ by mapping each 5-gram to its rank in the permutation. Finally, for each document $D$, the MinHash value of $D$ is defined as
+::: {#thm-mc-1-12 name="Linearity of Expectation"}
+
+For any random variables $X_1,\dots,X_n$ and constants $c_1,\dots,c_n$,
+
 $$
-\begin{aligned}
-\text{MinHash}(D; h) &= \min\{h(x) : x \in S(D)\}.
-\end{aligned}
+\mathbb E\Bigl[\sum_{i=1}^nc_iX_i\Bigr]=\sum_{i=1}^nc_i\,\mathbb E[X_i].
 $$
 
 :::
 
-::: {#thm-math1-minhash-1 name="MinHash Collision Probability"}
+::: {.callout-note title="Proof" collapse="true"}
 
-For any two documents $D, D'$ in the corpus,
+Expand $\mathbb E[\sum_ic_iX_i]=\sum_\omega\sum_ic_iX_i(\omega)p(\omega)$ and swap the two finite sums.
+
+:::
+
+Linearity needs **no independence**, which makes it the workhorse of probabilistic analysis. For two dice, the expected sum is $3.5+3.5=7$.
+
+::: {.callout-note title="Example: Cycles of a Random Permutation" collapse="true"}
+
+Let $X$ be the number of cycles of a uniformly random $\sigma\in\mathrm{Perm}(n)$, and let $L_i$ be the length of the cycle containing $i$. Each cycle of length $\ell$ contributes $\ell$ terms equal to $\frac1\ell$, so $X=\sum_i\frac1{L_i}$. Counting as in the locker puzzle,
+
 $$
-\begin{aligned}
-\Pr[\text{MinHash}(D; h) = \text{MinHash}(D'; h)] &= J(D, D').
-\end{aligned}
+\Pr[L_i=\ell]=\frac{\binom{n-1}{\ell-1}(\ell-1)!(n-\ell)!}{n!}=\frac1n,
+$$
+
+so $L_i$ is uniform on $[n]$. Hence $\mathbb E[\frac1{L_i}]=\frac{H_n}n$ and $\mathbb E[X]=H_n=\Theta(\log n)$.
+
+:::
+
+::: {.callout-note title="Example: Balancing Vectors" collapse="true"}
+
+**Claim.** For any $x_1,\dots,x_n\in\mathbb R^d$ with $\|x_i\|_2\le1$, there are signs $\epsilon_i\in\{\pm1\}$ with $\bigl\|\sum_i\epsilon_ix_i\bigr\|_2\le\sqrt n$.
+
+Choose the signs independently and uniformly. Then $\mathbb E[\epsilon_i\epsilon_j]=0$ for $i\ne j$, so by linearity
+
+$$
+\mathbb E\Bigl\|\sum_i\epsilon_ix_i\Bigr\|_2^2=\sum_{i,j}\mathbb E[\epsilon_i\epsilon_j]\langle x_i,x_j\rangle=\sum_i\|x_i\|_2^2\le n.
+$$
+
+A random variable cannot always exceed its mean, so some choice of signs achieves $\|\sum_i\epsilon_ix_i\|_2^2\le n$. This is the probabilistic method again, now with expectations.
+
+:::
+
+::: {#thm-mc-1-13 name="Tail-Sum Formula"}
+
+If $X$ takes values in $\{0,1,2,\dots\}$, then $\mathbb E[X]=\sum_{t\ge0}\Pr[X>t]$.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+$X=\sum_{t\ge0}\mathbf 1[X>t]$; take expectations termwise.
+
+:::
+
+For instance, if $X_1,\dots,X_n$ are independent and uniform on $[U]$ and $M=\min_iX_i$, then $\Pr[M>t]=(\frac{U-t}U)^n$, so
+
+$$
+\mathbb E[M]=\sum_{t=0}^{U-1}\Bigl(\frac{U-t}U\Bigr)^n=\frac1{U^n}\sum_{k=1}^Uk^n.
+$$
+
+### Conditional Expectation
+
+::: {#def-mc-1-14 name="Conditional Expectation"}
+
+For an event $B$ with $\Pr[B]>0$, $\mathbb E[X\mid B]:=\mathbb E[\mathbf 1_B X]/\Pr[B]$, which is the expectation of $X$ under $p_B$. For a random variable $Y$, the conditional expectation $\mathbb E[X\mid Y]$ is the **random variable** $\omega\mapsto\mathbb E[X\mid Y=Y(\omega)]$.
+
+:::
+
+::: {#thm-mc-1-14 name="Law of Total Expectation"}
+
+If $B_1,\dots,B_m$ partition $\Omega$ with $\Pr[B_i]>0$, then $\mathbb E[X]=\sum_i\mathbb E[X\mid B_i]\Pr[B_i]$. Equivalently, for any random variable $Y$,
+
+$$
+\mathbb E[X]=\mathbb E\bigl[\mathbb E[X\mid Y]\bigr].
 $$
 
 :::
 
-::: {#def-mc-1-24 name="MinHash Signature"}
+::: {.callout-note title="Proof" collapse="true"}
 
-Split $br$ independent MinHash functions into $b$ bands of $r$ rows. For each document $D$, define
-$$
-\begin{aligned}
-H_j^{(i)}(D) &= \text{MinHash}(D; h_j^{(i)}) \in \mathbb{Z} \quad \text{for } i \in [b] \text{ and } j \in [r].
-\end{aligned}
-$$
-
-Write $H^{(i)}(D)=(H_1^{(i)}(D),\ldots,H_r^{(i)}(D))$ and concatenate the $b$ bands to obtain $H(D)$. We call this vector $H(D)$ the MinHash signature of $D$.
-
-For two documents $D$ and $D'$, we say that their MinHash signatures collide if there exists an index $i \in [b]$ such that
-$$
-\begin{aligned}
-H^{(i)}(D) &= H^{(i)}(D').
-\end{aligned}
-$$
-
-We write $H(D) \sim H(D')$ when the two signatures collide.
+The event form follows from $X=\sum_i\mathbf 1_{B_i}X$ and linearity. For the random-variable form, apply the event form with $B_y=\{Y=y\}$, noting that $\mathbb E[X\mid Y]$ is constant, equal to $\mathbb E[X\mid Y=y]$, on $B_y$.
 
 :::
 
-::: {#thm-math1-minhash-2 name="Banding Collision Probability"}
+- **Recursive processes.** A random walk on $\mathbb Z$ that moves $\pm1$ with equal probability has $\mathbb E[X_t\mid X_{t-1}]=X_{t-1}$, so $\mathbb E[X_t]=\mathbb E[X_{t-1}]=\dots=0$. The same pattern drives the analysis of SGD in [Ch. 6](6.qmd).
+- **Tower property.** For any function $f$, $\mathbb E[\mathbb E[X\mid f(Y)]\mid Y]=\mathbb E[X\mid f(Y)]$ and $\mathbb E[\mathbb E[X\mid Y]\mid f(Y)]=\mathbb E[X\mid f(Y)]$: conditioning on the coarser information wins.
 
-For any two documents $D, D'$ in the corpus,
+::: {.callout-note title="Example: The Two-Envelope Fallacy" collapse="true"}
+
+Let $X$ be uniform on $\{2^0,2^1,\dots,2^m\}$. One envelope holds $X$ and the other $2X$; Bob opens a random one and sees $Y$. Bob argues that the other envelope holds $2Y$ or $Y/2$ with equal chance, so $\mathbb E[Z\mid Y]=1.25Y$ and he should always switch. The flaw is the "equal chance", which fails at the boundary. If $Y=1$, then certainly $Y=X$, and $\mathbb E[Z\mid Y]=2$. If $Y=2^{m+1}$, then certainly $Y=2X$, and $\mathbb E[Z\mid Y]=2^m$. For every other value $Y=2^j$ with $1\le j\le m$, both cases have prior weight $\frac1{2(m+1)}$, so $\mathbb E[Z\mid Y]=\frac54Y$. Switching helps except at the top value, and averaged over $Y$ the gain and loss cancel exactly, since by symmetry $\mathbb E[Z]=\mathbb E[Y]$.
+
+:::
+
+### Independence of Random Variables
+
+::: {#def-mc-1-15 name="Independent Random Variables"}
+
+Random variables $X_1,\dots,X_n$ are **mutually independent** if
+
 $$
-\begin{aligned}
-\Pr[H(D) \sim H(D')] &= 1 - (1 - J(D, D')^r)^b.
-\end{aligned}
+\Pr[X_1=a_1,\dots,X_n=a_n]=\prod_{i=1}^n\Pr[X_i=a_i]\qquad\text{for all }a_1,\dots,a_n,
 $$
 
-Choosing an integer $b$ close to $\tau^{-r}$ gives the approximation
+equivalently if $\Pr[X_i\in A_i\ \forall i]=\prod_i\Pr[X_i\in A_i]$ for all sets $A_i$. They are **pairwise independent** if every two of them are independent, and **i.i.d.** (independent and identically distributed) if they are mutually independent with a common distribution.
+
+:::
+
+::: {#thm-mc-1-15 name="Expectation of a Product"}
+
+If $X_1,\dots,X_n$ are mutually independent, then $\mathbb E\bigl[\prod_iX_i\bigr]=\prod_i\mathbb E[X_i]$.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+For two variables, $\mathbb E[XY]=\sum_{a,b}ab\Pr[X=a]\Pr[Y=b]=\bigl(\sum_aa\Pr[X=a]\bigr)\bigl(\sum_bb\Pr[Y=b]\bigr)$. The general case is the same computation with $n$ factors.
+
+:::
+
+Unlike linearity, this needs independence. It is the key step behind Chernoff bounds in [Ch. 2](2.qmd).
+
+- **Hash values are only pairwise independent.** For $h_{a,b}(x)=(ax+b)\bmod p$ with $(a,b)$ uniform on $\mathbb Z_p^2$ and distinct keys $x_i\ne x_j$, each target pair $(u,v)$ is hit by exactly one $(a,b)$, so $\Pr[h(x_i)=u,h(x_j)=v]=\frac1{p^2}$ and the values are pairwise independent. With $x_3=2^{-1}(x_1+x_2)$, however, $h(x_1)+h(x_2)\equiv2h(x_3)$, so $h(x_3)$ is determined by the other two and the three values are not mutually independent.
+- **Sign products.** If $X_1,\dots,X_n$ are i.i.d. uniform on $\{\pm1\}$, then $Y_k=X_1\cdots X_k$ are again i.i.d. uniform on $\{\pm1\}$: the map $(X_i)\mapsto(Y_k)$ is a bijection of $\{\pm1\}^n$, since $X_k=Y_kY_{k-1}$.
+
+::: {.callout-note title="Example: The Coupon Collector" collapse="true"}
+
+Each draw returns one of $n$ coupon types uniformly at random. Let $T$ be the number of draws until all types are seen. Once $i-1$ types are known, each draw is new with probability $q_i=\frac{n-i+1}n$, so the waiting time $G_i$ for the $i$-th new type satisfies $\Pr[G_i>t]=(1-q_i)^t$, and by the tail-sum formula $\mathbb E[G_i]=1/q_i$. This uses a countably infinite space, where the same rules hold. Then
 
 $$
-P_{r,b}(s) \approx 1 - \exp(-bs^r) \approx 1 - \exp(-(s/\tau)^r).
+\mathbb E[T]=\sum_{i=1}^n\frac n{n-i+1}=nH_n=n\ln n+\gamma n+O(1).
+$$
+
+The time to see one particular type is much shorter: it has mean $n$.
+
+:::
+
+## Hashing with Chaining
+
+A simple hash table fails on any collision. **Chaining** makes collisions cost time instead of correctness: bucket $j$ holds a linked list of all pairs with $h(k)=j$, and a query for $k$ walks the list at $h(k)$.
+
+::: {#lem-mc-1-5 name="Expected Bucket Size"}
+
+Store $n$ keys with $h$ drawn from a universal family, and let $Z_i$ be the number of keys in the bucket of $k_i$, including $k_i$ itself. Then
+
+$$
+\mathbb E[Z_i]\le1+\frac{n-1}m.
 $$
 
 :::
 
-::: {#def-mc-1-25 name="The Banding Method"}
+::: {.callout-note title="Proof" collapse="true"}
 
-The following algorithm clusters documents with colliding MinHash signatures into the same group.
-
-* Compute the MinHash signature $H(D)$ for each document $D$.
-* Build an empty graph $G$ with $n$ vertices.
-* For each band $i \in [b]$:
-    * Build an empty hash table $\mathcal{T}_i$ with $m = \Theta(n)$ buckets.
-    * For each document $D$:
-        * If the key $H^{(i)}(D)$ is already present in $\mathcal{T}_i$, select one stored document $D'$ and add an edge between $D$ and $D'$ in $G$.
-        * Otherwise, insert $D$ into $\mathcal{T}_i$ with key $H^{(i)}(D)$.
-* Identify all connected components of $G$ using breadth-first search (BFS).
-* Return the documents grouped by these connected components.
+$Z_i=\sum_j\mathbf 1[h(k_i)=h(k_j)]$. By linearity, $\mathbb E[Z_i]=1+\sum_{j\ne i}\Pr[h(k_i)=h(k_j)]\le1+\frac{n-1}m$.
 
 :::
+
+The query time for $k_i$ is at most $C\cdot Z_i$, so its expectation is $O(1+\frac nm)$, while the space is $O(n+m)$. Choosing $m=\Theta(n)$ gives expected $O(1)$ queries in $O(n)$ space. In the worst case all keys can still land in one bucket; FKS hashing in [Ch. 2](2.qmd) removes this.
+
+| method | expected query | worst-case query | space | failure probability |
+|---|---|---|---|---|
+| searching (sorted) | $O(\log n)$ | $O(\log n)$ | $O(n)$ | 0 |
+| direct addressing | $O(1)$ | $O(1)$ | $O(\lvert K\rvert)$ | 0 |
+| simple hash table | $O(1)$ | $O(1)$ | $O(n^2/\delta)$ | $\delta$ |
+| hashing with chaining | $O(1)$ | $O(n)$ | $O(n)$ | 0 |
+
+## Data Deduplication via MinHash
+
+LLMs are trained on web crawls such as Common Crawl, which contain many near-duplicate pages: mirrors, templates, and URLs that point to the same content. Removing them reduces memorization and improves models. The difficulties are that a crawl has billions of documents, so pairwise comparison is out, and that duplicates differ by small edits, so exact hashing is useless.
+
+::: {#def-mc-1-16 name="Jaccard Similarity and MinHash"}
+
+Let $S(D)$ be the set of 5-grams (runs of 5 consecutive words) of a document $D$. The **Jaccard similarity** of two documents is
+
+$$
+J(D,D')=\frac{|S(D)\cap S(D')|}{|S(D)\cup S(D')|}.
+$$
+
+Let $G$ be the set of all 5-grams in the corpus and $h:G\to\mathbb Z$ the rank map of a uniformly random permutation of $G$. The **MinHash** of $D$ is $\mathrm{MinHash}(D;h)=\min\{h(x):x\in S(D)\}$.
+
+:::
+
+The target is a graph on documents: connect two documents if $J\ge\tau+\epsilon$, do not connect them if $J\le\tau-\epsilon$, allow either in between, and keep one document per connected component.
+
+::: {#thm-mc-1-16 name="MinHash Collision Probability"}
+
+For any two documents, $\Pr[\mathrm{MinHash}(D;h)=\mathrm{MinHash}(D';h)]=J(D,D')$.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Under a random permutation, each element of $U=S(D)\cup S(D')$ is equally likely to have the smallest rank in $U$. The two MinHashes agree exactly when that element lies in $S(D)\cap S(D')$.
+
+:::
+
+A collision probability that is merely linear in $J$ is too soft for a threshold test. **Banding** sharpens it. Draw $br$ independent MinHash functions $h^{(i)}_j$ ($i\in[b]$, $j\in[r]$) and form the signature $H(D)=(H^{(1)}(D),\dots,H^{(b)}(D))$, where band $H^{(i)}(D)=(\mathrm{MinHash}(D;h^{(i)}_1),\dots,\mathrm{MinHash}(D;h^{(i)}_r))$. Two signatures **collide**, written $H(D)\sim H(D')$, if they agree on at least one whole band.
+
+::: {#thm-mc-1-17 name="Collision Probability of Banded Signatures"}
+
+For any two documents with $J=J(D,D')$,
+
+$$
+\Pr[H(D)\sim H(D')]=1-(1-J^r)^b.
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+A band agrees only if all of its $r$ independent MinHashes agree, which has probability $J^r$. The $b$ bands are independent, so the probability that none agrees is $(1-J^r)^b$.
+
+:::
+
+**Algorithm.** Compute all signatures. For each band $i$, insert the documents into a hash table $T_i$ keyed by $H^{(i)}(D)$ with $\Theta(n)$ buckets; whenever a key is already present, add an edge between $D$ and one stored document with that key. Finally, find connected components by BFS. Colliding documents end up in the same component, since all documents sharing a band key form a connected subgraph. The running time is roughly linear in $n$ for fixed $b,r$.
+
+**Parameters.** The curve $s\mapsto1-(1-s^r)^b$ is S-shaped. With $b\approx\tau^{-r}$,
+
+$$
+1-(1-s^r)^b\approx1-\exp(-bs^r)\approx1-\exp\bigl(-(s/\tau)^r\bigr),
+$$
+
+which tends to $0$ for $s<\tau$ and to $1$ for $s>\tau$ as $r\to\infty$. So one picks $r$ large enough, and $b\approx\tau^{-r}$, that pairs at $\tau-\epsilon$ rarely collide while pairs at $\tau+\epsilon$ almost always do. MinHash was introduced by Broder for web search and was used to deduplicate GPT-3's training data. It is a special case of **locality-sensitive hashing**. Another case: for binary vectors, the family $h_i(x)=x_i$ with $i$ uniform on $[d]$ collides with probability $1-\mathrm{dist}_H(x,y)/d$.
 
 ## Supplementary Notes {.supplementary-notes}
 
 ### Key Results
 
-- @thm-4: The law of total probability sums over mutually exclusive events.
-- @thm-5: Expectation is linear for any random variables.
-- @thm-8: $\mathbb{E}[X]=\mathbb{E}[\mathbb{E}[X\mid Y]]$.
-- @thm-math1-minhash-1: The MinHash collision probability equals the Jaccard similarity.
-- @thm-math1-minhash-2: Banding turns similarity into a collision probability $1-(1-J^r)^b$.
-
-### Extensions
-
-::: {#thm-11}
-## Nested Conditional Expectations
-
-Let $X$ and $Y$ be two random variables, and let $f : \mathbb{R} \to \mathbb{R}$ be a measurable function. Then the following simplified expressions hold for nested conditional expectations:
-
-1. $\mathbb{E}\left[ \mathbb{E}[X \mid f(Y)] \;\middle|\; Y \right] = \mathbb{E}[X \mid f(Y)]$
-
-2. $\mathbb{E}\left[ \mathbb{E}[X \mid Y] \;\middle|\; f(Y) \right] = \mathbb{E}[X \mid f(Y)]$
-:::
+- Birthday paradox: $\Pr[\text{collision}]=1-\prod_{k<n}(1-\frac km)=1-e^{-N/m}+O(\frac1{\sqrt m})$ for $n=O(\sqrt m)$, with $N=\binom n2$ (@thm-mc-1-1).
+- Big-O: an eventual upper bound up to a constant; the equals sign means membership or inclusion. Summing $O$-terms is valid only with a uniform constant (@lem-mc-1-2, @lem-mc-1-3).
+- $H_n=\ln n+\gamma+O(\frac1n)$ (@prp-mc-1-2).
+- Secretary problem: $p_{n,k}=\frac kn\sum_{i=k}^{n-1}\frac1i$; skipping $n/e$ options gives success probability $\frac1e+O(\frac1n)$ (@thm-mc-1-3).
+- Locker puzzle: pointer chasing succeeds exactly when all cycles have length at most $n/2$, with probability $1-(H_n-H_{n/2})\to1-\ln2\approx0.307$ (@thm-mc-1-4).
+- Union bound: $\Pr[\bigcup A_i]\le\sum\Pr[A_i]$ (@thm-mc-1-5). Universal hashing gives $\Pr[\text{collision}]\le\binom n2/m$ (@thm-mc-1-6).
+- Ramsey numbers: $2^{k/2}<R(k)\le\binom{2k-2}{k-1}<4^k$, where the lower bound comes from the probabilistic method (@thm-mc-1-9).
+- Conditional probability and the chain rule, the law of total probability, and the law of total expectation $\mathbb E[X]=\mathbb E[\mathbb E[X\mid Y]]$ (@thm-mc-1-10, @thm-mc-1-11, @thm-mc-1-14).
+- Linearity of expectation needs no independence (@thm-mc-1-12); $\mathbb E[\prod X_i]=\prod\mathbb E[X_i]$ needs mutual independence (@thm-mc-1-15). The tail-sum formula is $\mathbb E[X]=\sum_{t\ge0}\Pr[X>t]$ (@thm-mc-1-13).
+- Hashing with chaining: expected bucket size $\le1+\frac{n-1}m$ (@lem-mc-1-5).
+- MinHash: $\Pr[\text{collision}]=J$, and with banding $1-(1-J^r)^b$ (@thm-mc-1-16, @thm-mc-1-17).

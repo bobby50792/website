@@ -1,46 +1,91 @@
 ---
 title: "Sampling and Concentration"
-description: "The Markov, Chebyshev, Chernoff, Hoeffding, Azuma–Hoeffding, and McDiarmid inequalities."
+description: "Markov and Chebyshev inequalities, Las Vegas versus Monte Carlo and FKS perfect hashing, moment generating functions and Chernoff bounds, rate functions and Cramér's theorem, Hoeffding's inequality, martingales and the Azuma–Hoeffding inequality, and McDiarmid's inequality."
 page-layout: article
 search: true
 number-offset: [2]
 
 crossref:
   chapters: true
-
 ---
 
+In practice we never see a probability space, only samples from it. Toss a fair coin 10,000 times and you expect about 5,000 heads; but how sharp is that prediction, and how surprising would 5,500 be? **Concentration inequalities** answer such questions by bounding
+
+$$
+\Pr\bigl[X\text{ is far from }\mathbb E[X]\bigr].
+$$
+
+They are also the basic tool for analyzing randomized algorithms. The chapter climbs a ladder of increasingly strong bounds. Each one is Markov's inequality applied to a better **wrapper function** of $X$: first $X$ itself, then $(X-\mathbb E X)^2$, then $e^{tX}$.
+
 ## Markov's Inequality
 
-::: {#thm-1}
+::: {#thm-mc-2-1 name="Markov's Inequality"}
 
-## Markov's Inequality
-If $X$ is a non-negative random variable, i.e., $\Pr[X \geq 0] = 1$, then for every $a > 0$,
-
-$$
-\Pr[X \geq a] \leq \frac{\mathbb{E}[X]}{a}.
-$$
-:::
-
-::: {#cor-mc-2-1 name="Markov's Inequality"}
-
-1. If $X$ is a non-negative random variable, then for every $\alpha > 0$,
+If $X\ge0$, then for every $a>0$,
 
 $$
-\Pr[X \geq \alpha \mathbb{E}[X]] \leq \frac{1}{\alpha}.
-$$
-
-2. Let $X$ be a random variable and $f : \mathbb{R} \to \mathbb{R}$ be a function. If $\Pr[f(X) \geq 0] = 1$, then for any $a > 0$,
-
-$$
-\Pr[f(X) \geq a] \leq \frac{\mathbb{E}[f(X)]}{a}.
+\Pr[X\ge a]\le\frac{\mathbb E[X]}a.
 $$
 
 :::
 
-::: {#cor-math2-upper-support name="An Upper-Support Bound"}
+::: {.callout-note title="Proof" collapse="true"}
 
-If $X\le u$ almost surely and $a<u$, applying Markov's inequality to $u-X$ yields
+By the law of total expectation, $\mathbb E[X]=\Pr[X\ge a]\,\mathbb E[X\mid X\ge a]+\Pr[X<a]\,\mathbb E[X\mid X<a]$. The first conditional expectation is at least $a$ and the second is at least $0$, so $\mathbb E[X]\ge a\Pr[X\ge a]$.
+
+:::
+
+The values above $a$ alone contribute at least $a\Pr[X\ge a]$ to the mean, and that cannot exceed the mean.
+
+::: {#cor-mc-2-1 name="Markov's Inequality in Units of the Mean"}
+
+If $X\ge0$, then $\Pr[X\ge\alpha\,\mathbb E[X]]\le\frac1\alpha$ for every $\alpha>0$.
+
+:::
+
+- **Non-negativity is essential.** A **Rademacher** variable ($\pm1$ with probability $\frac12$ each) has mean $0$ but $\Pr[X\ge1]=\frac12$.
+- **Long chains are rare.** In hashing with chaining and $m=n-1$ buckets, the bucket size satisfies $\mathbb E[Z_i]\le2$ ([Lem. 1.5](1.qmd#lem-mc-1-5)), so $\Pr[Z_i\ge2/\delta]\le\delta$.
+
+### Las Vegas and Monte Carlo
+
+::: {#def-mc-2-1 name="Las Vegas and Monte Carlo Algorithms"}
+
+A **Las Vegas** algorithm always returns a correct answer, but its running time is random. A **Monte Carlo** algorithm always finishes within a prescribed time bound, but may return a wrong answer with small probability.
+
+:::
+
+Hashing with chaining is Las Vegas: scanning the whole chain is always correct, and only the time varies. If a Las Vegas algorithm with running time $T$ is stopped after $T_{\max}$ steps, the result is Monte Carlo, with failure probability $\Pr[T>T_{\max}]\le\mathbb E[T]/T_{\max}$. So expected time $O(f(n))$ becomes worst-case time $O(f(n)/\delta)$ with failure probability at most $\delta$.
+
+### FKS Perfect Hashing
+
+Simple hashing gives worst-case $O(1)$ queries in $\Theta(n^2)$ space; chaining gives expected $O(1)$ queries in $O(n)$ space but $O(n)$ in the worst case. Fredman, Komlós, and Szemerédi achieved **both** worst-case $O(1)$ queries and $O(n)$ space with two levels of hashing.
+
+1. **First level.** Draw $h^{(1)}$ from a universal family into $n$ buckets $B_0,\dots,B_{n-1}$, with $n_j=|B_j|$.
+2. **Size check.** Compute $M=\sum_jn_j^2$. If $M\ge4n$, redraw $h^{(1)}$.
+3. **Second level.** For each bucket, draw $h^{(2,j)}$ from a universal family into $m_j=n_j^2$ cells. If two keys of $B_j$ collide, redraw $h^{(2,j)}$.
+4. **Query.** For a key $k$, compute $j=h^{(1)}(k)$, look up cell $h^{(2,j)}(k)$ of table $j$, and compare the stored key with $k$.
+
+::: {#prp-mc-2-1 name="FKS Perfect Hashing"}
+
+FKS hashing answers every query in worst-case $O(1)$ time using $O(n)$ space, and its construction needs only $O(1)$ expected rounds of resampling at each step.
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Queries touch one first-level and one second-level cell, and the space is $n+M<5n$. For the first level, note that $M=\sum_jn_j^2=\sum_iZ_i$, where $Z_i$ is the size of the bucket of $k_i$. By [Lem. 1.5](1.qmd#lem-mc-1-5), $\mathbb E[M]\le n(1+\frac{n-1}n)<2n$, so Markov's inequality gives $\Pr[M\ge4n]<\frac12$: each try succeeds with probability above $\frac12$, and the expected number of tries is below 2. For bucket $j$, [Thm. 1.6](1.qmd#thm-mc-1-6) bounds the collision probability by $\binom{n_j}2/n_j^2<\frac12$, so again fewer than 2 tries are expected.
+
+:::
+
+The construction is Las Vegas; the queries are deterministic. Yao showed that with **no** extra space beyond the keys, worst-case $O(1)$ is impossible for large universes, so the constant-factor space overhead is necessary.
+
+### Markov with a Wrapper Function
+
+Markov's inequality applies to **any** non-negative function of $X$, which is where its real power lies.
+
+::: {#cor-mc-2-2 name="Markov's Inequality for Functions"}
+
+If $\Pr[f(X)\ge0]=1$, then $\Pr[f(X)\ge a]\le\mathbb E[f(X)]/a$ for all $a>0$. In particular, if $X\le u$ almost surely, then for every $a<u$,
 
 $$
 \Pr[X\le a]\le\frac{u-\mathbb E[X]}{u-a}.
@@ -48,465 +93,471 @@ $$
 
 :::
 
-### FKS Perfect Hashing
-
-For a static dictionary with $n$ distinct keys, use two levels of universal hashing.
-
-1. Hash into $n$ buckets $B_0,\ldots,B_{n-1}$ and let $n_j=|B_j|$.
-2. For bucket $j$, allocate $n_j^2$ cells and independently resample its second-level hash function until that bucket has no collisions. Empty buckets need no table.
-3. Resample the first-level hash function if $M=\sum_{j=0}^{n-1}n_j^2\ge4n$.
-
-If $C$ counts unordered colliding key pairs at the first level, then
-
-$$
-M=n+2C,\qquad
-\mathbb E[M]\le n+\frac{2}{n}\binom n2=2n-1.
-$$
-
-Markov's inequality gives $\Pr[M\ge4n]<1/2$. A second-level bucket has expected collision count at most $\binom{n_j}{2}/n_j^2<1/2$, so each level needs only a constant expected number of trials.
-
-The construction takes expected $\mathcal O(n)$ time and $\mathcal O(n)$ space; lookup uses two hash evaluations and a key comparison, taking worst-case $\mathcal O(1)$ time in the standard constant-time hashing model.
-
-Reference: [MIT 6.854: Universal and Perfect Hashing](https://courses.csail.mit.edu/6.854/21/Scribe/s5-hashing/s5-hashing.html).
+The second form uses $f(X)=u-X$. If exam scores are at most 100 with average 90, then $\Pr[X\le80]\le\frac{10}{20}$: at most half the class scores 80 or below.
 
 ## Chebyshev's Inequality
 
-::: {#def-mc-2-1 name="Variance"}
+Back to coin tossing: for i.i.d. $X_1,\dots,X_n$ with mean $\mu$, how far is the sample average $\bar X=\frac1n\sum_iX_i$ from $\mu$? Markov alone only says $\bar X$ is unlikely to be **much larger** than $\mu$. The wrapper $f(X)=(X-\mu)^2$ controls deviations on both sides.
 
-The variance of a random variable $X$ is defined as
+::: {#def-mc-2-2 name="Variance and Standard Deviation"}
 
-$$
-\operatorname{Var}(X) = \mathbb{E}[(X - \mathbb{E}[X])^2].
-$$
+The **variance** of $X$ is $\mathrm{Var}(X)=\mathbb E\bigl[(X-\mathbb E[X])^2\bigr]$, and its **standard deviation** is $\sigma(X)=\sqrt{\mathrm{Var}(X)}$.
+
 :::
 
-::: {#prp-mc-2-1 name="Variance Formula"}
+The squared deviation is preferred to the mean absolute deviation $\mathbb E|X-\mathbb E X|$ because it interacts well with linearity.
 
-For any random variable $X$,
+::: {#prp-mc-2-2 name="Properties of Variance"}
 
-$$
-\operatorname{Var}(X) = \mathbb{E}[X^2] - \mathbb{E}[X]^2.
-$$
+For any random variables $X,Y$ and constant $c$:
+
+1. $\mathrm{Var}(X)=\mathbb E[X^2]-\mathbb E[X]^2$;
+2. $\mathrm{Var}(cX)=c^2\,\mathrm{Var}(X)$;
+3. if $X$ and $Y$ are independent, then $\mathrm{Var}(X+Y)=\mathrm{Var}(X)+\mathrm{Var}(Y)$.
+
 :::
 
-::: {#thm-2}
-## Chebyshev's Inequality
+::: {.callout-note title="Proof" collapse="true"}
 
-For any random variable $X$ and any $\epsilon > 0$,
+(1) Expand $(X-\mu)^2$ and use linearity. (2) is immediate from the definition. (3) $\mathrm{Var}(X+Y)=\mathrm{Var}(X)+\mathrm{Var}(Y)+2\,\mathbb E[(X-\mathbb EX)(Y-\mathbb EY)]$, and the cross term (the **covariance**) equals $\mathbb E[X-\mathbb EX]\cdot\mathbb E[Y-\mathbb EY]=0$ by independence ([Thm. 1.15](1.qmd#thm-mc-1-15)).
 
-$$
-\Pr[|X - \mathbb{E}[X]| \geq \epsilon] \leq \frac{\operatorname{Var}(X)}{\epsilon^2}.
-$$
 :::
 
-::: {#def-mc-2-2 name="Standard Deviation"}
+A **Bernoulli**$(p)$ variable ($1$ with probability $p$, else $0$) has mean $p$ and variance $p-p^2=p(1-p)$, largest at $p=\frac12$, where it equals $\frac14$.
 
-The standard deviation of a random variable $X$ is defined as
+::: {#thm-mc-2-2 name="Chebyshev's Inequality"}
+
+For any random variable $X$ and $\epsilon>0$,
 
 $$
-\sigma(X) = \sqrt{\operatorname{Var}(X)}.
+\Pr\bigl[|X-\mathbb E[X]|\ge\epsilon\bigr]\le\frac{\mathrm{Var}(X)}{\epsilon^2}.
 $$
+
 :::
 
-::: {#cor-mc-2-2 name="Chebyshev in Standard Deviations"}
+::: {.callout-note title="Proof" collapse="true"}
 
-For any random variable $X$ and any $\alpha > 0$,
+$|X-\mathbb EX|\ge\epsilon$ iff $(X-\mathbb EX)^2\ge\epsilon^2$; apply Markov to the non-negative variable $(X-\mathbb EX)^2$.
 
-$$
-\Pr[|X - \mathbb{E}[X]| \geq \alpha \cdot \sigma(X)] \leq \frac{1}{\alpha^2}.
-$$
 :::
 
-::: {#thm-3 name="Variance Under Scaling"}
+::: {#cor-mc-2-3 name="Chebyshev in Units of the Standard Deviation"}
 
-For any random variable $X$ and any constant $c \in \mathbb{R}$,
+$\Pr\bigl[|X-\mathbb E[X]|\ge\alpha\,\sigma(X)\bigr]\le\frac1{\alpha^2}$ for every $\alpha>0$.
 
-$$
-\operatorname{Var}(cX) = c^2 \operatorname{Var}(X).
-$$
 :::
 
-::: {#thm-4 name="Variance of Independent Sums"}
+So the standard deviation is the natural unit of fluctuation.
 
-If $X$ and $Y$ are independent random variables, then
+::: {#lem-mc-2-1 name="Variance of a Sample Average"}
 
-$$
-\operatorname{Var}(X + Y) = \operatorname{Var}(X) + \operatorname{Var}(Y).
-$$
+If $X_1,\dots,X_n$ are i.i.d. with variance $\sigma^2$, then $\mathrm{Var}\bigl(\frac1n\sum_iX_i\bigr)=\frac{\sigma^2}n$.
+
 :::
 
-::: {#def-mc-2-3 name="Covariance"}
+::: {.callout-note title="Proof" collapse="true"}
 
-Let $X$ and $Y$ be two random variables. The variance of the sum of $X$ and $Y$ is given by
+By @prp-mc-2-2, $\mathrm{Var}(\frac1nX_i)=\frac{\sigma^2}{n^2}$, and the variances of the independent summands add.
 
-$$
-\operatorname{Var}(X + Y) = \operatorname{Var}(X) + \operatorname{Var}(Y) + 2 \operatorname{Cov}(X, Y),
-$$
-
-where the covariance between $X$ and $Y$ is defined as
-
-$$
-\operatorname{Cov}(X, Y) := \mathbb{E}\left[ (X - \mathbb{E}[X])(Y - \mathbb{E}[Y]) \right] = \mathbb{E}[XY] - \mathbb{E}[X]\mathbb{E}[Y].
-$$
 :::
 
-::: {#thm-5 name="Chebyshev for Sample Averages"}
+Averaging $n$ samples divides the variance by $n$ and the standard deviation by $\sqrt n$.
 
-Let $X := \frac{1}{n} \sum_{i=1}^n X_i$ be the sample average of $n$ i.i.d. random variables $X_1, \dots, X_n$, each with mean $\mu$ and variance $\sigma^2$. Then for every $\epsilon > 0$,
+::: {#thm-mc-2-3 name="Chebyshev's Inequality for Sample Averages"}
+
+If $X_1,\dots,X_n$ are i.i.d. with mean $\mu$ and variance $\sigma^2$, then for every $\epsilon>0$,
 
 $$
-\Pr[|X - \mu| \geq \epsilon] \leq \frac{\sigma^2}{n\epsilon^2}.
+\Pr\bigl[|\bar X-\mu|\ge\epsilon\bigr]\le\frac{\sigma^2}{n\epsilon^2},\qquad\text{equivalently}\qquad\Pr\Bigl[|\bar X-\mu|\ge\alpha\frac\sigma{\sqrt n}\Bigr]\le\frac1{\alpha^2}.
 $$
+
+:::
+
+The fluctuations of $\bar X$ live on the scale $\sigma/\sqrt n$. For 10,000 fair coin tosses, $\sigma=\frac12$ and $\sigma/\sqrt n=0.005$, so $\alpha=10$ gives $\Pr[|\bar X-0.5|\ge0.05]\le1\%$: fewer than 4,500 or more than 5,500 heads is unlikely. In fact this probability is below $4\times10^{-22}$, as Chernoff bounds will show.
+
+::: {.callout-note title="Example: Paley–Zygmund and Anti-Concentration" collapse="true"}
+
+Concentration bounds say $X$ is rarely far from its mean; **anti-concentration** says it is not always close. For $X\ge0$ with $\mathbb E[X^2]>0$ and $\theta\in[0,1]$,
+
+$$
+\Pr\bigl[X>\theta\,\mathbb E[X]\bigr]\ge(1-\theta)^2\frac{\mathbb E[X]^2}{\mathbb E[X^2]}.
+$$
+
+Split $\mathbb E[X]\le\theta\,\mathbb E[X]+\mathbb E\bigl[X\mathbf 1[X>\theta\mathbb EX]\bigr]$ and apply Cauchy–Schwarz to the last term: it is at most $\mathbb E[X^2]^{1/2}\Pr[X>\theta\mathbb EX]^{1/2}$. Applied to $(X-\mathbb EX)^2$, this gives $\Pr[|X-\mathbb EX|>\alpha\sigma]\ge(1-\alpha^2)^2/\kappa$ for $\alpha\in[0,1]$, where $\kappa=\mathbb E(X-\mathbb EX)^4/\sigma^4$ is the **kurtosis**. This is non-trivial exactly where Chebyshev is vacuous.
+
 :::
 
 ## Chernoff Bounds
 
-::: {#def-mc-2-4 name="Moment Generating Function"}
+Higher moments give faster decay: for even $m$, Markov applied to $(X-\mathbb EX)^m$ gives $\Pr[|X-\mathbb EX|\ge\epsilon]\le\mathbb E[(X-\mathbb EX)^m]/\epsilon^m$. But central moments grow with $m$ and are hard to compute for sums. The exponential wrapper $e^{tX}=\sum_kt^kX^k/k!$ uses **all** moments at once, weighted by $t$.
 
-The moment generating function (MGF) of a random variable $X$ is defined as
+::: {#def-mc-2-3 name="Moment Generating Function"}
 
-$$
-M_X(t) := \mathbb{E}[e^{tX}].
-$$
+The **moment generating function** (MGF) of $X$ is $M_X(t):=\mathbb E[e^{tX}]$. By linearity, $M_X(t)=\sum_{k\ge0}\frac{t^k}{k!}\mathbb E[X^k]$, so the moments are read off its Taylor coefficients.
+
 :::
 
-::: {#prp-mc-2-2 name="Properties of the MGF"}
+::: {#prp-mc-2-3 name="Jensen's Inequality"}
 
-Let $X$ be a random variable. Then its MGF $M(t)$ satisfies the following properties:
+A function $f$ is **convex** if $f(\lambda x+(1-\lambda)y)\le\lambda f(x)+(1-\lambda)f(y)$ for all $x,y$ and $\lambda\in[0,1]$. If $f$ is convex, then $\mathbb E[f(X)]\ge f(\mathbb E[X])$.
 
-1. $M(0) = 1$;
-2. $M(t) \geq e^{t \mathbb{E}[X]}$ for all $t \in \mathbb{R}$.
 :::
 
-::: {#thm-6}
-## Generic Chernoff Bound (Upper Tail)
+::: {.callout-note title="Proof" collapse="true"}
 
-Let $X$ be a random variable with mean $\mu$ and MGF $M(t)$. Then for any $a \geq \mu$,
+A convex function lies above a line through any of its points: for $y\in\mathbb R$ there is a slope $\alpha$ (any value between the one-sided derivatives at $y$) with $f(x)\ge f(y)+\alpha(x-y)$ for all $x$. Put $y=\mathbb E[X]$, substitute $x=X$, and take expectations.
 
-$$
-\Pr[X \geq a] \leq \inf_{t \in \mathbb{R}} \left\{ e^{-ta} M(t) \right\}.
-$$
 :::
 
-::: {#thm-7}
-## Generic Chernoff Bound (Lower Tail)
+Jensen's inequality is the source of many classical inequalities for $\|X\|_p:=\mathbb E[|X|^p]^{1/p}$: **Lyapunov's** $\|X\|_p\le\|X\|_q$ for $p\le q$, **Hölder's** $\|XY\|_1\le\|X\|_p\|Y\|_q$ for $\frac1p+\frac1q=1$ (with Cauchy–Schwarz as the case $p=q=2$), **Young's** $\|XY\|_1\le\frac1p\|X\|_p^p+\frac1q\|Y\|_q^q$, and **Minkowski's** $\|X+Y\|_p\le\|X\|_p+\|Y\|_p$ for $p\ge1$.
 
-Let $X$ be a random variable with mean $\mu$ and MGF $M(t)$. Then for any $a \leq \mu$,
+::: {#prp-mc-2-4 name="Properties of the MGF"}
 
-$$
-\Pr[X \leq a] \leq \inf_{t \in \mathbb{R}} \left\{ e^{-ta} M(t) \right\}.
-$$
+$M_X(0)=1$ and $M_X(t)\ge e^{t\,\mathbb E[X]}$ for all $t$. If $X_1,\dots,X_n$ are independent, then $M_{X_1+\dots+X_n}(t)=\prod_iM_{X_i}(t)$.
+
 :::
 
-::: {#def-mc-2-5 name="Rate Function"}
+::: {.callout-note title="Proof" collapse="true"}
 
-The rate function of a random variable $X$ is defined as
+The bound is Jensen's inequality for the convex function $x\mapsto e^{tx}$. The product rule is [Thm. 1.15](1.qmd#thm-mc-1-15) applied to the independent variables $e^{tX_i}$.
 
-$$
-I_X(a) := \sup_{t \in \mathbb{R}} \left\{ ta - \log M_X(t) \right\},
-$$
-
-with the convention that $I_X(a) = +\infty$ if the supremum is unbounded.
 :::
 
-::: {#thm-8}
-## Generic Chernoff Bound in Terms of the Rate Function
+Some standard MGFs:
 
-Let $X$ be a random variable with mean $\mu$ and rate function $I(a)$. Then
+| distribution | values | mean | variance | MGF $M(t)$ |
+|---|---|---|---|---|
+| Bernoulli$(p)$ | $\{0,1\}$ | $p$ | $p(1-p)$ | $1-p+pe^t$ |
+| Binomial$(n,p)$ | $\{0,\dots,n\}$ | $np$ | $np(1-p)$ | $(1-p+pe^t)^n$ |
+| Rademacher | $\{\pm1\}$ | $0$ | $1$ | $\cosh t$ |
+| Geometric$(p)$ | $\{1,2,\dots\}$ | $1/p$ | $(1-p)/p^2$ | $\frac{pe^t}{1-(1-p)e^t}$ for $t<-\ln(1-p)$ |
+
+The binomial counts successes in $n$ independent Bernoulli trials, $\Pr[X=k]=\binom nkp^k(1-p)^{n-k}$, and its MGF is the $n$-th power of the Bernoulli one. The geometric counts trials until the first success, $\Pr[X=k]=(1-p)^{k-1}p$. It lives on an infinite space, and its MGF is finite only on a half-line.
+
+::: {#thm-mc-2-4 name="Generic Chernoff Bound"}
+
+Let $X$ have mean $\mu$ and MGF $M(t)$. Then
 
 $$
-\begin{aligned}
-\forall a \geq \mu: \quad \Pr[X \geq a] &\leq e^{-I(a)}, \\
-\forall a \leq \mu: \quad \Pr[X \leq a] &\leq e^{-I(a)}.
-\end{aligned}
+\Pr[X\ge a]\le\inf_{t\in\mathbb R}e^{-ta}M(t)\quad(a\ge\mu),\qquad\Pr[X\le a]\le\inf_{t\in\mathbb R}e^{-ta}M(t)\quad(a\le\mu).
 $$
+
 :::
 
-\
+::: {.callout-note title="Proof" collapse="true"}
 
-::: {#thm-9}
-## Properties of the Rate Function
+Upper tail. For $t>0$, $\Pr[X\ge a]=\Pr[e^{tX}\ge e^{ta}]\le e^{-ta}M(t)$ by Markov. For $t\le0$, the bound is trivial: $e^{-ta}M(t)\ge e^{-ta}e^{t\mu}=e^{-t(a-\mu)}\ge1$ by @prp-mc-2-4. The lower tail is symmetric: use $t<0$, where $e^{tX}$ is decreasing in $X$.
 
-Let $X$ be a random variable with mean $\mu$ and rate function $I(a)$. Let $l$ and $u$ be the minimum and maximum values that $X$ can take, and assume $l < u$. Then
-
-1. $I(a) = +\infty$ if $a < l$ or $a > u$.
-2. $0 \leq I(a) < +\infty$ for all $a \in [l, u]$.
-3. $I(\mu) = 0$.
-4. $I(a)$ is convex on the interval $[l, u]$.
-5. $I'(\mu) = 0$.
 :::
 
-\
+The quantity $-\log\bigl(e^{-ta}M(t)\bigr)=ta-\log M(t)$, optimized over $t$, gets its own name.
 
-::: {#thm-10}
-## Generic Chernoff Bound for Sample Averages
+::: {#def-mc-2-4 name="Rate Function"}
 
-Let $X := \frac{1}{n} \sum_{i=1}^n X_i$ be the sample average of $n$ i.i.d. random variables $X_1, \dots, X_n$, each with mean $\mu$ and rate function $I(a)$. Then
+The **rate function** of $X$ is the convex conjugate of its log-MGF,
 
 $$
-\begin{aligned}
-\forall a \geq \mu: \quad \Pr[X \geq a] &\leq e^{-nI(a)}, \\
-\forall a \leq \mu: \quad \Pr[X \leq a] &\leq e^{-nI(a)}.
-\end{aligned}
+I_X(a):=\sup_{t\in\mathbb R}\bigl\{ta-\log M_X(t)\bigr\},
 $$
+
+with $I_X(a)=+\infty$ when the supremum is unbounded.
+
 :::
 
-\
+::: {#thm-mc-2-5 name="Chernoff Bound via the Rate Function"}
 
-::: {#thm-11}
-## Cramér's Theorem
+If $X$ has mean $\mu$ and rate function $I$, then $\Pr[X\ge a]\le e^{-I(a)}$ for $a\ge\mu$ and $\Pr[X\le a]\le e^{-I(a)}$ for $a\le\mu$.
 
-Let $\mathcal{D}$ be a probability distribution with mean $\mu$ and rate function $I(a)$. Let $X^{(n)} := \frac{1}{n} \sum_{i=1}^n X_i$ be the sample average of $n$ i.i.d. random variables $X_1, \dots, X_n$, drawn from $\mathcal{D}$. Then as $n \to \infty$,
-
-$$
-\begin{aligned}
-\text{for any fixed } a \geq \mu: \quad \Pr[X^{(n)} \geq a] &= e^{-n(I(a) + o(1))}, \\
-\text{for any fixed } a \leq \mu: \quad \Pr[X^{(n)} \leq a] &= e^{-n(I(a) + o(1))}.
-\end{aligned}
-$$
 :::
 
-## Hoeffding's Inequality for Bounded Variable
+::: {#prp-mc-2-5 name="Properties of the Rate Function"}
 
-::: {#thm-12 name="Hoeffding's Lemma"}
+Let $X$ have mean $\mu$, smallest value $\ell$, and largest value $u$, with $\ell<u$. Then
 
-Let $X$ be a random variable taking values in $[l, u]$ for some $l \leq u$. Then for all $t \in \mathbb{R}$,
+1. $I(a)=+\infty$ for $a<\ell$ or $a>u$;
+2. $0\le I(a)<+\infty$ for $a\in[\ell,u]$;
+3. $I(\mu)=0$;
+4. $I$ is convex on $[\ell,u]$.
 
-$$
-\mathbb{E}[e^{t(X - \mathbb{E}[X])}] \leq e^{t^2(u - l)^2 / 8}.
-$$
 :::
 
-\
+::: {.callout-note title="Proof" collapse="true"}
 
-::: {#thm-13 name="Rate Function of Bounded Variables"}
+Taking $t=0$ gives $I\ge0$. If $a>u$, then $M(t)\le e^{tu}$ for $t>0$, so $ta-\log M(t)\ge t(a-u)\to\infty$; the case $a<\ell$ is symmetric. For $a\in[\ell,u]$: when $t\ge0$, $M(t)\ge\Pr[X=u]e^{tu}$ gives $ta-\log M(t)\le-\log\Pr[X=u]$, and when $t<0$ the analogous bound holds with $\ell$, so $I(a)$ is finite. By Jensen, $t\mu-\log M(t)\le0$ for every $t$, so $I(\mu)=0$. Finally, $I$ is a supremum of affine functions of $a$, hence convex.
 
-Let $X$ be a random variable taking values in $[l, u]$ for some $l \leq u$. Then for all $\epsilon \in \mathbb{R}$,
-
-$$
-I_X(\mathbb{E}[X] + \epsilon) \geq 2\epsilon^2 / (u - l)^2.
-$$
 :::
 
-\
+At $a=\mu$ the bound is trivial; it becomes useful as $a$ moves away from $\mu$. A constant $X\equiv u$ has $I(u)=0$ and $I(a)=\infty$ elsewhere.
 
-::: {#thm-14}
-## Hoeffding's Inequality, i.i.d. Case
+### Chernoff Bounds for Sample Averages
 
-Let $X := \frac{1}{n} \sum_{i=1}^n X_i$ be the sample average of $n$ i.i.d. random variables $X_1, \dots, X_n$ taking values in $[l, u]$ for some $l \leq u$. Then for all $\epsilon \geq 0$,
+::: {#lem-mc-2-2 name="Rate Function of a Sample Average"}
 
-$$
-\begin{aligned}
-\Pr[X \geq \mathbb{E}[X] + \epsilon] &\leq e^{-2n\epsilon^2 / (u - l)^2}, \\
-\Pr[X \leq \mathbb{E}[X] - \epsilon] &\leq e^{-2n\epsilon^2 / (u - l)^2}.
-\end{aligned}
-$$
+If $X_1,\dots,X_n$ are i.i.d. with rate function $I$, the rate function of $\bar X$ is $I_{\bar X}(a)=n\,I(a)$.
+
 :::
 
-\
+::: {.callout-note title="Proof" collapse="true"}
 
-::: {#thm-15}
+By independence, $M_{\bar X}(t)=\mathbb E\bigl[\prod_ie^{tX_i/n}\bigr]=M(t/n)^n$. Hence $I_{\bar X}(a)=\sup_t\{ta-n\log M(t/n)\}=n\sup_{t'}\{t'a-\log M(t')\}=nI(a)$, substituting $t'=t/n$.
+
+:::
+
+::: {#thm-mc-2-6 name="Chernoff Bound for Sample Averages"}
+
+If $X_1,\dots,X_n$ are i.i.d. with mean $\mu$ and rate function $I$, then
+
+$$
+\Pr[\bar X\ge a]\le e^{-nI(a)}\ (a\ge\mu),\qquad\Pr[\bar X\le a]\le e^{-nI(a)}\ (a\le\mu),
+$$
+
+and in particular $\Pr[|\bar X-\mu|\ge\epsilon]\le2e^{-n\min\{I(\mu+\epsilon),I(\mu-\epsilon)\}}$.
+
+:::
+
+The $n$-variable problem reduces to the one-variable rate function, and the error at a fixed deviation decays **exponentially** in $n$, instead of the $1/n$ of Chebyshev. This is the right exponent:
+
+::: {#thm-mc-2-7 name="Cramér's Theorem"}
+
+For i.i.d. samples with mean $\mu$ and rate function $I$, as $n\to\infty$,
+
+$$
+\Pr[\bar X\ge a]=e^{-n(I(a)+o(1))}\ \text{for fixed }a\ge\mu,\qquad\Pr[\bar X\le a]=e^{-n(I(a)+o(1))}\ \text{for fixed }a\le\mu.
+$$
+
+:::
+
+The matching lower bound comes from **exponential tilting**, developed in [Ch. 3](3.qmd).
+
+### Small Deviations
+
+For a fixed deviation, the bound is exponentially small. But Chebyshev suggested that typical fluctuations have size $1/\sqrt n$. Near $\mu$, with $I(\mu)=I'(\mu)=0$, Taylor expansion gives
+
+$$
+I(\mu+\epsilon)=\tfrac12I''(\mu)\epsilon^2+O(\epsilon^3),\qquad I''(\mu)=\frac1{\sigma^2},
+$$
+
+where $I''(\mu)=1/\sigma^2$ follows from $\log M(t)=\mu t+\frac12\sigma^2t^2+O(t^3)$. So $\Pr[\bar X\ge\mu+\epsilon]\le e^{-n\epsilon^2/(2\sigma^2)+O(n\epsilon^3)}$. For $\epsilon=\Theta(1/\sqrt n)$ the exponent is $\Theta(1)$ and the bound is not small; multiplying $\epsilon$ by a growing factor makes it vanish rapidly. The transition between likely and unlikely deviations sits exactly at the Chebyshev scale $\epsilon\asymp\sigma/\sqrt n$, and the Gaussian-looking exponent anticipates the central limit theorem ([Ch. 5](5.qmd)).
+
 ## Hoeffding's Inequality
 
-Let $X := \frac{1}{n} \sum_{i=1}^n X_i$ be the sample average of $n$ independent random variables $X_1, \dots, X_n$ taking values in intervals $[\ell_1, u_1], \dots, [\ell_n, u_n]$, respectively. Let $s^2$ be the mean squared interval length:
+To use Chernoff bounds we need explicit lower bounds on rate functions. For **bounded** variables the rate function is always at least quadratic.
+
+The cleanest case is a fair coin $X\sim\mathrm{Bernoulli}(\frac12)$. Its centered MGF is $\mathbb E[e^{t(X-1/2)}]=\cosh\frac t2$. Comparing power series term by term, using $(2k)!\ge2^kk!$, gives $\cosh x=\sum_k\frac{x^{2k}}{(2k)!}\le\sum_k\frac{(x^2/2)^k}{k!}=e^{x^2/2}$, so $\mathbb E[e^{t(X-1/2)}]\le e^{t^2/8}$. Hence $I(\frac12+\epsilon)\ge\sup_t\{\epsilon t-t^2/8\}=2\epsilon^2$, attained at $t=4\epsilon$, and
 
 $$
-s^2 := \frac{1}{n} \sum_{i=1}^n (u_i - \ell_i)^2.
+\Pr\bigl[|\bar X-\tfrac12|\ge\epsilon\bigr]\le2e^{-2n\epsilon^2}.
 $$
 
-Then for all $\epsilon \geq 0$,
+For 10,000 tosses and $\epsilon=0.05$ this is $2e^{-50}\approx3.9\times10^{-22}$, against Chebyshev's $1\%$. The same quadratic bound holds for any bounded variable.
+
+::: {#lem-mc-2-3 name="Hoeffding's Lemma"}
+
+If $X\in[\ell,u]$, then for all $t\in\mathbb R$,
 
 $$
-\begin{aligned}
-\Pr[X \geq \mathbb{E}[X] + \epsilon] &\leq e^{-2n\epsilon^2 / s^2}, \\
-\Pr[X \leq \mathbb{E}[X] - \epsilon] &\leq e^{-2n\epsilon^2 / s^2}.
-\end{aligned}
+\mathbb E\bigl[e^{t(X-\mathbb E[X])}\bigr]\le e^{t^2(u-\ell)^2/8}.
 $$
+
+Equivalently, $I_X(\mathbb E[X]+\epsilon)\ge2\epsilon^2/(u-\ell)^2$.
+
 :::
 
-\
+::: {.callout-note title="Proof" collapse="true"}
 
-::: {#thm-16 name="Hoeffding for Sums"}
+Let $\psi(t)=\log\mathbb E[e^{t(X-\mu)}]$. Then $\psi(0)=0$ and $\psi'(0)=\mathbb E[X-\mu]=0$. Differentiating twice shows that $\psi''(t)$ is the variance of $X$ under the **tilted** distribution $q_t(x)\propto e^{tx}p_X(x)$ ([Ch. 3](3.qmd)). That distribution is still supported in $[\ell,u]$, and any such variable has variance at most $\mathbb E[(X-\frac{\ell+u}2)^2]\le\frac{(u-\ell)^2}4$. By Taylor's theorem with Lagrange remainder, $\psi(t)=\frac12\psi''(\xi)t^2\le\frac{(u-\ell)^2t^2}8$. For the rate function: $I_X(\mu+\epsilon)\ge\sup_t\{\epsilon t-t^2(u-\ell)^2/8\}=2\epsilon^2/(u-\ell)^2$, attained at $t=4\epsilon/(u-\ell)^2$.
 
-Let $X := \sum_{i=1}^n \Delta_i$ be the sum of $n$ independent random variables $\Delta_1, \dots, \Delta_n$ taking values in intervals $[\tilde{\ell}_1, \tilde{u}_1], \dots, [\tilde{\ell}_n, \tilde{u}_n]$, respectively. Let $L^2$ be the sum of the squared interval lengths:
-
-$$
-L^2 := \sum_{i=1}^n (\tilde{u}_i - \tilde{\ell}_i)^2.
-$$
-
-Then for all $\epsilon \geq 0$,
-
-$$
-\begin{aligned}
-\Pr[X \geq \mathbb{E}[X] + \epsilon] &\leq e^{-2\epsilon^2 / L^2}, \\
-\Pr[X \leq \mathbb{E}[X] - \epsilon] &\leq e^{-2\epsilon^2 / L^2}.
-\end{aligned}
-$$
 :::
 
-::: {#def-mc-2-6 name="Martingale"}
+::: {#thm-mc-2-8 name="Hoeffding's Inequality"}
 
-Let $Z_0, Z_1, \dots, Z_n$ be random variables. We say that $(Z_i)_{i=0}^n$ is a martingale if for every $i \in [n]$,
+Let $\Delta_1,\dots,\Delta_n$ be independent with $\Delta_i\in[\ell_i,u_i]$, let $X=\sum_i\Delta_i$, and let $L^2=\sum_i(u_i-\ell_i)^2$. Then for all $\epsilon\ge0$,
 
 $$
-\mathbb{E}[Z_i \mid Z_0, \dots, Z_{i-1}] = Z_{i-1}.
+\Pr\bigl[X\ge\mathbb E[X]+\epsilon\bigr]\le e^{-2\epsilon^2/L^2},\qquad\Pr\bigl[X\le\mathbb E[X]-\epsilon\bigr]\le e^{-2\epsilon^2/L^2}.
 $$
+
 :::
 
-::: {#thm-17 name="Hoeffding's Lemma for Martingales"}
+::: {.callout-note title="Proof" collapse="true"}
 
-Let $(Z_i)_{i=0}^n$ be a martingale. Assume that for each $i \in [n]$, the increment $\Delta_i := Z_i - Z_{i-1}$ always lies in an interval $[\tilde{\ell}_i, \tilde{u}_i]$ for some $\tilde{\ell}_i, \tilde{u}_i \in \mathbb{R}$. Let $L^2$ be the sum of the squared interval lengths:
+By independence and Hoeffding's lemma, $\mathbb E[e^{t(X-\mathbb EX)}]=\prod_i\mathbb E[e^{t(\Delta_i-\mathbb E\Delta_i)}]\le e^{t^2L^2/8}$. Markov gives $\Pr[X-\mathbb EX\ge\epsilon]\le e^{-t\epsilon+t^2L^2/8}$; choose $t=4\epsilon/L^2$. The lower tail is the same argument applied to $-X$.
 
-$$
-L^2 := \sum_{i=1}^n (\tilde{u}_i - \tilde{\ell}_i)^2.
-$$
-
-Then for every $t \in \mathbb{R}$,
-
-$$
-\mathbb{E}[e^{t(Z_n - Z_0)}] \leq e^{t^2 L^2 / 8}.
-$$
 :::
 
-\
+::: {#cor-mc-2-4 name="Hoeffding's Inequality for Sample Averages"}
 
-::: {#thm-18}
-## Azuma–Hoeffding Inequality
-
-Let $(Z_i)_{i=0}^n$ be a martingale. Assume that for each $i \in [n]$, the increment $\Delta_i := Z_i - Z_{i-1}$ always lies in an interval $[\tilde{\ell}_i, \tilde{u}_i]$ for some $\tilde{\ell}_i, \tilde{u}_i \in \mathbb{R}$. Let $L^2$ be the sum of the squared interval lengths:
+If $X_1,\dots,X_n$ are independent with $X_i\in[\ell_i,u_i]$ and $s^2=\frac1n\sum_i(u_i-\ell_i)^2$, then
 
 $$
-L^2 := \sum_{i=1}^n (\tilde{u}_i - \tilde{\ell}_i)^2.
+\Pr\bigl[|\bar X-\mathbb E\bar X|\ge\epsilon\bigr]\le2e^{-2n\epsilon^2/s^2}.
 $$
 
-Then for all $\epsilon \geq 0$,
+In the i.i.d. case with values in $[\ell,u]$, this reads $2e^{-2n\epsilon^2/(u-\ell)^2}$.
 
-$$
-\begin{aligned}
-\Pr[Z_n \geq Z_0 + \epsilon] &\leq e^{-2\epsilon^2 / L^2}, \\
-\Pr[Z_n \leq Z_0 - \epsilon] &\leq e^{-2\epsilon^2 / L^2}.
-\end{aligned}
-$$
 :::
 
-::: {#def-mc-2-7 name="Martingale with Respect to a Sequence"}
+Take $\Delta_i=X_i/n$, so that $L^2=s^2/n$. Variables with wider ranges contribute more to $s^2$, since one very noisy variable can dominate the sum.
 
-Let $(X_i)_{i=0}^n$ be a sequence of random variables, and let $(Z_i)_{i=0}^n$ be another sequence of random variables such that each $Z_i$ is a deterministic function of $X_0, \dots, X_i$. We say that $(Z_i)_{i=0}^n$ is a martingale with respect to the information revealed by $(X_i)_{i=0}^n$ if for every $i \in [n]$,
+- Like Chebyshev, Hoeffding puts typical deviations at scale $1/\sqrt n$, but the tails beyond that decay **exponentially**.
+- On a finite space every variable is bounded, so Hoeffding always applies there. Boundedness is sufficient but not necessary: Gaussian averages satisfy $\Pr[|\bar X-\mu|\ge\epsilon]\le2e^{-n\epsilon^2/2}$ ([Ch. 4](4.qmd)). The geometric distribution, by contrast, has a rate function that grows only linearly.
+- Hoeffding uses only the range and ignores the variance. Bernstein's inequality ([Ch. 5](5.qmd)) uses both.
+
+::: {.callout-note title="Example: Majority Vote over LLM Samples" collapse="true"}
+
+An LLM answers a yes/no question correctly with probability $\frac12+\epsilon$. Sample it $n$ times independently and output the majority. Let $X_i$ indicate that sample $i$ is correct. The vote can be wrong only if $\bar X\le\frac12=\mathbb E\bar X-\epsilon$, so by Hoeffding
 
 $$
-\mathbb{E}[Z_i \mid X_{<i}] = Z_{i-1}.
+\Pr[\text{majority wrong}]\le e^{-2n\epsilon^2}\le\delta\qquad\text{once }n\ge\frac{\ln(1/\delta)}{2\epsilon^2}=O\Bigl(\frac1{\epsilon^2}\log\frac1\delta\Bigr).
 $$
+
+A small edge $\epsilon$ is amplified to near certainty at a cost quadratic in $1/\epsilon$ and only logarithmic in $1/\delta$.
+
 :::
 
-::: {#thm-19}
-## Azuma–Hoeffding Inequality
+::: {.callout-note title="Example: Exponential Moving Average" collapse="true"}
 
-Let $(Z_i)_{i=0}^n$ be a martingale with respect to the information revealed by $(X_i)_{i=0}^n$. Assume that for each $i \in [n]$, the increment $\Delta_i := Z_i - Z_{i-1}$ always lies in an interval of length at most $c_i$ when conditioned on $X_{<i}$. That is, there exist functions $\tilde{\ell}_i, \tilde{u}_i : \mathbb{R}^i \to \mathbb{R}$ such that with probability 1,
-
-$$
-\tilde{\ell}_i(X_{<i}) \leq \Delta_i \leq \tilde{u}_i(X_{<i}), \quad \tilde{u}_i(X_{<i}) - \tilde{\ell}_i(X_{<i}) \leq c_i.
-$$
-
-Let $L^2 := \sum_{i=1}^n c_i^2$. Then for all $\epsilon \geq 0$,
+The **EMA** $Y_t=\beta Y_{t-1}+(1-\beta)X_t$, with $Y_0=0$, smooths a noisy sequence such as mini-batch training losses. Unrolled, $Y_t=\sum_{\tau=1}^t(1-\beta)\beta^{t-\tau}X_\tau$. For independent $X_\tau\in[0,1]$, Hoeffding with $\Delta_\tau=(1-\beta)\beta^{t-\tau}X_\tau$ gives
 
 $$
-\begin{aligned}
-\Pr[Z_n \geq Z_0 + \epsilon] &\leq e^{-2\epsilon^2 / L^2}, \\
-\Pr[Z_n \leq Z_0 - \epsilon] &\leq e^{-2\epsilon^2 / L^2}.
-\end{aligned}
+\Pr\bigl[|Y_t-\mathbb EY_t|\ge\epsilon\bigr]\le2e^{-2\epsilon^2/L_t^2},\qquad L_t^2=\sum_{\tau=1}^t(1-\beta)^2\beta^{2(t-\tau)}\le\frac{1-\beta}{1+\beta}.
 $$
+
+With $\beta=0.9$, $L_t^2\le\frac1{19}$: the EMA concentrates like a uniform average of about 19 observations.
+
 :::
 
-::: {#def-mc-2-8 name="Doob Martingale"}
+::: {.callout-note title="Example: Typical Sequences and Entropy" collapse="true"}
 
-Let $X_1, \dots, X_n$ be independent random variables, and let $f : \mathbb{R}^n \to \mathbb{R}$ be a function. The Doob martingale associated with $f$ and $X_1, \dots, X_n$ is the sequence $(Z_i)_{i=0}^n$ defined by
+Let $p$ be a distribution on a finite set $\mathcal X$ with $p(x)>0$, and define its **entropy** $H(p)=\sum_xp(x)\log_2\frac1{p(x)}$, which satisfies $0\le H(p)\le\log_2|\mathcal X|$. For i.i.d. $X_1,\dots,X_n\sim p$, the probability of the observed sequence satisfies
 
 $$
-Z_i := \mathbb{E}[f(X_1, \dots, X_n) \mid X_1, \dots, X_i].
+-\frac1n\log_2P(X_1,\dots,X_n)=\frac1n\sum_{i=1}^n\log_2\frac1{p(X_i)},
 $$
+
+a sample average of bounded variables with mean $H(p)$. By Hoeffding, $2^{-n(H+\epsilon)}\le P(X_1,\dots,X_n)\le2^{-n(H-\epsilon)}$ with probability at least $1-2e^{-C\epsilon^2n}$. This is the **asymptotic equipartition property**: typical sequences all have probability about $2^{-nH(p)}$, and there are at most $2^{n(H+\epsilon)}$ of them. Encoding only those yields **Shannon's source coding theorem**: about $nH(p)$ bits are necessary and sufficient to describe $n$ samples losslessly.
+
 :::
 
-::: {#thm-20 name="Doob Martingale Property"}
+## Martingales and the Azuma–Hoeffding Inequality
 
-The Doob martingale $(Z_i)_{i=0}^n$ is a martingale with respect to the information revealed by $(X_i)_{i=1}^n$. That is, for all $i \in [n]$,
+Independence was used in exactly one place in Hoeffding's proof: to factor the MGF of the sum. An upper bound on the MGF survives a much weaker assumption, namely that each increment has conditional mean zero given the past.
+
+::: {#def-mc-2-5 name="Martingale"}
+
+Let $(X_i)_{i=0}^n$ be random variables, and let each $Z_i$ be a function of $X_0,\dots,X_i$. Then $(Z_i)$ is a **martingale** with respect to $(X_i)$ if
 
 $$
-\mathbb{E}[Z_i \mid X_{<i}] = Z_{i-1}.
+\mathbb E[Z_i\mid X_{<i}]=Z_{i-1}\qquad\text{for all }i\in[n].
 $$
+
+Taking $X_i=Z_i$ gives the basic definition $\mathbb E[Z_i\mid Z_{<i}]=Z_{i-1}$, which the general one implies by the tower property. Equivalently, the **increments** $\Delta_i=Z_i-Z_{i-1}$ satisfy $\mathbb E[\Delta_i\mid X_{<i}]=0$.
+
 :::
 
-::: {#thm-21}
+Think of a gambler's fortune in a fair game: the stakes may depend on the history, but the expected next fortune is always the current one.
+
+- **Centered partial sums.** If $X_1,\dots,X_n$ are independent with mean $\mu$, then $Z_i=\frac1n\sum_{k\le i}(X_k-\mu)$ is a martingale. The increments are centered; with $X_k$ in place of $X_k-\mu$ they would not be.
+- **Pólya urn.** An urn holds $b$ black and $w$ white balls, $n=b+w$ in total. Repeatedly draw a ball and return it with one extra ball of its color; this also models newcomers copying the choice of a random existing member. The black fraction $Z_t=\frac{(n+t-1)Z_{t-1}+X_t}{n+t}$, where $X_t\sim\mathrm{Bernoulli}(Z_{t-1})$ given the past, is a martingale even though its increments are dependent.
+
+::: {#lem-mc-2-4 name="Azuma's Lemma"}
+
+Let $(Z_i)$ be a martingale with respect to $(X_i)$, and suppose that given $X_{<i}$ the increment $\Delta_i$ lies in an interval $[\ell_i(X_{<i}),u_i(X_{<i})]$ of length at most $c_i$. Then with $L^2=\sum_ic_i^2$,
+
+$$
+\mathbb E\bigl[e^{t(Z_n-Z_0)}\bigr]\le e^{t^2L^2/8}\qquad\text{for all }t\in\mathbb R.
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Hoeffding's lemma applied in the conditional space given $X_{<n}$, where $\Delta_n$ has mean $0$ and range at most $c_n$, gives $\mathbb E[e^{t\Delta_n}\mid X_{<n}]\le e^{t^2c_n^2/8}$. Since $\sum_{i<n}\Delta_i$ is determined by $X_{<n}$, the law of total expectation gives
+
+$$
+\mathbb E\bigl[e^{t\sum_{i\le n}\Delta_i}\bigr]=\mathbb E\Bigl[e^{t\sum_{i<n}\Delta_i}\,\mathbb E[e^{t\Delta_n}\mid X_{<n}]\Bigr]\le e^{t^2c_n^2/8}\,\mathbb E\bigl[e^{t\sum_{i<n}\Delta_i}\bigr].
+$$
+
+Peel off $\Delta_{n-1},\dots,\Delta_1$ the same way.
+
+:::
+
+::: {#thm-mc-2-9 name="Azuma–Hoeffding Inequality"}
+
+Under the assumptions of @lem-mc-2-4, for all $\epsilon\ge0$,
+
+$$
+\Pr[Z_n\ge Z_0+\epsilon]\le e^{-2\epsilon^2/L^2},\qquad\Pr[Z_n\le Z_0-\epsilon]\le e^{-2\epsilon^2/L^2}.
+$$
+
+:::
+
+This is Hoeffding's inequality for martingales: the total uncertainty is controlled by how much each step can move, whatever the dependence.
+
+::: {.callout-note title="Example: The Pólya Urn Stays near Its Start" collapse="true"}
+
+The increment is $\Delta_t=\frac{X_t-Z_{t-1}}{n+t}$. Given the past it lies in $\bigl[-\frac{Z_{t-1}}{n+t},\frac{1-Z_{t-1}}{n+t}\bigr]$, an interval of length $\frac1{n+t}$. So
+
+$$
+L^2=\sum_{\tau=1}^t\frac1{(n+\tau)^2}\le\int_0^\infty\frac{d\tau}{(n+\tau)^2}=\frac1n,\qquad\Pr\bigl[|Z_t-Z_0|\ge\epsilon\bigr]\le2e^{-2n\epsilon^2},
+$$
+
+uniformly in $t$. An urn that starts with many balls keeps its black fraction within $O(1/\sqrt n)$ of $b/(b+w)$ forever, even though every step depends on all the previous ones.
+
+:::
+
 ## McDiarmid's Inequality
 
-Let $X_1, \dots, X_n$ be independent random variables, and let $f : \mathbb{R}^n \to \mathbb{R}$ be a function. Assume that for each $i = 1, \dots, n$ there is a constant $c_i \geq 0$ such that whenever two inputs differ only in coordinate $i$,
+Azuma–Hoeffding seems to be about sums, but a clever choice of martingale extends it to general functions.
+
+::: {#def-mc-2-6 name="Doob Martingale"}
+
+For independent $X_1,\dots,X_n$ and a function $f$, the **Doob martingale** is
 
 $$
-|f(x_1, \dots, x_i, \dots, x_n) - f(x_1, \dots, x_i', \dots, x_n)| \leq c_i.
+Z_i:=\mathbb E[f(X_1,\dots,X_n)\mid X_1,\dots,X_i],\qquad i=0,\dots,n,
 $$
 
-Let $L^2 := \sum_{i=1}^n c_i^2$. Then for all $\epsilon \geq 0$,
+which reveals the inputs one at a time, from $Z_0=\mathbb E[f]$ to $Z_n=f(X_1,\dots,X_n)$.
 
-$$
-\begin{aligned}
-\Pr[f(X_1, \dots, X_n) \geq \mathbb{E}[f(X_1, \dots, X_n)] + \epsilon] &\leq e^{-2\epsilon^2 / L^2}, \\
-\Pr[f(X_1, \dots, X_n) \leq \mathbb{E}[f(X_1, \dots, X_n)] - \epsilon] &\leq e^{-2\epsilon^2 / L^2}.
-\end{aligned}
-$$
 :::
+
+It is a martingale by the tower property: $\mathbb E[Z_i\mid X_{<i}]=\mathbb E[\mathbb E[f\mid X_{\le i}]\mid X_{<i}]=\mathbb E[f\mid X_{<i}]=Z_{i-1}$.
+
+::: {#thm-mc-2-10 name="McDiarmid's Inequality"}
+
+Let $X_1,\dots,X_n$ be independent, and suppose $f$ has **bounded differences**: changing only the $i$-th argument changes $f$ by at most $c_i$. With $L^2=\sum_ic_i^2$, for all $\epsilon\ge0$,
+
+$$
+\Pr\bigl[f(X)\ge\mathbb E f(X)+\epsilon\bigr]\le e^{-2\epsilon^2/L^2},\qquad\Pr\bigl[f(X)\le\mathbb E f(X)-\epsilon\bigr]\le e^{-2\epsilon^2/L^2}.
+$$
+
+:::
+
+::: {.callout-note title="Proof" collapse="true"}
+
+Use the Doob martingale. Given $X_{<i}$, let $g(x_i)=\mathbb E[f\mid X_{<i},X_i=x_i]$, which averages over the independent later coordinates. Then $\Delta_i=g(X_i)-\mathbb E[g(X_i)\mid X_{<i}]$. Let $x_i^\ast$ minimize $g$. The bounded-difference condition gives $g(x_i^\ast)\le g(X_i)\le g(x_i^\ast)+c_i$, so given $X_{<i}$, $\Delta_i$ lies in an interval of length $c_i$ whose endpoints depend only on $X_{<i}$. Apply @thm-mc-2-9 with $Z_0=\mathbb Ef$ and $Z_n=f$.
+
+:::
+
+For the sample average of $[\ell,u]$-valued variables, $c_i=(u-\ell)/n$ and Hoeffding is recovered. The arithmetic mean is not essential; only the limited influence of each coordinate matters. The inputs may be of any type, not just real numbers.
+
+- **Bin packing.** Items of i.i.d. sizes $X_i\in\{0,\dots,m\}$ go into bins of capacity $m$, and $B$ is the minimum number of bins. Computing $B$ is NP-hard, yet changing one item changes $B$ by at most $1$, so $\Pr[|B-\mathbb EB|\ge\epsilon]\le2e^{-2\epsilon^2/n}$: fluctuations are $O(\sqrt n)$, though $\mathbb EB$ itself is unknown.
+- **Chromatic number.** In an Erdős–Rényi graph $G(n,p)$, let $X_i$ be the set of edges from vertex $i$ to earlier vertices; these are independent. Changing $X_i$ changes $\chi(G)$ by at most 1, since vertex $i$ can take a fresh color. So $\Pr[|\chi(G)-\mathbb E\chi(G)|\ge\alpha\sqrt n]\le2e^{-2\alpha^2}$, while $\mathbb E\chi(G)\sim\frac n{2\log_bn}$ with $b=1/(1-p)$. The fluctuations are tiny compared with the mean.
+
+The Doob martingale also bounds the variance directly. Martingale increments are uncorrelated, so $\mathrm{Var}(f(X))=\sum_i\mathbb E[\Delta_i^2]$, and each $\Delta_i$ has conditional mean zero and conditional range at most $c_i$. Hence $\mathrm{Var}(f(X))\le\frac14\sum_ic_i^2$.
 
 ## Supplementary Notes {.supplementary-notes}
 
 ### Key Results
 
-- @thm-1: Markov's inequality bounds a non-negative variable by its mean.
-- @thm-2: Chebyshev's inequality bounds deviation by the variance.
-- @thm-11: Cramér's theorem gives the large-deviation rate of sample averages.
-- @thm-15: Hoeffding's inequality bounds averages of independent bounded variables.
-- @thm-21: McDiarmid's inequality covers functions of independent variables.
-
-### Extensions
-
-::: {#thm-22}
-## Paley–Zygmund Inequality and Anti-Concentration
-
-Let $X$ be a random variable.
-
-1. For all $a \geq 0$, the following bound holds via the Cauchy–Schwarz inequality:
-
-$$
-\mathbb{E}\left[X \mathbb{1}_{[X > a]}\right] \leq \mathbb{E}[X^2]^{1/2} \operatorname{Pr}[X > a]^{1/2}.
-$$
-
-2. Suppose $X$ is a non-negative random variable and $\mathbb{E}[X^2] \neq 0$. Then for all $\theta \in [0, 1]$,
-
-$$
-\operatorname{Pr}[X > \theta \mathbb{E}[X]] \geq (1 - \theta)^2 \frac{\mathbb{E}[X]^2}{\mathbb{E}[X^2]}.
-$$
-
-3. Suppose $\sigma(X) > 0$. Then for all $\alpha \in [0, 1]$, the deviation from the mean is bounded below by
-
-$$
-\operatorname{Pr}\left[|X - \mathbb{E}[X]| > \alpha \cdot \sigma(X)\right] \geq \frac{(1 - \alpha^2)^2}{\kappa(X)},
-$$
-
-where
-
-$$
-\kappa(X) := \frac{\mathbb{E}\left[|X - \mathbb{E}[X]|^4\right]}{\sigma(X)^4}
-$$
-
-is called the kurtosis of $X$.
-:::
-
-::: {#thm-math2-levy name="Lévy's Lemma"}
-
-Let $U$ be uniform on the unit sphere $\mathbb S^{d-1}\subset\mathbb R^d$, where $d\ge2$. If $f:\mathbb S^{d-1}\to\mathbb R$ is $L$-Lipschitz in Euclidean distance, with $L>0$, then there is an absolute constant $c>0$ such that, for every $t>0$,
-
-$$
-\Pr\!\left[|f(U)-\mathbb E f(U)|\ge t\right]
-\le2\exp\!\left(-\frac{cdt^2}{L^2}\right).
-$$
-
-:::
-
-Reference: [MIT 18.409: Concentration on the Sphere](https://math.mit.edu/~goemans/18409-2006/lec6.pdf).
+- Markov: $\Pr[X\ge a]\le\mathbb E[X]/a$ for $X\ge0$; applied to wrapper functions it yields every other bound (@thm-mc-2-1, @cor-mc-2-2).
+- Las Vegas to Monte Carlo: cut off at $\mathbb E[T]/\delta$ steps. FKS hashing: worst-case $O(1)$ queries in $O(n)$ space, because $\mathbb E\sum n_j^2<2n$ (@prp-mc-2-1).
+- Chebyshev: $\Pr[|X-\mathbb EX|\ge\epsilon]\le\mathrm{Var}(X)/\epsilon^2$; sample averages have variance $\sigma^2/n$ and fluctuate on scale $\sigma/\sqrt n$ (@thm-mc-2-2, @thm-mc-2-3).
+- Jensen: $\mathbb E f(X)\ge f(\mathbb EX)$ for convex $f$ (@prp-mc-2-3).
+- Chernoff: $\Pr[X\ge a]\le\inf_te^{-ta}M(t)=e^{-I(a)}$, where $I(a)=\sup_t\{ta-\log M(t)\}$ (@thm-mc-2-4, @thm-mc-2-5).
+- Sample averages: $I_{\bar X}=nI$, so the tails are at most $e^{-nI(a)}$, and this exponent is sharp by Cramér's theorem (@thm-mc-2-6, @thm-mc-2-7). Near the mean, $I(\mu+\epsilon)\approx\epsilon^2/(2\sigma^2)$.
+- Hoeffding's lemma: $\mathbb E e^{t(X-\mathbb EX)}\le e^{t^2(u-\ell)^2/8}$ for $X\in[\ell,u]$ (@lem-mc-2-3).
+- Hoeffding: $\Pr[X-\mathbb EX\ge\epsilon]\le e^{-2\epsilon^2/L^2}$ with $L^2=\sum(u_i-\ell_i)^2$; for averages, $2e^{-2n\epsilon^2/(u-\ell)^2}$ (@thm-mc-2-8, @cor-mc-2-4).
+- Azuma–Hoeffding: the same bound for martingales whose increments lie in conditional intervals of length $c_i$ (@thm-mc-2-9).
+- McDiarmid: $\Pr[|f-\mathbb Ef|\ge\epsilon]\le2e^{-2\epsilon^2/\sum c_i^2}$ for functions with bounded differences, proved via the Doob martingale (@thm-mc-2-10).
