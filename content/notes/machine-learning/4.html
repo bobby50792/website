@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Dimensionality reduction, principal component analysis, locality-sensitive hashing, metric learning, k-means, and spectral clustering.">
+<meta name="description" content="Dimensionality reduction, principal component analysis, locality-sensitive hashing, metric learning, t-SNE, k-means, and spectral clustering.">
 
 <title>Unsupervised Learning – Bobby</title>
 <style>
@@ -1130,11 +1130,17 @@ window.Quarto = {
   <li><a href="#locality-sensitive-hashing" id="toc-locality-sensitive-hashing" class="nav-link" data-scroll-target="#locality-sensitive-hashing"><span class="header-section-number">4.2.2</span> Locality-Sensitive Hashing</a></li>
   <li><a href="#metric-learning" id="toc-metric-learning" class="nav-link" data-scroll-target="#metric-learning"><span class="header-section-number">4.2.3</span> Metric Learning</a></li>
   </ul></li>
-  <li><a href="#clustering" id="toc-clustering" class="nav-link" data-scroll-target="#clustering"><span class="header-section-number">4.3</span> Clustering</a>
+  <li><a href="#t-sne" id="toc-t-sne" class="nav-link" data-scroll-target="#t-sne"><span class="header-section-number">4.3</span> t-SNE</a>
   <ul class="collapse">
-  <li><a href="#k-means" id="toc-k-means" class="nav-link" data-scroll-target="#k-means"><span class="header-section-number">4.3.1</span> <span class="math inline">\(k\)</span>-Means</a></li>
-  <li><a href="#spectral-graph-clustering" id="toc-spectral-graph-clustering" class="nav-link" data-scroll-target="#spectral-graph-clustering"><span class="header-section-number">4.3.2</span> Spectral Graph Clustering</a></li>
-  <li><a href="#ratio-cut" id="toc-ratio-cut" class="nav-link" data-scroll-target="#ratio-cut"><span class="header-section-number">4.3.3</span> Ratio Cut</a></li>
+  <li><a href="#sne" id="toc-sne" class="nav-link" data-scroll-target="#sne"><span class="header-section-number">4.3.1</span> SNE</a></li>
+  <li><a href="#crowding-problem" id="toc-crowding-problem" class="nav-link" data-scroll-target="#crowding-problem"><span class="header-section-number">4.3.2</span> Crowding Problem</a></li>
+  <li><a href="#t-sne-1" id="toc-t-sne-1" class="nav-link" data-scroll-target="#t-sne-1"><span class="header-section-number">4.3.3</span> t-SNE</a></li>
+  </ul></li>
+  <li><a href="#clustering" id="toc-clustering" class="nav-link" data-scroll-target="#clustering"><span class="header-section-number">4.4</span> Clustering</a>
+  <ul class="collapse">
+  <li><a href="#k-means" id="toc-k-means" class="nav-link" data-scroll-target="#k-means"><span class="header-section-number">4.4.1</span> <span class="math inline">\(k\)</span>-Means</a></li>
+  <li><a href="#spectral-graph-clustering" id="toc-spectral-graph-clustering" class="nav-link" data-scroll-target="#spectral-graph-clustering"><span class="header-section-number">4.4.2</span> Spectral Graph Clustering</a></li>
+  <li><a href="#ratio-cut" id="toc-ratio-cut" class="nav-link" data-scroll-target="#ratio-cut"><span class="header-section-number">4.4.3</span> Ratio Cut</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1150,7 +1156,7 @@ window.Quarto = {
 
 <div>
   <div class="description">
-    Dimensionality reduction, principal component analysis, locality-sensitive hashing, metric learning, k-means, and spectral clustering.
+    Dimensionality reduction, principal component analysis, locality-sensitive hashing, metric learning, t-SNE, k-means, and spectral clustering.
   </div>
 </div>
 
@@ -1305,13 +1311,100 @@ L_{\mathrm{rank}}=\max\bigl(0,\;\|f(x)-f(x^+)\|_2-\|f(x)-f(x^-)\|_2+r\bigr).
 </ul>
 </section>
 </section>
-<section id="clustering" class="level2" data-number="4.3">
-<h2 data-number="4.3" class="anchored" data-anchor-id="clustering"><span class="header-section-number">4.3</span> Clustering</h2>
+<section id="t-sne" class="level2" data-number="4.3">
+<h2 data-number="4.3" class="anchored" data-anchor-id="t-sne"><span class="header-section-number">4.3</span> t-SNE</h2>
+<p>t-SNE (t-distributed stochastic neighbor embedding) maps high-dimensional data <span class="math inline">\(x_1,\ldots,x_n\in\mathbb R^d\)</span> to points <span class="math inline">\(y_i=f(x_i)\)</span> in a low-dimensional space, usually 2D, for visualization. Like NCA (<a href="#def-nca" class="quarto-xref">Definition&nbsp;4.6</a>), it turns distances into soft neighbor probabilities, but it matches the neighbor distributions of <span class="math inline">\(x\)</span> and <span class="math inline">\(y\)</span> instead of using labels.</p>
+<section id="sne" class="level3" data-number="4.3.1">
+<h3 data-number="4.3.1" class="anchored" data-anchor-id="sne"><span class="header-section-number">4.3.1</span> SNE</h3>
+<div id="def-sne" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 4.8 (Stochastic Neighbor Embedding)</strong></span> Define the neighbor distributions <span class="math inline">\(P_i\)</span> of <span class="math inline">\(x_i\)</span> and <span class="math inline">\(Q_i\)</span> of <span class="math inline">\(y_i\)</span> by (<span class="math inline">\(p_{i|i}=q_{i|i}=0\)</span>)</p>
+<p><span class="math display">\[
+p_{j|i}=\frac{\exp\bigl(-\|x_i-x_j\|_2^2/(2\sigma_i^2)\bigr)}{\sum_{k\ne i}\exp\bigl(-\|x_i-x_k\|_2^2/(2\sigma_i^2)\bigr)},
+\qquad
+q_{j|i}=\frac{\exp\bigl(-\|y_i-y_j\|_2^2\bigr)}{\sum_{k\ne i}\exp\bigl(-\|y_i-y_k\|_2^2\bigr)}.
+\]</span></p>
+<p>SNE chooses the <span class="math inline">\(y_i\)</span> to make <span class="math inline">\(Q_i\)</span> match <span class="math inline">\(P_i\)</span>, using the <a href="../../../content/notes/machine-learning/3.html#def-kl-divergence">KL divergence</a> as the loss:</p>
+<p><span class="math display">\[
+L=\sum_i D_{\mathrm{KL}}(P_i\|Q_i)=\sum_i\sum_j p_{j|i}\log\frac{p_{j|i}}{q_{j|i}}.
+\]</span></p>
+</div>
+<section id="choosing-sigma_i-by-perplexity" class="level4" data-number="4.3.1.1">
+<h4 data-number="4.3.1.1" class="anchored" data-anchor-id="choosing-sigma_i-by-perplexity"><span class="header-section-number">4.3.1.1</span> Choosing <span class="math inline">\(\sigma_i\)</span> by Perplexity</h4>
+<p>The user picks a <strong>perplexity</strong>, a smooth measure of the effective number of neighbors:</p>
+<p><span class="math display">\[
+\operatorname{Perp}(P_i)=2^{H(P_i)},
+\qquad
+H(P_i)=-\sum_j p_{j|i}\log_2 p_{j|i}.
+\]</span></p>
+<ul>
+<li>If <span class="math inline">\(P_i\)</span> is uniform over <span class="math inline">\(m\)</span> neighbors, then <span class="math inline">\(\operatorname{Perp}(P_i)=m\)</span>.</li>
+<li><span class="math inline">\(H(P_i)\)</span> increases with <span class="math inline">\(\sigma_i\)</span>, so binary search on each <span class="math inline">\(\sigma_i\)</span> matches the chosen perplexity. Points in dense regions get smaller <span class="math inline">\(\sigma_i\)</span>.</li>
+<li>Perplexity is also used in NLP, but with a different meaning.</li>
+</ul>
+</section>
+</section>
+<section id="crowding-problem" class="level3" data-number="4.3.2">
+<h3 data-number="4.3.2" class="anchored" data-anchor-id="crowding-problem"><span class="header-section-number">4.3.2</span> Crowding Problem</h3>
+<p>The number of points within distance <span class="math inline">\(r\)</span> grows like the volume of a ball, <span class="math inline">\(r^d\)</span>:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>2D</th>
+<th>10D</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(r=2\)</span></td>
+<td><span class="math inline">\(2^2\)</span></td>
+<td><span class="math inline">\(2^{10}\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(r=4\)</span></td>
+<td><span class="math inline">\(4^2\)</span></td>
+<td><span class="math inline">\(4^{10}\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>When mapping 10D data to 2D, there are far too many near neighbors to fit around each point while keeping the distances almost unchanged. Visualization only needs the relative ordering of distances, not their exact values, so we shift moderate distances to longer distances in 2D.</p>
+</section>
+<section id="t-sne-1" class="level3" data-number="4.3.3">
+<h3 data-number="4.3.3" class="anchored" data-anchor-id="t-sne-1"><span class="header-section-number">4.3.3</span> t-SNE</h3>
+<div id="def-tsne" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 4.9 (t-SNE)</strong></span> Symmetrize the input probabilities into a single distribution over pairs:</p>
+<p><span class="math display">\[
+p_{ij}=\frac{p_{j|i}+p_{i|j}}{2n},
+\qquad
+\sum_{i,j}p_{ij}=1.
+\]</span></p>
+<p>In the low-dimensional space, use a Student <span class="math inline">\(t\)</span>-distribution (one degree of freedom) instead of a Gaussian, with <span class="math inline">\(q_{ii}=0\)</span>:</p>
+<p><span class="math display">\[
+q_{ij}=\frac{\bigl(1+\|y_i-y_j\|_2^2\bigr)^{-1}}{\sum_{k\ne l}\bigl(1+\|y_k-y_l\|_2^2\bigr)^{-1}},
+\qquad
+\sum_{i,j}q_{ij}=1.
+\]</span></p>
+<p>t-SNE minimizes <span class="math inline">\(D_{\mathrm{KL}}(P\|Q)=\sum_{i\ne j}p_{ij}\log\dfrac{p_{ij}}{q_{ij}}\)</span>.</p>
+</div>
+<ul>
+<li><p>Working with probabilities avoids the discrete problem of preserving distance ranks directly. A single joint distribution makes the gradient easier and faster to compute:</p>
+<p><span class="math display">\[
+\frac{\partial L}{\partial y_i}=4\sum_j(p_{ij}-q_{ij})(y_i-y_j)\bigl(1+\|y_i-y_j\|_2^2\bigr)^{-1}.
+\]</span></p></li>
+<li><p>The Gaussian in high dimensions has light tails, while <span class="math inline">\((1+\|y_i-y_j\|_2^2)^{-1}\)</span> in low dimensions has heavy tails. To match a moderate <span class="math inline">\(p_{ij}\)</span>, the pair must sit farther apart in 2D, so distances are shifted outward and the crowding problem is solved. In 10D, distances 2 and 5 are very different. In 2D, they are close enough.</p></li>
+<li><p>The <span class="math inline">\(1\)</span> keeps <span class="math inline">\(q_{ij}\)</span> bounded when <span class="math inline">\(\|y_i-y_j\|_2\)</span> is small.</p></li>
+<li><p>t-SNE is not limited to 2D. The low-dimensional space can have any dimension, though 2D and 3D are typical for visualization.</p></li>
+<li><p><a href="https://distill.pub/2016/misread-tsne/">How to Use t-SNE Effectively</a> on Distill shows interactive examples. Cluster sizes and distances between clusters in a t-SNE plot are not reliable, and the picture can change with perplexity.</p></li>
+</ul>
+</section>
+</section>
+<section id="clustering" class="level2" data-number="4.4">
+<h2 data-number="4.4" class="anchored" data-anchor-id="clustering"><span class="header-section-number">4.4</span> Clustering</h2>
 <p>Clustering groups objects so that objects in the same group are similar to each other. There is no unique answer: the result depends on the loss function.</p>
-<section id="k-means" class="level3" data-number="4.3.1">
-<h3 data-number="4.3.1" class="anchored" data-anchor-id="k-means"><span class="header-section-number">4.3.1</span> <span class="math inline">\(k\)</span>-Means</h3>
+<section id="k-means" class="level3" data-number="4.4.1">
+<h3 data-number="4.4.1" class="anchored" data-anchor-id="k-means"><span class="header-section-number">4.4.1</span> <span class="math inline">\(k\)</span>-Means</h3>
 <div id="def-k-means" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 4.8 (<span class="math inline">\(k\)</span>-Means Clustering)</strong></span> Given <span class="math inline">\(x_1,\ldots,x_n\in\mathbb R^d\)</span>, partition them into <span class="math inline">\(k\)</span> sets <span class="math inline">\(S_1,\ldots,S_k\)</span> that minimize the within-cluster sum of squares:</p>
+<p><span class="theorem-title"><strong>Definition 4.10 (<span class="math inline">\(k\)</span>-Means Clustering)</strong></span> Given <span class="math inline">\(x_1,\ldots,x_n\in\mathbb R^d\)</span>, partition them into <span class="math inline">\(k\)</span> sets <span class="math inline">\(S_1,\ldots,S_k\)</span> that minimize the within-cluster sum of squares:</p>
 <p><span class="math display">\[
 \min_{S_1,\ldots,S_k}\sum_{i=1}^k\sum_{x\in S_i}\|x-\mu_i\|_2^2,
 \qquad
@@ -1319,8 +1412,8 @@ L_{\mathrm{rank}}=\max\bigl(0,\;\|f(x)-f(x^+)\|_2-\|f(x)-f(x^-)\|_2+r\bigr).
 \]</span></p>
 </div>
 <p>Finding the optimal partition is NP-hard in general, so in practice we use a heuristic such as Lloyd’s algorithm.</p>
-<section id="lloyds-algorithm" class="level4" data-number="4.3.1.1">
-<h4 data-number="4.3.1.1" class="anchored" data-anchor-id="lloyds-algorithm"><span class="header-section-number">4.3.1.1</span> Lloyd’s Algorithm</h4>
+<section id="lloyds-algorithm" class="level4" data-number="4.4.1.1">
+<h4 data-number="4.4.1.1" class="anchored" data-anchor-id="lloyds-algorithm"><span class="header-section-number">4.4.1.1</span> Lloyd’s Algorithm</h4>
 <ol type="1">
 <li>Choose <span class="math inline">\(k\)</span> and pick <span class="math inline">\(k\)</span> initial centers at random, e.g.&nbsp;<span class="math inline">\(k\)</span> distinct data points.</li>
 <li>Assign every point to its nearest center.</li>
@@ -1335,18 +1428,18 @@ L_{\mathrm{rank}}=\max\bigl(0,\;\|f(x)-f(x^+)\|_2-\|f(x)-f(x^-)\|_2+r\bigr).
 </ul>
 </section>
 </section>
-<section id="spectral-graph-clustering" class="level3" data-number="4.3.2">
-<h3 data-number="4.3.2" class="anchored" data-anchor-id="spectral-graph-clustering"><span class="header-section-number">4.3.2</span> Spectral Graph Clustering</h3>
+<section id="spectral-graph-clustering" class="level3" data-number="4.4.2">
+<h3 data-number="4.4.2" class="anchored" data-anchor-id="spectral-graph-clustering"><span class="header-section-number">4.4.2</span> Spectral Graph Clustering</h3>
 <p>The <span class="math inline">\(\ell_p\)</span> distance is not always the right metric. Instead, define a similarity between points and build a graph whose vertices are the <span class="math inline">\(n\)</span> data points, with edge weight <span class="math inline">\(w_{ij}=w_{ji}\ge0\)</span> equal to the similarity of <span class="math inline">\(x_i\)</span> and <span class="math inline">\(x_j\)</span>, and <span class="math inline">\(w_{ij}=0\)</span> when there is no edge. We want intra-group edges to have large weights and inter-group edges to have small weights.</p>
 <ul>
 <li><strong><span class="math inline">\(\epsilon\)</span>-neighborhood graph</strong> (unweighted): <span class="math inline">\(w_{ij}=1\)</span> iff <span class="math inline">\(\|x_i-x_j\|\le\epsilon\)</span>.</li>
 <li><strong><span class="math inline">\(k\)</span>-nearest-neighbor graph:</strong> connect <span class="math inline">\(x_i\)</span> and <span class="math inline">\(x_j\)</span> if <span class="math inline">\(x_i\)</span> is among the <span class="math inline">\(k\)</span> nearest neighbors of <span class="math inline">\(x_j\)</span> or vice versa. The “or” makes the graph symmetric, since the nearest-neighbor relation is not.</li>
 <li><strong>Fully connected graph:</strong> <span class="math inline">\(w_{ij}=s(x_i,x_j)\)</span> for a similarity function <span class="math inline">\(s\)</span>, e.g.&nbsp;the Gaussian <span class="math inline">\(s(x_i,x_j)=\exp\bigl(-\|x_i-x_j\|_2^2/(2\sigma^2)\bigr)\)</span>.</li>
 </ul>
-<section id="graph-laplacian" class="level4" data-number="4.3.2.1">
-<h4 data-number="4.3.2.1" class="anchored" data-anchor-id="graph-laplacian"><span class="header-section-number">4.3.2.1</span> Graph Laplacian</h4>
+<section id="graph-laplacian" class="level4" data-number="4.4.2.1">
+<h4 data-number="4.4.2.1" class="anchored" data-anchor-id="graph-laplacian"><span class="header-section-number">4.4.2.1</span> Graph Laplacian</h4>
 <div id="def-graph-laplacian" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 4.9 (Graph Laplacian)</strong></span> Let <span class="math inline">\(A=(w_{ij})\in\mathbb R^{n\times n}\)</span> be the weighted adjacency matrix of an undirected graph with nonnegative weights and no self-loops, and let <span class="math inline">\(D=\operatorname{diag}(d_1,\ldots,d_n)\)</span> with degrees <span class="math inline">\(d_i=\sum_j w_{ij}\)</span>. The graph Laplacian is</p>
+<p><span class="theorem-title"><strong>Definition 4.11 (Graph Laplacian)</strong></span> Let <span class="math inline">\(A=(w_{ij})\in\mathbb R^{n\times n}\)</span> be the weighted adjacency matrix of an undirected graph with nonnegative weights and no self-loops, and let <span class="math inline">\(D=\operatorname{diag}(d_1,\ldots,d_n)\)</span> with degrees <span class="math inline">\(d_i=\sum_j w_{ij}\)</span>. The graph Laplacian is</p>
 <p><span class="math display">\[
 L=D-A=\begin{bmatrix}
 d_1 &amp; -w_{12} &amp; \cdots &amp; -w_{1n}\\
@@ -1380,8 +1473,8 @@ v^\top Lv
 </ul></li>
 </ul>
 </section>
-<section id="algorithm" class="level4" data-number="4.3.2.2">
-<h4 data-number="4.3.2.2" class="anchored" data-anchor-id="algorithm"><span class="header-section-number">4.3.2.2</span> Algorithm</h4>
+<section id="algorithm" class="level4" data-number="4.4.2.2">
+<h4 data-number="4.4.2.2" class="anchored" data-anchor-id="algorithm"><span class="header-section-number">4.4.2.2</span> Algorithm</h4>
 <ol type="1">
 <li>Compute the eigenvectors <span class="math inline">\(u_1,\ldots,u_k\)</span> of <span class="math inline">\(L\)</span> for the <span class="math inline">\(k\)</span> smallest eigenvalues (close to <span class="math inline">\(0\)</span>, but not necessarily <span class="math inline">\(0\)</span>).</li>
 <li>Let <span class="math inline">\(U=[u_1,\ldots,u_k]\in\mathbb R^{n\times k}\)</span> and let <span class="math inline">\(y_i\in\mathbb R^k\)</span> be the <span class="math inline">\(i\)</span>-th row of <span class="math inline">\(U\)</span>.</li>
@@ -1401,8 +1494,8 @@ U=\begin{bmatrix}
 <li><p>In general, <span class="math inline">\(G\)</span> is connected, so there are no isolated components to read off. The eigenvectors are only close to piecewise constant, which is why <span class="math inline">\(k\)</span>-means is needed.</p></li>
 </ul>
 </section>
-<section id="smallest-eigenvalues-by-spectral-shift" class="level4" data-number="4.3.2.3">
-<h4 data-number="4.3.2.3" class="anchored" data-anchor-id="smallest-eigenvalues-by-spectral-shift"><span class="header-section-number">4.3.2.3</span> Smallest Eigenvalues by Spectral Shift</h4>
+<section id="smallest-eigenvalues-by-spectral-shift" class="level4" data-number="4.4.2.3">
+<h4 data-number="4.4.2.3" class="anchored" data-anchor-id="smallest-eigenvalues-by-spectral-shift"><span class="header-section-number">4.4.2.3</span> Smallest Eigenvalues by Spectral Shift</h4>
 <p>The power method finds the eigenvalue of largest magnitude. For symmetric positive semidefinite <span class="math inline">\(A\)</span>, that is <span class="math inline">\(\lambda_{\max}\)</span>. To find <span class="math inline">\(\lambda_{\min}\)</span>, apply the power method to</p>
 <p><span class="math display">\[
 B=A-\lambda_{\max}I.
@@ -1410,11 +1503,11 @@ B=A-\lambda_{\max}I.
 <p>All eigenvalues <span class="math inline">\(\lambda_i-\lambda_{\max}\)</span> of <span class="math inline">\(B\)</span> are nonpositive, so the smallest eigenvalue of <span class="math inline">\(A\)</span> becomes the largest-magnitude (most negative) eigenvalue of <span class="math inline">\(B\)</span> with the same eigenvector. Add <span class="math inline">\(\lambda_{\max}\)</span> to the result to get <span class="math inline">\(\lambda_{\min}\)</span>. Any shift <span class="math inline">\(c\ge\lambda_{\max}\)</span> works; for the Laplacian, Gershgorin’s theorem gives <span class="math inline">\(\lambda_{\max}\le2\max_i d_i\)</span>. Later eigenvectors follow by projecting out the ones already found, as in the PCA power method. For <span class="math inline">\(L\)</span>, start orthogonal to <span class="math inline">\(\mathbf 1\)</span>, since <span class="math inline">\(u_1=\mathbf 1/\sqrt n\)</span> is known.</p>
 </section>
 </section>
-<section id="ratio-cut" class="level3" data-number="4.3.3">
-<h3 data-number="4.3.3" class="anchored" data-anchor-id="ratio-cut"><span class="header-section-number">4.3.3</span> Ratio Cut</h3>
+<section id="ratio-cut" class="level3" data-number="4.4.3">
+<h3 data-number="4.4.3" class="anchored" data-anchor-id="ratio-cut"><span class="header-section-number">4.4.3</span> Ratio Cut</h3>
 <p>Spectral clustering is a relaxation of a graph cut problem. For <span class="math inline">\(S,T\subseteq V\)</span>, let <span class="math inline">\(W(S,T)=\sum_{i\in S,\,j\in T}w_{ij}\)</span> and <span class="math inline">\(\bar S=V\setminus S\)</span>.</p>
 <div id="def-ratio-cut" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 4.10 (Ratio Cut)</strong></span> For a partition <span class="math inline">\(A_1,\ldots,A_k\)</span> of <span class="math inline">\(V\)</span>,</p>
+<p><span class="theorem-title"><strong>Definition 4.12 (Ratio Cut)</strong></span> For a partition <span class="math inline">\(A_1,\ldots,A_k\)</span> of <span class="math inline">\(V\)</span>,</p>
 <p><span class="math display">\[
 \operatorname{cut}(A_1,\ldots,A_k)=\frac12\sum_{i=1}^kW(A_i,\bar A_i),
 \qquad
@@ -1425,8 +1518,8 @@ B=A-\lambda_{\max}I.
 <li>Minimizing <span class="math inline">\(\operatorname{cut}\)</span> has trivial solutions, e.g.&nbsp;<span class="math inline">\(A_2,\ldots,A_k\)</span> each containing a single node.</li>
 <li><span class="math inline">\(\operatorname{RatioCut}\)</span> is large when some <span class="math inline">\(|A_i|\)</span> is small, so it favors balanced clusters. Minimizing it is NP-hard.</li>
 </ul>
-<section id="two-clusters" class="level4" data-number="4.3.3.1">
-<h4 data-number="4.3.3.1" class="anchored" data-anchor-id="two-clusters"><span class="header-section-number">4.3.3.1</span> Two Clusters</h4>
+<section id="two-clusters" class="level4" data-number="4.4.3.1">
+<h4 data-number="4.4.3.1" class="anchored" data-anchor-id="two-clusters"><span class="header-section-number">4.4.3.1</span> Two Clusters</h4>
 <p>Assume <span class="math inline">\(G\)</span> is connected, so <span class="math inline">\(\mathbf 1\)</span> spans the eigenspace of <span class="math inline">\(\lambda_1=0\)</span>. For <span class="math inline">\(\emptyset\ne A\subsetneq V\)</span>, define <span class="math inline">\(v^A\in\mathbb R^n\)</span> by</p>
 <p><span class="math display">\[
 v_i^A=\begin{cases}
@@ -1461,8 +1554,8 @@ v_i^A=\begin{cases}
 <li>This is the same as running 2-means on the points <span class="math inline">\((1,v_1),\ldots,(1,v_n)\)</span>, the rows of <span class="math inline">\([\mathbf 1,v]\)</span>, because the constant coordinate does not change distances. Up to scaling, this is the spectral clustering algorithm with <span class="math inline">\(k=2\)</span>.</li>
 </ul>
 </section>
-<section id="k-clusters" class="level4" data-number="4.3.3.2">
-<h4 data-number="4.3.3.2" class="anchored" data-anchor-id="k-clusters"><span class="header-section-number">4.3.3.2</span> <span class="math inline">\(k\)</span> Clusters</h4>
+<section id="k-clusters" class="level4" data-number="4.4.3.2">
+<h4 data-number="4.4.3.2" class="anchored" data-anchor-id="k-clusters"><span class="header-section-number">4.4.3.2</span> <span class="math inline">\(k\)</span> Clusters</h4>
 <p>For a partition <span class="math inline">\(A_1,\ldots,A_k\)</span>, define <span class="math inline">\(H\in\mathbb R^{n\times k}\)</span> by</p>
 <p><span class="math display">\[
 h_{ij}=\begin{cases}
