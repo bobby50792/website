@@ -253,10 +253,52 @@ t-SNE minimizes $D_{\mathrm{KL}}(P\|Q)=\sum_{i\ne j}p_{ij}\log\dfrac{p_{ij}}{q_{
   \frac{\partial L}{\partial y_i}=4\sum_j(p_{ij}-q_{ij})(y_i-y_j)\bigl(1+\|y_i-y_j\|_2^2\bigr)^{-1}.
   $$
 
-- The Gaussian in high dimensions has light tails, while $(1+\|y_i-y_j\|_2^2)^{-1}$ in low dimensions has heavy tails. To match a moderate $p_{ij}$, the pair must sit farther apart in 2D, so distances are shifted outward and the crowding problem is solved. In 10D, distances 2 and 5 are very different. In 2D, they are close enough.
+- The Gaussian in high dimensions has light tails, while $(1+\|y_i-y_j\|_2^2)^{-1}$ in low dimensions has heavy tails. To match a moderate $p_{ij}$, the pair must sit farther apart in 2D, so distances are shifted outward and the crowding problem is solved (@fig-tsne-tails). In 10D, distances 2 and 5 are very different. In 2D, they are close enough.
 - The $1$ keeps $q_{ij}$ bounded when $\|y_i-y_j\|_2$ is small.
 - t-SNE is not limited to 2D. The low-dimensional space can have any dimension, though 2D and 3D are typical for visualization.
 - [How to Use t-SNE Effectively](https://distill.pub/2016/misread-tsne/) on Distill shows interactive examples. Cluster sizes and distances between clusters in a t-SNE plot are not reliable, and the picture can change with perplexity.
+
+```{python}
+#| echo: false
+#| label: fig-tsne-tails
+#| fig-cap: "The Gaussian kernel $e^{-d^2}$ against the Student-$t$ kernel $(1+d^2)^{-1}$, both equal to $1$ at $d=0$. A similarity of $0.1$ is reached at $d\\approx1.5$ under the Gaussian but only at $d=3$ under the heavy-tailed $t$, so a pair at moderate distance in the input is placed farther apart in the embedding."
+#| out-width: 84%
+#| fig-align: center
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+plt.rcParams["figure.dpi"] = 200
+ink, muted, accent, warm = "#5c6670", "#85909b", "#3b78b0", "#c9822b"
+
+d = np.linspace(0, 5, 400)
+level, d_gauss, d_t = 0.1, np.sqrt(np.log(10)), 3.0
+
+fig, ax = plt.subplots(figsize=(6.4, 2.8))
+fig.patch.set_alpha(0.0)
+ax.set_facecolor("none")
+ax.plot(d, np.exp(-d**2), color=warm, lw=2.2, label=r"Gaussian $e^{-d^2}$ (input space)")
+ax.plot(d, 1 / (1 + d**2), color=accent, lw=2.2, label=r"Student-$t$ $(1+d^2)^{-1}$ (embedding)")
+ax.axhline(level, color=muted, ls=":", lw=1)
+ax.scatter([d_gauss, d_t], [level, level], color=[warm, accent], s=26, zorder=4)
+ax.annotate("", xy=(d_t - 0.1, level), xytext=(d_gauss + 0.1, level),
+            arrowprops=dict(arrowstyle="->", color=ink, lw=1.2))
+ax.text(d_t + 0.12, level + 0.02, "same similarity,\nlarger distance",
+        ha="left", va="bottom", color=ink, fontsize=8.5)
+ax.set_xlim(0, 5)
+ax.set_ylim(0, 1.05)
+ax.set_xlabel("distance $d$", color=ink, fontsize=9)
+ax.set_ylabel("similarity", color=ink, fontsize=9)
+ax.legend(frameon=False, fontsize=8.5, labelcolor=ink, loc="upper right")
+ax.tick_params(colors=muted, labelsize=8.5, length=3, width=0.7)
+for spine in ("top", "right"):
+    ax.spines[spine].set_visible(False)
+for spine in ("left", "bottom"):
+    ax.spines[spine].set_color(muted)
+    ax.spines[spine].set_alpha(0.4)
+plt.tight_layout()
+plt.show()
+```
 
 ## Clustering
 
@@ -292,7 +334,52 @@ Finding the optimal partition is NP-hard in general, so in practice we use a heu
 
 ### Spectral Graph Clustering
 
-The $\ell_p$ distance is not always the right metric. Instead, define a similarity between points and build a graph whose vertices are the $n$ data points, with edge weight $w_{ij}=w_{ji}\ge0$ equal to the similarity of $x_i$ and $x_j$, and $w_{ij}=0$ when there is no edge. We want intra-group edges to have large weights and inter-group edges to have small weights.
+The $\ell_p$ distance is not always the right metric. $k$-Means assigns each point to its nearest center, so its clusters are separated by straight boundaries, and it cannot recover clusters defined by connectivity (@fig-kmeans-vs-spectral).
+
+```{python}
+#| echo: false
+#| warning: false
+#| label: fig-kmeans-vs-spectral
+#| fig-cap: "Two moons and two rings, clustered by $k$-means (left, with its centers) and by spectral clustering on a $12$-nearest-neighbor graph (right). $k$-Means cuts each data set with a straight line; spectral clustering follows the connected structure and recovers both."
+#| out-width: 84%
+#| fig-align: center
+
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.cluster import KMeans, SpectralClustering
+from sklearn.datasets import make_circles, make_moons
+
+plt.rcParams["figure.dpi"] = 200
+ink, muted, colors = "#5c6670", "#85909b", np.array(["#3b78b0", "#c9822b"])
+
+datasets = [
+    make_moons(300, noise=0.05, random_state=0)[0],
+    make_circles(300, factor=0.45, noise=0.05, random_state=0)[0],
+]
+fig, axes = plt.subplots(2, 2, figsize=(6.4, 5.6))
+fig.patch.set_alpha(0.0)
+for row, X in enumerate(datasets):
+    kmeans = KMeans(2, n_init=10, random_state=0).fit(X)
+    spectral = SpectralClustering(2, affinity="nearest_neighbors", n_neighbors=12, random_state=0).fit_predict(X)
+    for col, labels in enumerate([kmeans.labels_, spectral]):
+        ax = axes[row, col]
+        ax.set_facecolor("none")
+        ax.scatter(X[:, 0], X[:, 1], c=colors[labels], s=9, linewidths=0)
+        if col == 0:
+            ax.scatter(*kmeans.cluster_centers_.T, marker="x", c=ink, s=55, linewidths=2)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_aspect("equal", adjustable="datalim")
+        for spine in ax.spines.values():
+            spine.set_color(muted)
+            spine.set_alpha(0.3)
+axes[0, 0].set_title("$k$-means", color=ink, fontsize=10.5, fontweight="bold")
+axes[0, 1].set_title("Spectral clustering", color=ink, fontsize=10.5, fontweight="bold")
+plt.tight_layout(h_pad=1.2, w_pad=1.2)
+plt.show()
+```
+
+Instead, define a similarity between points and build a graph whose vertices are the $n$ data points, with edge weight $w_{ij}=w_{ji}\ge0$ equal to the similarity of $x_i$ and $x_j$, and $w_{ij}=0$ when there is no edge. We want intra-group edges to have large weights and inter-group edges to have small weights.
 
 - **$\epsilon$-neighborhood graph** (unweighted): $w_{ij}=1$ iff $\|x_i-x_j\|\le\epsilon$.
 - **$k$-nearest-neighbor graph:** connect $x_i$ and $x_j$ if $x_i$ is among the $k$ nearest neighbors of $x_j$ or vice versa. The "or" makes the graph symmetric, since the nearest-neighbor relation is not.
