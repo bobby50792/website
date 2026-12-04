@@ -1,6 +1,6 @@
 ---
 title: "Unsupervised Learning"
-description: "Dimensionality reduction, principal component analysis, locality-sensitive hashing, and metric learning."
+description: "Dimensionality reduction, principal component analysis, locality-sensitive hashing, metric learning, k-means, and spectral clustering."
 page-layout: article
 search: true
 number-offset: [4]
@@ -56,7 +56,7 @@ If $b_0=\sum_i a_i v_i$ in the eigenbasis of $A$, then $A^t b_0=\sum_i a_i\lambd
 
 To find the second principal direction, start from $(I-v_1v_1^\top)b_0$ and run the same iteration. Since $A$ is symmetric, it keeps the iterates orthogonal to $v_1$ in exact arithmetic. Reproject after each multiplication to control rounding error. For later components, project out all directions already found.
 
-## Nearest neighbor
+## Nearest Neighbor
 
 - kNN classification finds the $k$ closest labeled training points and predicts the class with the most votes. This is supervised learning.
 - Nearest neighbor search retrieves the closest data points given a query and a distance metric. Locality-sensitive hashing (LSH) supports approximate search for kNN and other retrieval tasks.
@@ -173,6 +173,206 @@ $$
 :::
 
 - Pick hard (almost-worst) $(x^+,x^-)$; random triplets easily give zero loss and zero gradient.
+
+## Clustering
+
+Clustering groups objects so that objects in the same group are similar to each other. There is no unique answer: the result depends on the loss function.
+
+### $k$-Means
+
+::: {#def-k-means name="$k$-Means Clustering"}
+
+Given $x_1,\ldots,x_n\in\mathbb R^d$, partition them into $k$ sets $S_1,\ldots,S_k$ that minimize the within-cluster sum of squares:
+
+$$
+\min_{S_1,\ldots,S_k}\sum_{i=1}^k\sum_{x\in S_i}\|x-\mu_i\|_2^2,
+\qquad
+\mu_i=\frac{1}{|S_i|}\sum_{x\in S_i}x.
+$$
+
+:::
+
+Finding the optimal partition is NP-hard in general, so in practice we use a heuristic such as Lloyd's algorithm.
+
+#### Lloyd's Algorithm
+
+1. Choose $k$ and pick $k$ initial centers at random, e.g. $k$ distinct data points.
+2. Assign every point to its nearest center.
+3. Recompute each center as the mean of the points assigned to it.
+4. Repeat steps 2 and 3 until the assignment stops changing.
+
+- Terminates: step 2 does not increase the objective, since each point moves to a center at least as close. Step 3 does not increase it either, since the mean minimizes $\sum_{x\in S}\|x-\mu\|_2^2$ over $\mu$. The objective strictly decreases whenever the assignment changes, so no partition repeats, and there are finitely many partitions.
+- Can take $2^{\Omega(n)}$ iterations in the worst case, but is fast in practice.
+- Converges only to a local optimum, where every point is assigned to its nearest center and every center is the mean of its points. A local optimum can be arbitrarily worse than the global one. With $k=2$ and the four corners of a $w\times h$ rectangle, $w\gg h$, pairing the top two and the bottom two corners is stable with cost $w^2$, while pairing the left two and the right two costs only $h^2$.
+- Bad initialization fails even on well-separated Gaussian clusters: if two initial centers land in one Gaussian, two other Gaussians get merged into one cluster.
+
+### Spectral Graph Clustering
+
+The $\ell_p$ distance is not always the right metric. Instead, define a similarity between points and build a graph whose vertices are the $n$ data points, with edge weight $w_{ij}=w_{ji}\ge0$ equal to the similarity of $x_i$ and $x_j$, and $w_{ij}=0$ when there is no edge. We want intra-group edges to have large weights and inter-group edges to have small weights.
+
+- **$\epsilon$-neighborhood graph** (unweighted): $w_{ij}=1$ iff $\|x_i-x_j\|\le\epsilon$.
+- **$k$-nearest-neighbor graph:** connect $x_i$ and $x_j$ if $x_i$ is among the $k$ nearest neighbors of $x_j$ or vice versa. The "or" makes the graph symmetric, since the nearest-neighbor relation is not.
+- **Fully connected graph:** $w_{ij}=s(x_i,x_j)$ for a similarity function $s$, e.g. the Gaussian $s(x_i,x_j)=\exp\bigl(-\|x_i-x_j\|_2^2/(2\sigma^2)\bigr)$.
+
+#### Graph Laplacian
+
+::: {#def-graph-laplacian name="Graph Laplacian"}
+
+Let $A=(w_{ij})\in\mathbb R^{n\times n}$ be the weighted adjacency matrix of an undirected graph with nonnegative weights and no self-loops, and let $D=\operatorname{diag}(d_1,\ldots,d_n)$ with degrees $d_i=\sum_j w_{ij}$. The graph Laplacian is
+
+$$
+L=D-A=\begin{bmatrix}
+d_1 & -w_{12} & \cdots & -w_{1n}\\
+-w_{21} & d_2 & \cdots & -w_{2n}\\
+\vdots & \vdots & \ddots & \vdots\\
+-w_{n1} & -w_{n2} & \cdots & d_n
+\end{bmatrix}.
+$$
+
+:::
+
+- The diagonal is nonnegative and the off-diagonal entries are nonpositive.
+- $L$ is symmetric and positive semidefinite: for every $v\in\mathbb R^n$,
+
+  $$
+  \begin{aligned}
+  v^\top Lv
+  &=\sum_{i=1}^n d_iv_i^2-\sum_{i,j=1}^n w_{ij}v_iv_j \\
+  &=\frac12\Biggl(\sum_{i=1}^n d_iv_i^2-2\sum_{i,j=1}^n w_{ij}v_iv_j+\sum_{j=1}^n d_jv_j^2\Biggr)
+  =\frac12\sum_{i,j=1}^n w_{ij}(v_i-v_j)^2\ge0.
+  \end{aligned}
+  $$
+
+- Order the eigenvalues as $0=\lambda_1\le\lambda_2\le\cdots\le\lambda_n$. The smallest is $0$ because $\sum_j w_{ij}=d_i$ gives $L\mathbf 1=0$.
+
+::: {#thm-laplacian-components name="Laplacian Spectrum and Connected Components"}
+
+Let $G$ be an undirected graph with nonnegative weights and connected components $A_1,\ldots,A_k$. Then the multiplicity of the eigenvalue $0$ of $L$ equals $k$, and its eigenspace is spanned by the indicator vectors $\mathbf 1_{A_1},\ldots,\mathbf 1_{A_k}$.
+
+:::
+
+- Proof sketch: Since $L\succeq0$, $Lv=0$ iff $v^\top Lv=\frac12\sum_{i,j}w_{ij}(v_i-v_j)^2=0$, i.e. $v_i=v_j$ whenever $w_{ij}>0$.
+  - If $G$ is connected, any two vertices are joined by a path of positive-weight edges, so $v$ is constant along it and $v\in\operatorname{span}(\mathbf 1)$.
+  - With $k$ components, sort the vertices by component so that $L=\operatorname{diag}(L_1,\ldots,L_k)$ is block diagonal, where $L_i$ is the Laplacian of the connected component $A_i$. Then $v^\top Lv=\sum_i v_{A_i}^\top L_iv_{A_i}=0$ forces each $v_{A_i}$ to be constant, so $v\in\operatorname{span}(\mathbf 1_{A_1},\ldots,\mathbf 1_{A_k})$.
+
+#### Algorithm
+
+1. Compute the eigenvectors $u_1,\ldots,u_k$ of $L$ for the $k$ smallest eigenvalues (close to $0$, but not necessarily $0$).
+2. Let $U=[u_1,\ldots,u_k]\in\mathbb R^{n\times k}$ and let $y_i\in\mathbb R^k$ be the $i$-th row of $U$.
+3. Run $k$-means on $y_1,\ldots,y_n$ to get clusters $C_1,\ldots,C_k$.
+4. Output $A_j=\{i:y_i\in C_j\}$ for $j=1,\ldots,k$.
+
+- Ideal case: $G$ has exactly $k$ components, and we can take $u_j=\mathbf 1_{A_j}$. With $n=8$ nodes sorted by component and component sizes $4,2,2$,
+
+  $$
+  U=\begin{bmatrix}
+  1&1&1&1&0&0&0&0\\
+  0&0&0&0&1&1&0&0\\
+  0&0&0&0&0&0&1&1
+  \end{bmatrix}^\top.
+  $$
+
+  The rows take only $k$ distinct values $e_1^\top,e_2^\top,e_3^\top$, so $k$-means recovers the components exactly, and $C_1$ is a cluster of 4 nodes. An eigensolver returns some orthonormal basis of this eigenspace instead, i.e. the normalized indicators $\mathbf 1_{A_j}/\sqrt{|A_j|}$ times an orthogonal $k\times k$ matrix. Its rows are still equal within a component and distinct across components.
+- In general, $G$ is connected, so there are no isolated components to read off. The eigenvectors are only close to piecewise constant, which is why $k$-means is needed.
+
+#### Smallest Eigenvalues by Spectral Shift
+
+The power method finds the eigenvalue of largest magnitude. For symmetric positive semidefinite $A$, that is $\lambda_{\max}$. To find $\lambda_{\min}$, apply the power method to
+
+$$
+B=A-\lambda_{\max}I.
+$$
+
+All eigenvalues $\lambda_i-\lambda_{\max}$ of $B$ are nonpositive, so the smallest eigenvalue of $A$ becomes the largest-magnitude (most negative) eigenvalue of $B$ with the same eigenvector. Add $\lambda_{\max}$ to the result to get $\lambda_{\min}$. Any shift $c\ge\lambda_{\max}$ works; for the Laplacian, Gershgorin's theorem gives $\lambda_{\max}\le2\max_i d_i$. Later eigenvectors follow by projecting out the ones already found, as in the PCA power method. For $L$, start orthogonal to $\mathbf 1$, since $u_1=\mathbf 1/\sqrt n$ is known.
+
+### Ratio Cut
+
+Spectral clustering is a relaxation of a graph cut problem. For $S,T\subseteq V$, let $W(S,T)=\sum_{i\in S,\,j\in T}w_{ij}$ and $\bar S=V\setminus S$.
+
+::: {#def-ratio-cut name="Ratio Cut"}
+
+For a partition $A_1,\ldots,A_k$ of $V$,
+
+$$
+\operatorname{cut}(A_1,\ldots,A_k)=\frac12\sum_{i=1}^kW(A_i,\bar A_i),
+\qquad
+\operatorname{RatioCut}(A_1,\ldots,A_k)=\sum_{i=1}^k\frac{W(A_i,\bar A_i)}{|A_i|}.
+$$
+
+:::
+
+- Minimizing $\operatorname{cut}$ has trivial solutions, e.g. $A_2,\ldots,A_k$ each containing a single node.
+- $\operatorname{RatioCut}$ is large when some $|A_i|$ is small, so it favors balanced clusters. Minimizing it is NP-hard.
+
+#### Two Clusters
+
+Assume $G$ is connected, so $\mathbf 1$ spans the eigenspace of $\lambda_1=0$. For $\emptyset\ne A\subsetneq V$, define $v^A\in\mathbb R^n$ by
+
+$$
+v_i^A=\begin{cases}
+\sqrt{|\bar A|/|A|}, & i\in A,\\
+-\sqrt{|A|/|\bar A|}, & i\in\bar A.
+\end{cases}
+$$
+
+Only pairs with one endpoint in $A$ and the other in $\bar A$ contribute to $\frac12\sum_{i,j}w_{ij}(v_i-v_j)^2$, and each such pair appears twice. Using $|A|+|\bar A|=|V|=n$,
+
+$$
+\begin{aligned}
+(v^A)^\top Lv^A
+&=W(A,\bar A)\left(\sqrt{\frac{|\bar A|}{|A|}}+\sqrt{\frac{|A|}{|\bar A|}}\right)^2
+=W(A,\bar A)\left(\frac{|\bar A|}{|A|}+\frac{|A|}{|\bar A|}+2\right)\\
+&=W(A,\bar A)\left(\frac{|A|+|\bar A|}{|A|}+\frac{|A|+|\bar A|}{|\bar A|}\right)
+=n\operatorname{RatioCut}(A,\bar A).
+\end{aligned}
+$$
+
+- Minimizing $\operatorname{RatioCut}(A,\bar A)$ over $A$ is therefore the same as minimizing $(v^A)^\top Lv^A$ over vectors of this special form, which is still NP-hard.
+- Every such vector satisfies $\sum_i v_i^A=\sqrt{|A||\bar A|}-\sqrt{|A||\bar A|}=0$, i.e. $v^A\perp\mathbf 1$, and $\|v^A\|_2^2=|\bar A|+|A|=n$.
+- Relax by letting $v$ be any real vector with these two properties:
+
+  $$
+  \min_{v\in\mathbb R^n}v^\top Lv
+  \quad\text{s.t.}\quad v\perp\mathbf 1,\ \|v\|_2^2=n.
+  $$
+
+  Restricted to the orthogonal complement of $\mathbf 1$, the Rayleigh quotient is minimized by the eigenvector $u_2$ of the second smallest eigenvalue $\lambda_2$, so $v=\sqrt n\,u_2$.
+
+To recover $A$ from $v$, which no longer has the two-valued form of $v^A$:
+
+- Naive: $A=\{i:v_i\ge0\}$.
+- Better: run 2-means on the scalars $v_1,\ldots,v_n\in\mathbb R$, since $0$ may not be the optimal threshold.
+- This is the same as running 2-means on the points $(1,v_1),\ldots,(1,v_n)$, the rows of $[\mathbf 1,v]$, because the constant coordinate does not change distances. Up to scaling, this is the spectral clustering algorithm with $k=2$.
+
+#### $k$ Clusters
+
+For a partition $A_1,\ldots,A_k$, define $H\in\mathbb R^{n\times k}$ by
+
+$$
+h_{ij}=\begin{cases}
+1/\sqrt{|A_j|}, & i\in A_j,\\
+0, & \text{otherwise},
+\end{cases}
+$$
+
+so the columns $h_j=\mathbf 1_{A_j}/\sqrt{|A_j|}$ are orthonormal and $H^\top H=I$. From $v^\top Lv=\frac12\sum_{i,l}w_{il}(v_i-v_l)^2$,
+
+$$
+h_j^\top Lh_j=\frac{W(A_j,\bar A_j)}{|A_j|}=(H^\top LH)_{jj},
+\qquad
+\operatorname{RatioCut}(A_1,\ldots,A_k)=\sum_{j=1}^kh_j^\top Lh_j=\operatorname{tr}(H^\top LH).
+$$
+
+- Minimizing $\operatorname{RatioCut}$ is the same as minimizing $\operatorname{tr}(H^\top LH)$ subject to $H^\top H=I$ and $H$ being defined by some partition $A_1,\ldots,A_k$.
+- Relax by dropping the second constraint:
+
+  $$
+  \min_{H\in\mathbb R^{n\times k}}\operatorname{tr}(H^\top LH)
+  \quad\text{s.t.}\quad H^\top H=I.
+  $$
+
+  By the trace minimization theorem (Ky Fan), the minimum is $\lambda_1+\cdots+\lambda_k$, attained by $H=U$, the eigenvectors of the $k$ smallest eigenvalues, up to an orthogonal transformation.
+- Convert back with $k$-means on the rows of $U$. The discrete $H$ has identical rows within each cluster, so rows that are close should be in the same cluster.
 
 
 <!-- ## Supplementary Notes {.supplementary-notes}
