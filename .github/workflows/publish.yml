@@ -23,18 +23,20 @@ jobs:
       - name: Set up Quarto
         uses: quarto-dev/quarto-actions/setup@v2
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-          cache: pip
+      # Code cells are not run here: their outputs come from _freeze/, which is
+      # updated by rendering locally. So no Python packages are installed.
+      - name: Render site
+        run: quarto render
 
-      - name: Install Python dependencies
-        run: python -m pip install --requirement requirements.txt
+      # Stop before publishing if a cross-reference is unresolved or an
+      # internal link or anchor is broken.
+      - name: Check rendered site
+        run: python3 .github/scripts/check_site.py _site
 
-      - name: Render and Publish
+      - name: Publish
         uses: quarto-dev/quarto-actions/publish@v2
         with:
           target: gh-pages
+          render: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
