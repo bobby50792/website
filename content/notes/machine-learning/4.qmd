@@ -1,6 +1,6 @@
 ---
 title: "Unsupervised Learning"
-description: "Dimensionality reduction, principal component analysis, locality-sensitive hashing, metric learning, k-means, and spectral clustering."
+description: "Dimensionality reduction, principal component analysis, locality-sensitive hashing, metric learning, t-SNE, k-means, and spectral clustering."
 page-layout: article
 search: true
 number-offset: [4]
@@ -173,6 +173,90 @@ $$
 :::
 
 - Pick hard (almost-worst) $(x^+,x^-)$; random triplets easily give zero loss and zero gradient.
+
+## t-SNE
+
+t-SNE (t-distributed stochastic neighbor embedding) maps high-dimensional data $x_1,\ldots,x_n\in\mathbb R^d$ to points $y_i=f(x_i)$ in a low-dimensional space, usually 2D, for visualization. Like NCA (@def-nca), it turns distances into soft neighbor probabilities, but it matches the neighbor distributions of $x$ and $y$ instead of using labels.
+
+### SNE
+
+::: {#def-sne name="Stochastic Neighbor Embedding"}
+
+Define the neighbor distributions $P_i$ of $x_i$ and $Q_i$ of $y_i$ by ($p_{i|i}=q_{i|i}=0$)
+
+$$
+p_{j|i}=\frac{\exp\bigl(-\|x_i-x_j\|_2^2/(2\sigma_i^2)\bigr)}{\sum_{k\ne i}\exp\bigl(-\|x_i-x_k\|_2^2/(2\sigma_i^2)\bigr)},
+\qquad
+q_{j|i}=\frac{\exp\bigl(-\|y_i-y_j\|_2^2\bigr)}{\sum_{k\ne i}\exp\bigl(-\|y_i-y_k\|_2^2\bigr)}.
+$$
+
+SNE chooses the $y_i$ to make $Q_i$ match $P_i$, using the [KL divergence](3.qmd#def-kl-divergence) as the loss:
+
+$$
+L=\sum_i D_{\mathrm{KL}}(P_i\|Q_i)=\sum_i\sum_j p_{j|i}\log\frac{p_{j|i}}{q_{j|i}}.
+$$
+
+:::
+
+#### Choosing $\sigma_i$ by Perplexity
+
+The user picks a **perplexity**, a smooth measure of the effective number of neighbors:
+
+$$
+\operatorname{Perp}(P_i)=2^{H(P_i)},
+\qquad
+H(P_i)=-\sum_j p_{j|i}\log_2 p_{j|i}.
+$$
+
+- If $P_i$ is uniform over $m$ neighbors, then $\operatorname{Perp}(P_i)=m$.
+- $H(P_i)$ increases with $\sigma_i$, so binary search on each $\sigma_i$ matches the chosen perplexity. Points in dense regions get smaller $\sigma_i$.
+- Perplexity is also used in NLP, but with a different meaning.
+
+### Crowding Problem
+
+The number of points within distance $r$ grows like the volume of a ball, $r^d$:
+
+| | 2D | 10D |
+|---|---|---|
+| $r=2$ | $2^2$ | $2^{10}$ |
+| $r=4$ | $4^2$ | $4^{10}$ |
+
+When mapping 10D data to 2D, there are far too many near neighbors to fit around each point while keeping the distances almost unchanged. Visualization only needs the relative ordering of distances, not their exact values, so we shift moderate distances to longer distances in 2D.
+
+### t-SNE
+
+::: {#def-tsne name="t-SNE"}
+
+Symmetrize the input probabilities into a single distribution over pairs:
+
+$$
+p_{ij}=\frac{p_{j|i}+p_{i|j}}{2n},
+\qquad
+\sum_{i,j}p_{ij}=1.
+$$
+
+In the low-dimensional space, use a Student $t$-distribution (one degree of freedom) instead of a Gaussian, with $q_{ii}=0$:
+
+$$
+q_{ij}=\frac{\bigl(1+\|y_i-y_j\|_2^2\bigr)^{-1}}{\sum_{k\ne l}\bigl(1+\|y_k-y_l\|_2^2\bigr)^{-1}},
+\qquad
+\sum_{i,j}q_{ij}=1.
+$$
+
+t-SNE minimizes $D_{\mathrm{KL}}(P\|Q)=\sum_{i\ne j}p_{ij}\log\dfrac{p_{ij}}{q_{ij}}$.
+
+:::
+
+- Working with probabilities avoids the discrete problem of preserving distance ranks directly. A single joint distribution makes the gradient easier and faster to compute:
+
+  $$
+  \frac{\partial L}{\partial y_i}=4\sum_j(p_{ij}-q_{ij})(y_i-y_j)\bigl(1+\|y_i-y_j\|_2^2\bigr)^{-1}.
+  $$
+
+- The Gaussian in high dimensions has light tails, while $(1+\|y_i-y_j\|_2^2)^{-1}$ in low dimensions has heavy tails. To match a moderate $p_{ij}$, the pair must sit farther apart in 2D, so distances are shifted outward and the crowding problem is solved. In 10D, distances 2 and 5 are very different. In 2D, they are close enough.
+- The $1$ keeps $q_{ij}$ bounded when $\|y_i-y_j\|_2$ is small.
+- t-SNE is not limited to 2D. The low-dimensional space can have any dimension, though 2D and 3D are typical for visualization.
+- [How to Use t-SNE Effectively](https://distill.pub/2016/misread-tsne/) on Distill shows interactive examples. Cluster sizes and distances between clusters in a t-SNE plot are not reliable, and the picture can change with perplexity.
 
 ## Clustering
 
