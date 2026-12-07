@@ -1,5 +1,6 @@
 ---
 title: "AC Circuits"
+description: "Ideal circuit elements and Kirchhoff's rules, transients in RC, RL and RLC circuits, phasors and complex impedance, resonance and the quality factor, AC power, Thévenin equivalents and transformers, and ladder networks and filters."
 page-layout: article
 search: true
 number-offset: [8]
@@ -7,3 +8,374 @@ number-offset: [8]
 crossref:
   chapters: true
 ---
+
+Maxwell's equations ([Ch. 7](7.qmd)) describe every circuit exactly, but nobody solves them to design a radio. When a circuit is much smaller than the wavelength $2\pi c/\omega$, the changing fields stay inside a few components, and everything outside them is described by a handful of numbers: the current in each wire and the voltage between each pair of terminals. This chapter builds that circuit theory. It starts with the ideal elements and Kirchhoff's rules, follows what happens just after a switch closes, and then introduces the tool that makes AC circuits as easy as DC ones: complex impedance. Resonance, power, transformers and filters then follow by algebra, and a long chain of filters turns into the transmission line of [Ch. 10](10.qmd).
+
+## Ideal Circuit Elements
+
+::: {#def-pe-8-1 name="Ideal Circuit Elements"}
+
+An **ideal element** is a box with two terminals such that
+
+1. no changing magnetic flux leaks outside the box, so $\oint\mathbf E\cdot\mathrm d\mathbf l=0$ for any path outside it, and the **voltage** $V$ between the terminals is well defined;
+2. no net charge builds up in the box, so the **current** $I$ entering one terminal leaves the other.
+
+The three passive elements, with $V$ the drop from the terminal where $I$ enters to the one where it leaves:
+
+| Element | Relation | Energy |
+|---|---|---|
+| Resistor $R$ | $V=RI$ | dissipates $I^2R$ per unit time |
+| Inductor $L$ | $V=L\,\dfrac{\mathrm dI}{\mathrm dt}$ | stores $\frac12LI^2$ in $\mathbf B$ |
+| Capacitor $C$ | $V=\dfrac QC$, $I=C\,\dfrac{\mathrm dV}{\mathrm dt}$ | stores $\frac12CV^2$ in $\mathbf E$ |
+
+An ideal **generator** keeps a prescribed voltage $\mathcal E(t)$ between its terminals whatever current flows.
+
+:::
+
+- **Where the inductor's voltage lives.** Inside a zero-resistance coil the electric field in the wire is zero. The voltage $L\,\mathrm dI/\mathrm dt$ is the line integral of $\mathbf E$ along a path **outside** the coil, from one terminal to the other. It is unique only because the changing flux is confined inside the coil ([Thm. 6.2](6.qmd#thm-pe-6-2)).
+- The capacitor's $\mathbf E$ and the inductor's $\mathbf B$ are confined to their boxes, so the connecting wires store no energy and the circuit does not radiate.
+
+::: {#thm-pe-8-1 name="Kirchhoff's Rules"}
+
+In a network of ideal elements connected by ideal wires:
+
+- **Junction rule.** The currents flowing into any node sum to zero: $\sum I_k=0$. Charge cannot pile up in a wire junction.
+- **Loop rule.** The voltages around any closed loop of the network sum to zero: $\sum V_k=0$. The loop runs outside every element, so it encloses no changing flux.
+
+:::
+
+- **When they hold.** All changing flux stays inside inductors, all changing charge stays on capacitors, and the circuit is small compared with $c/\omega$ so that the fields are quasi-static. At 60 Hz the wavelength is $5000$ km and almost any circuit qualifies; at 1 GHz it is $30$ cm, and [Ch. 9](9.qmd) shows what happens when it does not.
+- With these rules, a circuit becomes a set of ordinary differential equations, one unknown current or charge per independent loop.
+
+## Transients
+
+::: {#prp-pe-8-1 name="RC and RL Circuits"}
+
+A battery $\mathcal E$ is switched on at $t=0$.
+
+- **RC.** An uncharged capacitor in series with a resistor charges as
+  $$
+  Q(t)=C\mathcal E\bigl(1-e^{-t/RC}\bigr),
+  \qquad
+  I(t)=\frac{\mathcal E}{R}e^{-t/RC}.
+  $$
+- **RL.** The current in a resistor in series with an inductor builds up as
+  $$
+  I(t)=\frac{\mathcal E}{R}\bigl(1-e^{-t/\tau}\bigr),
+  \qquad
+  \tau=\frac LR.
+  $$
+
+When the battery is removed (and the loop closed), $Q$ or $I$ decays as $e^{-t/RC}$ or $e^{-Rt/L}$. In each case the **time constant** ($RC$ or $L/R$) is the only time scale.
+
+:::
+
+- **Energy bookkeeping for RC.** The battery delivers $Q\mathcal E=C\mathcal E^2$. The capacitor ends with $\frac12C\mathcal E^2$, and the resistor dissipates $\int I^2R\,\mathrm dt=\frac{\mathcal E^2}{R}\cdot\frac{RC}{2}=\frac12C\mathcal E^2$, the same amount for every value of $R$.
+- **Inertia of the elements.** A capacitor resists a sudden change of voltage, an inductor a sudden change of current. Just after switching, an uncharged capacitor acts like a wire and a current-free inductor like a gap; long afterwards, at DC, it is the other way around.
+- **Pitfall.** Opening a switch in an inductive circuit tries to stop the current instantly, so $L\,\mathrm dI/\mathrm dt$ becomes huge: a spark jumps across the switch. Relay coils are protected by a diode that gives the current another path.
+
+::: {#prp-pe-8-2 name="LC and RLC Circuits"}
+
+For a loop of $L$, $R$ and $C$ in series, the loop rule with $I=\dot Q$ gives
+
+$$
+L\ddot Q+R\dot Q+\frac QC=0.
+$$
+
+This is the damped oscillator ([Mechanics Thm. 8.3](../mechanics-and-thermal-physics/8.qmd#thm-pm-8-3)) with $m\to L$, $b\to R$, $k\to1/C$. With
+
+$$
+\omega_0=\frac{1}{\sqrt{LC}},
+\qquad
+\gamma=\frac{R}{2L},
+$$
+
+the charge oscillates as $Q=Q_0e^{-\gamma t}\cos(\omega't+\varphi)$ with $\omega'=\sqrt{\omega_0^2-\gamma^2}$ when $R<2\sqrt{L/C}$; the circuit is critically damped at $R=2\sqrt{L/C}$ and overdamped above it.
+
+:::
+
+| Mechanics | $x$ | $v$ | $m$ | $b$ | $k$ | $F$ | $\frac12mv^2$ | $\frac12kx^2$ |
+|---|---|---|---|---|---|---|---|---|
+| Circuit | $Q$ | $I$ | $L$ | $R$ | $1/C$ | $V$ | $\frac12LI^2$ | $\frac{Q^2}{2C}$ |
+
+- **LC circuit** ($R=0$): the energy moves back and forth between the capacitor's electric field and the inductor's magnetic field, twice per period, with $\frac12LI^2+\frac{Q^2}{2C}$ constant.
+- With $L=1$ mH and $C=1$ nF, $\omega_0=10^6$ rad/s and $f_0=\omega_0/2\pi\approx159$ kHz.
+
+## Phasors and Impedance
+
+In the steady state of a linear circuit driven at angular frequency $\omega$, every voltage and current oscillates at $\omega$ with its own amplitude and phase. Both pieces of information fit in one complex number.
+
+::: {#def-pe-8-2 name="Phasors and Complex Impedance"}
+
+Write each sinusoid as the real part of a complex amplitude, its **phasor**:
+
+$$
+V(t)=\operatorname{Re}\bigl(\hat Ve^{i\omega t}\bigr),
+\qquad
+I(t)=\operatorname{Re}\bigl(\hat Ie^{i\omega t}\bigr).
+$$
+
+Since $\mathrm d/\mathrm dt$ becomes multiplication by $i\omega$, each element gives $\hat V=Z\hat I$ with **impedance**
+
+$$
+Z_R=R,
+\qquad
+Z_L=i\omega L,
+\qquad
+Z_C=\frac{1}{i\omega C}=-\frac{i}{\omega C}.
+$$
+
+In general $Z=R+iX$: the real part is the **resistance**, the imaginary part the **reactance**.
+
+:::
+
+- $|Z|$ is the ratio of the amplitudes and $\arg Z$ the angle by which the voltage **leads** the current: $90^\circ$ for an inductor, $-90^\circ$ for a capacitor, $0$ for a resistor.
+- **Limits.** As $\omega\to0$, $Z_L\to0$ and $|Z_C|\to\infty$: at DC an inductor is a wire and a capacitor a gap. As $\omega\to\infty$ the roles swap, matching the rules for transients.
+- **Conventions.** Engineers write $j$ for $i$. Some physics texts use $e^{-i\omega t}$, which flips the sign of every reactance. These notes, like Feynman, use $e^{i\omega t}$.
+- Taking real parts commutes with adding and with multiplying by real constants, but **not** with multiplying two phasors. Products such as power need care (@prp-pe-8-4).
+
+::: {#prp-pe-8-3 name="Impedances Combine like Resistances"}
+
+Kirchhoff's rules are linear with real coefficients, so they hold for phasors: $\sum\hat I_k=0$ at each node and $\sum\hat V_k=0$ around each loop. Every DC method carries over with $R\to Z$:
+
+$$
+Z_{\text{series}}=Z_1+Z_2,
+\qquad
+\frac{1}{Z_{\text{parallel}}}=\frac{1}{Z_1}+\frac{1}{Z_2},
+\qquad
+\hat V_{\text{out}}=\frac{Z_2}{Z_1+Z_2}\hat V_{\text{in}}.
+$$
+
+:::
+
+::: {.callout-note title="Example: An RC Low-Pass Filter" collapse="true"}
+
+A signal $\hat V_{\text{in}}$ drives $R$ in series with $C$; the output is taken across $C$. The voltage divider gives the **transfer function**
+
+$$
+H(\omega)=\frac{\hat V_{\text{out}}}{\hat V_{\text{in}}}=\frac{1/i\omega C}{R+1/i\omega C}=\frac{1}{1+i\omega RC},
+\qquad
+|H|=\frac{1}{\sqrt{1+(\omega RC)^2}}.
+$$
+
+- Below the **corner frequency** $\omega_c=1/RC$ the signal passes almost unchanged; at $\omega_c$, $|H|=1/\sqrt2$ (half the power, $-3$ dB) and the output lags by $45^\circ$.
+- Far above it, $|H|\approx1/\omega RC$: ten times the frequency gives a tenth of the amplitude ($-20$ dB per decade).
+- Swapping $R$ and $C$ gives a **high-pass** filter, $H=\frac{i\omega RC}{1+i\omega RC}$.
+
+:::
+
+## AC Power
+
+::: {#prp-pe-8-4 name="Average Power"}
+
+The power delivered to an element, averaged over a cycle, is
+
+$$
+\langle P\rangle=\frac12\operatorname{Re}\bigl(\hat V\hat I^*\bigr)=\frac12|\hat I|^2\operatorname{Re}Z=V_{\mathrm{rms}}I_{\mathrm{rms}}\cos\varphi,
+$$
+
+with $V_{\mathrm{rms}}=|\hat V|/\sqrt2$, $I_{\mathrm{rms}}=|\hat I|/\sqrt2$, and $\varphi=\arg Z$. The factor $\cos\varphi$ is the **power factor**.
+
+:::
+
+- **Why.** $\operatorname{Re}(ae^{i\omega t})\operatorname{Re}(be^{i\omega t})=\frac14\bigl(abe^{2i\omega t}+a^*b^*e^{-2i\omega t}+ab^*+a^*b\bigr)$; the first two terms average to zero, leaving $\frac12\operatorname{Re}(ab^*)$.
+- Only resistance absorbs power on average. Inductors and capacitors take energy in one quarter-cycle and give it back in the next.
+- A 110 V outlet means $V_{\mathrm{rms}}=110$ V, a peak of $110\sqrt2\approx156$ V. The rms value is the DC voltage that would heat a resistor at the same rate.
+- **Power factor.** Motors are inductive, so their current lags the voltage. The utility must still supply the full current, and the lines lose $I^2R$ on all of it, so large users add capacitors to bring $\cos\varphi$ close to 1.
+
+::: {#prp-pe-8-5 name="Maximum Power Transfer"}
+
+A source $\hat{\mathcal E}$ with internal impedance $Z_s=R_s+iX_s$ delivers the most average power to a load $Z_L$ when
+
+$$
+Z_L=Z_s^*,
+\qquad
+\langle P\rangle_{\max}=\frac{|\hat{\mathcal E}|^2}{8R_s}.
+$$
+
+:::
+
+- **Why.** $\langle P\rangle=\frac12|\hat{\mathcal E}|^2\dfrac{R_L}{(R_s+R_L)^2+(X_s+X_L)^2}$. Choosing $X_L=-X_s$ removes the second term in the denominator, and then $R_L=R_s$ maximizes $R_L/(R_s+R_L)^2$.
+- At the matched point, half the power is lost inside the source. Matching maximizes the power delivered, not the efficiency: power companies do the opposite and keep $R_L\gg R_s$.
+
+## Resonance
+
+::: {#prp-pe-8-6 name="The Driven Series RLC Circuit"}
+
+A generator $\hat{\mathcal E}$ drives $R$, $L$ and $C$ in series. The impedance and current are
+
+$$
+Z=R+i\left(\omega L-\frac{1}{\omega C}\right),
+\qquad
+|\hat I|=\frac{|\hat{\mathcal E}|}{\sqrt{R^2+\bigl(\omega L-1/\omega C\bigr)^2}},
+\qquad
+\tan\varphi=\frac{\omega L-1/\omega C}{R}.
+$$
+
+At $\omega_0=1/\sqrt{LC}$ the two reactances cancel: $Z=R$, the current is largest, $|\hat{\mathcal E}|/R$, and it is in phase with the generator. Below $\omega_0$ the circuit is capacitive (current leads), above it inductive (current lags).
+
+:::
+
+::: {#def-pe-8-3 name="Quality Factor of an RLC Circuit"}
+
+$$
+Q=\frac{\omega_0L}{R}=\frac{1}{\omega_0RC}=\frac1R\sqrt{\frac LC}.
+$$
+
+Equivalently, at resonance,
+
+$$
+Q=\omega_0\frac{U}{\langle P\rangle}=2\pi\,\frac{\text{energy stored}}{\text{energy lost per cycle}},
+$$
+
+and the average power absorbed falls to half its peak value at two frequencies separated by
+
+$$
+\Delta\omega=\frac R L=\frac{\omega_0}{Q}.
+$$
+
+:::
+
+- **Energy check.** At resonance, with current amplitude $I_0$, the energy in $L$ and $C$ together stays constant at $U=\frac12LI_0^2$ (what leaves the inductor enters the capacitor), and $\langle P\rangle=\frac12RI_0^2$. Then $\omega_0U/\langle P\rangle=\omega_0L/R$.
+- **Notation.** $Q$ here is the quality factor, not a charge; the context always tells which.
+- **Width.** The half-power points satisfy $\omega L-1/\omega C=\pm R$. The positive roots of these two quadratics differ by exactly $R/L$.
+- **Voltage magnification.** At resonance the voltage across $L$ (or across $C$) is $\omega_0L|\hat I|=Q|\hat{\mathcal E}|$. With $Q=100$, a 1 V source puts 100 V across the capacitor. This is how a tuned circuit picks out one radio station from all the others.
+- The response is the driven oscillator ([Mechanics Thm. 8.4](../mechanics-and-thermal-physics/8.qmd#thm-pm-8-4)) with the circuit quantities from the table above. [Ch. 9](9.qmd) uses $Q=\omega_0U/\langle P\rangle$ to define $Q$ for any resonator.
+- **Parallel LC.** For $L$ and $C$ in parallel, $1/Z=i(\omega C-1/\omega L)$ vanishes at $\omega_0$: the impedance is infinite, and a current circulates between $L$ and $C$ while the source supplies none. Such a **tank circuit** blocks one frequency instead of passing it.
+
+## Equivalent Circuits and Transformers
+
+::: {#thm-pe-8-2 name="Thévenin's Theorem"}
+
+Seen from two terminals at one frequency, any linear network of impedances and generators behaves like a single generator $\hat{\mathcal E}_T$ in series with a single impedance $Z_T$:
+
+$$
+\hat V=\hat{\mathcal E}_T-Z_T\hat I.
+$$
+
+- $\hat{\mathcal E}_T$ is the voltage across the open terminals.
+- $Z_T$ is the impedance between the terminals with every internal generator replaced by a short circuit; equivalently, $Z_T=\hat{\mathcal E}_T/\hat I_{\mathrm{sc}}$ with $\hat I_{\mathrm{sc}}$ the current through shorted terminals.
+
+:::
+
+- **Why.** Kirchhoff's rules are linear equations. Eliminating every internal unknown leaves one linear relation between the terminal voltage and the terminal current, and a linear relation has the form above.
+- **Norton's form.** The same network is also a current source $\hat I_{\mathrm{sc}}$ in parallel with $Z_T$.
+- Measuring $\hat{\mathcal E}_T$ and $\hat I_{\mathrm{sc}}$ characterizes a black box completely, as far as anything connected to it can tell.
+
+::: {#prp-pe-8-7 name="The Ideal Transformer"}
+
+Two coils with $N_1$ and $N_2$ turns share one core, with perfect coupling $M=\sqrt{L_1L_2}$ ([Thm. 6.3](6.qmd#thm-pe-6-3)) and $L_1/L_2=(N_1/N_2)^2$. Then
+
+$$
+\frac{\hat V_2}{\hat V_1}=\frac{N_2}{N_1}
+$$
+
+for any load. When the coils' reactances are large compared with the load ($\omega L_2\gg|Z|$),
+
+$$
+\frac{\hat I_2}{\hat I_1}=-\frac{N_1}{N_2},
+\qquad
+Z_{\text{in}}=\left(\frac{N_1}{N_2}\right)^2Z.
+$$
+
+:::
+
+::: {.callout-note title="Derivation: Coupled Coils" collapse="true"}
+
+The two coils obey
+
+$$
+\hat V_1=i\omega L_1\hat I_1+i\omega M\hat I_2,
+\qquad
+\hat V_2=i\omega M\hat I_1+i\omega L_2\hat I_2.
+$$
+
+Multiply the first by $M/L_1$ and use $M^2=L_1L_2$: the result is the second, so $\hat V_2=(M/L_1)\hat V_1=\sqrt{L_2/L_1}\,\hat V_1$.
+
+With a load, $\hat V_2=-Z\hat I_2$. Solving the second equation for $\hat I_2$ and substituting into the first gives
+
+$$
+Z_{\text{in}}=\frac{\hat V_1}{\hat I_1}=\frac{i\omega L_1Z}{Z+i\omega L_2},
+\qquad\text{i.e.}\qquad
+\frac{1}{Z_{\text{in}}}=\frac{1}{i\omega L_1}+\frac{1}{(L_1/L_2)Z}.
+$$
+
+The primary sees its own inductance in parallel with the load scaled by $(N_1/N_2)^2$. For $\omega L_1\to\infty$ only the scaled load remains.
+
+:::
+
+- **Power transmission.** Stepping the voltage up by a factor $n$ steps the current down by $n$, so the $I^2R$ loss in the lines falls by $n^2$. This is why power is distributed as AC at hundreds of kilovolts and stepped down near the user.
+- **Impedance matching.** An 8 Ω loudspeaker on an amplifier that wants 800 Ω needs a 10 : 1 turns ratio (@prp-pe-8-5).
+- A transformer does nothing at DC: no changing current, no changing flux, no induced voltage.
+
+## Ladder Networks and Filters
+
+::: {#prp-pe-8-8 name="The Infinite Ladder"}
+
+A ladder repeats one section forever: a series impedance $z_1$ followed by a shunt impedance $z_2$. Adding one more section in front does not change an infinite ladder, so its input impedance $z_0$ (the **characteristic impedance**) satisfies $z_0=z_1+\frac{z_2z_0}{z_2+z_0}$, i.e.
+
+$$
+z_0=\frac{z_1}{2}+\sqrt{\frac{z_1^2}{4}+z_1z_2},
+$$
+
+taking the root with nonnegative real part. The voltage at successive nodes falls by the same factor at each section:
+
+$$
+\frac{\hat V_{n+1}}{\hat V_n}=\alpha=\frac{z_0-z_1}{z_0}.
+$$
+
+:::
+
+- **Why the ratio.** The current into section $n$ is $\hat V_n/z_0$, and it drops $z_1\hat V_n/z_0$ across the series element.
+- A **finite** ladder terminated by a load $z_0$ behaves exactly like the infinite one: the load looks like the rest of the ladder.
+
+::: {#prp-pe-8-9 name="The LC Ladder as a Low-Pass Filter"}
+
+With series inductors $z_1=i\omega L$ and shunt capacitors $z_2=1/i\omega C$,
+
+$$
+z_0=\frac{i\omega L}{2}+\sqrt{\frac LC-\frac{\omega^2L^2}{4}},
+\qquad
+\omega_c=\frac{2}{\sqrt{LC}}.
+$$
+
+- **Below $\omega_c$** the square root is real, so $z_0$ has a resistive part, and $|\alpha|=1$. The signal passes every section with its amplitude unchanged and a phase lag $\delta$ per section, with $\cos\delta=1-\frac12\omega^2LC$.
+- **Above $\omega_c$** the square root is imaginary, $z_0$ is a pure reactance, and $\alpha$ is real with $|\alpha|<1$. The signal falls geometrically along the ladder and no power flows in.
+
+Swapping the elements ($z_1=1/i\omega C$, $z_2=i\omega L$) gives a high-pass filter with cutoff $\omega_c=\frac{1}{2\sqrt{LC}}$.
+
+:::
+
+- **A resistance made of reactances.** Below cutoff, an infinite ladder of lossless elements has an input impedance with a positive real part: it absorbs power. The energy is not dissipated; it travels down the ladder forever, filling one section after another.
+- **Above cutoff nothing is lost either.** The ladder reflects the power back to the source; its input impedance is purely reactive.
+- **Check of $|\alpha|$.** Below cutoff write $z_0=R_0+iX$ with $X=\omega L/2$. Then $\alpha=\frac{R_0-iX}{R_0+iX}$ has modulus 1, and $\operatorname{Re}\alpha=\frac{R_0^2-X^2}{R_0^2+X^2}=1-\frac12\omega^2LC$ since $R_0^2+X^2=L/C$.
+
+::: {.callout-note title="From the Ladder to the Transmission Line" collapse="true"}
+
+Cut the ladder into ever shorter sections of length $\Delta x$, with $L=L'\Delta x$ and $C=C'\Delta x$ ($L'$, $C'$ per unit length).
+
+- The cutoff $\omega_c=2/\bigl(\sqrt{L'C'}\,\Delta x\bigr)\to\infty$: a continuous line passes every frequency.
+- The phase lag per section becomes $\delta\approx\omega\sqrt{LC}=\omega\sqrt{L'C'}\,\Delta x$, so the wave number is $k=\delta/\Delta x=\omega\sqrt{L'C'}$ and the speed is
+  $$
+  v=\frac{\omega}{k}=\frac{1}{\sqrt{L'C'}}.
+  $$
+- The characteristic impedance tends to $z_0=\sqrt{L'/C'}$, real and independent of frequency.
+
+For a coaxial cable, $L'C'=\mu_0\varepsilon_0$, so the signal travels at $c$. [Ch. 10](10.qmd) derives this directly.
+
+:::
+
+## Supplementary Notes {.supplementary-notes}
+
+### Key Results
+
+- @def-pe-8-1: ideal elements, $V=RI$, $V=L\dot I$, $V=Q/C$; @thm-pe-8-1: $\sum I=0$ at nodes, $\sum V=0$ around loops.
+- @prp-pe-8-1: time constants $RC$ and $L/R$.
+- @prp-pe-8-2: $L\ddot Q+R\dot Q+Q/C=0$, $\omega_0=1/\sqrt{LC}$, $\gamma=R/2L$.
+- @def-pe-8-2: $Z_R=R$, $Z_L=i\omega L$, $Z_C=1/i\omega C$; @prp-pe-8-3: combine like resistances.
+- @prp-pe-8-4: $\langle P\rangle=\frac12\operatorname{Re}(\hat V\hat I^*)=V_{\mathrm{rms}}I_{\mathrm{rms}}\cos\varphi$.
+- @prp-pe-8-6, @def-pe-8-3: series RLC resonance at $\omega_0$; $Q=\omega_0L/R=\omega_0/\Delta\omega$; voltage across $L$ or $C$ is $Q$ times the drive.
+- @prp-pe-8-5: maximum power at $Z_L=Z_s^*$.
+- @thm-pe-8-2: any two-terminal linear network is $\hat{\mathcal E}_T$ in series with $Z_T$.
+- @prp-pe-8-7: $\hat V_2/\hat V_1=N_2/N_1$, $Z_{\text{in}}=(N_1/N_2)^2Z$.
+- @prp-pe-8-8: $z_0=\frac{z_1}{2}+\sqrt{\frac{z_1^2}{4}+z_1z_2}$; @prp-pe-8-9: the LC ladder passes $\omega<2/\sqrt{LC}$ and blocks higher frequencies.
