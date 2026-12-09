@@ -1,0 +1,513 @@
+---
+title: "Animation I"
+description: "An overview of animation and its principles, keyframe interpolation and SLERP, articulated skeletons with forward and inverse kinematics, and rigging, skinning, and blend shapes."
+page-layout: article
+search: true
+number-offset: [11]
+
+crossref:
+  chapters: true
+---
+
+## Animation Overview
+
+**Animation** brings things to life. It extends modeling by representing scene models as functions of time, and it outputs a sequence of images that give a sense of motion when viewed in order. It is a communication tool, so aesthetic issues often dominate technical ones.
+
+Typical frame rates:
+
+| Medium | Frames per Second |
+| :--- | :--- |
+| Film | 24 |
+| Video (in general) | 30 |
+| Virtual reality | 90 |
+
+### History of Animation
+
+| Year | Milestone |
+| :--- | :--- |
+| ~3200 BCE | First known animation: a painted vessel from Shahr-e Sukhteh, Iran, whose successive images show a goat leaping |
+| ~180 CE | Zoetrope (China): pictures inside a spinning cylinder, seen through slits in rapid succession |
+| 1832 | Phenakistoscope (Joseph Plateau): a spinning disc of drawings with radial slits, viewed in a mirror |
+| 1868 | Flip book, patented by John Barnes Linnett as the *kineograph*: the first animation to use a linear sequence of images rather than a circular set |
+| 1877 | Praxinoscope (Charles-Émile Reynaud): replaces the zoetrope's slits with an inner circle of mirrors; an 1889 version projects the images onto a screen |
+| 1878 | Muybridge, "Sallie Gardner": film, first used as a scientific tool, became the critical technology for animation |
+| 1937 | Disney, *Snow White and the Seven Dwarfs*: first hand-drawn feature-length (> 40 min) animation |
+| 1963 | Ivan Sutherland, Sketchpad: first digital-computer-generated animation (light pen, vector display) |
+| 1972 | Catmull and Parke, "Computer Animated Faces" |
+| 1993 | *Jurassic Park*: digital dinosaurs |
+| 1995 | Pixar, *Toy Story*: first CG feature-length film |
+
+### Principles of Animation
+
+The principles of traditional animation (Thomas and Johnston, *The Illusion of Life*, 1981) carry over to 3D computer animation (Lasseter, SIGGRAPH 87):
+
+- Squash and stretch: Distorting an object's shape during an action defines its rigidity and mass. The volume should stay constant. Very important in facial animation.
+- Timing: The spacing of actions defines the weight and size of objects and the personality of characters.
+- Slow in and slow out: Grouping the in-between frames closer to the extreme poses makes motion more expressive or realistic. Mathematically, this is second- and third-order continuity of motion.
+- Anticipation: An action has three parts: the preparation (anticipation), the action, and its termination. Anticipation prepares the audience for the next movement and directs their attention to part of the screen.
+- Follow through and overlapping action: Actions carry past their termination point (follow through), and a second action starts before the first has finished (overlap), so there is no dead time between actions.
+- Staging: Present one idea at a time, clearly, leading the viewer's eye to where the action will occur.
+- Exaggeration: Exaggerating an action makes it more believable and expressive, as stage actors do.
+- Solid drawing and appeal: Solid drawing stresses three-dimensional shapes, accurate anatomy, and a sense of weight, balance, light, and shadow. Appeal is charm, pleasing design, simplicity, and communication; for example, avoid "twins," where both arms or both legs do the same thing.
+
+### CG Humans and the Uncanny Valley
+
+- CG humans are hard: As characters become more realistic, quality matters more and more. Even state-of-the-art animation, geometry, rendering, and simulation can produce disturbing, zombie-like characters, because it is hard to remove enough errors to make humans seem real.
+- CG humanoids are easier: An unrealistic robot is easy to make endearing. Viewers respond well to human-like characters as long as they are not too human, and forgive a lack of realism.
+- Uncanny valley: Affinity for a character drops sharply just short of full realism. Stay on the left side of the valley: aim for "stylized" rather than real, or make characters less human (futuristic humans, military suits, super powers).
+
+### Animation vs. Simulation
+
+| | Animation | Simulation |
+| :--- | :--- | :--- |
+| Role | Active | Passive |
+| Strengths | Controllable, expressive, stylized motion | Automatic generation with little manual work; follows physical laws, so often easier to make realistic |
+| Weaknesses | Hard to make realistic; tedious to specify every detail | Can take excessive computer and wall-clock time |
+
+Animating via simulation ([Ch. 9](9.qmd), [Ch. 10](10.qmd)) describes motion with physics, biomechanics, and other rules, then solves the equations to generate it. If the equations are adequate and can be solved robustly, realistic animation comes out automatically: less human time spent on keyframes, more computation. One still has to set initial and boundary conditions, material parameters, and geometric constraints.
+
+The line between the two can be drawn at different levels. For a character, each level animates the quantity on the left and simulates everything it drives:
+
+| Animate | Simulate |
+| :--- | :--- |
+| Motion of the body | Passive motion of cloth |
+| Motion of bones | Passive deformation of flesh |
+| Signals in the nervous system | Responses of the muscles and passive motion of bones |
+| Brain activity | Signals transferred in the nervous system |
+
+## Keyframe Animation
+
+**Keyframing** animates an object by defining the starting and ending points of smooth transitions, the **key frames**. A sequence of key frames defines the movement the viewer sees:
+
+- Keyframes: Created by the animator (e.g., the lead animator).
+- In-betweens: Created by an assistant, person or computer, so that there are enough frames for the illusion of continuous movement ("**tweening**").
+
+::: {#def-acg-11-1 name="Keyframe Interpolation"}
+
+Treat each frame as a vector of parameter values (positions, angles, …). The frames between key frames are interpolated from the keys $\mathbf p_i$:
+
+$$
+\mathbf p(t)=\sum_i W_i(t)\,\mathbf p_i,
+$$
+
+with weight functions $W_i(t)$, usually applied to each parameter separately.
+
+:::
+
+- Linear interpolation: Usually not good enough, since the velocity jumps at every key. Splines ([Def. 1.2](1.qmd#def-acg-1-2)) give smooth, controllable interpolation.
+- Side effects: Interpolation is not foolproof; it may overshoot or undershoot, so the interpolation method must be chosen carefully.
+- Path vs. motion: A smooth curve through the keys of a bouncing ball is a reasonable path in general, but an unrealistic one for a ball, which should hit the ground at a sharp corner.
+
+### Animation Curves
+
+Artists parameterize spatial positions as functions of time with **animation curves**; in 3D, each of $x$, $y$, $z$ can have its own curve. The artist manipulates key points and sets the tangent directions and lengths at them. Each segment is a cubic Bézier curve ([Def. 1.1](1.qmd#def-acg-1-1)), and matching tangents across a key gives $C^1$ continuity ([Prop. 1.2](1.qmd#prp-acg-1-2)).
+
+### Temporal Parameterization
+
+Space and time are separate choices:
+
+- Spatial curve: Determines the path of the motion.
+- Temporal parameterization: Determines how fast the object moves along that path. The same path can give an implausible motion (a ball moving at constant speed) or a plausible one (a ball that accelerates as it falls).
+
+::: {#def-acg-11-2 name="Arc-Length Temporal Parameterization"}
+
+1. Parameterize the 3D path by arc length $s$ to get $\mathbf p(s)$.
+2. Specify a graph $s(t)$ of arc length versus time.
+3. Plug it in: $\mathbf p(t)=\mathbf p(s(t))$.
+
+Since $\mathbf p(s)$ has unit speed, the object moves at speed $|s'(t)|$. Adjusting $s(t)$ changes how fast the object moves along the path without changing the path.
+
+:::
+
+- Shape of $s(t)$: Concave down means decelerating, concave up means accelerating (a falling ball); flat at both ends gives slow in and slow out.
+- In practice: Arc length rarely has a closed form for spline curves, so $s$ is tabulated at sampled curve parameters and inverted by lookup.
+
+### Rotation Interpolation
+
+Interpolating rotation matrices entry by entry does not give rotations, and interpolating Euler angles ([Def. 2.6](2.qmd#def-acg-2-6)) gives uneven paths and gimbal lock. Instead, interpolate **unit quaternions** ([Prop. 2.3](2.qmd#prp-acg-2-3)), which are points $(s,x,y,z)$ on the unit sphere in 4D. A path between two of them is a curve on that sphere, and the shortest is a great-circle arc.
+
+::: {#def-acg-11-3 name="Spherical Linear Interpolation (SLERP)"}
+
+For unit quaternions $q_0,q_1$ with angle
+
+$$
+\varphi=\arccos(q_0\cdot q_1)\in[0,\pi],
+\qquad
+q_0\cdot q_1=s_0s_1+x_0x_1+y_0y_1+z_0z_1,
+$$
+
+SLERP interpolates along the great circle:
+
+$$
+q(t)=\frac{\sin\bigl((1-t)\varphi\bigr)}{\sin\varphi}\,q_0+\frac{\sin(t\varphi)}{\sin\varphi}\,q_1,
+\qquad
+t\in[0,1].
+$$
+
+:::
+
+- Shortest path: $\varphi\in[0,\pi]$ alone does not guarantee the shortest rotation, because $q$ and $-q$ represent the same rotation. If $q_0\cdot q_1<0$, negate $q_0$ or $q_1$ before applying SLERP.
+- Small angles: By L'Hôpital's rule, $\frac{\sin t\varphi}{\sin\varphi}\to t$ and $\frac{\sin(1-t)\varphi}{\sin\varphi}\to1-t$ as $\varphi\to0$, so SLERP reduces to linear interpolation $q(t)=(1-t)q_0+tq_1$. Implementations switch to it (and renormalize) when $\varphi$ is tiny, to avoid dividing by $\sin\varphi\approx0$.
+- Constant rate: $q(t)$ moves along the arc at constant speed, so the object turns about a fixed axis at a constant rate, through a total angle $2\varphi$ (a unit quaternion's angle on the 4D sphere is half the rotation angle).
+
+## Articulated Characters
+
+### Skeleton and Joints
+
+A **skeleton** is a framework of rigid "bones" connected by articulated **joints**. It serves as an armature, usually invisible, that positions and orients geometry (usually surface triangles).
+
+Joints connect rigid bodies while allowing relative motion between them. A joint has 0–6 degrees of freedom (DoF):
+
+- 0 DoF: Rigidly connects two bodies into a single rigid body.
+- 6 DoF: Constrains nothing; the bodies move entirely independently.
+- In between: Typical joints have 1–5 DoF.
+
+| Joint | Motion | DoF |
+| :--- | :--- | :--- |
+| Hinge | Rotation about one axis (knee) | 1 |
+| Saddle | Back and forth and up and down, no twist (base of the thumb) | 2 |
+| Sliding | Sliding in a plane | 2 |
+| Ball-and-socket | Rotation about all three axes (shoulder) | 3 |
+
+Joint motion is represented by matrices:
+
+- Rotational joints: 1 DoF is a rotation $\operatorname{Rot}(\mathbf n,\theta)$ about axis $\mathbf n$ by angle $\theta$; 2 and 3 DoF multiply sequential rotations about different axes. Like Euler angles, this suffers from gimbal lock, so a rotation about an arbitrary axis (quaternion style) is better.
+- Translational joints: Translate along 1–3 axes with a translation matrix $T(\mathbf v)$.
+- Compound joints: Combine rotational and translational joints.
+
+::: {#def-acg-11-4 name="Joint Parameters"}
+
+- Offset: A fixed translation in the space of the parent body or joint, which acts as the pivot for the joint's movement.
+- Orientation: The joint's local coordinate frame in the space of its parent (a matrix or quaternion). In homogeneous coordinates, offset and orientation form one $4\times4$ matrix.
+- Joint limits: The minimum and maximum of each DoF, which can be enabled or disabled independently. For example, the human elbow bends to about $+150^\circ$ and hyperextends to about $-10^\circ$.
+
+:::
+
+### Hierarchy and State Vector
+
+- Tree: The skeleton is a tree whose nodes are joints and whose edges are bones. Each joint's transformation is defined relative to its parent.
+- Root: The base of the skeleton (typically the backbone or pelvis) has all 6 DoF, so the character can be placed anywhere with any orientation.
+- Other joints: Typically only rotational DoF (knee 1, wrist 2, shoulder 3), although real joints also translate slightly. A full-body skeleton might have 3 translational and 48 rotational DoF.
+- State vector: A pose is one vector $\mathbf q=(x,y,z,\theta,\phi,\sigma,\theta_{\text{thigh}},\phi_{\text{thigh}},\sigma_{\text{thigh}},\theta_{\text{knee}},\dots)$: the root's position and orientation, then each joint's angles.
+
+### Forward Kinematics
+
+::: {#def-acg-11-5 name="Forward Kinematics"}
+
+Given the joint DoFs $\boldsymbol\theta=[\theta_1,\dots,\theta_n]^\top$, compute the end effectors $\mathbf e=[\mathbf e_1,\dots,\mathbf e_m]^\top$ in world space:
+
+$$
+\mathbf e=F(\boldsymbol\theta).
+$$
+
+The world transformation of a joint combines the transformations of all its ancestors. A point $\mathbf p$ in the frame of joint $k$, reached from the root through joints $1,\dots,k$, is at
+
+$$
+\mathbf p_{\text{world}}=T(\mathbf o_1)R_1\,T(\mathbf o_2)R_2\cdots T(\mathbf o_k)R_k\,\mathbf p,
+$$
+
+where $\mathbf o_i$ is joint $i$'s offset and $R_i$ its rotation (fixed orientation and joint angles together).
+
+:::
+
+- Hierarchy: Changing a parent joint moves all of its child bodies and joints; changing a child joint never affects its parents.
+- Reading the product: Read right to left in world space: each factor moves the point relative to the fixed world axes. Read left to right in object space: each factor moves the coordinate frame relative to its current axes, walking down the hierarchy from the root. Both readings give the same result ([Ch. 2](2.qmd)).
+- Animation: The animator specifies the root's motion first, then the poses of the children one layer at a time. A walk cycle is a typical example.
+
+::: {.callout-note collapse="true"}
+
+## Example: A Three-Joint Planar Arm
+
+The joints have offsets and orientations $J_1$: $(0,6)$, $\operatorname{Rot}(-45^\circ)$; $J_2$: $(5,0)$, $\operatorname{Rot}(50^\circ)$; $J_3$: $(4,0)$, $\operatorname{Rot}(30^\circ)$. A point $P$ sits at $(2,0)$ in $J_3$'s frame. Then
+
+$$
+P_{\text{world}}=T(0,6)\,R(-45^\circ)\,T(5,0)\,R(50^\circ)\,T(4,0)\,R(30^\circ)\,P_{\text{local}}.
+$$
+
+Reading left to right:
+
+1. $J_1$ is at $(0,6)$, and bone 1 points at $-45^\circ$.
+2. $J_2=(0,6)+5(\cos45^\circ,-\sin45^\circ)\approx(3.54,2.46)$, and bone 2 points at $-45^\circ+50^\circ=5^\circ$.
+3. $J_3\approx(3.54,2.46)+4(\cos5^\circ,\sin5^\circ)\approx(7.52,2.81)$, and its frame points at $5^\circ+30^\circ=35^\circ$.
+4. $P\approx(7.52,2.81)+2(\cos35^\circ,\sin35^\circ)\approx(9.16,3.96)$.
+
+:::
+
+- Pros: The hierarchy is simple and efficient, and especially suited to motion in open space without constraints, such as flying birds and swimming fish.
+- Cons: Interactions with the environment are hard, such as keeping a foot on the ground or fingers in contact with a cup.
+
+### Inverse Kinematics
+
+::: {#def-acg-11-6 name="Inverse Kinematics"}
+
+Given the end effectors $\mathbf e=[\mathbf e_1,\dots,\mathbf e_m]^\top$ in world space, compute the joint DoFs $\boldsymbol\theta=[\theta_1,\dots,\theta_n]^\top$:
+
+$$
+\boldsymbol\theta=G(\mathbf e),
+$$
+
+where $G$ inverts the forward kinematics map $F$. The animator provides the end-effector positions, and the computer finds joint angles that satisfy the constraints.
+
+:::
+
+::: {#prp-acg-11-1 name="Analytic IK for a Two-Link Arm"}
+
+A planar arm has links of lengths $l_1,l_2$, a shoulder at the origin, the first link at angle $\theta_1$ from the $z$-axis toward $x$, and the elbow bent by $\theta_2$. Its end effector is at
+
+$$
+p_x=l_1\sin\theta_1+l_2\sin(\theta_1+\theta_2),
+\qquad
+p_z=l_1\cos\theta_1+l_2\cos(\theta_1+\theta_2).
+$$
+
+To reach a target $(p_x,p_z)$,
+
+$$
+\begin{aligned}
+\theta_2&=\pm\arccos\frac{p_x^2+p_z^2-l_1^2-l_2^2}{2l_1l_2},\\
+\theta_1&=\operatorname{atan2}\bigl(p_x(l_1+l_2\cos\theta_2)-p_zl_2\sin\theta_2,\;p_z(l_1+l_2\cos\theta_2)+p_xl_2\sin\theta_2\bigr).
+\end{aligned}
+$$
+
+:::
+
+- Why: The law of cosines gives $p_x^2+p_z^2=l_1^2+l_2^2+2l_1l_2\cos\theta_2$. With $A=l_1+l_2\cos\theta_2$ and $B=l_2\sin\theta_2$, the end effector is $p_x=A\sin\theta_1+B\cos\theta_1$, $p_z=A\cos\theta_1-B\sin\theta_1$, which solves to $\sin\theta_1\propto Ap_x-Bp_z$ and $\cos\theta_1\propto Bp_x+Ap_z$.
+- $\tan\theta_1$: The ratio of the two $\operatorname{atan2}$ arguments is $\tan\theta_1$; $\operatorname{atan2}$ also picks the correct quadrant.
+- Two solutions: The two signs of $\theta_2$ are elbow-up and elbow-down poses.
+- No solution: The $\arccos$ argument leaves $[-1,1]$ when the target is farther than $l_1+l_2$ or closer than $|l_1-l_2|$.
+
+#### Why IK Is Hard
+
+- Number of solutions: An IK problem may have one unique solution, infinitely many (underconstrained), or none (overconstrained).
+- Multiple solutions: Solutions may be separated in configuration space (as for the two-link arm) or connected (a continuum, as for a three-link arm reaching a point).
+- No solution: The target may be out of reach.
+- Numerical methods: Most IK problems cannot be solved analytically and need Jacobian iterative methods or optimization-based methods.
+
+#### Jacobian Iterative Method
+
+Linearize the forward kinematics around the current configuration $\boldsymbol\theta_0$:
+
+$$
+\mathbf e-\mathbf e_0\approx J(\boldsymbol\theta-\boldsymbol\theta_0),
+\qquad
+J=\frac{\mathrm dF}{\mathrm d\boldsymbol\theta}.
+$$
+
+$J$ gives the instantaneous change of the end effectors for infinitesimal changes of the angles. Since $F$ is nonlinear, it is valid only near $\boldsymbol\theta_0$, so the method replaces $\mathbf e$ by the target and solves for $\boldsymbol\theta$ in many small steps.
+
+::: {#def-acg-11-7 name="IK Jacobian"}
+
+For $\mathbf e=[\mathbf e_1,\dots,\mathbf e_m]^\top$ and $\boldsymbol\theta=[\theta_1,\dots,\theta_n]^\top$,
+
+$$
+J=\begin{bmatrix}
+\dfrac{\partial F_1}{\partial\theta_1}&\cdots&\dfrac{\partial F_1}{\partial\theta_n}\\
+\vdots&\ddots&\vdots\\
+\dfrac{\partial F_m}{\partial\theta_1}&\cdots&\dfrac{\partial F_m}{\partial\theta_n}
+\end{bmatrix}.
+$$
+
+- Numerically, the column for joint $j$ is a finite difference, with $\mathbf b_j$ the $j$-th unit vector:
+
+  $$
+  J_j\approx\frac{F(\boldsymbol\theta+\mathbf b_j\,\delta\theta_j)-F(\boldsymbol\theta)}{\delta\theta_j}.
+  $$
+
+- Analytically, if joint $j$ is a 1-DoF rotational joint at position $\mathbf p_j$ with unit axis $\mathbf v_j$, the entry for end effector $i$ at position $\mathbf s_i$ is
+
+  $$
+  J_{ij}=\mathbf v_j\times(\mathbf s_i-\mathbf p_j).
+  $$
+
+:::
+
+The analytic column is the velocity of a rigid rotation: turning by $\mathrm d\theta$ about the axis $\mathbf v_j$ through $\mathbf p_j$ moves the point $\mathbf s_i$ by $\mathrm d\theta\,\mathbf v_j\times(\mathbf s_i-\mathbf p_j)$.
+
+```python
+# e_0: current end effectors, e_t: targets, theta_0: current DoFs
+while norm(e_t - e_0) > threshold:
+    J = jacobian(theta_0)          # recompute J at every small step
+    de = e_t - e_0                 # can be scaled down for smaller steps
+    dtheta = solve(J, de)          # J dtheta = de
+    theta_0 += alpha * dtheta      # take a small step
+    e_0 = F(theta_0)               # forward kinematics
+```
+
+::: {#prp-acg-11-2 name="Solving the Linearized IK Step"}
+
+$J$ is not guaranteed to be invertible, and is typically not even square.
+
+- Overdetermined $J$: Multiply both sides by $J^\top$ and solve $J^\top J\,\delta\boldsymbol\theta=J^\top\delta\mathbf e$ for the least-squares solution. It is also the unique solution if one exists.
+- Underdetermined $J$: The pseudo-inverse $J^+$ gives the minimum-norm solution $\delta\boldsymbol\theta=J^+\delta\mathbf e$, and the general solution is
+
+  $$
+  \delta\boldsymbol\theta=J^+\delta\mathbf e+(I-J^+J)\boldsymbol\gamma.
+  $$
+
+:::
+
+- Numerics: Householder QR is more stable than forming $J^\top J$. When $J$ has full row rank, $J^+=J^\top(JJ^\top)^{-1}$.
+- Null space: $I-J^+J$ is the orthogonal projection onto the null space of $J$. For any $\boldsymbol\beta=(I-J^+J)\boldsymbol\gamma$, $J\boldsymbol\beta=0$: $\boldsymbol\beta$ moves only the interior joints and causes no motion of the end effectors.
+- Secondary goals: The null-space term can pursue other goals, such as the most natural joint positions or balance. Think of all the "styles" of walking.
+- Style-based IK (Grochow et al., 2004): Learns a model of poses from motion data and, among the poses that meet the constraints, picks the most likely one in that style.
+
+#### Optimization-Based IK
+
+A general $N$-link IK problem can be solved numerically:
+
+1. Choose an initial configuration.
+2. Define an error metric, e.g., the squared distance between the goal and the current position, $E(\boldsymbol\theta)=\frac12\|F(\boldsymbol\theta)-\mathbf e_t\|^2$.
+3. Compute the gradient of the error as a function of the configuration, $\nabla E=J^\top\bigl(F(\boldsymbol\theta)-\mathbf e_t\bigr)$.
+4. Apply gradient descent, Newton's method, or another optimization procedure.
+
+- Extra terms in $E$ can express joint limits and preferred poses.
+
+#### Pros and Cons of IK
+
+- Pros: Models the poses of characters interacting with other objects, e.g., making fingers exactly touch a cup.
+- Overconstrained: There is no solution when the target is impossible. A solution as close as possible in some sense may still look bad.
+- Underconstrained: It is hard to pick the best solution; the null space matters, and extra constraints or optimized quantities are needed.
+
+## Rigging and Skinning
+
+### Rigging
+
+**Rigging** is a set of higher-level controls on a character that allow rapid and intuitive modification of pose, deformations, expression, etc., like the strings on a puppet.
+
+- Important: A rig captures all meaningful character changes, and it varies from character to character.
+- Expensive: Creating one takes manual effort and requires both artistic and technical training.
+
+### Skinning
+
+**Skinning** (enveloping) wraps the skeleton in a surface representation (triangle mesh, implicit surface), the skin, that conveys the appearance of the character and deforms with the underlying skeleton.
+
+In the joint-angles framework:
+
+- Pieces: Decompose the skin of the whole character into smaller pieces and place each in the object space of a bone. Pieces may overlap: several bones can share the same skin vertices.
+- Bone transforms: For joint parameters $\boldsymbol\theta$, $T_i(\boldsymbol\theta)$ moves bone $i$ from its object space to world space.
+- Skin vertices: As the bones move, $T_i(\boldsymbol\theta)$ places the skin vertices in world space too. Vertices in the object space of several bones need some interpolation or averaging.
+
+#### Rigid Skinning
+
+Each skin vertex is assigned to exactly one bone; for example, the skin of the upper arm belongs to a different bone than the skin of the forearm. A vertex $j$ at $\mathbf v_j$ in the object space of bone $i$ moves to $\mathbf v_j'=T_i\mathbf v_j$. Unwanted discontinuities (cracks) form along the boundaries where neighboring vertices belong to different bones.
+
+#### Skin Space
+
+In **skin space**, the full skin is placed in its rest pose, and each bone $i$ is aligned with it by a rigid transformation $B_i$. A vertex $\mathbf v_j$ in skin space has coordinates $B_i^{-1}\mathbf v_j$ in the object space of bone $i$.
+
+::: {#def-acg-11-8 name="Linear Blend Skinning (LBS)"}
+
+Each vertex $j$ is governed by several bones, with **skinning weights** $w_{ij}$ giving the influence of bone $i$ on vertex $j$:
+
+$$
+\mathbf v_j'=\sum_i w_{ij}\,T_iB_i^{-1}\mathbf v_j=\Bigl(\sum_i w_{ij}\,T_iB_i^{-1}\Bigr)\mathbf v_j,
+\qquad
+w_{ij}\ge0,
+\quad
+\sum_i w_{ij}=1.
+$$
+
+:::
+
+- Rigid skinning: The special case where each vertex has a single weight equal to 1.
+- Linear model: Statistical body models such as SMPL are built on this linear blend.
+
+#### Skinning Weights
+
+Good weights are:
+
+- Convex: $w_{ij}\ge0$ and $\sum_i w_{ij}=1$, to avoid undesired scaling and extrapolation artifacts.
+- Sparse: Nonzero weights should be localized to nearby bones (bending the elbow should not deform the leg). Sparse weights are also fast to evaluate; typically at most four bones influence a vertex.
+- Smooth: To avoid discontinuities, often with a smooth falloff based on the distance to a bone.
+- Independent of mesh resolution: Subdividing the mesh should not require recomputing the weights.
+
+Ways to specify them:
+
+- Manual: Hand-tune the weights for the best look, with painting tools; modifying each vertex individually is intractable for a large mesh.
+- Automatic: Compute the weights of each vertex from a "distance" between vertices and bones. Artists often modify the result for higher visual fidelity.
+- Pinocchio (Baran and Popović, 2007): Automatically rigs and animates 3D characters. It solves a Poisson-type equation for each bone, with appropriate boundary conditions, to obtain smoothly varying weights.
+
+Geodesic voxel binding (Dionne and de Lasa, 2013) computes weights automatically:
+
+1. Voxelize the interior and boundary of the skin mesh in its rest pose.
+2. For each bone, compute the geodesic distance from the bone to the center of each voxel with the fast marching method.
+3. For each skin vertex, interpolate the distance from the surrounding voxels.
+4. Turn the distance into the vertex's weight with a falloff function.
+
+#### Artifacts of Linear Blend Skinning
+
+- Candy wrapper: When joint angles are large or a bone twists, the skin collapses into a "bow tie" or "candy wrapper" shape, and the mesh loses volume.
+- Cause: A linear blend of the matrices of rigid transformations is not, in general, a rigid transformation.
+- Example: Blending the identity with a $180^\circ$ twist about the bone's $x$-axis, half and half, gives $\frac12\bigl(I+\operatorname{diag}(1,-1,-1)\bigr)=\operatorname{diag}(1,0,0)$, which flattens the cross-section onto the axis.
+
+### Dual Quaternion Skinning
+
+::: {#def-acg-11-9 name="Dual Numbers and Dual Quaternions"}
+
+- Dual number: $\hat a=a_0+\epsilon a_\epsilon$ with real $a_0,a_\epsilon$ and $\epsilon^2=0$. Dual numbers can be represented as $2\times2$ matrices,
+
+  $$
+  \epsilon=\begin{pmatrix}0&1\\0&0\end{pmatrix},
+  \qquad
+  aI+b\epsilon=\begin{pmatrix}a&b\\0&a\end{pmatrix},
+  $$
+
+  so sums and products are matrix sums and products.
+- Dual quaternion: $\hat q=q_0+\epsilon q_\epsilon$ with quaternions $q_0,q_\epsilon$ ([Def. 2.8](2.qmd#def-acg-2-8)). If $q_\epsilon=0$, it is the ordinary quaternion $q_0$ and represents a rotation.
+- Translation: $\vec t=(t_x,t_y,t_z)$ is represented by
+
+  $$
+  \hat t=1+\frac\epsilon2\bigl(t_x\mathrm i+t_y\mathrm j+t_z\mathrm k\bigr).
+  $$
+
+- Rigid transformation: Rotation $q_0$ followed by translation $\hat t$ is
+
+  $$
+  \hat tq_0=\Bigl(1+\frac\epsilon2\bigl(t_x\mathrm i+t_y\mathrm j+t_z\mathrm k\bigr)\Bigr)q_0.
+  $$
+
+:::
+
+- Products: $(a_0+\epsilon a_\epsilon)(b_0+\epsilon b_\epsilon)=a_0b_0+\epsilon(a_0b_\epsilon+a_\epsilon b_0)$, because $\epsilon^2=0$. Division, conjugation, and square roots are also defined.
+- Recovering the translation: For $\hat q=q_0+\epsilon q_\epsilon$ with $q_\epsilon=\frac12tq_0$, the translation is the pure quaternion $t=2q_\epsilon q_0^*$.
+- Composition: Rigid transformations compose by multiplying their dual quaternions, as rotations compose by multiplying quaternions.
+
+::: {#def-acg-11-10 name="Dual Quaternion Skinning (DQS)"}
+
+1. Convert each composite transformation $T_iB_i^{-1}$ into a unit dual quaternion $\hat q_i$.
+2. Blend with the weights and normalize:
+
+   $$
+   \hat q_j=\frac{\sum_i w_{ij}\,\hat q_i}{\bigl\|\sum_i w_{ij}\,\hat q_i\bigr\|}.
+   $$
+
+3. Convert $\hat q_j$ back into a transformation matrix $\hat T_j$ and set $\mathbf v_j'=\hat T_j\mathbf v_j$.
+
+:::
+
+- Always rigid: The normalized blend is a unit dual quaternion, so it is guaranteed to represent a rigid transformation. Twisted and bent joints keep their volume instead of collapsing.
+- Signs: $\hat q$ and $-\hat q$ represent the same transformation. As with SLERP, flip the $\hat q_i$ into the same hemisphere (positive dot product of the real parts) before blending.
+- Trade-off: DQS costs about as much as LBS, but strongly bent joints can bulge slightly.
+
+### Blend Shapes
+
+Instead of a skeleton, **blend shapes** interpolate directly between surfaces with the same mesh connectivity, e.g., a collection of modeled facial expressions.
+
+::: {#def-acg-11-11 name="Blend Shapes"}
+
+With a base shape $\mathbf b_0$ (e.g., a neutral face) and target shapes $\mathbf b_k$, the simplest scheme takes a linear combination of vertex positions:
+
+$$
+\mathbf v=\mathbf b_0+\sum_k w_k(\mathbf b_k-\mathbf b_0).
+$$
+
+Splines control the choice of weights $w_k$ over time.
+
+:::
+
+- Faces: Facial expressions come from many muscles rather than a few bones, so blend shapes are the usual choice for them.
+- With skeletons: Blend shapes are often combined with skinning, e.g., corrective shapes that fix LBS artifacts at particular poses, as in SMPL.
+
+<!-- ## Supplementary Notes {.supplementary-notes}
+
+### Key Results -->
