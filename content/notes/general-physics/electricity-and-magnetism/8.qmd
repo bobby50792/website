@@ -1,6 +1,6 @@
 ---
 title: "AC Circuits"
-description: "Ideal circuit elements and Kirchhoff's rules, transients in RC, RL and RLC circuits, phasors and complex impedance, resonance and the quality factor, AC power, Thévenin equivalents and transformers, and ladder networks and filters."
+description: "Lumped elements and where their laws come from, generators and Kirchhoff's rules, transients in RC, RL and RLC circuits, phasors and complex impedance, Thévenin and Norton equivalents, AC power, resonance and the quality factor, transformers, ladder networks and filters, and the transmission line."
 page-layout: article
 search: true
 number-offset: [8]
@@ -9,9 +9,21 @@ crossref:
   chapters: true
 ---
 
-Maxwell's equations ([Ch. 7](7.qmd)) describe every circuit exactly, but nobody solves them to design a radio. When a circuit is much smaller than the wavelength $2\pi c/\omega$, the changing fields stay inside a few components, and everything outside them is described by a handful of numbers: the current in each wire and the voltage between each pair of terminals. This chapter builds that circuit theory. It starts with the ideal elements and Kirchhoff's rules, follows what happens just after a switch closes, and then introduces the tool that makes AC circuits as easy as DC ones: complex impedance. Resonance, power, transformers and filters then follow by algebra, and a long chain of filters turns into the transmission line of [Ch. 10](10.qmd).
+Maxwell's equations ([Ch. 7](7.qmd)) describe every circuit exactly, but nobody solves them to design a radio. When a circuit is much smaller than the wavelength $2\pi c/\omega$, the changing fields stay inside a few components, and everything outside them is described by a handful of numbers: the current in each wire and the voltage between each pair of terminals. This chapter builds that circuit theory. It starts with the ideal elements and Kirchhoff's rules, follows what happens just after a switch closes, and then introduces the tool that makes AC circuits as easy as DC ones: complex impedance. Equivalent circuits, power, resonance, transformers and filters then follow by algebra, and a long chain of filters, cut ever finer, becomes the transmission line.
 
 ## Ideal Circuit Elements
+
+Whether the circuit picture applies depends on how the wavelength $\lambda=c/f$ compares with the size $\ell$ of the parts.
+
+| Frequency | Wavelength | Description |
+|---|---|---|
+| 1 kHz | 300 km | **lumped elements**: $\lambda\gg\ell$ |
+| 1 MHz | 300 m | lumped elements |
+| 1 GHz | 30 cm | **microwaves**: **distributed elements** |
+| 10 GHz | 3 cm | distributed elements |
+
+- **Lumped elements.** When $\lambda\gg\ell$, the fields in each part change in step, and each part can be summarized by one relation between its voltage and its current. This chapter is about that regime.
+- **Distributed elements.** In the microwave band, 300 MHz to 300 GHz (wavelengths from 1 m to 1 mm), the parts are comparable to the wavelength. Inductance and capacitance are then spread along the structure, as in the transmission line at the end of this chapter and the resonators and waveguides of [Ch. 9](9.qmd) and [Ch. 10](10.qmd).
 
 ::: {#def-pe-8-1 name="Ideal Circuit Elements"}
 
@@ -20,7 +32,7 @@ An **ideal element** is a box with two terminals such that
 1. no changing magnetic flux leaks outside the box, so $\oint\mathbf E\cdot\mathrm d\mathbf l=0$ for any path outside it, and the **voltage** $V$ between the terminals is well defined;
 2. no net charge builds up in the box, so the **current** $I$ entering one terminal leaves the other.
 
-The three passive elements, with $V$ the drop from the terminal where $I$ enters to the one where it leaves:
+The three **passive** elements only respond to what is applied to them. With $V$ the drop from the terminal where $I$ enters to the one where it leaves:
 
 | Element | Relation | Energy |
 |---|---|---|
@@ -28,24 +40,37 @@ The three passive elements, with $V$ the drop from the terminal where $I$ enters
 | Inductor $L$ | $V=L\,\dfrac{\mathrm dI}{\mathrm dt}$ | stores $\frac12LI^2$ in $\mathbf B$ |
 | Capacitor $C$ | $V=\dfrac QC$, $I=C\,\dfrac{\mathrm dV}{\mathrm dt}$ | stores $\frac12CV^2$ in $\mathbf E$ |
 
-An ideal **generator** keeps a prescribed voltage $\mathcal E(t)$ between its terminals whatever current flows.
+The **active** elements are the sources that drive the circuit. An ideal **generator** (voltage source) keeps a prescribed voltage $\mathcal E(t)$ between its terminals whatever current flows; an ideal **current source** drives a prescribed current whatever the voltage.
 
 :::
 
-- **Where the inductor's voltage lives.** Inside a zero-resistance coil the electric field in the wire is zero. The voltage $L\,\mathrm dI/\mathrm dt$ is the line integral of $\mathbf E$ along a path **outside** the coil, from one terminal to the other. It is unique only because the changing flux is confined inside the coil ([Thm. 6.2](6.qmd#thm-pe-6-2)).
-- The capacitor's $\mathbf E$ and the inductor's $\mathbf B$ are confined to their boxes, so the connecting wires store no energy and the circuit does not radiate.
+::: {.callout-note title="Derivation: Element Laws from $\oint\mathbf E\cdot\mathrm d\mathbf s$" collapse="true"}
+
+Take the wires to be perfect conductors, so $\mathbf E=0$ inside them. Go around a loop that enters the element at terminal $a$, follows the current through it to terminal $b$, and returns to $a$ through the space outside. The return path contributes $\int_b^a\mathbf E\cdot\mathrm d\mathbf s=-V$.
+
+- **Inductor.** Inside the coil's wire $\mathbf E=0$, so $\oint\mathbf E\cdot\mathrm d\mathbf s=-V$. The loop links the coil's flux $LI$, and Faraday's law ([Thm. 6.2](6.qmd#thm-pe-6-2)) gives $\oint\mathbf E\cdot\mathrm d\mathbf s=-L\,\mathrm dI/\mathrm dt$. Hence $V=L\,\mathrm dI/\mathrm dt$.
+- **Capacitor.** The wires contribute nothing, and the gap between the plates contributes $Q/C$. No flux changes through the loop, so $0=Q/C-V$ and $V=Q/C$.
+- **Resistor.** The resistive material contributes $IR$ and no flux changes, so $V=IR$.
+
+The voltage $V$ is a well-defined property of the element only because the inductor's $\mathbf B$ and the capacitor's $\mathbf E$ stay **confined** inside them. A return path through the outside then encloses no changing flux, whichever route it takes. For the same reason, the connecting wires store no energy and the circuit does not radiate.
+
+:::
+
+- **Generators.** An AC generator turns mechanical work into an EMF in one of two ways ([Thm. 6.1](6.qmd#thm-pe-6-1)). A magnet spinning next to a fixed coil changes the flux through it, and Faraday's law gives a circulating $\mathbf E$. A coil spinning in a fixed magnet sees no changing $\mathbf B$; instead, the force on the conduction electrons must vanish in the moving wire, so $\mathbf E=-\mathbf v\times\mathbf B$ there. Either way, the terminal voltage equals the EMF, and the circuit symbol is the same.
 
 ::: {#thm-pe-8-1 name="Kirchhoff's Rules"}
 
 In a network of ideal elements connected by ideal wires:
 
-- **Junction rule.** The currents flowing into any node sum to zero: $\sum I_k=0$. Charge cannot pile up in a wire junction.
-- **Loop rule.** The voltages around any closed loop of the network sum to zero: $\sum V_k=0$. The loop runs outside every element, so it encloses no changing flux.
+- **Junction rule.** The currents flowing into any node sum to zero: $\sum I_k=0$. This is charge conservation: charge cannot pile up in a wire junction.
+- **Loop rule.** The voltages around any closed loop of the network sum to zero: $\sum V_k=0$. This is Faraday's law: the loop runs outside every element, so it encloses no changing flux.
 
 :::
 
-- **When they hold.** All changing flux stays inside inductors, all changing charge stays on capacitors, and the circuit is small compared with $c/\omega$ so that the fields are quasi-static. At 60 Hz the wavelength is $5000$ km and almost any circuit qualifies; at 1 GHz it is $30$ cm, and [Ch. 9](9.qmd) shows what happens when it does not.
-- With these rules, a circuit becomes a set of ordinary differential equations, one unknown current or charge per independent loop.
+- **When they hold.** All changing flux stays inside inductors, all changing charge stays on capacitors, and the circuit is lumped (small compared with the wavelength) so that the fields are quasi-static. [Ch. 9](9.qmd) shows what happens when it is not.
+- **Enough equations.** Kirchhoff (1845) noted that these two rules determine the currents and voltages in any network whatever. With $n$ nodes and $b$ branches, each carrying its own current, there are $n-1$ independent junction equations (the last is the sum of the others) and $b-n+1$ independent loops: $b$ equations for $b$ unknown currents. A network with 5 nodes and 8 branches, for example, has 4 independent junctions and 4 independent loops.
+- **Signs.** Choose a direction for each branch current before writing the equations; a negative answer means the current flows the other way. Going around a loop, count an element's voltage as a drop when the loop runs along its assumed current, and a generator as a rise $\mathcal E$ when the loop crosses it from its $-$ to its $+$ terminal.
+- With these rules, a circuit becomes a set of ordinary differential equations.
 
 ## Transients
 
@@ -115,7 +140,7 @@ V(t)=\operatorname{Re}\bigl(\hat Ve^{i\omega t}\bigr),
 I(t)=\operatorname{Re}\bigl(\hat Ie^{i\omega t}\bigr).
 $$
 
-Since $\mathrm d/\mathrm dt$ becomes multiplication by $i\omega$, each element gives $\hat V=Z\hat I$ with **impedance**
+For any passive two-terminal element, the ratio $Z(\omega)=\hat V/\hat I$ is its **impedance**. Since $\mathrm d/\mathrm dt$ becomes multiplication by $i\omega$, the ideal elements give
 
 $$
 Z_R=R,
@@ -164,6 +189,26 @@ $$
 
 :::
 
+## Equivalent Circuits
+
+A network made only of impedances, seen from two terminals, is a single impedance $Z_{\text{eff}}$: a generator $\hat{\mathcal E}$ connected to it drives the current $\hat I=\hat{\mathcal E}/Z_{\text{eff}}$. A network that also contains sources reduces to one source and one impedance.
+
+::: {#thm-pe-8-2 name="Thévenin's and Norton's Theorems"}
+
+Seen from two terminals $A$ and $B$ at one frequency, any linear network of impedances and sources behaves like
+
+- **Thévenin:** a single generator $\hat{\mathcal E}_T$ in series with an impedance $Z_T$, so that $\hat V=\hat{\mathcal E}_T-Z_T\hat I$;
+- **Norton:** a single current source $\hat I_N$ in parallel with the same impedance $Z_T$.
+
+Here $\hat{\mathcal E}_T$ is the voltage across the open terminals and $\hat I_N$ the current through the shorted terminals. $Z_T=\hat{\mathcal E}_T/\hat I_N$ is the impedance seen looking into $A$–$B$ with every voltage source replaced by a short circuit and every current source by an open circuit.
+
+:::
+
+- **Why.** Kirchhoff's rules are linear equations. Eliminating every internal unknown leaves one linear relation between the terminal voltage and the terminal current, and a linear relation has the form above.
+- **Why the sources are switched off that way.** A voltage source with $\hat{\mathcal E}=0$ keeps zero voltage whatever the current: a wire. A current source with $\hat I=0$ passes no current whatever the voltage: a gap.
+- **Connecting a load.** A load $Z_n$ across the terminals carries $\hat I_n=\hat{\mathcal E}_T/(Z_T+Z_n)$, with $\hat V_n=Z_n\hat I_n$.
+- Measuring $\hat{\mathcal E}_T$ and $\hat I_N$ characterizes a black box completely, as far as anything connected to it can tell.
+
 ## AC Power
 
 ::: {#prp-pe-8-4 name="Average Power"}
@@ -178,14 +223,18 @@ with $V_{\mathrm{rms}}=|\hat V|/\sqrt2$, $I_{\mathrm{rms}}=|\hat I|/\sqrt2$, and
 
 :::
 
-- **Why.** $\operatorname{Re}(ae^{i\omega t})\operatorname{Re}(be^{i\omega t})=\frac14\bigl(abe^{2i\omega t}+a^*b^*e^{-2i\omega t}+ab^*+a^*b\bigr)$; the first two terms average to zero, leaving $\frac12\operatorname{Re}(ab^*)$.
-- Only resistance absorbs power on average. Inductors and capacitors take energy in one quarter-cycle and give it back in the next.
+- **Why.** Let $Z=R+iX$ carry $I=I_0\cos\omega t$. The voltage across it is $\operatorname{Re}\bigl(ZI_0e^{i\omega t}\bigr)=I_0R\cos\omega t-I_0X\sin\omega t$, so
+  $$
+  \langle P\rangle=I_0^2R\,\langle\cos^2\omega t\rangle-I_0^2X\,\langle\cos\omega t\sin\omega t\rangle=\tfrac12I_0^2R.
+  $$
+  In general, $\operatorname{Re}(ae^{i\omega t})\operatorname{Re}(be^{i\omega t})$ averages to $\frac12\operatorname{Re}(ab^*)$.
+- Only resistance absorbs power on average. Inductors and capacitors take energy in one quarter-cycle and give it back in the next. This is the difference between an LC circuit, which oscillates forever, and an RLC circuit, which is damped (@prp-pe-8-2).
 - A 110 V outlet means $V_{\mathrm{rms}}=110$ V, a peak of $110\sqrt2\approx156$ V. The rms value is the DC voltage that would heat a resistor at the same rate.
 - **Power factor.** Motors are inductive, so their current lags the voltage. The utility must still supply the full current, and the lines lose $I^2R$ on all of it, so large users add capacitors to bring $\cos\varphi$ close to 1.
 
 ::: {#prp-pe-8-5 name="Maximum Power Transfer"}
 
-A source $\hat{\mathcal E}$ with internal impedance $Z_s=R_s+iX_s$ delivers the most average power to a load $Z_L$ when
+A source $\hat{\mathcal E}$ with internal impedance $Z_s=R_s+iX_s$ (any network, by @thm-pe-8-2) delivers the most average power to a load $Z_L$ when
 
 $$
 Z_L=Z_s^*,
@@ -243,24 +292,7 @@ $$
 - The response is the driven oscillator ([Mechanics Thm. 8.4](../mechanics-and-thermal-physics/8.qmd#thm-pm-8-4)) with the circuit quantities from the table above. [Ch. 9](9.qmd) uses $Q=\omega_0U/\langle P\rangle$ to define $Q$ for any resonator.
 - **Parallel LC.** For $L$ and $C$ in parallel, $1/Z=i(\omega C-1/\omega L)$ vanishes at $\omega_0$: the impedance is infinite, and a current circulates between $L$ and $C$ while the source supplies none. Such a **tank circuit** blocks one frequency instead of passing it.
 
-## Equivalent Circuits and Transformers
-
-::: {#thm-pe-8-2 name="Thévenin's Theorem"}
-
-Seen from two terminals at one frequency, any linear network of impedances and generators behaves like a single generator $\hat{\mathcal E}_T$ in series with a single impedance $Z_T$:
-
-$$
-\hat V=\hat{\mathcal E}_T-Z_T\hat I.
-$$
-
-- $\hat{\mathcal E}_T$ is the voltage across the open terminals.
-- $Z_T$ is the impedance between the terminals with every internal generator replaced by a short circuit; equivalently, $Z_T=\hat{\mathcal E}_T/\hat I_{\mathrm{sc}}$ with $\hat I_{\mathrm{sc}}$ the current through shorted terminals.
-
-:::
-
-- **Why.** Kirchhoff's rules are linear equations. Eliminating every internal unknown leaves one linear relation between the terminal voltage and the terminal current, and a linear relation has the form above.
-- **Norton's form.** The same network is also a current source $\hat I_{\mathrm{sc}}$ in parallel with $Z_T$.
-- Measuring $\hat{\mathcal E}_T$ and $\hat I_{\mathrm{sc}}$ characterizes a black box completely, as far as anything connected to it can tell.
+## Transformers
 
 ::: {#prp-pe-8-7 name="The Ideal Transformer"}
 
@@ -336,6 +368,8 @@ With series inductors $z_1=i\omega L$ and shunt capacitors $z_2=1/i\omega C$,
 $$
 z_0=\frac{i\omega L}{2}+\sqrt{\frac LC-\frac{\omega^2L^2}{4}},
 \qquad
+\alpha=\frac{\sqrt{L/C-\omega^2L^2/4}-i\omega L/2}{\sqrt{L/C-\omega^2L^2/4}+i\omega L/2},
+\qquad
 \omega_c=\frac{2}{\sqrt{LC}}.
 $$
 
@@ -349,33 +383,88 @@ Swapping the elements ($z_1=1/i\omega C$, $z_2=i\omega L$) gives a high-pass fil
 - **A resistance made of reactances.** Below cutoff, an infinite ladder of lossless elements has an input impedance with a positive real part: it absorbs power. The energy is not dissipated; it travels down the ladder forever, filling one section after another.
 - **Above cutoff nothing is lost either.** The ladder reflects the power back to the source; its input impedance is purely reactive.
 - **Check of $|\alpha|$.** Below cutoff write $z_0=R_0+iX$ with $X=\omega L/2$. Then $\alpha=\frac{R_0-iX}{R_0+iX}$ has modulus 1, and $\operatorname{Re}\alpha=\frac{R_0^2-X^2}{R_0^2+X^2}=1-\frac12\omega^2LC$ since $R_0^2+X^2=L/C$.
+- **Starting with half an inductor.** Split every inductor into two halves $L/2$ and look into the ladder between the two halves of the first one. That removes $i\omega L/2$ from the input impedance, which becomes $\sqrt{L/C-\omega^2L^2/4}$: a pure resistance below cutoff and a pure reactance above it.
 
-::: {.callout-note title="From the Ladder to the Transmission Line" collapse="true"}
+Other choices of $z_1$ and $z_2$ give other filters.
 
-Cut the ladder into ever shorter sections of length $\Delta x$, with $L=L'\Delta x$ and $C=C'\Delta x$ ($L'$, $C'$ per unit length).
+- **Band-pass filter.** Make each series arm an $L_1$ and $C_1$ in series and each shunt arm an $L_2$ and $C_2$ in parallel, all tuned to one frequency: $L_1C_1=L_2C_2=1/\omega_r^2$. Then $z_1=iX_1$ with $X_1=L_1(\omega^2-\omega_r^2)/\omega$, and $z_1z_2=L_1/C_2$ is a constant, just as $z_1z_2=L/C$ for the low-pass ladder. The square root in $z_0$ is real when $|X_1|<2\sqrt{L_1/C_2}$, so the ladder passes a band $\omega_1<\omega<\omega_2$ around $\omega_r$ with $|\alpha|=1$ and blocks everything outside it.
+- **Resonant filter.** A single tuned circuit (@prp-pe-8-6) also selects frequencies near $\omega_0$, but its response is a peak of width $\omega_0/Q$, with no flat top and gently sloping sides. A band-pass ladder passes a whole band equally and cuts off sharply at its edges.
 
-- The cutoff $\omega_c=2/\bigl(\sqrt{L'C'}\,\Delta x\bigr)\to\infty$: a continuous line passes every frequency.
-- The phase lag per section becomes $\delta\approx\omega\sqrt{LC}=\omega\sqrt{L'C'}\,\Delta x$, so the wave number is $k=\delta/\Delta x=\omega\sqrt{L'C'}$ and the speed is
-  $$
-  v=\frac{\omega}{k}=\frac{1}{\sqrt{L'C'}}.
-  $$
-- The characteristic impedance tends to $z_0=\sqrt{L'/C'}$, real and independent of frequency.
+## The Transmission Line
 
-For a coaxial cable, $L'C'=\mu_0\varepsilon_0$, so the signal travels at $c$. [Ch. 10](10.qmd) derives this directly.
+Two long parallel conductors, such as a pair of wires or a coaxial cable, have inductance $L'$ and capacitance $C'$ per unit length. A piece of length $\Delta x$ is one section of an LC ladder, with $L=L'\Delta x$ in series and $C=C'\Delta x$ across. Cutting the ladder ever finer turns it into a **transmission line**, the simplest distributed element.
+
+::: {#prp-pe-8-10 name="Telegrapher's Equations"}
+
+The voltage $V(x,t)$ between the conductors and the current $I(x,t)$ along them obey
+
+$$
+\frac{\partial V}{\partial x}=-L'\frac{\partial I}{\partial t},
+\qquad
+\frac{\partial I}{\partial x}=-C'\frac{\partial V}{\partial t}.
+$$
+
+Both satisfy the wave equation, so $V,I=f(x-vt)+g(x+vt)$ with speed and wavelength
+
+$$
+v=\frac{1}{\sqrt{L'C'}},
+\qquad
+\lambda=\frac{2\pi}{\omega\sqrt{L'C'}}.
+$$
+
+A wave traveling toward $+x$ has $V=Z_0I$, and one traveling toward $-x$ has $V=-Z_0I$, with **characteristic impedance**
+
+$$
+Z_0=\sqrt{\frac{L'}{C'}}.
+$$
+
+Every frequency propagates: the line has no cutoff.
 
 :::
+
+- **Derivation.** Along a piece of length $\Delta x$, the voltage drops by $L'\Delta x\,\partial_tI$ across its inductance, and the current drops by the charging current $C'\Delta x\,\partial_tV$ of its capacitance. Dividing by $\Delta x$ gives the two equations. Differentiating one and substituting the other gives $\partial_x^2V=L'C'\,\partial_t^2V$, and the same for $I$. For $V=f(x-vt)$, the first equation gives $I=f/(L'v)=V/Z_0$.
+- **The ladder limit.** In @prp-pe-8-9, the cutoff $\omega_c=2/\bigl(\sqrt{L'C'}\,\Delta x\bigr)\to\infty$ as $\Delta x\to0$, and $z_0\to\sqrt{L'/C'}$ because the terms $i\omega L/2$ and $\omega^2L^2/4$ vanish. The phase lag per section, $\delta\approx\omega\sqrt{L'C'}\,\Delta x$, gives the wave number $k=\delta/\Delta x=\omega\sqrt{L'C'}$.
+- **An infinite line looks like a resistor.** A generator connected to it sees the real impedance $Z_0$ and delivers power $V^2/Z_0$, although nothing on the line dissipates: the energy travels away along the line.
+
+::: {.callout-note title="Example: The Coaxial Cable" collapse="true"}
+
+Inner radius $a$, outer radius $b$, empty between the conductors. From [Def. 2.3](2.qmd#def-pe-2-3) and [Ch. 6](6.qmd), per unit length
+
+$$
+C'=\frac{2\pi\varepsilon_0}{\ln(b/a)},
+\qquad
+L'=\frac{\mu_0}{2\pi}\ln\frac ba=\frac{\ln(b/a)}{2\pi\varepsilon_0c^2}
+$$
+
+(at high frequency the skin effect keeps $\mathbf B$ out of the inner conductor, so only the gap counts). Then
+
+$$
+v=\frac{1}{\sqrt{\mu_0\varepsilon_0}}=c,
+\qquad
+Z_0=\frac{\ln(b/a)}{2\pi\varepsilon_0c}\approx(60\ \Omega)\ln\frac ba.
+$$
+
+- **With a dielectric** $\kappa$ between the conductors, $C'$ grows by $\kappa$: $v=c/\sqrt\kappa$ and $Z_0$ falls by $\sqrt\kappa$. The speed does not depend on the geometry at all: for any two-conductor line in a uniform medium, $L'C'=\mu_0\kappa\varepsilon_0$.
+- **Standard values.** Cables are made with $Z_0=50\ \Omega$ (laboratory and radio equipment) or $75\ \Omega$ (television and video). A 50 Ω cable filled with polyethylene ($\kappa=2.25$) has $b/a\approx3.5$, and signals travel at $2c/3$, about 20 cm per nanosecond.
+- **Fields.** Between the conductors, $E=\frac{V}{s\ln(b/a)}$ (radial) and $B=\frac{\mu_0I}{2\pi s}$ (circling), both moving with the wave. The Poynting vector ([Thm. 7.3](7.qmd#thm-pe-7-3)) integrated over the gap gives $\int_a^b\frac{EB}{\mu_0}2\pi s\,\mathrm ds=VI$: the power flows in the space between the conductors, not in the metal.
+
+:::
+
+What happens when a line ends, and how waves are guided when there is only one conductor, is the subject of [Ch. 10](10.qmd).
 
 ## Supplementary Notes {.supplementary-notes}
 
 ### Key Results
 
-- @def-pe-8-1: ideal elements, $V=RI$, $V=L\dot I$, $V=Q/C$; @thm-pe-8-1: $\sum I=0$ at nodes, $\sum V=0$ around loops.
+- Lumped elements when $\lambda=c/f\gg$ the circuit; distributed elements in the microwave band (300 MHz–300 GHz).
+- @def-pe-8-1: ideal elements, $V=RI$, $V=L\dot I$, $V=Q/C$, from $\oint\mathbf E\cdot\mathrm d\mathbf s$ with the fields confined; @thm-pe-8-1: $\sum I=0$ at nodes, $\sum V=0$ around loops.
 - @prp-pe-8-1: time constants $RC$ and $L/R$.
 - @prp-pe-8-2: $L\ddot Q+R\dot Q+Q/C=0$, $\omega_0=1/\sqrt{LC}$, $\gamma=R/2L$.
 - @def-pe-8-2: $Z_R=R$, $Z_L=i\omega L$, $Z_C=1/i\omega C$; @prp-pe-8-3: combine like resistances.
-- @prp-pe-8-4: $\langle P\rangle=\frac12\operatorname{Re}(\hat V\hat I^*)=V_{\mathrm{rms}}I_{\mathrm{rms}}\cos\varphi$.
-- @prp-pe-8-6, @def-pe-8-3: series RLC resonance at $\omega_0$; $Q=\omega_0L/R=\omega_0/\Delta\omega$; voltage across $L$ or $C$ is $Q$ times the drive.
+- @thm-pe-8-2: any two-terminal linear network is $\hat{\mathcal E}_T$ in series with $Z_T$ (Thévenin), or $\hat I_N$ in parallel with $Z_T$ (Norton).
+- @prp-pe-8-4: $\langle P\rangle=\frac12\operatorname{Re}(\hat V\hat I^*)=\frac12I_0^2R=V_{\mathrm{rms}}I_{\mathrm{rms}}\cos\varphi$; reactance stores energy, resistance dissipates it.
 - @prp-pe-8-5: maximum power at $Z_L=Z_s^*$.
-- @thm-pe-8-2: any two-terminal linear network is $\hat{\mathcal E}_T$ in series with $Z_T$.
+- @prp-pe-8-6, @def-pe-8-3: series RLC resonance at $\omega_0$; $Q=\omega_0L/R=\omega_0/\Delta\omega$; voltage across $L$ or $C$ is $Q$ times the drive.
 - @prp-pe-8-7: $\hat V_2/\hat V_1=N_2/N_1$, $Z_{\text{in}}=(N_1/N_2)^2Z$.
-- @prp-pe-8-8: $z_0=\frac{z_1}{2}+\sqrt{\frac{z_1^2}{4}+z_1z_2}$; @prp-pe-8-9: the LC ladder passes $\omega<2/\sqrt{LC}$ and blocks higher frequencies.
+- @prp-pe-8-8: $z_0=\frac{z_1}{2}+\sqrt{\frac{z_1^2}{4}+z_1z_2}$, $\alpha=(z_0-z_1)/z_0$; @prp-pe-8-9: the LC ladder passes $\omega<2/\sqrt{LC}$ ($|\alpha|=1$) and blocks higher frequencies; swapped elements give a high-pass filter, tuned arms a band-pass filter.
+- @prp-pe-8-10: $\partial_xV=-L'\partial_tI$, $\partial_xI=-C'\partial_tV$; $v=1/\sqrt{L'C'}$, $Z_0=\sqrt{L'/C'}$, no cutoff; coax $Z_0\approx(60\ \Omega)\ln(b/a)$, typically 50 or 75 Ω.
