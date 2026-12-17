@@ -1,7 +1,8 @@
 ---
-title: "Search"
-description: "Heuristic search, motion planning, adversarial game trees, game theory, MCTS, and expected utility."
+title: "Introduction"
+description: "How to specify what an agent can observe, what counts as success and which decisions depend on hidden information."
 page-layout: article
+lightbox: true
 search: true
 toc-depth: 3
 number-offset: [1]
@@ -10,154 +11,88 @@ crossref:
   chapters: true
 ---
 
-## Single-Agent Search
+<!-- Artificial Intelligence, Lecture 1, slides 2–16 -->
+## What Is Intelligence?
 
-### Formulation and Search Strategies
+A delivery robot reaches a closed gate. It can explain in fluent language why the gate is shut, yet fails to take the open path around it. How should we judge its intelligence?
 
-- Search problem: State space $S$, start $s_{\mathrm{start}}$, $\operatorname{Actions}(s)$, successor $\operatorname{Succ}(s,a)$, $\operatorname{Cost}(s,a)$, and goal test $\operatorname{IsEnd}(s)$; find a minimum-cost action plan to a goal.
-- Fringe priority ($g(n)$: backward path cost; $h(n)$: estimated forward cost to goal):
+There are two choices to make. We can study **thought** or observe **behavior**. We can use **human performance** or an ideal of **rationality** as the standard.
 
-| Method | Priority | Optimal? | Note |
-| :--- | :--- | :--- | :--- |
-| UCS | $g(n)$ | Yes ($\text{cost} \ge 0$) | Uniform cost contours ($h=0$) |
-| Greedy | $h(n)$ | No | Forward estimate only |
-| A\* | $f(n) = g(n) + h(n)$ | Yes (admissible / consistent $h$) | Optimal efficiency among exact methods |
+- **Thinking like a human.** A cognitive model might explain which route a person considers first, how long the choice takes and which errors recur.
+- **Acting like a human.** In the Turing test, a judge tries to distinguish a machine from a person through written conversation. Different internal processes can produce indistinguishable answers.
+- **Thinking rationally.** A valid argument guarantees its conclusion whenever its premises hold. From “every locked gate requires a key” and “this gate is locked,” a reasoner can infer that a key is required.
+- **Acting rationally.** A deadline might make an immediate detour preferable to spending another minute checking the lock. The quality of a choice depends on its consequences.
 
-- Goal-test rule: Stop only when a goal is **popped for expansion**, never when first pushed onto the fringe.
+A useful world model lets a machine interpret what it sees, explain how it arose and imagine outcomes of actions it has yet to take.
 
-### A\* Tree Search vs. Graph Search
+<!-- Artificial Intelligence, Lecture 1, slides 17–33 -->
+## Capabilities and Their Limits
 
-::: {#def-ai-1-1 name="Admissible and Consistent Heuristics"}
+**Handwriting recognition** assigns a label to a fixed image. **Logistics planning** must coordinate many decisions because moving one vehicle changes the options for later deliveries. An **assistant** may need to ask a question before it can determine which delivery the user meant.
 
-- Admissible (optimistic): $0 \le h(n) \le h^*(n)$, where $h^*(n)$ is true minimum cost to a goal.
-- Consistent (triangle inequality): $h(n) \le \operatorname{cost}(n \to n') + h(n')$ for every arc $n \to n'$.
+The distinction also matters for evaluation. A Go program can play millions of games under fixed rules and receive an unambiguous result. AlphaGo combined a learned evaluation with search. AlphaGo Zero learned from self-play. For autonomous driving, repeated trials encounter different traffic and hidden hazards. Success in the first setting gives little evidence about performance in the second. AlphaFold illustrates another setting in which the desired output is a predicted molecular structure.
 
-:::
+### How the Methods Developed
 
-- A\* tree-search optimality (blocking proof): Let $A$ be an optimal goal and $B$ a suboptimal goal ($f(A) = g(A) < g(B) = f(B)$ since $h=0$ at goals). Any unexpanded fringe ancestor $n$ of $A$ satisfies
+- **1940s–1950s.** McCulloch and Pitts modeled computation with simple threshold units. Turing proposed a behavioral test in 1950. The 1956 Dartmouth meeting established the name *artificial intelligence*.
+- **1950s–1970s.** Checkers programs and theorem provers showed how search over moves or formal proof steps could solve tightly specified problems. Scaling to language and open environments proved much harder.
+- **1970s–1980s.** Expert systems encoded domain knowledge in rules. Building and maintaining the rules was expensive. Disappointment after the commercial boom contributed to an AI winter.
+- **From the 1990s.** Statistical methods gave uncertainty a central role. The growth of deep learning in the 2010s made it practical to learn increasingly complex representations from data.
 
-  $$
-  f(n) = g(n) + h(n) \le g(A) = f(A) < f(B),
-  $$
+<!-- Artificial Intelligence, Lecture 1, slides 34–43 -->
+## Rational Agents
 
-  so $n$—and eventually $A$—is expanded before $B$.
-- Graph search: Maintain a **closed set** (hash/tree set) of expanded states to avoid exponential repeated-state work.
-- Consistency implies non-decreasing $f$-contours along every arc $n \to n'$:
+A courier must catch a train in ten minutes. One road always takes twelve. Another sometimes takes eight and sometimes twenty. The first road could minimize average travel time and still miss every train.
 
-  $$
-  f(n') = g(n) + \operatorname{cost}(n \to n') + h(n') \ge g(n) + h(n) = f(n),
-  $$
+::: {#def-ai-agent name="Rational Agent"}
 
-  guaranteeing A\* graph search pops every state via an optimal path first.
-- Relaxed-problem heuristics: For any relaxation $P^j$ with $\operatorname{Cost}^j(s,a) \le \operatorname{Cost}(s,a)$ (e.g., tile-overlapping 8-puzzle $\implies$ Manhattan distance), $h(s) = \operatorname{FutureCost}^j(s)$ is automatically consistent:
+An **agent** receives percepts through sensors and acts on the environment through actuators. A **policy** maps the information available at decision time to an action or a distribution over actions.
 
-  $$
-  h(s) \le \operatorname{Cost}^j(s, a) + h\bigl(\operatorname{Succ}(s, a)\bigr) \le \operatorname{Cost}(s, a) + h\bigl(\operatorname{Succ}(s, a)\bigr).
-  $$
-
-  If $h_1, h_2$ are consistent, $h(s) = \max\{h_1(s), h_2(s)\}$ is consistent and dominates both.
-
-### Motion Planning Variants
-
-- Cell decomposition: Partition space into free, obstacle, and mixed cells; search free cells and recursively subdivide mixed cells.
-- Visibility graph: Connect mutually visible polygonal obstacle vertices ($O(n^2)$ edges, built in $O(n^2)$–$O(n^3)$) for exact Euclidean shortest paths.
-- Weighted A\*: Priority $f(s) = g(s) + \varepsilon h(s)$ ($\varepsilon > 1$) yields large speedups with $\varepsilon$-suboptimality ($\operatorname{cost} \le \varepsilon \cdot \operatorname{opt}$).
-- **Hybrid A\***: Searches $(x, y, \theta)$ cells using continuous kinematically feasible primitives $s' = F(s, u)$ (steering + forward/reverse).
-
-![Grid-based cell decomposition discretizing continuous free space around a polygonal obstacle.](images/search-cell-decomp.png){.notes-slide-fig width="74%" fig-align="center"}
-
-## Adversarial Search and Game Theory
-
-### Minimax and Alpha-Beta Pruning
-
-- Turn-based game: States $S$, players $P$, actions $A$, transition $S \times A \to S$, terminal test, and utilities (zero-sum: $u_2 = -u_1$; general-sum: independent payoffs). Solution is a policy $\pi: S \to A$.
-- Minimax (2-player zero-sum): MAX takes $\max_{s'} V(s')$, MIN takes $\min_{s'} V(s')$; $O(b^m)$ time, $O(bm)$ space.
-
-![Minimax game tree for Tic-Tac-Toe alternating MAX (X) and MIN (O) layers down to terminal utilities.](images/search-minimax-tree.png){.notes-slide-fig width="78%" fig-align="center"}
-
-- Alpha-Beta pruning: Track $\alpha$ (best value MAX can guarantee on path) and $\beta$ (best value MIN can guarantee); prune when $v \ge \beta$ at MAX or $v \le \alpha$ at MIN, preserving exact root value:
-
-```python
-def max_value(state, alpha, beta):
-    if is_terminal(state): return utility(state)
-    v = -inf
-    for s in successors(state):
-        v = max(v, min_value(s, alpha, beta))
-        if v >= beta: return v
-        alpha = max(alpha, v)
-    return v
-
-def min_value(state, alpha, beta):
-    if is_terminal(state): return utility(state)
-    v = +inf
-    for s in successors(state):
-        v = min(v, max_value(s, alpha, beta))
-        if v <= alpha: return v
-        beta = min(beta, v)
-    return v
-```
-
-- Move ordering & cutoffs:
-  - Perfect ordering cuts time from $O(b^m)$ to $O(b^{m/2})$ (doubles solvable depth).
-  - Depth-limited minimax: Pair iterative deepening with a linear feature evaluation $\operatorname{Eval}(s) = \sum_{i=1}^n w_i f_i(s)$ at cutoff leaves.
-
-![Alternating MAX and MIN game tree structure traversed by Alpha-Beta pruning.](images/search-alphabeta-tree.png){.notes-slide-fig width="48%" fig-align="center"}
-
-### Normal-Form Games and Nash Equilibrium
-
-- Strategies: Pure strategy picks one action ($p=1$); mixed strategy randomizes over actions. Player $i$'s best response is $\operatorname{BR}_i(s_{-i}) = \arg\max_{s_i} u_i(s_i, s_{-i})$.
-
-::: {#def-ai-1-2 name="Nash Equilibrium"}
-
-Profile $s^* = (s_1^*, \dots, s_N^*)$ is a Nash equilibrium if $s_i^* \in \operatorname{BR}_i(s_{-i}^*)$ for all $i$:
+A **rational agent** selects an action maximizing expected utility given that information. Write $h$ for the percept and action history, $a$ for a feasible action, $o$ for an outcome and $U(o)$ for its value. If $P(o\mid h,a)$ predicts the result of taking $a$, a rational choice satisfies
 
 $$
-\forall\,i,\, s_i: \quad u_i(s_i^*, s_{-i}^*) \ge u_i(s_i, s_{-i}^*).
+a^*(h)\in\arg\max_a\sum_o P(o\mid h,a)\,U(o).
 $$
 
 :::
 
-- Computing NE: Check mutual best-response cells, iteratively eliminate strictly dominated strategies, or apply the **indifference principle**—every pure action played with positive probability in a mixed NE yields equal expected payoff (e.g., unique $(\frac13,\frac13,\frac13)$ in Rock–Paper–Scissors).
+For the train, assign utility one to arriving on time and zero otherwise. The sum becomes the probability of success. A failed shortcut can still have been a rational choice given the information at departure.
 
-::: {#thm-ai-1-1 name="Nash Existence & von Neumann Minimax"}
+### Specifying the Task
 
-1. Nash (1950): Every finite game (finitely many players and actions) admits at least one pure or mixed Nash equilibrium.
-2. von Neumann: In any finite two-player zero-sum game, $\max_{\sigma_1}\min_{\sigma_2} u(\sigma_1,\sigma_2) = \min_{\sigma_2}\max_{\sigma_1} u(\sigma_1,\sigma_2) = v$ (NE coincides with Minimax).
+Use **PEAS** to describe a task. For the courier, the **performance measure** rewards timely delivery, the **environment** contains roads and other travelers, **actuators** control steering and speed, and **sensors** include a camera and clock. A game player observes board positions and issues moves through an interface. A voice assistant receives audio and may answer, ask for clarification or act.
 
-:::
+Five independent questions determine what the agent must model.
 
-### Monte Carlo Tree Search (MCTS)
+1. **Fully or partially observable?** A Go board reveals all stones. A camera cannot see behind a closed gate. With hidden state the agent may need memory or a belief over possible states.
+2. **Single agent or multiagent?** In a race for the same parking space, another driver's incentives affect the result.
+3. **Deterministic or stochastic?** A legal Go move has a fixed effect. A robot wheel may slip even when the current state and command are known. An unknown starting position alone is an observation problem.
+4. **Episodic or sequential?** Labeling an independent image ends one task. A turn on a road changes the available turns later.
+5. **Discrete or continuous?** Board moves can be enumerated. A steering angle can vary continuously.
 
-For huge branching factors ($b \approx 361$ in Go), MCTS grows an asymmetric tree online via four phases per iteration:
+Go is fully observable, deterministic, multiagent, sequential and discrete. The opponent's *choice* can remain uncertain even when the effect of each legal move is known.
 
-1. Selection: Traverse from root via tree policy (**UCT**) to an expandable node:
+<!-- Artificial Intelligence, Lecture 1, slides 44–50 -->
+## From Sensing to Control
 
-   $$
-   \operatorname{UCT}_j = \overline{X}_j + 2 C_p \sqrt{\frac{2\ln n}{n_j}} \qquad (n_j = 0 \implies \infty).
-   $$
+Follow the robot from the first camera frame to the next one.
 
-2. Expansion: Add unvisited child node(s).
-3. Simulation: Roll out from the new node to termination using a fast default policy.
-4. Backpropagation: Update visit counts $n_j$ and win rates $\overline{X}_j$ along the visited path.
+1. **Sensing** records pixels, wheel motion and time.
+2. **Representation** converts them to useful features such as a gate edge or an estimated position. Features can be engineered or learned.
+3. **Prediction** classifies the gate as open or closed, regresses travel time, or clusters similar observations without labels.
+4. **Inference** combines a noisy reading with earlier evidence. A dark patch may be a shadow even when the classifier favors a closed gate.
+5. **Planning** compares the consequences of waiting and detouring. Reinforcement learning can improve choices from their eventual rewards.
+6. **Robotics** turns the choice into motor commands. Motion changes the camera view, supplying the next observation.
 
-- Decision & AlphaGo: Select root move via Max (highest $\overline{X}_j$), Robust (highest $n_j$), or Max-Robust child. AlphaGo replaces blind rollouts/uniform priors with policy nets ($p_\sigma, p_\pi, p_\rho$) and a value net $v_\theta$.
+An error at one stage changes what later stages can achieve. If the representation discards the clock, even a perfect route planner using those features cannot distinguish a tight deadline from a relaxed one.
 
-![Four phases of Monte Carlo Tree Search (Selection, Expansion, Evaluation, and Backup) illustrated on Go.](images/search-mcts.png){.notes-slide-fig width="92%" fig-align="center"}
+<!-- Artificial Intelligence, Lecture 1, slides 51–58 -->
+## Which Parts Can Be Learned?
 
-### Expected Utility and Rationality
+[Machine learning](6.qmd) fits predictors from examples or finds structure in unlabeled data. [Deep networks](7.qmd) learn intermediate features. [Convolutions, recurrence and attention](8.qmd) exploit different relationships between input elements.
 
-- Scale invariance: Minimax depends only on ordinal state ranking (invariant to monotonic transforms); expectation requires cardinal utilities (invariant up to positive affine transforms).
-- Rationality axioms on lotteries $L = [p, A;\, 1-p, B]$:
-  - Orderability: $(A \succ B) \lor (B \succ A) \lor (A \sim B)$.
-  - Transitivity: $(A \succ B) \land (B \succ C) \implies (A \succ C)$ (violation creates a "money pump").
-  - Continuity: $A \succ B \succ C \implies \exists\,p \in [0,1]$ with $[p, A;\, 1-p, C] \sim B$.
-  - Substitutability: $A \sim B \implies [p, A;\, 1-p, C] \sim [p, B;\, 1-p, C]$.
-  - Monotonicity: $A \succ B \implies \bigl(p \ge q \iff [p, A;\, 1-p, B] \succeq [q, A;\, 1-q, B]\bigr)$.
+[Search](2.qmd) uses a model to plan. [Markov decision processes](9.qmd) account for random outcomes. [Reinforcement learning](10.qmd) uses experience to improve actions, and [policy gradients](11.qmd) adjust a policy directly. In deep reinforcement learning, a neural network can map observations to actions and learn from the resulting rewards.
 
-::: {.callout-note title="vNM Utility Theorem, Risk Aversion & Allais Paradox" collapse="true"}
+[Logic](3.qmd) specifies what must follow from stated facts. [Probabilistic models](4.qmd) describe degrees of uncertainty, and [inference](5.qmd) updates them as evidence arrives.
 
-- Ramsey / vNM Theorem: Preferences satisfying the five axioms admit a real utility $U$ with $A \succeq B \iff U(A) \ge U(B)$ and $U([p_1, S_1; \dots; p_n, S_n]) = \sum_i p_i U(S_i)$ (**Maximum Expected Utility**). Calibrate $U(A) = p \in [0,1]$ via indifference $A \sim [p, u^+;\, 1-p, u^-]$ between best prize $u^+$ and worst catastrophe $u^-$.
-- Risk aversion: For monetary lottery $L = [p, \$X;\, 1-p, \$Y]$ with $\operatorname{EMV}(L) = pX + (1-p)Y$, concave $U$ gives $U(L) < U(\operatorname{EMV}(L))$ (difference between $\operatorname{EMV}$ and certainty equivalent is the insurance premium).
-- Allais paradox (1953): Humans typically prefer guaranteed $\$3\text{k}$ over $[0.8, \$4\text{k};\, 0.2, \$0]$, yet prefer $[0.2, \$4\text{k};\, 0.8, \$0]$ over $[0.25, \$3\text{k};\, 0.75, \$0]$—implying both $U(\$3\text{k}) > 0.8\,U(\$4\text{k})$ and $0.2\,U(\$4\text{k}) > 0.25\,U(\$3\text{k}) \iff U(\$3\text{k}) < 0.8\,U(\$4\text{k})$ (with $U(\$0)=0$), violating expected utility.
-
-:::
+**General intelligence** raises a transfer question. If a robot learns to navigate one building, can it reuse what it learned when the sensors, layout or purpose change? End-to-end training can replace several hand-designed stages. Deciding which capabilities transfer still requires testing beyond the original task.

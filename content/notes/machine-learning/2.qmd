@@ -1,238 +1,294 @@
 ---
 title: "Generalization"
-description: "The no-free-lunch theorem, finite hypothesis classes, PAC learning, and VC dimension."
+description: "What a training sample can reveal about future error, from no free lunch to finite classes, thresholds and VC dimension."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [2]
 
 crossref:
   chapters: true
 ---
 
-## No Free Lunch Theorem
+## Generalization and No Free Lunch
+
+A scanner accepts a handwritten digit if it is legible. A lookup table can memorize every labeled scan. A cutoff on a blur score can also fit those labels. What can their common training score tell us about the next scan?
+
+The introduction used $N$ examples and a predictor $f$. In this lecture $m$ is the sample size, $h$ is a candidate classifier and $f$ denotes a true labeling rule when one exists.
+
+Let $X$ be the input space and $D$ the joint distribution of an input $x\in X$ and its label $y\in\{0,1\}$. Write $S=((x_i,y_i))_{i=1}^m\sim D^m$ for $m$ independent examples with this distribution. For a classifier $h\colon X\to\{0,1\}$ under zero–one loss,
+$$
+\begin{aligned}
+L_S(h)&=\frac1m\sum_{i=1}^m\mathbf 1\{h(x_i)\ne y_i\}
+&&\text{(empirical risk)},\\
+L_D(h)&=\Pr_{(x,y)\sim D}[h(x)\ne y]
+&&\text{(population risk)}.
+\end{aligned}
+$$
+The **generalization gap** is $L_D(h)-L_S(h)$. For a fixed $h$ independent of $S$, $\mathbb E_S L_S(h)=L_D(h)$. Choosing $h$ after inspecting $S$ can invalidate that argument. An independent test set estimates the risk of the chosen classifier. A generalization theorem asks what the selection process itself guarantees.
+
+### A Limit on Every Learner
 
 ::: {#thm-1 name="No Free Lunch"}
 
-Let $A$ be any learning algorithm for the task of binary classification with respect to the $0$–$1$ loss over a domain $X$. Let $m$ be any number smaller than $|X|/2$, representing a training set size. Then, there exists a distribution $D$ over $X \times \{0,1\}$ such that:
-
-1. There exists a function $f : X \to \{0,1\}$ with $L_D(f) = 0$.
-
-2. With probability of at least $\frac{1}{7}$ over the choice of $S \sim D^m$, we have
-
-   $$
-   L_D(A(S)) \ge \frac{1}{8}
-   $$
-
-   (that is, the training algorithm fails).
+Let $A$ be any binary classification algorithm and $m\ge1$ with $|X|\ge2m$. There exists a distribution $D$ with a perfect labeling rule $f$, so $L_D(f)=0$, for which
+$$
+\Pr_{S\sim D^m}
+\left[L_D(A(S))\ge\tfrac18\right]\ge\tfrac17.
+$$
+For randomized $A$ include its randomness in the probability.
 
 :::
+
+The distribution can depend on the algorithm. The obstruction is that the training labels may contain **no information about unseen inputs**, even when every label is deterministic.
+
+### Proof by Pairing Labelings
+
+1. Pick $C\subseteq X$ with $|C|=2m$. Draw inputs uniformly from $C$. Each of the $2^{2m}$ binary labelings $f$ defines a distribution $D_f$ by setting $y=f(x)$.
+2. Hold the sampled **inputs** fixed. At most $m$ distinct points have appeared. For an unseen $v\in C$, pair every labeling with the one obtained by flipping only $f(v)$. Both yield the same labeled sample. The learner makes the same prediction at $v$ and must be wrong for exactly one member of each pair.
+3. Average over labelings. At least half of the input probability is unseen, and the average error there is $1/2$. Thus the average population error is at least $1/4$. Averaging also over the input samples gives
+   $$
+   \max_f\ \mathbb E_{S\sim D_f^m} L_{D_f}(A(S))
+   \ge \mathbb E_f\mathbb E_{S\sim D_f^m} L_{D_f}(A(S))
+   \ge\tfrac14 .
+   $$
+4. Choose one fixed labeling attaining at least this average. Its risk lies in $[0,1]$, so an expected risk of at least $1/4$ forces risk at least $1/8$ with probability at least $1/7$. The calculation appears in [Extensions](#nfl-constants).
 
 ## Finite Hypothesis Classes
 
-#### Hypothesis Class ($H$)
+A blur cutoff encodes prior knowledge. Once we know a blurry scan is legible, we expect clearer scans to be legible too. This rules out many pairings in the proof.
 
 ::: {#def-hypothesis-class name="Hypothesis Class"}
 
-A hypothesis class $H$ is a set of candidate prediction functions. It can be finite or infinite.
+A **hypothesis class** $H\subseteq\{0,1\}^{X}$ is a collection of candidate prediction rules. A finite list of permitted cutoffs gives a finite class.
 
 :::
-
-#### Empirical Risk Minimization (ERM)
 
 ::: {#def-erm name="Empirical Risk Minimization"}
 
-Pick the hypothesis with the smallest training loss.
-
+An empirical risk minimizer chooses any
 $$
-\mathrm{ERM}_H(S)\in\arg\min_{h\in H}L_S(h).
+h_S\in\arg\min_{h\in H} L_S(h).
 $$
+A rule with $L_S(h)=0$ is **consistent** with the sample.
 
 :::
-
-#### Realizability Assumption
 
 ::: {#def-realizability name="Realizability"}
 
-The realizability assumption holds if some $h^*\in H$ has zero population loss, $L_{D,f}(h^*)=0$.
+For an input distribution $D$ and a deterministic label $f$, write $L_{D,f}(h)=\Pr_{x\sim D}[h(x)\ne f(x)]$. The task is **realizable** by $H$ if some $h^*\in H$ has $L_{D,f}(h^*)=0$. Consequently $L_S(h^*)=0$ almost surely, and every ERM rule is consistent.
 
 :::
 
-Then $L_S(h^*)=0$ almost surely for a sample drawn from $D$ and labeled by $f$.
+When labels are fixed by $f$, the slides use $D$ for the input distribution and $L_{D,f}$ for population risk. When discussing noisy labels, $D$ denotes the joint distribution again. Realizability concerns the population. Fitting a particular finite sample perfectly provides much weaker evidence.
 
-::: {#thm-2 name="ERM for Finite Hypothesis Classes"}
+### How Many Examples Rule Out Bad Fits?
 
-Let $H$ be a finite hypothesis class. Let $\delta\in(0,1)$ and $\epsilon>0$, and let $m$ be an integer that satisfies
+Let $\epsilon\in(0,1)$ be the tolerated population error and $\delta\in(0,1)$ the allowed probability of failure over training samples. Logarithms are natural unless a base is shown.
 
+::: {#thm-2 name="ERM for a Finite Realizable Class"}
+
+For a finite, nonempty $H$ and a realizable distribution, if
 $$
-m\ge\frac{\log(|H|/\delta)}{\epsilon}.
+m\ge \frac{\log(|H|/\delta)}{\epsilon},
 $$
-
-Then, for any labeling function $f$ and any distribution $D$ for which the realizability assumption holds (that is, for some $h\in H$, $L_{D,f}(h)=0$), with probability at least $1-\delta$ over the choice of an i.i.d. sample $S$ of size $m$, every ERM hypothesis $h_S$ satisfies
-
-$$
-L_{D,f}(h_S)\le\epsilon.
-$$
+then with probability at least $1-\delta$, **every** consistent classifier in $H$ has $L_{D,f}(h)\le\epsilon$.
 
 :::
+
+**Proof.** Fix a bad rule $h$ with $L_{D,f}(h)>\epsilon$. Independence makes the probability it survives all $m$ tests at most $(1-\epsilon)^m\le e^{-m\epsilon}$. A union bound gives
+$$
+\Pr[\exists h\in H\colon L_S(h)=0,\ L_{D,f}(h)>\epsilon]
+\le|H|e^{-m\epsilon}.
+$$
+Set the right side to at most $\delta$. The simultaneous event covers the data-dependent choice $h_S$, even if several rules tie.
 
 ## PAC Learning
 
-### Realizable PAC Learning
+**Probably approximately correct** separates two sources of uncertainty. The word *approximately* limits mistakes on future examples. The word *probably* allows an unlucky training sample.
 
 ::: {#def-pac-learning name="PAC Learnability"}
 
-A hypothesis class $H$ is PAC learnable if there exist a function $m_H:(0,1)^2\to\mathbb N$ and a learning algorithm with the following property:
-
-For every $\epsilon,\delta\in(0,1)$, every distribution $D$ over $X$, and every labeling function $f:X\to\{0,1\}$, if the realizability assumption holds with respect to $H,D,f$, then, when running the learning algorithm on
-
+A class $H$ is **PAC learnable** if there exist an algorithm $A$ and a sample budget $m_H(\epsilon,\delta)$ such that, for all $\epsilon,\delta\in(0,1)$, every realizable pair $(D,f)$ and every $m\ge m_H(\epsilon,\delta)$,
 $$
-m\ge m_H(\epsilon,\delta)
-$$
-
-i.i.d. examples generated by $D$ and labeled by $f$, the algorithm returns a hypothesis $h$ such that, with probability at least $1-\delta$ over the choice of the examples,
-
-$$
-L_{D,f}(h)\le\epsilon.
+\Pr_S
+\big[L_{D,f}(A(S))\le\epsilon\big]\ge1-\delta .
 $$
 
 :::
+
+The sample $S$ contains $m$ independent inputs from $D$ with labels given by $f$. One algorithm and one budget must work for every allowed distribution. Finite classes meet this requirement via ERM. The definition leaves the computational cost open.
+
+### Bayes-Optimal Prediction
+
+Two scans can have the same blur score and different labels. We now use the joint distribution $D$ and write $D_X$ for its input marginal. Let $\eta(x)=\Pr_{D}(y=1\mid x)$. Conditional on $x$, predicting 0 incurs error $\eta(x)$ and predicting 1 incurs $1-\eta(x)$. Choosing the smaller at each $x$ gives the **Bayes classifier** and **Bayes risk**
+$$
+f_D(x)=\mathbf 1\{\eta(x)\ge1/2\},\qquad
+L_D(f_D)=\mathbb E_{x\sim D_X}\min\{\eta(x),1-\eta(x)\}.
+$$
+Averaging the pointwise comparison proves $L_D(f_D)\le L_D(h)$ for every classifier $h$. A tie at $\eta(x)=1/2$ permits either prediction. If $L_D(f_D)>0$, even unrestricted prediction from $x$ cannot achieve zero error.
 
 ### Agnostic PAC Learning
 
 ::: {#def-agnostic-pac-learning name="Agnostic PAC Learnability"}
 
-A hypothesis class $H$ is agnostic PAC learnable if there exist a function $m_H:(0,1)^2\to\mathbb N$ and a learning algorithm with the following property:
-
-For every $\epsilon,\delta\in(0,1)$ and every distribution $D$ over $X\times Y$, when running the learning algorithm on $m\ge m_H(\epsilon,\delta)$ i.i.d. examples generated by $D$, the algorithm returns a hypothesis $h$ such that, with probability at least $1-\delta$ over the choice of the $m$ training examples,
-
+Write $L_{H}^*=\inf_{h\in H}L_D(h)$. A class is **agnostic PAC learnable** if an algorithm and distribution-independent budget give, for every joint distribution $D$ and all sufficiently large samples as above,
 $$
-L_D(h)\le\min_{h'\in H}L_D(h')+\epsilon.
+\Pr_{S\sim D^m}
+\big[L_D(A(S))\le L_{H}^*+\epsilon\big]
+\ge1-\delta .
 $$
 
 :::
 
+The benchmark is the best risk available in the class. Under realizability $L_{H}^*=0$, recovering the previous target.
+
 ### Error Decomposition
 
-$$
-L_D(h_S)=\epsilon_{\mathrm{app}}+\epsilon_{\mathrm{est}}.
-$$
-
+For a learned $h_S\in H$,
 $$
 \begin{aligned}
-\epsilon_{\mathrm{app}}
-&=\min_{h\in H}L_D(h),\\
-\epsilon_{\mathrm{est}}
-&=L_D(h_S)-\epsilon_{\mathrm{app}}.
+L_D(h_S)
+&=\underbrace{L_{H}^*}_{\epsilon_{\mathrm{app}}}
+ +\underbrace{L_D(h_S)-L_{H}^*}_{\epsilon_{\mathrm{est}}},\\
+L_{H}^*&=L_D(f_D)+(L_{H}^*-L_D(f_D)).
 \end{aligned}
 $$
+The lecture groups the first two contributions below into **approximation error**.
 
-#### Bayes Decomposition
+- **Bayes risk** $L_D(f_D)$ comes from uncertainty given the features. Keeping more detail from the scan may help.
+- **Class restriction** $L_{H}^*-L_D(f_D)$ measures what the permitted rules miss. A more flexible boundary can reduce this term.
+- **Estimation error** $\epsilon_{\mathrm{est}}$ measures how far the selected rule falls short of the class optimum. More examples can help choose a better rule. Inexact optimization can also contribute here.
 
+Enlarging the class can only decrease or preserve $L_{H}^*$. It may make reliable selection harder.
+
+## Infinite Classes and Thresholds
+
+Allow the cutoff to be any real number. For a blur score $x\in\mathbb R$, take $h_a(x)=\mathbf1\{x<a\}$, where 1 means legible. There are infinitely many cutoffs. Yet on $m$ distinct ordered scores they give just $m+1$ labelings, one for each possible prefix of ones.
+
+### Bracket the True Cutoff
+
+Assume the true cutoff is $a^*$. Let $b_0$ be the largest observed positive score and $b_1$ the smallest observed negative score. Use $-\infty$ or $+\infty$ when that label is missing. Every consistent cutoff $b_S$ satisfies
 $$
-\epsilon_{\mathrm{app}}
-=L_D(\mathrm{BO})+\min_{h\in H}L_D(h)-L_D(\mathrm{BO}).
+b_0<b_S\le b_1.
 $$
+Its error equals the probability mass between $b_S$ and $a^*$. A wide empty interval can cost almost nothing.
 
-### Infinite Hypothesis Classes
+![A sample on each side inside the braces pins down the cutoff to within one region of possible mistakes.](images/02-threshold.png){.notes-slide-fig width="94%" fig-align="center" loading="lazy" fig-alt="The true threshold a star has an interval of probability epsilon on the left back to a zero and on the right up to a one."}
 
-#### Threshold Functions
-
-Let $H$ be the class of threshold functions ($h_a(x) = \mathbf{1}_{\{x<a\}}$). Then $H$ is PAC learnable using the ERM rule, with sample complexity
-
+In the diagram the three marked cutoffs are $a_0<a^*<a_1$. Suppose $[a_0,a^*)$ and $[a^*,a_1)$ each have mass $\epsilon$ under the input marginal $D_X$. If both intervals contain a sample, a consistent cutoff can err only within **one** of them. A particular interval is missed with probability $(1-\epsilon)^m$. Hence
 $$
-m_H(\epsilon,\delta)
-\le
-\frac{\left\lceil\log(2/\delta)\right\rceil}{\epsilon}.
+\Pr[L_D(h_{b_S})>\epsilon]
+\le2(1-\epsilon)^m\le2e^{-m\epsilon}.
 $$
+It suffices to take $m\ge\lceil\log(2/\delta)/\epsilon\rceil$. Here $L_D$ uses the joint distribution obtained by labeling each draw with $h_{a^*}$. The same guarantee holds for discrete scores by the nested-set argument below.
 
 ## VC Dimension
 
 ### Restriction and Shattering
 
-#### Restriction of $H$ to $C$
-
 ::: {#def-hypothesis-restriction name="Restriction of a Hypothesis Class"}
 
-Let $H$ be a class of functions from $X$ to $\{0,1\}$, and let $C=\{c_1,\ldots,c_m\}\subset X$. The restriction of $H$ to $C$ is the set of functions from $C$ to $\{0,1\}$ that can be derived from $H$. That is,
-
+On a finite set $C=\{x_1,\ldots,x_k\}\subseteq X$, the **restriction** is the set of distinct label vectors
 $$
-H_C=\left\{\bigl(h(c_1),\ldots,h(c_m)\bigr):h\in H\right\}.
+H_C=\{(h(x_1),\ldots,h(x_k))\colon h\in H\}.
 $$
-
-Here we represent each function from $C$ to $\{0,1\}$ as a vector in $\{0,1\}^{|C|}$.
 
 :::
-
-#### Shattering
 
 ::: {#def-shattering name="Shattering"}
 
-A hypothesis class $H$ shatters a finite set $C\subset X$ if the restriction of $H$ to $C$ is the set of all functions from $C$ to $\{0,1\}$. That is,
-
-$$
-|H_C|=2^{|C|}.
-$$
+The class **shatters** $C$ if $H_C=\{0,1\}^k$, equivalently $|H_C|=2^k$.
 
 :::
+
+A threshold can label one point either way. For two scores $x_1<x_2$ it realizes $00,10,11$, while $01$ is impossible. The order links the two labels.
 
 ::: {#thm-3 name="Sample Lower Bound from Shattering"}
 
-Let $H$ be a hypothesis class of functions from $X$ to $\{0,1\}$. Let $m$ be a training set size. Assume that there exists a set $C\subset X$ of size $2m$ that is shattered by $H$. Then, for any learning algorithm $A$, there exist a distribution $D$ over $X\times\{0,1\}$ and a predictor $h\in H$ such that $L_D(h)=0$, but with probability at least $\frac17$ over the choice of $S\sim D^m$, we have
-
-$$
-L_D(A(S))\ge\frac18.
-$$
+If $H$ shatters some set of $2m$ points, then for every algorithm trained on $m$ examples, some distribution realizable by $H$ forces population error at least $1/8$ with probability at least $1/7$.
 
 :::
 
-### VC Dimension and Learnability
+**Proof.** Restrict the no-free-lunch construction to the shattered set. Every labeling used in the pairing argument is now realized by a member of $H$.
 
-::: {#def-vc-dimension name="VC Dimension"}
+::: {#def-vc-dimension name="Vapnik–Chervonenkis Dimension"}
 
-The VC dimension of a hypothesis class $H$, denoted $\mathrm{VCdim}(H)$, is the maximal size of a set $C\subset X$ that can be shattered by $H$. If $H$ can shatter sets of arbitrarily large size, we say that $H$ has infinite VC dimension.
+The **VC dimension** $\operatorname{VCdim}(H)$ is the largest size of a finite set shattered by $H$, or $\infty$ if arbitrarily large sets are shattered.
 
 :::
+
+Thresholds have VC dimension 1. For a finite class, shattering $k$ points requires at least $2^k$ hypotheses, so $\operatorname{VCdim}(H)\le\lfloor\log_2|H|\rfloor$.
 
 ::: {#thm-4 name="Infinite VC Dimension"}
 
-Let $H$ be a class of infinite VC dimension. Then $H$ is not PAC learnable.
+If $\operatorname{VCdim}(H)=\infty$, then $H$ is not distribution-free PAC learnable.
 
 :::
 
-### Sample Complexity
+**Proof.** Fix $\epsilon<1/8$ and $\delta<1/7$. Whatever finite budget $m$ is proposed, a shattered set of size $2m$ contradicts the proposed guarantee.
 
-::: {#thm-5 name="Fundamental Theorem of Statistical Learning — Quantitative Version"}
+### The Fundamental Theorem
 
-Let $H$ be a hypothesis class of functions from a domain $X$ to $\{0,1\}$, and let the loss function be the $0$–$1$ loss. Assume that $\mathrm{VCdim}(H)=d<\infty$. Then there are absolute constants $C_1,C_2$ such that:
+::: {#thm-5 name="Fundamental Theorem of Statistical Learning"}
 
-- $H$ is agnostic PAC learnable with sample complexity
+For binary classification with zero–one loss under standard measurability assumptions, finite VC dimension characterizes both realizable and agnostic PAC learnability.
 
-  $$
-  C_1\frac{d+\log(1/\delta)}{\epsilon^2}
-  \le m_H(\epsilon,\delta)
-  \le C_2\frac{d+\log(1/\delta)}{\epsilon^2}.
-  $$
+Let $d=\operatorname{VCdim}(H)$. In each case $m_H$ refers to the corresponding learning setting. For $2\le d<\infty$ and small $\epsilon,\delta$, the lecture gives the following bounds on the least sufficient worst-case sample budgets, with universal constants $C_1,C_2>0$.
 
-- $H$ is PAC learnable with sample complexity
+**Realizable case**
+$$
+C_1\frac{d+\log(1/\delta)}{\epsilon}
+\le m_H(\epsilon,\delta)
+\le C_2\frac{d\log(1/\epsilon)+\log(1/\delta)}{\epsilon}.
+$$
 
-  $$
-  C_1\frac{d+\log(1/\delta)}{\epsilon}
-  \le m_H(\epsilon,\delta)
-  \le C_2\frac{d\log(1/\epsilon)+\log(1/\delta)}{\epsilon}.
-  $$
-
-:::
-
-::: {.callout-note collapse="true"}
-
-## How Do These Learning Guarantees Get Around the No-Free-Lunch Barrier?
-
-These assumptions limit the tasks covered or the
-benchmark promised, making learning guarantees possible without providing a universal learner. Real-world tasks share patterns and structure. The key is to find a balance between model complexity and population loss.
+**Agnostic case**
+$$
+C_1\frac{d+\log(1/\delta)}{\epsilon^2}
+\le m_H(\epsilon,\delta)
+\le C_2\frac{d+\log(1/\delta)}{\epsilon^2}.
+$$
 
 :::
 
-<!-- ## Supplementary Notes {.supplementary-notes}
+An upper bound suffices across the allowed distributions. A lower bound means some distribution can demand that many examples. A particular task may need fewer. The displayed realizable estimates leave a logarithmic gap. The upper bounds also apply to thresholds with $d=1$.
 
-### Key Results -->
+## Extensions
 
+### Where the No-Free-Lunch Constants Come From {#nfl-constants}
+
+Let $Z=L_D(A(S))\in[0,1]$. For any $0<a<1$, splitting at $a$ gives
+$$
+\mathbb EZ\le a\Pr(Z<a)+\Pr(Z\ge a)
+=a+(1-a)\Pr(Z\ge a).
+$$
+With $\mathbb EZ\ge1/4$ and $a=1/8$ this gives $\Pr(Z\ge1/8)\ge(1/4-1/8)/(1-1/8)=1/7$. Other cutoffs give different pairs of constants.
+
+### Agnostic ERM for a Finite Class
+
+With noisy labels, the best rule may make many mistakes. We need a **simultaneous** estimate for all risks. Hoeffding's inequality for bounded independent losses and a union bound give
+$$
+\Pr\!\left[\sup_{h\in H}|L_S(h)-L_D(h)|>\epsilon/2\right]
+\le 2|H| e^{-m\epsilon^2/2}.
+$$
+On the complementary event, for every $h\in H$,
+$$
+L_D(h_S)
+\le L_S(h_S)+\epsilon/2
+\le L_S(h)+\epsilon/2
+\le L_D(h)+\epsilon .
+$$
+Only the middle step uses ERM. Taking the best competitor and setting the failure probability to at most $\delta$ yields the sufficient budget
+$$
+m\ge\frac{2}{\epsilon^2}\log\frac{2|H|}{\delta}.
+$$
+
+### Discrete Scores and Ties
+
+When many scans have an identical score, an interval of mass exactly $\epsilon$ may not exist. Consider only candidate cutoffs below $a^*$ whose error exceeds $\epsilon$. Their disagreement regions $[a,a^*)$ are nested. If this family is nonempty, the intersection has mass at least $\epsilon$ by continuity of probability along a decreasing sequence approaching the inner endpoint. Retain that endpoint exactly when every region contains it.
+
+Any consistent bad cutoff on this side requires the sample to miss the common region. Its probability is at most $(1-\epsilon)^m$. The other side uses $[a^*,a)$ and the same argument. An empty family contributes zero, so the two-sided bound remains valid.
+
+*Figure from Yang Yuan, Machine Learning, Lecture 5, slide 30.*

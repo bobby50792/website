@@ -1,7 +1,8 @@
 ---
-title: "Reinforcement Learning II"
-description: "Active RL, exploration vs. exploitation, Q-learning and SARSA, value function approximation, and DQN with its extensions."
+title: "MDPs and Reinforcement Learning"
+description: "Trace one uncertain step through a Bellman backup, policy improvement and learning from observed returns."
 page-layout: article
+lightbox: true
 search: true
 toc-depth: 3
 number-offset: [9]
@@ -10,160 +11,311 @@ crossref:
   chapters: true
 ---
 
-## Active RL and Exploration
+<!-- Artificial Intelligence 9, slides 3–16 -->
+## Decisions Under Uncertainty
 
-[Passive RL](8.qmd#passive-reinforcement-learning) evaluates a fixed policy $\pi$; **active RL** learns an optimal policy $\pi^*$ while acting in an environment with unknown $(T, R)$.
+Suppose a robot follows the [shortest route](2.qmd) through a maze. Its first command is north, but a slippery surface sends it east. The remaining commands now start from the wrong square. What should the robot compute in advance so it can still reach the goal?
 
-- Exploration vs. exploitation: Acting randomly for a long time wastes payoff before exploiting (and fails with dead-ends); acting purely greedily on current $(\hat{T}, \hat{R})$ stalls in suboptimal local minima. An agent must **explore** when knowledge is weak and **exploit** as estimates improve.
-- **GLIE (*Greedy in the Limit with Infinite Exploration*)**: Every $(s,a)$ is visited infinitely often and $\pi_t \to$ greedy w.r.t. $Q(s,a) = \hat{R}(s) + \gamma \sum_{s'} \hat{T}(s,a,s')V(s')$, guaranteeing convergence in model-based ADP and active TD:
-  - Decaying $\varepsilon_t$-greedy: Random action w.p. $p(t)$ ($p(t) = 1/t$ is GLIE; fixed $\varepsilon \in \{0.01, 0.1\}$ is standard **$\varepsilon$-greedy**) and $\arg\max_a Q(s,a)$ w.p. $1 - p(t)$.
-  - **Boltzmann (softmax) exploration** with annealed temperature $T \downarrow 0$ ($T \gg 1$ explores nearly uniformly; $T \to 0^+$ exploits greedily):
+### Markov Decision Processes
 
-    $$
-    \Pr(a \mid s) = \frac{\exp\bigl(Q(s, a)/T\bigr)}{\sum_{a' \in A} \exp\bigl(Q(s, a')/T\bigr)}.
-    $$
+::: {#def-ai-8-1 name="Markov Decision Process"}
 
-### Optimistic Exploration and $R_{\max}$
+A **Markov decision process** (MDP) describes sequential decisions under uncertainty.
 
-Instead of randomizing actions, inflate under-explored state–action pairs ($N(s,a) \le N_e$) to the best conceivable return $V_{\max} = \dfrac{R_{\max}}{1 - \gamma}$ and act greedily:
+- A **state** $s\in S$ summarizes what matters for predicting the future. An **action** $a\in A(s)$ is an available choice.
+- The **transition model** $T(s,a,s')$ gives the probability of reaching state $s'$ after action $a$ in state $s$.
+- The **reward** gives immediate feedback. The lecture usually assigns a reward $R(s)$ to each state. More generally, it may depend on the action and successor as $R(s,a,s')$.
+- A start state or distribution specifies where an episode begins. A terminal state ends it.
 
-- **Optimistic Value Iteration**:
-
-  $$
-  V^+(s) \leftarrow \max_{a \in A}
-  \begin{cases}
-  V_{\max}, & N(s, a) \le N_e, \\[4pt]
-  \hat{R}(s) + \gamma \sum_{s'} \hat{T}(s, a, s') V^+(s'), & N(s, a) > N_e.
-  \end{cases}
-  $$
-
-::: {#def-ai-9-1 name="Rmax Algorithm (Brafman & Tennenholtz, 2002)"}
-
-Equivalent optimistic-MDP formulation: if $N(s,a) < N_e$, set $\tilde{T}(s,a,s) = 1$ and $\tilde{R}(s) = R_{\max}$ (self-looping nirvana state); once $N(s,a) \ge N_e$ ($N_e$ set via **Chernoff bounds**), switch to empirical $(\hat{T}, \hat{R})$ and solve by standard VI.
-
-- **PAC efficiency**: With high probability, $R_{\max}$ executes at most $\operatorname{poly}\!\bigl(|S|, |A|, \tfrac{1}{1-\gamma}, \tfrac{1}{\epsilon}\bigr)$ actions whose value is more than $\epsilon$ below $V^*$.
+The lecture also writes the same transition probability as $P(s'\mid s,a)=T(s,a,s')$. The **Markov property** says that once the current state and action are known, earlier history gives no additional information about the next state.
 
 :::
 
-- **TD-based active RL**: Replaces full VI sweeps with $O(1)$ updates $V(s) \leftarrow V(s) + \alpha\bigl(R(s) + \gamma V(s') - V(s)\bigr)$ under a GLIE policy, **but still requires storing $\hat{T}$** ($O(|A||S|^2)$ memory) to evaluate $\arg\max_a \sum_{s'}\hat{T}(s,a,s')V(s')$.
+The **observation** is what the agent senses. The **state** is the information it needs to predict outcomes. One game frame can show a ball's position without revealing its velocity. Keeping recent frames may recover the missing direction. If some state remains hidden, the agent can track a [belief distribution](5.qmd#def-ai-4-2).
 
-## Model-Free Control: Q-Learning and SARSA
+**Full observability** means the agent can identify the current state. **Stationarity** means the same transition and reward laws apply over time. For a gate that opens periodically, including the clock phase in the state can make its behavior predictable under a stationary rule.
 
-### Tabular Q-Learning
+The action also determines what a time step means. In Go an action may be one move, with the reward delayed until the game ends. In a driving simulator an action might specify the steering and throttle for a short interval. Reward and discount must use the same time scale.
 
-Learning the optimal action-value function $Q^*(s,a)$ directly ($V^*(s) = \max_{a'} Q^*(s,a')$) eliminates $\hat{T}$ during action selection via $\pi^*(s) = \arg\max_a Q^*(s,a)$:
+### A Stochastic Grid World
+
+The robot's state is its square. It may choose any cardinal direction. Its command succeeds with probability $0.8$ and slips to either perpendicular side with probability $0.1$ each. A blocked move leaves the robot in place.
+
+![The gray cell is a wall. From the start, reaching the diamond along the top row keeps the robot farther from the fire than approaching from below.](images/rl-gridworld-map.png){.notes-slide-fig width="54%" fig-align="center" loading="lazy" fig-alt="A three-row, four-column grid with a wall in the middle row, start at the lower left, a positive exit at the upper right and a negative exit directly below it."}
+
+![In this smaller grid, one north command has three possible outcomes. The left slip reaches the fire, even though the robot never chose west.](images/rl-stochastic-gridworld.png){.notes-slide-fig width="68%" fig-align="center" loading="lazy" fig-alt="An upward action branches into three grids showing a left slip into the fire, a successful upward move and a right slip."}
+
+A collision with a wall counts as a transition back to the current state. If two outcomes hit walls, add their probabilities before computing the expected value of staying put.
+
+<!-- Artificial Intelligence 9, slides 17–28 -->
+## Policies, Returns and Values {#policies-and-bellman-equations}
+
+### A Decision for Every State
+
+A **policy** $\pi(a\mid s)$ gives a distribution over actions at state $s$. A deterministic one selects a single action $\pi(s)$. When only one move remains, the robot may take a risk it would avoid with ten moves left. Such a **nonstationary** rule depends on time. A **stationary** policy applies the same rule whenever it revisits a state.
+
+### Rewards and Returns
+
+After choosing $a_t$ at state $s_t$, receive $r_{t+1}$ and observe $s_{t+1}$. The **return** weights later rewards by powers of a discount $0\le\gamma<1$,
 
 $$
-Q^*(s, a) = R(s) + \gamma \sum_{s' \in S} T(s, a, s') \max_{a' \in A} Q^*(s', a').
+G_t=r_{t+1}+\gamma G_{t+1}
+=\sum_{j\ge0}\gamma^j r_{t+j+1}.
 $$
 
-- **Off-policy TD update** on observed transition $(s, a, r, s')$ (independent of the next exploratory action actually taken):
+When each reward is bounded in magnitude by $R_{\max}$, the absolute return is at most $R_{\max}/(1-\gamma)$. Finite episodes can also use $\gamma=1$. Unless specified, let $r_{t+1}=R(s_t)$, the reward for occupying the current square.
 
-  $$
-  Q(s, a) \leftarrow Q(s, a) + \alpha \Bigl(r + \gamma \max_{a' \in A} Q(s', a') - Q(s, a)\Bigr).
-  $$
+Discounting controls the trade-off between an immediate reward and a larger delayed one. For continuing tasks an alternative criterion is the long-run average reward per step. Here we use expected discounted return.
 
-::: {#thm-ai-9-1 name="Convergence of Tabular Q-Learning"}
+### Bellman Equations
 
-$Q_n \to Q^*$ with probability $1$ if every $(s, a)$ is visited infinitely often and step sizes $\alpha_n(s,a)$ satisfy
+::: {#def-ai-9-value name="State Value and Action Value"}
+
+The **state value** $V^\pi(s)=\mathbb E_\pi[G_t\mid s_t=s]$ measures the expected return when following $\pi$ from $s$. The **action value** $Q^\pi(s,a)$ fixes the first action to $a$, then follows $\pi$. Splitting the return after its first reward gives
 
 $$
-\sum_{n=1}^\infty \alpha_n = \infty, \qquad \sum_{n=1}^\infty \alpha_n^2 < \infty.
+\begin{aligned}
+Q^\pi(s,a)&=R(s)+\gamma\sum_{s'}P(s'\mid s,a)V^\pi(s'),\\
+V^\pi(s)&=\sum_a\pi(a\mid s)Q^\pi(s,a).
+\end{aligned}
 $$
 
 :::
 
-- Sparse goal-reward speedup: Forward updates propagate a terminal reward backward by only one state per episode; **trajectory replay** (multiple passes over stored episodes) or **reverse updates** (updating backward from the goal) propagate credit across an entire trajectory immediately.
+Replace the continuation $V^\pi$ by any table $V$ and call the resulting one-step score $Q_V$. An **optimal policy** maximizes expected return from every state. In a finite discounted MDP, a deterministic stationary optimal policy exists. Choose a best first action and continue optimally from whichever state occurs. This gives the Bellman optimality equation
 
-### SARSA: On-Policy vs. Off-Policy
+$$
+V^*(s)=(BV^*)(s),\qquad
+(BV)(s)=\max_a Q_V(s,a).
+$$
 
-- **SARSA** (*State–Action–Reward–State–Action*, **on-policy**): Draws both $a_n$ and $a_{n+1}$ from the current behavior policy (e.g., $\varepsilon$-greedy on $Q_n$) and bootstraps on the *actual* next action $a_{n+1}$:
+Here $\pi^*$ denotes an optimal policy, $V^*=V^{\pi^*}$ and $B$ is the Bellman optimality operator. The maximum is **outside** the average over successors. Choosing after seeing the slip would give the robot information it lacks at decision time.
 
-  $$
-  Q_{n+1}(s_n, a_n) = Q_n(s_n, a_n) + \alpha_n \bigl[r(s_n, a_n) + \gamma Q_n(s_{n+1}, a_{n+1}) - Q_n(s_n, a_n)\bigr].
-  $$
+::: {.callout-note title="Which Step Receives the Exit Reward?" collapse="true"}
 
-- Cliff Walking tradeoff (fixed $\varepsilon > 0$): Off-policy Q-learning learns the risky cliff-edge optimal path $\pi^*$ and repeatedly suffers $-100$ exploration falls; on-policy SARSA penalizes cliff-adjacent states for its own $\varepsilon$-slips and learns the **safe detour** (higher online return for fixed $\varepsilon$, converging to $\pi^*$ once $\varepsilon_t \to 0$).
+In the lecture's episodic grid, each ordinary square pays a **living reward** for occupying it. The diamond and fire pay $+1$ and $-1$ once, then lead to a zero-value terminal state. Thus the value of the diamond square itself is one.
 
-![Cliff Walking under fixed $\varepsilon$: on-policy SARSA learns the safe upper detour, whereas off-policy Q-learning hugs the cliff and incurs lower online reward.](images/rl2-sarsa-vs-qlearning.png){.notes-slide-fig width="64%" fig-align="center"}
+Another common convention pays for entering an exit and sets its continuation value to zero. For a transition reward $R(s,a,s')$ and a candidate continuation value $V$, score an action by
 
-Comparison across tabular active RL ($|S| = n$, $|A| = m$; all converge to $\pi^*$ under GLIE):
+$$
+\begin{aligned}
+Q_V(s,a)&=\sum_{s'}T(s,a,s')\\
+&\quad\cdot\bigl[R(s,a,s')+\gamma V(s')\bigr].
+\end{aligned}
+$$
 
-| Method | Model $\hat{T}$? | Policy Type | Step Compute | Memory | Sample Eff. |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| ADP / $R_{\max}$ | Yes | Model-based | High (VI / PI) | $O(mn^2)$ | High (PAC poly) |
-| Active TD | Yes (for $\arg\max_a$) | Model-assisted | Low | $O(mn^2)$ | Medium |
-| Q-Learning | No | Off-policy | Low | $O(mn)$ | Medium |
-| SARSA | No | On-policy (safer) | Low | $O(mn)$ | Medium |
+Averaging these scores under $\pi(a\mid s)$ evaluates a stochastic policy for one step. Maximizing them improves the choice. Moving a reward one step earlier changes its discount. Count the exit payoff only once.
 
-## Function Approximation and Deep Q-Networks
+:::
 
-### Linear Value Approximation
+The **living reward** on ordinary squares can change the best route even when the exits stay fixed. A large cost per step can make a quick exit through the fire worthwhile. A small cost makes waiting at a wall for a favorable slip affordable. The robot optimizes exactly the rewards we specify.
 
-Tabular methods fail on huge state spaces (**no generalization** across unseen states). State hashing $S \to S'$ compresses states but can violate the Markov property unless hand-engineered. General large-scale paradigms comprise **value function approximation**, **policy gradients**, and **actor–critic** methods.
+<!-- Artificial Intelligence 9, slides 29–45 -->
+## Value Iteration {#value-and-policy-iteration}
 
-- **Linear approximator**: Represent $V_\theta(s) = \theta_0 + \sum_{i=1}^k \theta_i f_i(s)$ over state features $f_1(s), \dots, f_k(s)$ ($k \ll |S|$; one-hot state indicators recover exact tables without generalization).
-- Semi-gradient TD update on $(s, a, r, s')$ with bootstrap target $v(s) = R(s) + \gamma V_\theta(s')$:
+### One Step of Lookahead
 
-  $$
-  \theta_i \leftarrow \theta_i + \alpha \bigl(v(s) - V_\theta(s)\bigr) f_i(s).
-  $$
+Start with $V_0=0$. A **Bellman backup** replaces the value at $s$ by the best one-step score using the current estimates of its successors. A synchronous sweep computes
 
-  *(Learning $V_\theta(s)$ still needs a compact transition model for greedy lookahead—natural in board games like Backgammon, impractical for raw visual inputs.)*
+$$
+V_{k+1}(s)=R(s)+\gamma\max_{a\in A(s)}\sum_{s'\in S}P(s'\mid s,a)V_k(s').
+$$
 
-### Deep Q-Network (DQN)
+All entries on the right come from the old table. Under zero initialization, $V_k$ gives the best expected return for $k$ reward payments. A positive exit first affects its own value, then neighboring states and then states farther away.
 
-**DQN** (Mnih et al., *Nature* 2015) parameterizes $Q(s, a; \theta)$ directly with a deep CNN: $210 \times 160$ Atari frames are rescaled to $84 \times 84$ luminance and stacked over the $4$ most recent frames ($\phi(s_t) \in \mathbb{R}^{84\times 84\times 4}$), outputting **all $|A|$ action values in one forward pass**.
+::: {.callout-note title="Why Can the Diamond Have Value Greater than One?" collapse="true"}
 
-![DQN architecture for Atari: convolutional feature layers followed by fully connected layers outputting $Q(\phi(s), a; \theta)$ for every joystick action.](images/rl2-dqn-architecture.png){.notes-slide-fig width="86%" fig-align="center"}
+Slides 32–37 use a **different grid reward model**. The discount is $\gamma=0.9$. Ordinary cells pay zero, the upper-right cell pays $+1$ and the cell below pays $-100$. Both special cells allow further moves, so the robot can collect their rewards repeatedly.
 
-Naïve neural Q-learning oscillates or diverges due to correlated sequential transitions, non-stationary bootstrap targets (small $Q$ shifts abruptly flip $\pi$ and the data distribution), and unbounded reward scales. DQN stabilizes training via three mechanisms:
+The slides start their displayed update from the reward table $R$, which equals $V_1$ under zero initialization.
 
-1. **Experience replay**: Store $(\phi_t, a_t, r_t, \phi_{t+1})$ in replay buffer $D$ (capacity $10^6$) and sample random minibatches ($\text{size } 32$, `RMSProp`) to break temporal correlations.
-2. **Fixed target network** ($\theta^-$): Compute bootstrap targets with frozen weights $\theta^-$, synced $\theta^- \leftarrow \theta$ only every $C$ steps:
+- **Left of the diamond**, choosing east reaches the diamond with probability $0.8$. Both slips lead to cells with zero current value. The backup is $0+0.9(0.8\cdot1)=0.72$.
+- **On the diamond**, choosing north hits the boundary. An eastward slip also hits the boundary. The robot therefore stays with probability $0.8+0.1=0.9$. The backup is $1+0.9(0.9\cdot1)=1.81$.
 
-   $$
-   L_i(\theta_i) = \mathbb{E}_{(s, a, r, s') \sim U(D)} \!\left[\Bigl(r + \gamma \max_{a'} Q(s', a'; \theta_i^-) - Q(s, a; \theta_i)\Bigr)^2\right].
-   $$
+The second value exceeds one because the robot can earn another reward next time. In the one-payment grid, the diamond's value stays at one.
 
-3. **Reward clipping**: Clip immediate rewards to $[-1, +1]$ to bound Q-values and condition backpropagated gradients.
+:::
 
-- Atari 2600 benchmark ($49$ games, $50\text{M}$ frames, action selection every $4$th frame): Surpasses professional human testers overall—excelling at reactive short-horizon games (*Video Pinball*: $2539\%$), while struggling on sparse-reward, long-horizon exploration (*Montezuma's Revenge*).
-- Stabilization ablation (replay buffer is primary; combining replay + target $\hat{Q}$ compounds gains—e.g., *Breakout* score: $3.2$ neither $\to 10.2$ target only $\to 240.7$ replay only $\to 316.8$ both; *Seaquest*: $275.8 \to 1003.0 \to 822.6 \to 2894.4$).
+### Convergence and Stopping
 
-## Extensions of DQN
+How much can one backup change when its input table is inaccurate? Write $\|V-W\|_\infty=\max_s|V(s)-W(s)|$. Averaging over successors cannot increase this worst-case difference, and discounting shrinks it.
 
-### Maximization Bias and Double DQN
+::: {#thm-ai-8-1 name="Contraction and Greedy Bounds"}
 
-Using the same noisy estimator to both *select* and *evaluate* the maximizing action induces positive **maximization bias**, $\mathbb{E}[\max_a \hat{Q}(s', a)] \ge \max_a \mathbb{E}[\hat{Q}(s', a)]$:
+For a finite MDP with bounded rewards and $0\le\gamma<1$, $B$ is a **contraction**,
 
-- **Double Q-Learning** (van Hasselt, 2010): Train two independent tables $Q_1, Q_2$ (act $\varepsilon$-greedily on $Q_1 + Q_2$; randomly pick one per step to update while using the other to evaluate):
+$$
+\|BV-BW\|_\infty\le\gamma\|V-W\|_\infty.
+$$
 
-  $$
-  Q_1(S_t, A_t) \leftarrow Q_1(S_t, A_t) + \alpha \Bigl[R_{t+1} + \gamma Q_2\bigl(S_{t+1},\, \arg\max_a Q_1(S_{t+1}, a)\bigr) - Q_1(S_t, A_t)\Bigr].
-  $$
+Its unique fixed point is $V^*$, and value iteration converges to it from any initial table.
 
-- **Double DQN** (van Hasselt, Guez & Silver, 2015): Reuses the existing online network $w$ for action selection and target network $w^-$ for value evaluation:
+If the latest sweep changes every entry by at most $\epsilon$, then
 
-  $$
-  y_t^{\text{DDQN}} = R_{t+1} + \gamma Q\bigl(S_{t+1},\, \arg\max_a Q(S_{t+1}, a; w);\, w^-\bigr).
-  $$
+$$
+\|V_k-V^*\|_\infty
+\le\frac{\gamma\epsilon}{1-\gamma}.
+$$
 
-![Maximization bias example: noisy $\mathcal{N}(-0.1, 1)$ payoffs from state $B$ trick standard Q-learning into taking `wrong` from $A$, whereas Double Q-learning rapidly converges to optimal.](images/rl2-maximization-bias.png){.notes-slide-fig width="78%" fig-align="center"}
+If $\|V_k-V^*\|_\infty\le\lambda$ and $\pi_g$ is greedy with respect to $V_k$, the policy's actual value satisfies
 
-### Prioritized Replay, Dueling Nets, Multi-Step, and R2D2
+$$
+\|V^{\pi_g}-V^*\|_\infty
+\le\frac{2\gamma\lambda}{1-\gamma}.
+$$
 
-- **Prioritized Experience Replay** (Schaul et al., 2016): Sample high-"surprise" transitions from a priority queue according to TD error $|\delta_i|$ via **stochastic prioritization** ($\alpha = 0$ recovers uniform replay):
+:::
 
-  $$
-  P(i) = \frac{p_i^\alpha}{\sum_k p_k^\alpha}, \qquad p_i \propto |\delta_i| \quad (\text{or rank-based}).
-  $$
+Here the latest change means $\|V_k-V_{k-1}\|_\infty$. The value error tolerance $\lambda$ controls what may be lost by acting greedily. The first error bound tells us when the **numbers** are accurate. The second concerns the **decisions** made with them. A large gap between the two best actions can settle a decision long before the values have converged.
 
-- **Dueling Networks** (Wang et al., 2016): Split the network into an action-independent state-value stream $V(s; w)$ (attends to global context, e.g., road ahead) and an action-advantage stream $A(s, a; w)$ ($A^\pi(s,a) = Q^\pi(s,a) - V^\pi(s)$, attends only when immediate collision avoidance matters). Subtracting the mean resolves **unidentifiability** between $V$ and $A$:
+::: {.callout-note title="Why Do the Errors Shrink?" collapse="true"}
 
-  $$
-  Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a'; w)\right).
-  $$
+Suppose the tables differ by at most $d$ everywhere. For any one action the expected successor values differ by at most $d$, since probabilities are nonnegative and sum to one. After discounting, its scores differ by at most $\gamma d$. Taking the best score preserves this bound, even if the winning action changes.
 
-- **Multi-step returns**: Replace $1$-step reward with the truncated $n$-step return $R_t^{(n)} = \sum_{k=0}^{n-1} \gamma^k R_{t+k+1}$ in the squared target $\bigl(R_t^{(n)} + \gamma^n \max_{a'} Q(S_{t+n}, a'; w^-) - Q(S_t, A_t; w)\bigr)^2$ to speed up credit assignment (**Rainbow** combines Double DQN, PER, Dueling, multi-step returns, distributional RL, and noisy nets).
-- **Distributed DQN (Ape-X) & R2D2**: Decouple acting from learning by running hundreds of parallel CPU actors (e.g., $256$) that push transitions with initial priorities into shared prioritized replay for a central learner; **R2D2** adds an **LSTM** layer after the CNN stack (with $n = 5$-step Double Q-learning) to handle partial observability.
+Apply contraction with $W=V^*$ repeatedly. From zero initialization,
+
+$$
+\|V_k-V^*\|_\infty
+\le\gamma^k\frac{R_{\max}}{1-\gamma}.
+$$
+
+For the stopping bound, start with $\|V_k-V_{k-1}\|_\infty\le\epsilon$. The remaining changes are bounded by $\gamma\epsilon,\gamma^2\epsilon,\ldots$. Summing them bounds the distance from $V_k$ to its limit.
+
+:::
+
+::: {.callout-note title="Why Can the Policy Stabilize Before the Values?" collapse="true"}
+
+A table error of at most $\lambda$ changes each one-step action score by at most $\gamma\lambda$. Comparing the true best action and the estimated best action can therefore lose at most $2\gamma\lambda$ on that decision, assuming optimal continuation.
+
+Following the greedy policy can repeat that loss. If $D=\|V^*-V^{\pi_g}\|_\infty$, then $D\le 2\gamma\lambda+\gamma D$. Rearranging gives the policy bound.
+
+Once $2\gamma\lambda$ is smaller than the smallest positive gap between an optimal and a strictly worse action in this finite MDP, no worse action can win. Several optimal actions can still tie.
+
+:::
+
+A dense sweep costs $O(|S|^2|A|)$ for at most $|A|$ actions per state because it visits each state, each action and every possible successor. Recomputing the maximizing action at every sweep can waste effort once the best actions have stabilized.
+
+<!-- Artificial Intelligence 9, slides 46–61 -->
+## Policy Iteration
+
+### Policy Evaluation
+
+Start with a deterministic policy $\pi$. Keep its actions fixed while solving for their consequences. Write $B^\pi V$ for the backup that uses action $\pi(s)$ at each state. Iterating $V\leftarrow B^\pi V$ evaluates the policy because $B^\pi$ also contracts distances by at most $\gamma$.
+
+Stack the entries $V^\pi(s)$ in a column $v^\pi$ and the rewards $R(s)$ in a column $r$. With rows indexed by current states and columns by successors, $P^\pi_{ss'}=P(s'\mid s,\pi(s))$. Let $I$ denote the identity matrix.
+
+$$
+\begin{aligned}
+v^\pi&=r+\gamma P^\pi v^\pi,\\
+(I-\gamma P^\pi)v^\pi&=r,\\
+v^\pi&=(I-\gamma P^\pi)^{-1}r.
+\end{aligned}
+$$
+
+Solving this linear system gives an exact evaluation. Iterative evaluation can stop early when only a rough ranking of actions is needed.
+
+### Policy Improvement
+
+Given $V^\pi$, act greedily with respect to it. For a state-only reward and positive discount, all actions share the immediate reward, so
+
+$$
+\pi'(s)\in\arg\max_a\sum_{s'}P(s'\mid s,a)V^\pi(s').
+$$
+
+Keep the previous action in a tie. Repeat evaluation and improvement until the policy stops changing.
+
+::: {#prp-ai-9-improvement name="Policy Improvement"}
+
+For a finite discounted MDP, the greedy update satisfies $V^{\pi'}(s)\ge V^\pi(s)$ at every state.
+
+:::
+
+The old action was available to the maximization. Thus
+
+$$
+B^{\pi'}V^\pi=BV^\pi\ge B^\pi V^\pi=V^\pi.
+$$
+
+Every fixed-policy backup preserves the ordering of two value tables. Repeating the new backup therefore produces a nondecreasing sequence converging to $V^{\pi'}$. If the policy changed strictly anywhere, its value improves there. With finitely many deterministic policies, exact iteration eventually stops. At that point $V^\pi=BV^\pi$, hence $V^\pi=V^*$.
+
+### Policy Iteration Versus Value Iteration
+
+**Policy iteration** spends more work evaluating a chosen policy before changing it. **Value iteration** combines improvement with a single backup. Taking a few evaluation sweeps between changes gives modified policy iteration. The broader idea of allowing evaluation and improvement to interact while both are unfinished is **generalized policy iteration**.
+
+<!-- Artificial Intelligence 9, slides 62–69 -->
+## Asynchronous and Approximate Planning
+
+A new estimate of the diamond changes decisions near the exit first. Which parts of a full sweep are worth doing now?
+
+- **In-place updates** use a single table. A later update can use an earlier result from the same sweep.
+- **Prioritized sweeping** favors states with large Bellman error $|(BV)(s)-V(s)|$. When a value changes, reconsider predecessors that can reach that state.
+- **Real-time dynamic programming** backs up states along simulated or actual routes from likely starts.
+
+Asynchronous tabular value iteration retains the discounted convergence guarantee when every state keeps receiving updates with current values. Concentrating on a few routes may leave values elsewhere inaccurate.
+
+A **sample backup** replaces a full expectation with one observed successor. **Approximate dynamic programming** can also replace a table with a [fitted predictor](6.qmd#def-ai-5-1). Fit the predictor to targets computed from the previous value function. This generalizes across states, but changing one prediction can change many others, so the tabular contraction proof no longer suffices.
+
+<!-- Artificial Intelligence 9, slides 70–80 -->
+## From Planning to Reinforcement Learning
+
+Planning above assumes the transition probabilities and rewards are given. A robot on a new floor may have to discover its slip probabilities by acting. **Reinforcement learning** (RL) uses the resulting experience to estimate values or improve behavior.
+
+Two independent distinctions determine the problem and the method.
+
+- **Passive learning** evaluates a fixed policy. **Active learning** chooses actions to improve future return and must decide what to explore.
+- **Model-based learning** estimates the transition and reward laws and uses them for planning. **Model-free learning** estimates values or a policy directly from experience.
+
+A fixed policy can be evaluated either way. We can count where its actions lead or learn how much reward typically follows them.
+
+<!-- Artificial Intelligence 9, slides 81–92 -->
+## Policy Evaluation from Experience {#passive-reinforcement-learning}
+
+### Direct Utility Estimation
+
+Follow $\pi$ for many episodes. For each first visit to state $s$ in an episode, record the discounted return from that visit onward. **Monte Carlo** evaluation averages those returns. It needs no model and no estimate at another state. It must wait for the episode to finish, and the distant future can contribute substantial variance.
+
+### Adaptive Dynamic Programming
+
+Let $N(s,a,u)$ count observed transitions from $s$ to $u$ under action $a$ and $N(s,a)$ count the trials of that action. **Adaptive dynamic programming** (ADP) estimates
+
+$$
+\widehat T(s,a,u)=\frac{N(s,a,u)}{N(s,a)}
+$$
+
+for visited pairs, averages observed rewards and evaluates $\pi$ in the learned model. One observed slip can affect many states through replanning. Repeated planning costs computation, especially as the model grows.
+
+### Temporal-Difference Learning
+
+If we trust the current estimate at the next square $s'$, we can use it immediately. For an observed transition $(s,a,r,s')$, form the **TD error** and update with step size $\alpha$,
+
+$$
+\begin{aligned}
+\delta&=r+\gamma V(s')-V(s),\\
+V(s)&\leftarrow V(s)+\alpha\delta.
+\end{aligned}
+$$
+
+Set $V(s')=0$ at true termination. Using another estimate in the target is called **bootstrapping**. It avoids waiting for a full return but passes on errors in that estimate.
+
+::: {.callout-note title="Where Does the TD Update Come From?" collapse="true"}
+
+For a running mean $\bar x_n$ of $n$ samples, adding $x_{n+1}$ gives
+
+$$
+\begin{aligned}
+\bar x_{n+1}&=\frac{n\bar x_n+x_{n+1}}{n+1}\\
+&=\bar x_n+\frac{x_{n+1}-\bar x_n}{n+1}.
+\end{aligned}
+$$
+
+TD uses the same correction pattern with a one-step sample $r+\gamma V(s')$. Under the fixed policy, the conditional mean of this sample is the policy's Bellman backup of $V$. The target itself changes as $V$ improves.
+
+For a finite discounted MDP with bounded rewards, tabular TD converges to $V^\pi$ under continued visits to all states being evaluated and suitable decreasing step sizes, such as the reciprocal of each state's own visit count.
+
+:::
+
+![Each trace estimates the value of one grid cell. In this experiment TD fluctuates more than ADP. Check the different horizontal scales before comparing how much experience each method needs.](images/rl-td-vs-adp.png){.notes-slide-fig width="97%" fig-align="center" loading="lazy" fig-alt="Gridworld state values over training epochs. The TD curves on the left fluctuate strongly at first. The ADP curves on the right settle sooner in this example."}
+
+A hybrid method can use both real transitions and simulated transitions from a learned model for TD updates. That trades more computation for more use of each trip. In [active RL](10.qmd) the next question is which trip to try.
+
+*Figures adapted from Yang Gao, Artificial Intelligence, Lecture 9 (From MDPs to RL), slides 15, 16 and 90.*

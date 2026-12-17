@@ -1,190 +1,272 @@
 ---
 title: "Ray Tracing II"
-description: "Light transport, the rendering equation, Monte Carlo integration, path tracing, and advanced light transport."
+description: "Why shadows pick up color, how a path tracer estimates the rendering equation and how to sample hard-to-find light paths."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [7]
 
 crossref:
   chapters: true
 ---
 
+<!-- ACG Lecture 8, slides 2–11 -->
 ## Light Transport
 
-#### Bidirectional Reflectance Distribution Function (BRDF)
+A white block stands beside a red wall. A shadow ray from its side to the ceiling lamp hits an obstacle. **Can that face still look red?** To answer, trace a second ray toward the wall. If the wall sees the lamp, some of the light it reflects can reach the block.
 
-$\displaystyle f_r(\omega_i \to \omega_r) = \frac{dL_r(\omega_r)}{dE_i(\omega_i)} = \frac{dL_r(\omega_r)}{L_i(\omega_i) \cos \theta_i \, d\omega_i} [\text{1/sr}]$
+[Ray tracing I](6.qmd#whitted-style-ray-tracing) gave us the tools to trace that second ray. A spatial partition groups regions of space. A bounding volume hierarchy groups objects. Either one can find the nearest hit. We still need to decide which direction to trace and how much light to count.
 
-#### The Rendering Equation
+### Bidirectional Reflectance Distribution Function (BRDF)
 
-$$
-\underbrace{L_r(x, \omega_r)}_{\substack{\text{Reflected Light} \\ \text{(Output Image)} \\ \text{Unknown}}}
-= \underbrace{L_e(x, \omega_r)}_{\substack{\text{Emission} \\ \text{Known}}}
-+ \int_{\Omega} \underbrace{L_r(x', -\omega_i)}_{\substack{\text{Reflected Light} \\ \text{Unknown}}}
-\, \underbrace{f(x, \omega_i, \omega_r)}_{\substack{\text{BRDF} \\ \text{Known}}}
-\, \underbrace{\cos \theta_i}_{\substack{\text{Cosine of} \\ \text{Incident Angle} \\ \text{Known}}}
-\, d\omega_i
-$$
+At a surface point $x$, measure both directions **outward**. The unit vector $\omega_i$ points toward the red wall. Light arriving from it travels along $-\omega_i$. The unit vector $\omega_o$ points toward the camera.
 
-#### Rendering Equation as a Linear Operator Equation
-
-The rendering equation is a **Fredholm integral equation of the second kind** with canonical form $l(u) = e(u) + \int l(v)K(u,v)\,dv$. Writing it in operator (or discretized matrix) form gives $L = E + KL$, where $K$ is the light transport operator. By the binomial expansion:
+Let $\mathbf n$ be the unit normal and $\theta_i$ the angle between $\mathbf n$ and $\omega_i$. Consider a small cone of solid angle $d\omega_i$ above the surface. The [incident radiance](6.qmd#basic-radiometry) $L_i$ supplies irradiance $dE_i$. The [BRDF](6.qmd#bidirectional-reflectance-distribution-function-brdf) $f_r$ converts this irradiance into reflected radiance $dL_r$ toward the camera.
 
 $$
-(I - K)L = E
-\implies
-L = (I - K)^{-1}E = E + KE + K^2 E + K^3 E + \cdots
+\begin{aligned}
+dE_i &= L_i(x,\omega_i)\cos\theta_i\,d\omega_i,\\
+dL_r &= f_r(x,\omega_i,\omega_o)\,dE_i .
+\end{aligned}
 $$
 
-- $E$: Emission directly from light sources.
-- $KE$: Direct illumination on surfaces ($E + KE$ corresponds to shading in rasterization).
-- $K^2 E$: One-bounce indirect illumination (mirrors, refraction).
-- $K^3 E + \cdots$: Multi-bounce indirect illumination.
-- Global illumination = direct + indirect illumination.
+The cosine measures the tilt of the receiving surface. The BRDF, in inverse steradians, describes the [material response](8.qmd#materials-and-appearances). A white block can return red light simply because the incoming light is red.
 
+### The Rendering Equation
+
+Sum these contributions over the outward hemisphere $\Omega^+$ and add the surface's own emission $L_e$. At a fixed point $x$, the outgoing radiance $L_o$ satisfies
+
+$$
+\begin{aligned}
+L_o(\omega_o) &= L_e(\omega_o) + L_r(\omega_o),\\
+L_r(\omega_o) &=\int_{\Omega^+} L_i(\omega_i)
+ f_r(\omega_i,\omega_o)\cos\theta_i\,d\omega_i .
+\end{aligned}
+$$
+
+Trace from $x$ along $\omega_i$ to the first hit $x'$. In a vacuum, radiance is unchanged along this segment. The direction at the wall must point back to the block, so
+
+$$
+L_i(x,\omega_i)=L_o(x',-\omega_i).
+$$
+
+A ray that misses the scene sees the environment. A ray that hits the wall asks the **same question** at another point. That is the recursion in the rendering equation.
+
+<!-- ACG Lecture 8, slides 12–23 -->
+### Direct and Global Illumination {#rendering-equation-as-a-linear-operator-equation}
+
+Collect the outgoing radiance at all points and directions into $L$. Here $E$ denotes all emission, including any environment contribution. Let $K$ gather incoming radiance and reflect it once. For fixed geometry and materials, doubling the input doubles the reflected output and contributions add, so $K$ is linear.
+
+$$
+\begin{aligned}
+L&=E+KL\\
+ &=E+K(E+KL)\\
+ &=E+KE+K^2L.
+\end{aligned}
+$$
+
+Expanding again and again produces one term for each possible number of reflections.
+
+- **$E$** reaches the camera when it sees the lamp itself.
+- **$KE$** follows lamp → block → camera. This is direct illumination on the block.
+- **$K^2E$** follows lamp → wall → block → camera. This is the first indirect contribution on that face.
+
+**Global illumination** combines direct and indirect lighting. Each extra bounce lets light reach more of the room. With absorption or escape, the later terms usually make smaller and smaller changes.
+
+::: {.callout-note title="When Does the Bounce Expansion Converge?" collapse="true"}
+
+The unknown occurs both outside and inside the integral, a **Fredholm equation of the second kind**. After keeping terms through $m$ reflections, the remaining term is $K^{m+1}L$.
+
+$$
+L=\sum_{j=0}^m K^jE+K^{m+1}L.
+$$
+
+If the remainder tends to zero, the series gives the solution. In a discretization, $K$ is a matrix. When all its eigenvalues have magnitude below one, the series converges to $(I-K)^{-1}E$, where $I$ is the identity matrix.
+
+:::
+
+<!-- ACG Lecture 8, slides 24–31 -->
 ## Monte Carlo Integration
 
-Used to numerically estimate integrals that cannot be solved analytically, by averaging random samples of the integrand.
+Even a single reflection involves infinitely many incoming directions. Before sampling a hemisphere, consider a line segment. To estimate the area under a curve $f$ on $[a,b]$, multiply its average height by the interval length. Uniform random samples give an estimate of that average. What changes if we sample some regions more often?
 
 ::: {#def-acg-7-1 name="Monte Carlo Estimator"}
 
-To estimate $\displaystyle I = \int_a^b f(x)\,dx$, draw i.i.d. samples $X_1,\ldots,X_N \sim p(x)$:
+Draw $N$ independent samples $X_k$ from a probability density $p$ on $[a,b]$, positive wherever $f$ contributes. The estimator $F_N$ of the integral $I$ is
 
 $$
-F_N = \frac{1}{N}\sum_{i=1}^N \frac{f(X_i)}{p(X_i)}.
+I=\int_a^b f(x)\,dx,\qquad
+F_N=\frac1N\sum_{k=1}^N\frac{f(X_k)}{p(X_k)}.
 $$
 
-- **Uniform Monte Carlo estimator**: For $p(x) = \frac{1}{b-a}$, $F_N = \frac{b-a}{N}\sum_{i=1}^N f(X_i)$.
-- More samples $\implies$ less variance.
-- **Sample on $x$, integrate on $x$**: The PDF must be defined over the same domain as the integration variable.
+For uniform sampling, $p=1/(b-a)$ and the factor $1/p$ is exactly the interval length.
 
 :::
 
+**Why divide by the density?** A region sampled twice as often should carry half the weight on each visit. In expectation the density cancels.
+
+$$
+\mathbb E\!\left[\frac{f(X)}{p(X)}\right]
+=\int_a^b \frac{f(x)}{p(x)}p(x)\,dx=I .
+$$
+
+If one weighted sample has finite variance $\sigma^2$, independence gives $\operatorname{Var}(F_N)=\sigma^2/N$. Halving the typical noise level costs four times as many samples. Choosing *where* to sample matters.
+
+<!-- ACG Lecture 8, slides 32–47 -->
 ## Path Tracing
 
-#### Limitations of Whitted-Style Ray Tracing
+### Limits of Whitted-Style Ray Tracing
 
-- Always performs ideal specular reflections/refractions and stops bouncing at diffuse surfaces.
-- Problem 1: Cannot handle **glossy reflections** (e.g., Utah teapot).
-- Problem 2: Misses **indirect diffuse reflections** (e.g., color bleeding in the Cornell box).
+A perfect mirror selects one reflected direction. A glossy teapot reflects a range around that direction. A matte block receives indirect light from across the hemisphere. A single mirror ray misses the glossy spread, and terminating recursion at a matte surface misses the red wall entirely.
 
-#### From Recursive Monte Carlo to Path Tracing
+<!-- Slide 35 -->
+![Direct illumination alone leaves the side of the tall block black (left). With indirect light, the red wall tints the block and the ceiling brightens (right). This transfer of color is called color bleeding.](images/acg07-cornell-box.webp){.notes-slide-fig width="87%" fig-align="center" loading="lazy" fig-alt="Two renders of the Cornell box compare direct lighting with multiple reflections between diffuse surfaces."}
 
-Solving the reflection equation numerically with $N$ random directions per bounce causes exponential ray explosion ($\#\text{rays} = N^{\#\text{bounces}}$).
+### From One Direction to a Path
 
-- **Path tracing** sets $N = 1$ (only 1 ray is traced at each shading point; $N \ne 1$ is *Distributed Ray Tracing*).
-- To reduce noise, trace multiple paths through each pixel (**SPP**, samples per pixel) and average their radiance:
-
-```python
-ray_generation(camPos, pixel):
-    # Uniformly choose N sample positions within the pixel
-    pixel_radiance = 0.0
-    for each sample in pixel:
-        ray = Ray(camPos, cam_to_sample)
-        p = closest_intersection(ray, scene)
-        if p exists:
-            pixel_radiance += (1 / N) * shade(p, sample_to_cam)
-    return pixel_radiance
-```
-
-#### Russian Roulette (RR)
-
-Cutting the number of bounces at a fixed depth cuts energy (introduces bias). With **Russian Roulette**, choose a survival probability $P_{\text{RR}} \in (0, 1)$:
-
-- Draw $\xi \sim \mathrm{Uniform}[0, 1]$.
-- If $\xi \le P_{\text{RR}}$: shoot a bounce ray and return $L_o / P_{\text{RR}}$.
-- If $\xi > P_{\text{RR}}$: terminate and return $0$.
-
-The expected value remains unbiased:
+Draw $\omega_i$ with density $p_\omega$ **per steradian**. Substituting the reflection integrand into @def-acg-7-1 gives one sample.
 
 $$
-\mathbb{E}[L] = P_{\text{RR}}\cdot\frac{L_o}{P_{\text{RR}}} + (1 - P_{\text{RR}})\cdot 0 = L_o.
+\widehat L_r=
+\underbrace{\frac{f_r(x,\omega_i,\omega_o)\cos\theta_i}
+                  {p_\omega(\omega_i)}}_{\text{bounce weight}}
+\,L_i(x,\omega_i).
 $$
 
-#### Sampling the Light Directly
+The hemisphere covers $2\pi$ steradians, so uniform sampling gives $p_\omega=1/(2\pi)$. A hit on the wall supplies a new reflection integral for $L_i$. Every reflection along the path multiplies its contribution by another bounce weight.
 
-Uniform hemisphere sampling ($p(\omega_i) = \frac{1}{2\pi}$) wastes most rays when light sources are small, producing noisy results at low SPP. Split shading into **direct** (light source, no RR) and **indirect** (other reflectors, with RR) contributions.
+**Why trace one continuation at a time?** Branching into $N$ rays at each hit can produce $N^b$ rays at depth $b$. This branching approach is a form of distributed ray tracing. **Path tracing** samples one continuation at each surface and averages many complete paths.
 
-Sample uniformly on the light area $A$ with $p(x') = 1/A$, and rewrite the integral from solid angle $d\omega_i$ to area $dA$ via $d\omega_i = \frac{\cos\theta'}{\|x'-x\|^2}\,dA$:
+1. Sample a position inside the pixel and trace its camera ray.
+2. At a reflecting surface, sample a direction, update the accumulated weight and trace to the next hit.
+3. Accumulate weighted emission. Repeat from the camera and average the results.
+
+**Samples per pixel (SPP)** counts camera samples. Bounce count measures how far each path continued.
+
+<!-- ACG Lecture 8, slides 48–65 -->
+### Russian Roulette (RR)
+
+A fixed depth limit drops every contribution beyond that depth. In the Cornell box this can make the shadows systematically too dark.
+
+**Russian roulette** randomly stops a path while preserving its expected contribution. Let $q$ be the survival probability, with $0<q<1$, and let $C$ be the contribution that continuing would return. Draw an independent uniform random number in $[0,1)$.
+
+- If the draw is below $q$, continue and return $C/q$.
+- Otherwise return zero for the remaining path. Keep contributions already computed.
 
 $$
-L_{\text{dir}}(x, \omega_o)
-= \int_A L_i(x, \omega_i)\,f_r(x, \omega_i, \omega_o)\,
-  \frac{\cos\theta\,\cos\theta'}{\|x'-x\|^2}\,dA.
+\mathbb E[\widehat C\mid C]=q\frac{C}{q}+(1-q)0=C.
 $$
 
-- $\theta$: Angle between $\omega_i$ and the surface normal at $x$.
-- $\theta'$: Angle between $-\omega_i$ and the light normal at $x'$.
-- Shoot a shadow ray from $x$ to $x'$ to check whether the light sample is blocked.
+A smaller $q$ makes paths cheaper. Surviving paths then carry larger weights, which can increase noise.
 
-#### Path Tracing Algorithm (Pseudocode)
+### Sampling the Light Directly
 
-```python
-shade(p, wo):
-    # 1. Contribution from the light source (direct, no RR)
-    L_dir = 0.0
-    x_prime = sample_light()               # pdf_light = 1 / A
-    if not blocked(p, x_prime):
-        L_dir = L_i * f_r * cos_theta * cos_theta_prime \
-                / (dist(p, x_prime)**2 * pdf_light)
+The lamp occupies a tiny fraction of the hemisphere. Most uniform directions miss it. **Next-event estimation** chooses a point on the lamp explicitly and traces a shadow ray to it.
 
-    # 2. Contribution from other reflectors (indirect, with RR)
-    L_indir = 0.0
-    if rand() <= P_RR:
-        wi = sample_hemisphere(N)          # pdf_hemi = 1 / (2 * pi)
-        q = closest_intersection(ray(p, wi), scene)
-        if q exists and not is_light(q):
-            L_indir = shade(q, -wi) * f_r * cos_theta / (pdf_hemi * P_RR)
+Let $x'$ be the sampled point, $r=\|x'-x\|$ the distance and $\omega_i=(x'-x)/r$ the direction from the block to the lamp. The receiving angle $\theta$ is measured at $x$. The emitting angle $\theta'$ is measured at $x'$ between the lamp normal and $-\omega_i$.
 
-    return L_dir + L_indir
-```
+<!-- Slide 57 -->
+![The small patch on the lamp projects onto the unit hemisphere at the receiver. The arrow $\omega$ follows the light from the lamp to the block. The shadow ray points along $\omega_i=-\omega$. The two normals are $\mathbf n$ at the block and $\mathbf n'$ at the lamp.](images/acg07-area-light.webp){.notes-slide-fig width="53%" fig-align="center" loading="lazy" fig-alt="A patch of area dA at the source subtends a solid angle at the receiver. The angles at the source and receiver use different normals."}
 
-::: {.callout-note collapse="true"}
+**Why two cosines?** The receiver already contributes $\cos\theta$ in the rendering equation. The lamp's projected area is $dA\cos\theta'$, so the corresponding solid angle is
 
-## Additional Topics in Modern Path Tracing
+$$
+d\omega_i=\frac{\cos\theta'}{r^2}\,dA.
+$$
 
-- **Sampling & variance reduction**: Sampling arbitrary PDFs, importance sampling, low-discrepancy sequences, and combining light + hemisphere sampling via **Multiple Importance Sampling (MIS)**.
-- **Image formation**: Pixel reconstruction filters (beyond uniform averaging) and converting radiance to display color (gamma correction, tone-mapping curves, color spaces).
+For a one-sided lamp, discard samples facing away at either end. Let $V$ be one for an unobstructed segment and zero otherwise. With $L_e$ evaluated at the lamp toward $x$ and $f_r$ at the receiver, the direct term becomes
+
+$$
+L_{\rm dir}=\int_A V\,L_e\, f_r\,
+\frac{\cos\theta\cos\theta'}{r^2}\,dA.
+$$
+
+For a uniform sample on a lamp of area $A$, divide the integrand by the area density $p_A=1/A$. The resulting estimate is $A$ times the integrand at $x'$. The inverse square comes from the lamp's apparent size. Radiance along the clear segment still stays constant.
+
+### A Complete Path Sample {#path-tracing-algorithm-pseudocode}
+
+**How do we avoid counting the lamp twice?** At each surface, use a shadow ray to estimate direct lighting and a continuation ray to estimate light reflected by other surfaces. If that continuation hits the lamp immediately, its emission already belongs to the direct estimate.
+
+::: {.callout-note title="Path Tracing Pseudocode" collapse="true"}
+
+Assume a black background, one purely emitting area light and reflecting surfaces with ordinary, nonsingular BRDFs. The function **direct** returns the visible area integrand above divided by $p_A$. The function **shade** receives a surface point and the outgoing direction toward the previous vertex.
+
+~~~text
+shade(x, wo):
+    L = direct(x, wo)
+    if uniform01() >= q:
+        return L
+
+    wi, pdf = sample_hemisphere(x)
+    y = first_hit(x, wi)
+    if y is a reflecting surface:
+        w = brdf(x, wi, wo) * dot(normal(x), wi) / pdf
+        L += w * shade(y, -wi) / q
+    return L
+~~~
+
+A camera ray returns zero on a miss, emitted radiance on a direct lamp hit and **shade** on a reflector. Perfect mirrors require a separate rule. Their reflected direction is fixed, so a lamp reached by a mirror ray must still contribute.
 
 :::
 
+### Importance Sampling
+
+If a lamp is tiny, sampling the lamp helps. If the material has a narrow glossy lobe, sampling directions favored by the BRDF may help more. **Importance sampling** chooses a density that follows the size of the integrand, reducing fluctuations in the ratio $f/p$.
+
+For example, a [Lambertian surface](8.qmd#diffuse-lambertian-material) with albedo $\rho$ has $f_r=\rho/\pi$. Sampling with $p_\omega=\cos\theta_i/\pi$ reduces the bounce weight to $\rho$. The incoming radiance can still vary, but the cosine no longer contributes to the noise.
+
+**Multiple importance sampling (MIS)** lets both light sampling and BRDF sampling contribute, giving the two techniques complementary weights for each path. First express their densities in the same units. The same lamp patch must have the same probability whether described by area or by direction.
+
+$$
+p_A\,dA=p_\omega\,d\omega_i
+\quad\Longrightarrow\quad
+p_\omega=p_A\,\frac{r^2}{\cos\theta'}.
+$$
+
+This conversion assumes the lamp faces the receiver. If a lamp is chosen at random from several emitters, include its selection probability in $p_A$.
+
+::: {.callout-note title="From Camera Samples to Display Colors" collapse="true"}
+
+Low-discrepancy sequences spread samples across the domain. A reconstruction filter combines nearby samples into pixels. Tone mapping compresses the radiance range. Color conversion and display encoding prepare the image for a screen.
+
+:::
+
+<!-- ACG Lecture 8, slides 66–80 -->
 ## Advanced Light Transport
 
-#### Biased vs. Unbiased Monte Carlo Estimators
+Imagine sunlight focused by a glass ornament onto a table. The bright curve is a **caustic**. From a point on the table, only a narrow range of directions through the glass reaches the light. How can a renderer find these paths more reliably?
 
-- **Unbiased**: No systematic error—the expected value equals the true value regardless of the number of samples.
-- **Biased**: Otherwise. A biased estimator is **consistent** if its expected value converges to the true value as the number of samples approaches infinity.
-- Visual intuition: *biased* $\leftrightarrow$ blurry; *consistent* $\leftrightarrow$ not blurry with infinite samples.
+### Bias, Variance and Consistency {#biased-vs.-unbiased-monte-carlo-estimators}
 
-#### Bidirectional Path Tracing (BDPT)
+- **Bias** is the difference between the expected estimate and the true value. An unbiased estimator can still produce a noisy image.
+- **Variance** measures how much repeated estimates fluctuate. More independent samples reduce the variance of their mean.
+- **Consistency** means the estimate converges in probability to the true value as the sample budget grows. An estimator can be biased at finite sample counts and still be consistent.
 
-*Unbiased* (Veach 1997).
+### Bidirectional Path Tracing (BDPT)
 
-- Traces sub-paths from **both** the camera and the light source, then connects their endpoints.
-- Suitable when light transport is complex on the light's side; difficult to implement and relatively slow.
+Trace a subpath from the camera and another from a light. Try connecting pairs of vertices with a visible segment. This helps when it is easier to find part of a path from the light. Several splits can construct the same path, so the renderer weights them using MIS. Correct weighting gives an unbiased estimate, at the cost of extra connections and visibility tests.
 
-#### Metropolis Light Transport (MLT)
+### Metropolis Light Transport (MLT)
 
-*Unbiased*, based on Markov Chain Monte Carlo (MCMC).
+Once a path passes through a narrow opening, a nearby path may do so too. **MLT** uses Markov chain Monte Carlo to perturb a path and accept or reject the proposal according to its contribution and the proposal probabilities.
 
-- Locally perturbs an existing path to generate the next path; excels at exploring difficult light paths (e.g., light passing through a small gap or caustics).
-- Cons: Hard to estimate convergence rate, uneven convergence across pixels ("dirty" look), and generally unsuitable for animations.
+The chain spends more time on bright paths. With stationary sampling and correct normalization, the estimate is unbiased. Correlated samples can leave uneven patches of noise across pixels and flicker across frames. Judging convergence from a short run is difficult.
 
-#### Photon Mapping
+### Photon Mapping
 
-*Biased, consistent*, two-stage method. Excels at **Specular–Diffuse–Specular (SDS)** paths and **caustics**.
+1. **Trace from the light.** Send packets of power called photons into the scene. Store their hit positions, incident directions and power on diffuse surfaces.
+2. **Gather from the camera.** Follow a camera path to a diffuse point. Find its nearest photons and divide their summed power by the area of the disk enclosing them to estimate irradiance. Weight each photon by the BRDF for outgoing radiance.
 
-1. **Photon tracing**: Emit photons from light sources, bounce them through the scene, and record hits on diffuse surfaces.
-2. **Photon collection (final gathering)**: Shoot sub-paths from the camera until they hit diffuse surfaces, then estimate local radiance by finding the nearest $N$ photons covering surface area $\Delta A$.
+<!-- Slide 76 -->
+![The dots mark photon hits. The disk gathers hits near $x$ to estimate radiance $L$ along the outgoing arrow. Enlarging the disk smooths the estimate but can blur a narrow caustic. Illustration by Henrik Wann Jensen.](images/acg07-photon-map.webp){.notes-slide-fig width="72%" fig-align="center" loading="lazy" fig-alt="A neighborhood around a point on a diffuse surface contains a few stored photons used to estimate outgoing radiance."}
 
-- Why biased: Local density estimation approximates $dN/dA$ by $\Delta N / \Delta A$.
-- Why consistent: As more photons are emitted, the same $N$ photons cover a smaller $\Delta A \to dA$.
-- Trade-off: Small $N \leftrightarrow$ noisy; large $N \leftrightarrow$ blurry.
+Averaging over a finite area introduces **bias**. For consistency, shrink the neighborhood as more photons are emitted while letting the number of photons inside grow. A fixed neighbor count can leave persistent noise.
 
-#### Vertex Connection and Merging (VCM)
+### Vertex Connection and Merging (VCM)
 
-*Biased, consistent* (Georgiev et al. 2012). Combines **BDPT** and **Photon Mapping**: instead of wasting BDPT sub-paths whose endpoints cannot be connected directly, merges nearby endpoints using photon-mapping density estimation.
+**VCM** combines BDPT's exact connections with photon mapping's local density estimates. Two paths can meet near the same diffuse point even when a direct connection is hard to construct. This is useful for **specular–diffuse–specular (SDS)** paths, such as a caustic on a table viewed through a mirror. Merging introduces finite-radius bias and can be consistent as the radius shrinks.
 
-<!-- ## Supplementary Notes {.supplementary-notes}
+**Another way to reuse a light path is instant radiosity.** It places virtual point lights at sampled hit points on paths from the lamp. Each acts as a small secondary source, much like the red wall in the Cornell box.
 
-### Key Results -->
+*Figures from Li Yi, Advanced Computer Graphics, Lecture 8 (Ray Tracing II), slides 35, 57 and 76. The lecture credits Lingqi Yan for portions of the material.*

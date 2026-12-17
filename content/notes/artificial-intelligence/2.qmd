@@ -1,7 +1,8 @@
 ---
-title: "Logic"
-description: "Propositional and first-order logic, SAT, Modus Ponens, unification, resolution, soundness, completeness, and formal verification."
+title: "Search"
+description: "When a path is provably shortest, which branches an opponent can rule out, and how to value a move when the outcome is uncertain."
 page-layout: article
+lightbox: true
 search: true
 toc-depth: 3
 number-offset: [2]
@@ -10,100 +11,341 @@ crossref:
   chapters: true
 ---
 
-A logical language balances expressivity and computational efficiency via three parts: syntax (well-formed formulas), semantics (satisfying models $\mathcal{M}(f)$), and inference rules (syntactic derivations $\mathrm{KB} \vdash f$).
+<!-- Artificial Intelligence, Lecture 2, slides 3–13 -->
+## Planning as Search
 
-## Representation
+A route planner must choose a sequence of roads before it knows the cost of the full trip. A puzzle solver has the same problem with slides of a tile. In both cases, a good first move can take us away from the goal.
 
-### Propositional Logic
+Start with the deterministic case. To route from Arad to Bucharest, use cities as states and outgoing roads as actions. Specify a start, a successor function, nonnegative step costs $c(s,a)$ and a goal test. Sum step costs along a path. A shortest route by distance may differ from the fastest route.
 
-- Syntax: Atomic symbols $A, B, C, \dots$ combined via $\neg f$, $f \land g$, $f \lor g$, $f \to g$, and $f \leftrightarrow g$.
-- Semantics: A **model** $w \in \{0,1\}^n$ assigns truth values to all $n$ symbols ($2^n$ models). Interpretation $\mathcal{I}(f, w) \in \{0,1\}$ is defined recursively from $\mathcal{I}(p, w) = w(p)$:
-  - $\mathcal{I}(\neg f, w) = 1 - \mathcal{I}(f, w)$, $\quad \mathcal{I}(f \land g, w) = \min\bigl(\mathcal{I}(f, w), \mathcal{I}(g, w)\bigr)$, $\quad \mathcal{I}(f \lor g, w) = \max\bigl(\mathcal{I}(f, w), \mathcal{I}(g, w)\bigr)$.
-  - $\mathcal{I}(f \to g, w) = \mathbf{1}\bigl\{\mathcal{I}(f, w) \le \mathcal{I}(g, w)\bigr\}$, $\quad \mathcal{I}(f \leftrightarrow g, w) = \mathbf{1}\bigl\{\mathcal{I}(f, w) = \mathcal{I}(g, w)\bigr\}$.
-- Knowledge base: Formula set $\mathrm{KB}$ with satisfying models $\mathcal{M}(\mathrm{KB}) = \bigcap_{f \in \mathrm{KB}} \mathcal{M}(f)$, where $\mathcal{M}(f) = \{w : \mathcal{I}(f, w) = 1\}$.
+**Would two arrivals at the same city have the same future?** If turning carries a delay, include arrival direction. If a road closes at dusk, include time. Merge two histories only when their legal continuations and future costs agree. A state records the information needed for the future. A search node also records the path, parent and cost so far.
 
-### First-Order Logic (FOL)
+### Tree Search and Uniform Cost
 
-- Syntax:
-  - Terms (objects): constants $c$, variables $x$, and function applications $f(t_1, \dots, t_n)$.
-  - Formulas (truth values): predicates $P(t_1, \dots, t_n)$, equality $t_1 = t_2$, connectives, and quantifiers $\forall x\,\varphi$, $\exists x\,\varphi$.
-- Quantifier rules:
-  - Idioms: $\forall x\,(P(x) \to Q(x))$ vs. $\exists x\,(P(x) \land Q(x))$.
-  - Duality & order: $\neg\forall x\,P(x) \equiv \exists x\,\neg P(x)$; quantifier order matters ($\forall x\,\exists y\,L(x,y) \not\equiv \exists y\,\forall x\,L(x,y)$).
-- Semantics & **propositionalization**: A FOL model maps constants/functions/predicates over an object domain $D$. FOL reduces to propositional logic iff *unique names* (at most one constant per object) and *domain closure* (at least one constant per object, finite $D$) hold.
+The **state graph** contains one vertex per state. The **search tree** contains one node per path explored so far. It can contain many copies of a city, even infinitely many if a road leads back to the start.
 
-## Inference
+1. Put the start node on a **frontier** of paths awaiting expansion.
+2. Remove the highest-priority node. If it passes the goal test, return the actions along its parent pointers.
+3. Otherwise extend it by each legal action and insert the children. Repeat until a solution is found or the frontier empties.
 
-### Entailment and SAT
+**Uniform-cost search** removes the path with the smallest accumulated cost $g$. With nonnegative steps, extending a path cannot make it cheaper. A cheaper route to the goal would still have some prefix ahead of it in the queue. Equal positive step costs give breadth-first order.
 
-- Semantic relations between $\mathrm{KB}$ and query $f$:
-  - Entailment ($\mathrm{KB} \models f$): $\mathcal{M}(\mathrm{KB}) \subseteq \mathcal{M}(f)$ (`Ask[f]` = Yes).
-  - Contradiction ($\mathrm{KB} \models \neg f$): $\mathcal{M}(\mathrm{KB}) \cap \mathcal{M}(f) = \emptyset$ (`Ask[f]` = No).
-  - Contingency: $\emptyset \subsetneq \mathcal{M}(\mathrm{KB}) \cap \mathcal{M}(f) \subsetneq \mathcal{M}(\mathrm{KB})$ (`Ask[f]` = Don't know).
-- Reduction to SAT ($\mathcal{M}(\mathrm{KB}) \ne \emptyset$): $\mathrm{KB} \models f \iff \mathrm{KB} \cup \{\neg f\}$ is unsatisfiable; $\mathrm{KB}$ contradicts $f \iff \mathrm{KB} \cup \{f\}$ is unsatisfiable.
-- SAT solvers (viewing SAT as a CSP): DPLL (backtracking + unit propagation + conflict pruning) and WalkSAT (randomized local variable flips).
+Suppose a direct edge to the station costs five. A detour has edges of cost one and three. Merely generating the direct goal would end the search at five. Waiting until a goal is **removed** allows the path of cost four to win.
 
-### Horn Clauses, Modus Ponens, and Unification
+<!-- Artificial Intelligence, Lecture 2, slides 14–28 -->
+## Heuristics and A\* Tree Search
 
-- **Horn clause**: Clause with *at most one* positive literal—either a definite clause $(p_1 \land \dots \land p_k) \to q$ ($\neg p_1 \lor \dots \lor \neg p_k \lor q$) or goal clause $(p_1 \land \dots \land p_k) \to \mathrm{false}$.
-- Propositional Modus Ponens (forward chaining runs in linear time since each step adds one atom):
+If a road trip is priced by length, straight-line distance is an optimistic estimate $h(s)$ of the remaining cost from city $s$. It uses extra information about the problem.
 
-  $$
-  \frac{p_1,\quad \dots,\quad p_k,\quad (p_1 \land \dots \land p_k) \to q}{q}.
-  $$
+- **Greedy search** minimizes $h$ and can favor a costly detour whose endpoint happens to be close to the goal.
+- **A\*** minimizes $f(x)=g(x)+h(x)$ at node $x$, the cost paid plus the estimate for the rest. With $h=0$ it recovers uniform-cost search.
 
-- First-order Modus Ponens: Given substitution $\theta = \operatorname{Unify}\bigl((a_1',\dots,a_k'),\,(a_1,\dots,a_k)\bigr)$ (**most general unifier**, MGU, such that $\operatorname{Subst}[\theta, f] = \operatorname{Subst}[\theta, g]$):
+Let $h^*(n)$ denote the true minimum remaining cost from a node $n$. An **admissible** heuristic satisfies $0\le h(n)\le h^*(n)$ and $h$ vanishes at a goal. The resulting $f$ lower-bounds the cost of *any* complete path through this node.
 
-  $$
-  \frac{a_1', \dots, a_k', \qquad \forall x_1 \cdots \forall x_n \bigl((a_1 \land \dots \land a_k) \to b\bigr)}{\operatorname{Subst}[\theta, b]}.
-  $$
+### Why the First Goal Removed Is Optimal
 
-::: {#thm-ai-2-1 name="Completeness & Semi-Decidability on Horn Clauses"}
-
-- Modus Ponens (with unification) is complete for propositional and FOL Horn clauses.
-- Function symbols generate infinitely many ground terms ($a, F(a), F(F(a)), \dots$), making FOL **semi-decidable** (halts if $\mathrm{KB} \models f$, may loop forever if $\mathrm{KB} \not\models f$).
-
-:::
-
-### Resolution and CNF
-
-Modus Ponens cannot cancel general disjunctions ($A \lor B$ with $\neg A \lor C$). Propositional and first-order resolution (with $\theta = \operatorname{Unify}[p, q]$) cancel complementary literals:
+Let $A$ be an optimal goal with cost $C^*=g(A)$ and $B$ a suboptimal goal. Until an optimal goal is removed, tree search keeps a prefix $n$ of an optimal path on the frontier. Admissibility gives
 
 $$
-\frac{f_1 \lor \cdots \lor f_n \lor p, \quad \neg p \lor g_1 \lor \cdots \lor g_m}{f_1 \lor \cdots \lor f_n \lor g_1 \lor \cdots \lor g_m},
-\qquad
-\frac{f_1 \lor \cdots \lor f_n \lor p, \quad \neg q \lor g_1 \lor \cdots \lor g_m}{\operatorname{Subst}[\theta,\, f_1 \lor \cdots \lor f_n \lor g_1 \lor \cdots \lor g_m]}.
+f(n)\le g(n)+h^*(n)=g(A)<g(B)=f(B).
 $$
 
-::: {#prp-ai-2-1 name="CNF Conversion Steps"}
+The suboptimal goal must wait. Finite branching and a positive lower bound on step costs ensure that a finite-cost solution can eventually be reached.
 
-1. Eliminate biconditionals and implications: $f \leftrightarrow g \leadsto (f \to g) \land (g \to f)$, $\quad f \to g \leadsto \neg f \lor g$.
-2. Push $\neg$ inward via De Morgan's laws and quantifier duality; drop $\neg\neg f \leadsto f$.
-3. *(FOL)* Standardize variable names apart, **Skolemize** $\exists$ into fresh constants or Skolem functions of enclosing $\forall$-variables ($\forall x\,\exists y\,P(x,y) \leadsto P(x, Y(x))$), and drop $\forall$.
-4. Distribute $\lor$ over $\land$: $f \lor (g \land h) \leadsto (f \lor g) \land (f \lor h)$.
+<!-- Artificial Intelligence, Lecture 2, slides 29–45 -->
+## A\* Graph Search
+
+Several routes reach the same city. Keep the cheapest cost seen so far and update the parent when a better route arrives. When is it safe to put a city on a permanent closed list?
+
+::: {#def-ai-1-1 name="Consistent Heuristic"}
+
+For each transition $s\xrightarrow{a}s'$ with cost $c(s,a)$, a **consistent** heuristic satisfies
+
+$$
+h(s)\le c(s,a)+h(s'),\qquad h(\text{goal})=0.
+$$
+
+Thus $f$ cannot decrease along a path. Summing the inequalities along a cheapest path cancels all intermediate estimates and gives admissibility.
 
 :::
 
-- **Resolution refutation**: Convert $\mathrm{KB} \cup \{\neg f\}$ to CNF and resolve clauses until deriving the empty clause ($\mathrm{false}$); sound and complete, exponential worst-case time.
+A **graph search** caches the cheapest arrival known for each state. With consistent estimates, the first expansion uses its cheapest path. One way to see this is to replace each edge cost by $c(s,a)+h(s')-h(s)$. These costs are nonnegative and telescope, so uniform-cost ordering on the transformed graph agrees with A\*. With only admissibility, a closed state may need reopening.
 
-## Soundness, Completeness, and Verification
+::: {.callout-note title="How Can an Admissible Estimate Close a State Too Soon?" collapse="true"}
 
-::: {#def-ai-2-1 name="Soundness and Completeness"}
+In the lecture's graph, the roads from the start $S$ to $A$ and $B$ each cost one unit. The road from $A$ to $C$ costs one, the road from $B$ to $C$ costs two, and the last road from $C$ to the goal $G$ costs three.
 
-- Soundness ("nothing but the truth"): $\{f : \mathrm{KB} \vdash f\} \subseteq \{f : \mathrm{KB} \models f\}$.
-- Completeness ("the whole truth"): $\{f : \mathrm{KB} \vdash f\} \supseteq \{f : \mathrm{KB} \models f\}$.
+The heuristic at $A$ is four, its exact remaining cost. At $B$ and $C$ it is one, an underestimate. But the estimate drops by three on the unit-cost edge from $A$ to $C$.
+
+A\* expands $B$ first and reaches $C$ with $g=3$ and $f=4$. This beats $A$'s score of five. Expanding $A$ later reveals a cheaper route to $C$ with $g=2$. Closing $C$ permanently returns a route costing six. Reopening it recovers the optimum of five.
 
 :::
 
-| Language | Horn Clauses (Linear / Fast) | General CNF (Expressive / Exponential) |
-| :--- | :--- | :--- |
-| Propositional Logic | Modus Ponens | SAT (DPLL / WalkSAT) or Resolution |
-| First-Order Logic | Modus Ponens + Unification | Propositionalization or Resolution + Unification |
+### Designing the Estimate
 
-### Formal Verification and AlphaProof
+Remove a restriction and solve the easier problem. In a sliding puzzle let a tile move through occupied squares. Summed Manhattan distances to the numbered tiles' targets lower-bound the required slides. Counting misplaced tiles gives a weaker bound. More generally, take a relaxation $P_j$ of problem $P$ with $\mathrm{Cost}_j(s,a)\le\mathrm{Cost}(s,a)$ for every original action. The lecture writes $\mathrm{Cost}(s,a)$ for the step cost $c(s,a)$.
 
-- Proof search vs. proof checking: Searching over tactics faces huge branching factors (search failure/timeout $\ne$ disproof), whereas checking a completed proof certificate in a formal kernel (**Lean**) is deterministic and fast.
-- Trust boundary: Lean guarantees the checked proof validly establishes the *formalized statement* from axioms, even if proposed by an untrusted LLM, but cannot verify that the formal translation matches human intent.
-- AlphaProof: Pairs Lean's tactic environment (exact RL reward + soundness) with a policy/value proof network and tree search over proof states.
+::: {#thm-ai-2-relaxation name="Consistency of Relaxed Heuristics"}
 
-![AlphaProof architecture: Lean formal tactic environment, neural proof network (tactic sampling + value head), and tree search over proof states.](images/logic-alphaproof.webp){.notes-slide-fig width="92%" fig-align="center"}
+The relaxed optimum $h(s)=\mathrm{FutureCost}_j(s)$ is consistent. Taking $a$ and then acting optimally in $P_j$ is one feasible relaxed plan. With $s'=\mathrm{Succ}(s,a)$,
+
+$$
+\begin{aligned}
+h(s)&\le\mathrm{Cost}_j(s,a)+h(s')\\
+    &\le\mathrm{Cost}(s,a)+h(s').
+\end{aligned}
+$$
+
+:::
+
+The maximum $h(s)=\max\{h_1(s),h_2(s)\}$ of two consistent heuristics remains consistent. If $h_i$ attains this maximum at $s$, then $h(s)=h_i(s)\le c(s,a)+h_i(s')\le c(s,a)+h(s')$. Adding them can charge the same step twice. A tighter lower bound can rule out more prefixes, although computing it takes time. Ties at $f=C^*$ can still affect the number of expansions.
+
+A\* must expand frontier nodes with $f<C^*$ before removing an optimal goal. When estimates are consistent, the search can finish without expanding nodes with $f>C^*$. A better bound shrinks the region where unnecessary paths still look promising.
+
+<!-- Artificial Intelligence, Lecture 2, slides 46–67 -->
+## Motion Planning
+
+A mobile robot's **configuration** specifies its position and any orientation needed to test collisions. A path is a continuous curve through collision-free configurations. Search needs a way to replace these infinitely many possibilities with a finite graph.
+
+### Cell Decomposition and Visibility Graphs
+
+On a grid, declare cells that intersect an obstacle unavailable. The blue points below are the endpoints. Gray cells show the space lost around the yellow obstacle.
+
+![Trace a route between the two blue points using red cell centers. The gray cells touch the yellow obstacle, so excluding them removes some free space too.](images/search-cell-decomp.png){.notes-slide-fig width="78%" fig-align="center" loading="lazy" fig-alt="Two blue endpoints on a rectangular grid. Red dots mark free cell centers around a yellow polygon surrounded by gray cells."}
+
+A narrow passage may disappear at coarse resolution. Refining the grid recovers paths that have enough clearance, at the cost of more states. Check that a move between neighboring cells is collision-free as well.
+
+For a point robot among polygonal obstacles with boundary contact allowed, a bend in open space could be shortened by cutting the corner. A bend in the interior of a straight obstacle edge can similarly be straightened on its free side. Thus a shortest path need turn only at obstacle vertices. Connect mutually visible vertices and endpoints with straight edges weighted by length. Shortest-path search on this **visibility graph** then solves the continuous problem.
+
+### Weighted and Hybrid A\*
+
+A finer grid can make even an informed search too slow. One option deliberately gives up the guarantee of the shortest possible path.
+
+::: {.callout-note title="Trading Path Quality for Time" collapse="true"}
+
+**Weighted A\*** uses $f=g+\varepsilon h$ for a weight $\varepsilon>1$. It favors apparent proximity to the goal. With nonnegative costs, an admissible estimate and reopening on improved paths, a frontier node $n$ on an optimal route satisfies
+
+$$
+\begin{aligned}
+f(n)&\le g(n)+\varepsilon(C^*-g(n))\\
+      &\le \varepsilon C^*.
+\end{aligned}
+$$
+
+The first goal removed has priority no larger than that bound. Its heuristic is zero, so its actual cost is at most $\varepsilon C^*$. A larger weight may reduce search time. If road costs change during travel, incremental methods such as D\* can reuse previous search work to replan.
+
+:::
+
+A second problem is feasibility. A car cannot turn in place. **Hybrid A\*** uses a continuous pose $s=(x,y,\theta)$ with position $(x,y)$ and heading $\theta$. A steering and drive command $u$ generates a feasible successor $s'=F(s,u)$ through the vehicle model $F$. The search groups nearby poses into discrete cells for bookkeeping. Merging poses can discard useful arrivals. For [robot arms](../embodied-artificial-intelligence/3.qmd), the configuration can instead be a vector of joint angles.
+
+<!-- Artificial Intelligence, Lecture 2, slides 68–86 -->
+## Adversarial Search and Minimax
+
+A shortest path through a game tree might require the opponent to cooperate. In a two-player **zero-sum game** the opponent's payoff is the negative of ours, so each player prefers the opposite outcome.
+
+In tic-tac-toe, O sees X's move. Now a strategy must prescribe a response at every relevant position. Label each board $s$ with the player to move. For deterministic play with perfect information, work backward from terminal scores $U(s)$ measured for X. Let $t$ run over legal successor positions.
+
+$$
+V(s)=\begin{cases}
+U(s)&\text{game over},\\
+\max_t V(t)&\text{X moves},\\
+\min_t V(t)&\text{O moves}.
+\end{cases}
+$$
+
+![Read the terminal scores from X's perspective. A loss scores −1, a draw 0 and a win +1. Moving back up the tree, O keeps the smallest available score and X the largest.](images/search-minimax-tree.png){.notes-slide-fig width="78%" fig-align="center" loading="lazy" fig-alt="Tic-tac-toe tree branching over X's first move, O's response and later moves, with three example outcomes."}
+
+This **minimax** backup asks what X can guarantee. If a die determines the successor, replace that node's backup with the probability-weighted average. Only the chance node averages outcomes.
+
+A forced win needs one winning move on our turn and a winning continuation against **every** legal reply. With branching factor $b$ and depth $m$, minimax can inspect $O(b^m)$ nodes. Depth-first traversal uses $O(bm)$ space when siblings are stored.
+
+<!-- Artificial Intelligence, Lecture 2, slides 87–101 -->
+## Alpha–Beta Pruning
+
+MAX has already secured a lower bound $\alpha$ elsewhere along the path. MIN has an upper bound $\beta$. A branch whose bounds cross cannot improve the relevant ancestor's decision. This is **alpha–beta pruning**.
+
+![The blue triangles maximize and the red triangles minimize. Scan the purple payoffs from left to right. Can you choose between the root moves a and h without reading every leaf?](images/search-alphabeta-tree.png){.notes-slide-fig width="70%" fig-align="center" loading="lazy" fig-alt="A three-level game tree with leaf payoffs 10, 6, 100, 8 on the left and 1, 2, 20, 4 on the right."}
+
+- Under **a**, branch **b** offers MAX the better of 10 and 6. MIN can therefore hold the value to at most 10. Once **e** offers MAX 100, MIN will avoid it. Skip 8.
+- At the root, **a** now guarantees 10. Under **h**, MIN can select **i** and cap MAX at 2. Skip **l** entirely, including its tempting 20. Choose **a**.
+
+### Ordering Moves and Limiting Depth
+
+At MAX update $\alpha$ with the largest value seen so far. At MIN update $\beta$ with the smallest. Start at $(-\infty,+\infty)$ and stop exploring a node when $\alpha\ge\beta$. A cutoff may return a bound for one subtree while preserving the root value.
+
+Try likely high scores first at MAX and likely low scores first at MIN. Perfect ordering reduces the leaf count to $O(b^{m/2})$ for even depths. The worst order still requires a full search.
+
+**Stopping early** introduces a different issue. At a depth limit, estimate the outcome from board features $f_i$ and weights $w_i$ using $\sum_i w_i f_i(s)$. An evaluation error can reverse the decision. Iterative deepening retains the last completed answer and tries its promising moves first at greater depth.
+
+<!-- Artificial Intelligence, Lecture 2, slides 102–132 -->
+## Normal-Form Games and Nash Equilibrium
+
+Two delivery robots reach a one-lane gate. Each must commit to **go** or **yield** before seeing the other's choice. A weather forecast could supply the probability of rain. Here the other robot can change its behavior in response to our plan.
+
+The table is a **normal-form game**. Each entry gives illustrative utilities in the order (A, B). A solo crossing earns 3 for the mover and 0 for the robot that waits. Hesitation earns both 1 and a collision costs each 5.
+
+| A chooses | B yields | B goes |
+|---|---|---|
+| Yield | $(1,1)$ | $(0,3)$ |
+| Go | $(3,0)$ | $(-5,-5)$ |
+
+Hold B's choice fixed and read down the column. A should go if B yields, and yield if B goes. Repeat across each row for B. Both off-diagonal outcomes survive this test.
+
+A **pure strategy** commits to one plan. A **mixed strategy** randomizes over plans. With independent row and column distributions $p,q$ and row payoff matrix $M$, the expected row payoff is $\sum_{i,j}p_iq_jM_{ij}=p^\top Mq$.
+
+::: {#def-ai-1-2 name="Nash Equilibrium"}
+
+A **best response** maximizes one's own expected utility given the others' strategies. At a **Nash equilibrium** $s^*$, everyone is playing a best response. For each player $i$ with payoff $u_i$ and any unilateral alternative $s_i$,
+
+$$
+u_i(s_i^*,s^*_{-i})\ge u_i(s_i,s^*_{-i}),
+$$
+
+where $s^*_{-i}$ fixes all the other players' strategies. Equivalently, writing $BR_i$ for the set of best responses, $s_i^*\in BR_i(s^*_{-i})$ for every player.
+
+
+:::
+
+For a **pure equilibrium**, mark the best first payoff in each column and the best second payoff in each row, including ties. A doubly marked cell is an equilibrium. The gate has two, each assigning right of way to a different robot.
+
+### Solving for a Mixed Equilibrium
+
+Any action assigned positive probability must tie for best response. Otherwise the player could move its probability to a better action. To find a mix, solve for the *opponent's* probabilities that create this tie. Verify that no unused action pays more.
+
+::: {.callout-note title="Which Probability Makes the Other Robot Indifferent?" collapse="true"}
+
+Let $p$ be the probability that B goes. Using the first number in each payoff pair, A's expected utilities are
+
+$$
+\begin{aligned}
+u_A(\text{yield})&=1-p,\\
+u_A(\text{go})&=3(1-p)-5p.
+\end{aligned}
+$$
+
+For A to randomize, equate the two expressions. This gives $p=2/7$. By symmetry each robot going with probability $2/7$ is also an equilibrium. It still risks collision. An equilibrium alone does not tell the robots how to coordinate.
+
+:::
+
+**Stability and welfare.** A strictly dominated choice is worse against every opponent strategy than some fixed alternative. Eliminate it. In the prisoner's dilemma, this reasoning drives both players to defect even though both would gain from mutual cooperation.
+
+### When the Other Player Wants the Opposite
+
+In a **zero-sum** game, one's gain is the other's loss. In rock–paper–scissors, score a win, draw and loss as $1,0,-1$. Each predictable move loses to a countermove. A uniform mix averages to zero against every response. Either player can enforce that bound.
+
+::: {#thm-ai-1-1 name="Nash Existence & von Neumann Minimax"}
+
+**Nash existence.** Every game with finitely many players and finitely many actions has a Nash equilibrium when mixed strategies are allowed.
+
+**Minimax theorem.** In a finite two-player zero-sum game, let $u$ be the first player's expected payoff and $\sigma_1,\sigma_2$ the players' mixed strategies. The best guaranteed payoff equals the smallest upper bound the opponent can enforce,
+
+$$
+\begin{aligned}
+v&=\max_{\sigma_1}\min_{\sigma_2}u(\sigma_1,\sigma_2)\\
+ &=\min_{\sigma_2}\max_{\sigma_1}u(\sigma_1,\sigma_2).
+\end{aligned}
+$$
+
+Equilibrium strategies $\sigma_1^*,\sigma_2^*$ guarantee this value against any opposing mix,
+
+$$
+u(\sigma_1,\sigma_2^*)\le v\le u(\sigma_1^*,\sigma_2).
+$$
+
+:::
+
+The gate has several equilibria with different payoffs. Applying the zero-sum guarantee there would give the other robot the wrong objective.
+
+In a game tree, MIN sees MAX's move before replying. In the simultaneous minimax theorem, MIN can know MAX's probability distribution without knowing which move was drawn. That is what lets randomization help in rock–paper–scissors.
+
+<!-- Artificial Intelligence, Lecture 2, slides 133–151 -->
+## Monte Carlo Tree Search
+
+Go offers 361 possible first stone placements on a $19\times19$ board. **Monte Carlo tree search (MCTS)** grows only part of the tree. One simulation follows a selection policy, expands an untried move, evaluates its position by a rollout or a value prediction, then backs up the outcome and visit counts. Keep scores in the choosing player's perspective, reversing perspective when turns switch.
+
+![In AlphaGo, follow the black arrows down the tree and back up. The policy supplies move preferences during expansion. A value estimate and a fast rollout supply evidence for the backup.](images/search-mcts.png){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="Four panels show selection, expansion, evaluation of a Go position and backup of the result to earlier moves."}
+
+**AlphaGo** first learned from expert moves and then improved through self-play. In the diagram $P$ is the move prior, $Q$ the backed-up value and $u(P)$ a prior-guided exploration bonus. The value network predicts an outcome from the board. A fast rollout supplies another estimate by actually playing forward.
+
+### Exploring During Search and Choosing at the End
+
+The **tree policy** determines which moves receive more work and when to expand. A **default policy** plays forward outside the tree. At every node the tree policy faces a bandit problem. Exploit the best measured move or explore one whose value is still uncertain.
+
+**UCT** applies an upper confidence bound at each visited node.
+
+Try each child once. With $n$ visits to the parent, $n_j$ trials of move $j$, mean score $\bar X_j$ on $[0,1]$ and exploration constant $C_p>0$, the lecture's UCT rule selects the largest
+
+$$
+\mathrm{UCT}=\bar X_j+2C_p\sqrt{\frac{2\ln n}{n_j}}.
+$$
+
+The second term shrinks as evidence accumulates for that move. It guides sampling. To **play** a move, use highest mean (max), most visits (robust), or search for agreement (max-robust). A rare forced loss can still go undetected.
+
+With enough exploration in a finite game tree, UCT estimates can converge toward minimax values. A tactical check for forced replies can resolve certain positions immediately.
+
+<!-- Artificial Intelligence, Lecture 2, slides 152–166 -->
+## Expected Utility and Risk
+
+Minimax only needs an ordering of terminal outcomes. A strictly increasing transformation preserves comparisons. When a chance node averages scores, the **size** of a utility difference affects the choice.
+
+For action $a$ let $p(o\mid a)$ be the chance of outcome $o$. Choose a utility $U(o)$ expressing the objective. The preferred action maximizes
+
+$$
+\mathrm{EU}(a)=\sum_o p(o\mid a)U(o).
+$$
+
+Suppose a courier has ten minutes to reach a train. A reliable route takes twelve minutes. A shortcut takes eight or twenty. With $U=-\text{minutes}$, the best choice minimizes mean travel time. With $U=1$ for catching the train and zero otherwise, any positive chance of the eight-minute outcome makes the shortcut preferable.
+
+::: {.callout-note title="Which Preferences Admit Expected Utility?" collapse="true"}
+
+A **lottery** selects among outcomes with specified probabilities. The lecture groups the rationality requirements into five ideas.
+
+- **Orderability.** Any two options can be compared, allowing ties.
+- **Transitivity.** If A is preferred to B and B to C, then A is preferred to C.
+- **Continuity.** An intermediate outcome can be matched by some lottery between a better and a worse outcome.
+- **Substitutability.** Replacing an outcome in a lottery by an equally preferred option preserves the lottery's value.
+- **Monotonicity.** In a lottery with two fixed prizes, a higher probability of the preferred prize is better.
+
+Under these assumptions, preferences over finite lotteries can be represented by expected utility. Set the best prize's utility to one and the worst's to zero. If a certain prize is as attractive as a lottery giving the best prize with probability $p$ and the worst otherwise, assign it utility $p$.
+
+:::
+
+Replacing $U$ by $aU+b$ with $a>0$ preserves expected-utility rankings because the expectation changes to $a\,\mathrm{EU}+b$. A general increasing transformation can change the ranking.
+
+### Why Buy Insurance?
+
+For monetary rewards $X$, concavity implies $\mathbb E U(X)\le U(\mathbb E X)$. The certain payment $c$ satisfying $U(c)=\mathbb E U(X)$ is the **certainty equivalent**. An increasing, concave utility implies a nonnegative risk premium $\mathbb E X-c$.
+
+A risk-averse buyer may pay more than the expected loss to remove uncertainty. The gap between the expected wealth and its certainty equivalent measures the extra amount the buyer would pay.
+
+::: {.callout-note title="The Allais Paradox and Certainty" collapse="true"}
+
+In the lecture's example, every unsuccessful gamble pays zero. Normalize $U(0)=0$. Someone prefers a guaranteed 3,000 to an 80% chance of 4,000. That requires
+
+$$
+U(3000)>0.8U(4000).
+$$
+
+Now reduce both winning probabilities to a quarter of their earlier levels. Preferring a 20% chance of 4,000 to a 25% chance of 3,000 requires the opposite inequality,
+
+$$
+0.2U(4000)>0.25U(3000).
+$$
+
+Dividing by 0.25 reveals the conflict. One expected utility function cannot explain both choices, even if it is strongly risk averse.
+
+:::
+
+<!-- Connect Four algorithm presentations, slides 1–14 -->
+## Supplement · Connect Four
+
+A disc falls to the lowest free square in its column. A four-cell line with three discs and one gap may look decisive. **Can the player actually fill the gap on this turn?**
+
+1. **Prove urgent moves first.** Take an immediate win, then check for required blocks. Reject moves that supply the support for an opponent's winning reply when a safe alternative exists. Two lines sharing one gap give the opponent a single block. Two distinct, playable winning gaps force a win if the opponent cannot win first.
+2. **Evaluate unresolved positions.** A hand-designed score counts unblocked four-cell windows, discounts gaps by the number of missing supports and rewards central discs. Give the same tactical value to a gap at either end or in the middle. A learned alternative uses the 69 four-cell windows on a standard board, encoded separately for the two players, plus game progress and threat features.
+3. **Spend the remaining visits.** In the value-guided MCTS example, a network supplies the leaf value. Selection combines a historical mean and a minimax estimate with an exploration bonus and a diminishing preference for tactical moves. Propagate proven wins and losses separately from these estimates.
+4. **Reuse the work.** Two move orders can reach the same board with the same player to move. Cache the result, reflect columns when matching a mirrored board and update only the lines passing through the new disc.
+
+To compare agents, play each opening twice with the colors reversed. Even an exact solver can tie an opening pair when the starting position strongly favors one side. A very short tournament can conceal a real difference in playing strength.
+
+*Figures from Yang Gao, Artificial Intelligence, Lecture 2, slides 53, 81, 93 and 140–143. Supplement based on the Connect Four algorithm presentations by Qingyang Li and Zichun Zhao.*

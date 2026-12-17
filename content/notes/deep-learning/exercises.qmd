@@ -1,0 +1,730 @@
+---
+title: "Exercises"
+description: "Derive training signals, check model assumptions and diagnose errors in learning, generation and deployment."
+page-layout: article
+search: true
+number-sections: false
+toc-depth: 2
+---
+
+Try each problem before opening its solution.
+
+## 1 · Overview {#chapter-1}
+
+::: {#exr-dl-1-1 name="Recognizing and Drawing a Digit"}
+
+A digit reader estimates $p(y\mid x)$ from image $x$ and digit label $y$. Can this conditional alone tell us how to sample images of the digit 3? Identify the missing information.
+
+<details>
+<summary>Solution</summary>
+
+No. Bayes' rule gives $p(x\mid 3)\propto p(3\mid x)p(x)$. The reader lacks the image distribution $p(x)$.
+
+</details>
+
+:::
+
+::: {#exr-dl-1-2 name="A Detector for One Pattern"}
+
+A threshold neuron fires if $w^\top x+b>0$ for binary inputs $x=(x_1,x_2,x_3)$. Choose weights and a bias so it fires only on $(1,0,1)$. How could a hidden layer use such detectors to implement any Boolean rule?
+
+<details>
+<summary>Solution</summary>
+
+Take $w=(1,-1,1)$ and $b=-1.5$. Only the requested pattern scores above zero. Build one detector per accepted pattern and OR their outputs.
+
+</details>
+
+:::
+
+::: {#exr-dl-1-3 name="More Layers for XOR"}
+
+A network of five affine layers followed by a single threshold fails on XOR. Would a sixth affine layer fix it? Give two hidden threshold features that would.
+
+<details>
+<summary>Solution</summary>
+
+No. Affine maps compose to one affine map. For $s=x_1+x_2$, use $\mathbf1\{s>0.5\}$ and $\mathbf1\{s>1.5\}$. Their difference equals XOR.
+
+</details>
+
+:::
+
+## 2 · Supervised Learning I {#chapter-2}
+
+::: {#exr-dl-2-1 name="A Large Common Logit"}
+
+A classifier outputs logits $(1000,1000,1000+\log 2)$ with the third class correct. Compute softmax stably and find the gradient of the natural-log cross-entropy with respect to the logits.
+
+<details>
+<summary>Solution</summary>
+
+Subtract the largest logit. The exponentials are $(1/2,1/2,1)$, so the prediction is $q=(1/4,1/4,1/2)$. With target $p=(0,0,1)$ the gradient is $\nabla_z\ell=q-p=(1/4,1/4,-1/2)$.
+
+</details>
+
+:::
+
+::: {#exr-dl-2-2 name="A Broadcast Bias"}
+
+A batch has $B$ rows. A linear layer computes $Y=XW^\top+\mathbf1 b^\top$ with $W$ of shape $m\times d$ and $X$ of shape $B\times d$. Given $G=\nabla_Y L$ for the already averaged loss $L$, find all three input and parameter gradients.
+
+<details>
+<summary>Solution</summary>
+
+$$
+\begin{aligned}
+\nabla_X L&=GW,\\
+\nabla_W L&=G^\top X,\\
+\nabla_b L&=G^\top\mathbf1.
+\end{aligned}
+$$
+
+The bias is shared across rows. The averaging factor is already in $G$.
+
+</details>
+
+:::
+
+::: {#exr-dl-2-3 name="A Shared Maximum"}
+
+A width-two max pool with stride one acts on $(1,4,2)$. The two output derivatives are $3$ and $-1$ in order. A backward pass returns $(0,-1,0)$. Find and explain the error.
+
+<details>
+<summary>Solution</summary>
+
+Both windows select the middle entry. Add their contributions to obtain $(0,3-1,0)=(0,2,0)$. The code overwrote the first contribution.
+
+</details>
+
+:::
+
+::: {#exr-dl-2-4 name="The Reach of a Detector"}
+
+Two unpadded $3\times3$ convolutions act on a $31\times31$ image. The first has stride two and the second stride one. Find the final map width, receptive field width and spacing of adjacent output centers in input pixels.
+
+<details>
+<summary>Solution</summary>
+
+Widths are $31\to15\to13$. The first scan spans 3 pixels and advances by 2. The second spans $3+2\cdot2=7$ pixels with spacing 2.
+
+</details>
+
+:::
+
+## 3 · Supervised Learning II {#chapter-3}
+
+::: {#exr-dl-3-1 name="What a Small Gradient Certifies"}
+
+Suppose $f$ is $L$-smooth with finite lower bound $f^*$. Gradient descent takes steps of size $1/L$. Bound the smallest squared gradient norm among the first $K$ iterations. Does this prove proximity to a global minimizer?
+
+<details>
+<summary>Solution</summary>
+
+Let $g_k=\nabla f(X^k)$. Sum the descent lemma to get
+
+$$
+\begin{aligned}
+K\min_{0\le k<K}\|g_k\|^2&\le\sum_{k=0}^{K-1}\|g_k\|^2\\
+&\le 2L[f(X^0)-f^*].
+\end{aligned}
+$$
+
+No. A saddle can have zero gradient.
+
+</details>
+
+:::
+
+::: {#exr-dl-3-2 name="The First Two Newton Steps"}
+
+A Newton solver has errors $e_k=\|X^k-X^*\|$ satisfying $e_{k+1}\le C e_k^2$ with $C>0$ and $Ce_0\le1/2$. Bound $Ce_k$. How many steps suffice for $Ce_k\le 2^{-16}$?
+
+<details>
+<summary>Solution</summary>
+
+$Ce_{k+1}\le(Ce_k)^2$, so $Ce_k\le2^{-2^k}$. We need $2^k\ge16$. Four steps suffice.
+
+</details>
+
+:::
+
+::: {#exr-dl-3-3 name="Variance After Rectification"}
+
+Let $z=\sum_{i=1}^{n_k} w_i a_i$ for fan-in $n_k$. Independent zero-mean Gaussian weights of variance $v$ are independent of inputs with $\mathbb E[a_i^2]=q>0$. Choose $v$ so $\mathbb E[\operatorname{ReLU}(z)^2]=q$. Why does a linear layer require a different value?
+
+<details>
+<summary>Solution</summary>
+
+Cross terms vanish, giving $\mathbb E[z^2]=n_kvq$. Symmetry halves this after ReLU, so $v=2/n_k$. A linear layer keeps both halves and needs $1/n_k$.
+
+</details>
+
+:::
+
+::: {#exr-dl-3-4 name="Validation Depends on the Batch"}
+
+A trained image classifier with BatchNorm and dropout gives different predictions on repeated validation passes. Even with dropout disabled, the first image's prediction changes with its batch companions. Explain both symptoms and give one fix.
+
+<details>
+<summary>Solution</summary>
+
+Active dropout redraws masks. Training-mode BatchNorm uses current batch statistics. Switch the model to evaluation mode with stored BatchNorm statistics.
+
+</details>
+
+:::
+
+## 4 · Energy-Based Models {#chapter-4}
+
+::: {#exr-dl-4-1 name="A Digit with Missing Rows"}
+
+A Hopfield network must restore two images. In one, every other row is erased and the remaining rows are exact. In the other, sparse bit flips occur at unknown locations. Which pixels should stay fixed? Why update one free bit at a time?
+
+<details>
+<summary>Solution</summary>
+
+Clamp the intact rows only in the first image. Free every bit in the second. With symmetric weights and zero diagonal, each misaligned single-bit flip strictly lowers energy. Parallel updates can cycle.
+
+</details>
+
+:::
+
+::: {#exr-dl-4-2 name="Gaussian Visible Units"}
+
+A Boltzmann model at unit temperature has continuous $v$, binary $h$ and energy $E(v,h)=\|v-b\|^2/2-v^\top Wh$. Find $P(v\mid h)$ and the log-likelihood gradient with respect to $b$ for one observation $v$.
+
+<details>
+<summary>Solution</summary>
+
+Completing the square gives $v\mid h\sim\mathcal N(b+Wh,I)$. Subtract the model mean of $-\nabla_b E=v-b$ from its observed value.
+
+$$
+\nabla_b\log P(v)=v-\mathbb E_{v'\sim P}[v'].
+$$
+
+</details>
+
+:::
+
+::: {#exr-dl-4-3 name="Choosing a Proposal"}
+
+Estimate $\mathbb E_p f(X)$ with $X\sim q$ and weight $p(X)/q(X)$. Assume $0<\mathbb E_p|f|<\infty$. Which proposal minimizes variance? Why is the absolute value necessary?
+
+<details>
+<summary>Solution</summary>
+
+The mean is fixed. Cauchy–Schwarz gives $\mathbb E_q[(pf/q)^2]\ge(\mathbb E_p|f|)^2$, with equality for $q\propto p|f|$. A signed $pf$ can be negative.
+
+</details>
+
+:::
+
+::: {#exr-dl-4-4 name="An Acceptance Rate of One"}
+
+A sampler chooses coordinate $i$ uniformly and proposes $s_i'$ from the exact conditional given the remaining coordinates $s_{-i}$. Show why Metropolis–Hastings always accepts the change from $s_i$ to $s_i'$.
+
+<details>
+<summary>Solution</summary>
+
+The coordinate selection probabilities and $p(s_{-i})$ cancel. The remaining ratio is
+
+$$
+\frac{p(s_i'\mid s_{-i})p(s_i\mid s_{-i})}
+{p(s_i\mid s_{-i})p(s_i'\mid s_{-i})}=1.
+$$
+
+</details>
+
+:::
+
+## 5 · Generative Adversarial Networks {#chapter-5}
+
+::: {#exr-dl-5-1 name="A Confident Rejection"}
+
+A GAN discriminator outputs $D=\sigma(a)=0.01$ on a generated image. Compare the derivatives of the minimax loss $\log(1-D)$ and the non-saturating loss $-\log D$ with respect to $a$. Which gives the generator a stronger signal here?
+
+<details>
+<summary>Solution</summary>
+
+The derivatives are $-D=-0.01$ and $D-1=-0.99$. The non-saturating loss gives a 99-fold larger logit gradient in magnitude.
+
+</details>
+
+:::
+
+::: {#exr-dl-5-2 name="Two Distributions Move Closer"}
+
+Real and generated samples are point masses at $0$ and $t>0$. Using natural logs, compute their Jensen–Shannon divergence and Wasserstein-1 distance. Which indicates progress as $t$ decreases toward zero?
+
+<details>
+<summary>Solution</summary>
+
+The mixture assigns $1/2$ to each point, so each KL and the JSD equal $\log2$. The only coupling costs $t$. Only $W(p_{\mathrm{data}},p_G)$ decreases while $t>0$.
+
+</details>
+
+:::
+
+::: {#exr-dl-5-3 name="Realistic Digits with Swapped Labels"}
+
+A conditional GAN trained on equally frequent digits 2 and 5 generates perfect 5s for label 2 and perfect 2s for label 5. Could an image-only discriminator detect this? Could an unconditional FID score? Change the discriminator input to detect the error.
+
+<details>
+<summary>Solution</summary>
+
+Both see the same marginal image distribution and can miss the swap. Compare real and generated pairs $(x,c)$ with the requested label $c$ included.
+
+</details>
+
+:::
+
+## 6 · Normalizing Flows and VAEs {#chapter-6}
+
+::: {#exr-dl-6-1 name="An Expensive Subnetwork"}
+
+A flow maps $(a,b)$ to $(a,c)$ with $c=b\,e^{s(a)}+t(a)$ for scalar differentiable functions $s,t$. Recover $b$ and find the forward log absolute determinant. Must the two subnetworks be invertible?
+
+<details>
+<summary>Solution</summary>
+
+$b=(c-t(a))e^{-s(a)}$. The triangular Jacobian has diagonal $(1,e^{s(a)})$, giving log determinant $s(a)$. Both subnetworks can be evaluated from the unchanged $a$.
+
+</details>
+
+:::
+
+::: {#exr-dl-6-2 name="A Partial M-Step"}
+
+After an exact E-step, an optimizer increases the expected complete-data log-likelihood by $\delta>0$ without maximizing it. With the posterior weights held fixed during this update, what increase in observed log-likelihood is guaranteed?
+
+<details>
+<summary>Solution</summary>
+
+At least $\delta$. The old bound is tight and the entropy stays fixed, so
+
+$$
+\begin{aligned}
+\log p_{\rm new}(x)&\ge\mathrm{ELBO}_{\rm new}\\
+&=\log p_{\rm old}(x)+\delta.
+\end{aligned}
+$$
+
+</details>
+
+:::
+
+::: {#exr-dl-6-3 name="A Single Gaussian for Two Peaks"}
+
+The target is a mixture of $\mathcal N(-3,1)$ and $\mathcal N(3,1)$ with weights $1/3$ and $2/3$. Find the Gaussian $q$ minimizing $\mathrm{KL}(p\|q)$. Why might reversing the KL give a different fit?
+
+<details>
+<summary>Solution</summary>
+
+Minimizing Gaussian cross-entropy matches moments. $\mathbb E_p X=1$ and $\mathbb E_p X^2=10$, so $q=\mathcal N(1,9)$. Reverse KL penalizes samples in the gap and can prefer one mode.
+
+</details>
+
+:::
+
+::: {#exr-dl-6-4 name="A VAE That Stops Sampling"}
+
+A one-dimensional VAE uses $q_x(z)=\mathcal N(\mu,\sigma^2)$ and a standard normal prior. What happens to its KL penalty as $\sigma\to0$? With $z=\mu+\sigma\epsilon$ for fixed standard normal draw $\epsilon$, give the derivative of reconstruction loss $R(z)$ with respect to $\sigma$.
+
+<details>
+<summary>Solution</summary>
+
+$\mathrm{KL}=(\mu^2+\sigma^2-1-\log\sigma^2)/2$ diverges. The pathwise derivative is $\partial_\sigma R=R'(z)\epsilon$.
+
+</details>
+
+:::
+
+## 7 · Diffusion and Flow Matching {#chapter-7}
+
+::: {#exr-dl-7-1 name="Jumping over a Noise Step"}
+
+A DDPM uses $x_t=\sqrt{1-\beta_t}x_{t-1}+\sqrt{\beta_t}\epsilon_t$ with independent standard Gaussian noise. Write $\alpha_t=1-\beta_t$. Derive $q(x_2\mid x_0)$ and explain why the total noise differs from $\epsilon_2$.
+
+<details>
+<summary>Solution</summary>
+
+Substitution gives mean $\sqrt{\alpha_1\alpha_2}x_0$. The two independent Gaussian increments give covariance
+
+$$
+\begin{aligned}
+\Sigma&=[\alpha_2(1-\alpha_1)+1-\alpha_2]I\\
+&=(1-\alpha_1\alpha_2)I.
+\end{aligned}
+$$
+
+Thus $q(x_2\mid x_0)$ is Gaussian with this mean and covariance.
+
+</details>
+
+:::
+
+::: {#exr-dl-7-2 name="Dropping the Time Weights"}
+
+Two Gaussian transitions have the same covariance $\sigma_t^2 I$. Their means differ by $c_t(\epsilon-\epsilon_\theta)$ with $c_t=\beta_t/(\sqrt{1-\beta_t}\sqrt{1-\bar\alpha_t})$ and $\bar\alpha_t=\prod_{s=1}^t(1-\beta_s)$. What coefficient multiplies the squared noise error in their KL? Does uniform time sampling alone make every coefficient equal?
+
+<details>
+<summary>Solution</summary>
+
+The Gaussian KL gives $\lambda_t=c_t^2/(2\sigma_t^2)$. Uniform sampling controls how often times occur. The simplified loss separately sets $\lambda_t=1$.
+
+</details>
+
+:::
+
+::: {#exr-dl-7-3 name="From a Noise Estimate to a Score"}
+
+For a fixed time let $x_t=\gamma_t x_0+\sigma_t\epsilon$, with $\sigma_t>0$ and $\epsilon\sim\mathcal N(0,I)$ independent of $x_0$. Find the conditional score given $x_0$. How does an optimal squared-error noise predictor recover the marginal score?
+
+<details>
+<summary>Solution</summary>
+
+The conditional score is $-(x_t-\gamma_t x_0)/\sigma_t^2=-\epsilon/\sigma_t$. Averaging given $x_t$ gives $\nabla_{x_t}\log q(x_t)=-\mathbb E[\epsilon\mid x_t]/\sigma_t$. The predictor estimates this conditional mean of the noise.
+
+</details>
+
+:::
+
+::: {#exr-dl-7-4 name="Crossing Paths"}
+
+At the same point and time in a flow-matching dataset, one-dimensional training velocities are $+3$ with probability $1/4$ and $-1$ otherwise. What velocity minimizes squared error? What irreducible mean squared error remains?
+
+<details>
+<summary>Solution</summary>
+
+The conditional mean is $3/4-3/4=0$. The minimum error is the conditional variance $9/4+3/4=3$. A zero prediction can be optimal even though every target moves.
+
+</details>
+
+:::
+
+## 8 · Sequence Modeling I {#chapter-8}
+
+::: {#exr-dl-8-1 name="A Continuous Model for Integer Pixels"}
+
+An autoregressive model assigns a continuous density $f$ to vectors of pixel values. For integer vector $x$, define its bin probability $p(x)=\int_{[0,1)^d}f(x+u)\,du$. If $U$ is uniform on this unit cube, prove that training on $x+U$ gives a lower bound on $\log p(x)$. When is the bound tight?
+
+<details>
+<summary>Solution</summary>
+
+Since the cube has unit volume, $p(x)=\mathbb E f(x+U)$. Jensen gives $\mathbb E\log f(x+U)\le\log p(x)$. Equality requires constant density almost everywhere in the bin.
+
+</details>
+
+:::
+
+::: {#exr-dl-8-2 name="WaveNet in Two Directions"}
+
+For independent standard normal variables $z_i$, generate $x_i=\mu_i+e^{\alpha_i}z_i$. In model A the two parameters depend on $x_{<i}$. In model B they depend on $z_{<i}$. Assume differentiable parameter functions. Show that both are invertible flows. Which permits parallel generation, and which permits parallel density evaluation from observed $x$?
+
+<details>
+<summary>Solution</summary>
+
+Both Jacobians are triangular with diagonal $e^{\alpha_i}>0$ and log determinant $\sum_i\alpha_i$. Recover $z_i=(x_i-\mu_i)e^{-\alpha_i}$ in order. B knows all input prefixes during generation. A knows all prefixes during density evaluation.
+
+</details>
+
+:::
+
+::: {#exr-dl-8-3 name="The Missing Upper-Right Pixel"}
+
+A PixelCNN reads a grayscale image in row-major order. Every $3\times3$ masked layer reads the row immediately above and the left neighbor. Hidden layers may also read the center. Can the output at $(r,c)$ depend on $(r-1,c+2)$ at any depth? Give a causal repair.
+
+<details>
+<summary>Solution</summary>
+
+No. Each backward step right also moves up, so two right steps require at least two rows. Feed features aggregated across earlier rows by a vertical stream into a left-to-right horizontal stream.
+
+</details>
+
+:::
+
+::: {#exr-dl-8-4 name="Remembering a Trigger"}
+
+An LSTM must retain at least half a trigger's amplitude over 20 steps. Assume no writes and a constant scalar forget gate $f$. Find the smallest valid $f$. Can the model keep the trigger hidden from its output during the wait?
+
+<details>
+<summary>Solution</summary>
+
+$c_{20}=f^{20}c_0$ requires $f\ge 2^{-1/20}\approx0.966$. Keep the output gate near zero while retaining the cell value.
+
+</details>
+
+:::
+
+## 9 · Sequence Modeling II {#chapter-9}
+
+::: {#exr-dl-9-1 name="A Long Document on One GPU"}
+
+A decoder's dense attention score matrix no longer fits in memory. Split the sequence into chunks of $B$ tokens. At each layer, allow a chunk to read the preceding chunk through cached keys and values. How can training truncate backpropagation at the boundary? Give the attention score count per head for one full chunk and identify what is lost.
+
+<details>
+<summary>Solution</summary>
+
+Detach cached keys and values at each boundary. The $B$ queries score $2B$ keys each, giving $2B^2$ entries before masking. Earlier chunks lose direct attention and cross-boundary gradients.
+
+</details>
+
+:::
+
+::: {#exr-dl-9-2 name="Who Called Whom?"}
+
+A classifier averages the output rows of an unmasked Transformer encoder with no positional information. It must distinguish “Mira called Sam” from “Sam called Mira.” Why does increasing the number of heads fail? Give a minimal change.
+
+<details>
+<summary>Solution</summary>
+
+Each head is permutation equivariant, so swapping the names permutes output rows. Averaging erases the permutation. Add positional embeddings before attention.
+
+</details>
+
+:::
+
+::: {#exr-dl-9-3 name="An Adapter That Cannot Start"}
+
+A frozen linear layer receives the rank-$r$ update $BA$, where $A$ is $r\times k$ and $B$ is $d\times r$. Both factors start at zero. Let $G$ be the gradient of the loss with respect to $BA$. Why is the first update zero? Preserve the initial output while fixing training.
+
+<details>
+<summary>Solution</summary>
+
+$\nabla_A L=B^\top G$ and $\nabla_B L=GA^\top$ both vanish. Initialize $A$ randomly and $B=0$. Then $BA=0$ but $B$ can learn immediately.
+
+</details>
+
+:::
+
+::: {#exr-dl-9-4 name="Two Captions for the Same Picture"}
+
+A contrastive batch contains two copies of one image, each paired with a different valid caption. The image encoder is deterministic. Why must a diagonal-only CLIP loss pay at least $\log 2$ for either caption in the text-to-image direction? Suggest a correction.
+
+<details>
+<summary>Solution</summary>
+
+The images have identical logits, so either one has probability at most $1/2$. Treat both copies as positives and maximize their combined probability.
+
+</details>
+
+:::
+
+## 10 · Modern Large Models {#chapter-10}
+
+::: {#exr-dl-10-1 name="Compute-Optimal Growth"}
+
+A dense language model has $N$ parameters and trains on $D$ tokens with compute $C=6ND$. Suppose the reducible loss is $aN^{-1/2}+bD^{-1/2}$ for fixed $a,b>0$. Starting at the optimal allocation, how should $N$ and $D$ change when compute quadruples?
+
+<details>
+<summary>Solution</summary>
+
+Substitute $D=C/(6N)$. Differentiating gives $a/\sqrt N=b/\sqrt D$, so $N/D$ is fixed. To quadruple $ND$, double both.
+
+</details>
+
+:::
+
+::: {#exr-dl-10-2 name="Correct Picture, Wrong Output"}
+
+A visual question shows two candidate images named *oak.png* and *pine.png*. The prompt asks for A or B. The evaluator compares the answer directly with the correct filename. Accuracy is near zero. What should you change before collecting more training data? How can you isolate the effect?
+
+<details>
+<summary>Solution</summary>
+
+Ask for the exact filename and use matching training targets. Re-evaluate the same frozen model on the same images with the corrected prompt. The score difference isolates the prompt change.
+
+</details>
+
+:::
+
+::: {#exr-dl-10-3 name="A Preference Reversal"}
+
+For one prompt the reference policy gives responses A and B probabilities $0.8$ and $0.2$. Maximize expected reward minus $\beta$ times the KL divergence to the reference, where $\beta>0$. How much higher must B's reward be for the optimal policy to prefer B?
+
+<details>
+<summary>Solution</summary>
+
+The optimal odds are $\pi^*(B)/\pi^*(A)=e^{(r_B-r_A)/\beta}/4$. B is more probable exactly when $r_B-r_A>\beta\log 4$.
+
+</details>
+
+:::
+
+::: {#exr-dl-10-4 name="A Rejected Draft Token"}
+
+At a fixed prefix a draft model proposes $v$ with probability $q(v)$ and a target model assigns $p(v)$. Accept a proposal with probability $\min(1,p(v)/q(v))$. Derive the replacement law after rejection. Why does discarding the remaining draft suffix preserve the target sequence law?
+
+<details>
+<summary>Solution</summary>
+
+Accepted mass is $\min(p(v),q(v))$. Sample replacements proportional to $[p(v)-q(v)]_+$ to restore $p(v)$. Restarting at the actual prefix gives each correct conditional, hence the joint law by the chain rule.
+
+</details>
+
+:::
+
+## 11 · Robot Learning {#chapter-11}
+
+::: {#exr-dl-11-1 name="One Mistake Ends the Rollout"}
+
+A cloned policy has probability $0.01$ of making its first mistake on each step conditional on no earlier mistake. Any mistake ends the attempt. What is its success probability over 100 steps? Which new demonstrations would help if the first error is usually a small sideways drift?
+
+<details>
+<summary>Solution</summary>
+
+Success is $0.99^{100}\approx0.366$. Collect expert recovery actions from off-center states visited by the learner.
+
+</details>
+
+:::
+
+::: {#exr-dl-11-2 name="Two Good Routes, One Bad Average"}
+
+An expert takes a two-step detour around a box. The lateral commands are equally likely to be $(-1,-1)$ or $(1,1)$ in the same observed scene. What does squared-error regression predict? Why might even sampling each step independently fail?
+
+<details>
+<summary>Solution</summary>
+
+The conditional mean is $(0,0)$, aimed at the box. Independent samples switch sides with probability $1/2$. Sample a full action chunk from the joint distribution to preserve the route.
+
+</details>
+
+:::
+
+::: {#exr-dl-11-3 name="The Simulator Knows the Friction"}
+
+A policy uses the exact friction coefficient from a simulator. On the real gripper only joint angles, camera frames and tactile readings are available. Would randomizing friction in training alone fix deployment? Design a usable input and a transfer test.
+
+<details>
+<summary>Solution</summary>
+
+No. Replace friction with observable history, including tactile slip and recent commands. Train across friction values and measure grasp success on held-out surfaces with the same sensors.
+
+</details>
+
+:::
+
+## 12 · Learning Theory {#chapter-12}
+
+::: {#exr-dl-12-1 name="Two Fits of One Example"}
+
+Minimize $\tfrac12(w_1+w_2-2)^2$ by gradient descent with a constant step $0<\eta<1$. Find the limit from $(0,0)$ and from $(1,-1)$. Which solution has minimum norm?
+
+<details>
+<summary>Solution</summary>
+
+Equal coordinate updates preserve $w_1-w_2$. The sum converges to $2$. The limits are $(1,1)$ and $(2,0)$ respectively. The first has minimum norm.
+
+</details>
+
+:::
+
+::: {#exr-dl-12-2 name="Perfect Training Accuracy Twice"}
+
+The same network reaches zero training error on true labels and on independent uniform labels from ten classes. What test accuracy is expected against fresh independent uniform labels? What can you conclude about the network's ability to generalize on the original task?
+
+<details>
+<summary>Solution</summary>
+
+Expected accuracy is $1/10$. The network can memorize arbitrary labels. Its accuracy on structured data still depends on which rule it learns and must be tested separately.
+
+</details>
+
+:::
+
+::: {#exr-dl-12-3 name="Early Stopping in Two Directions"}
+
+For least squares from zero, the eigenvalues of $X^\top X$ are $1$ and $0.01$. With learning rate $0.5$, what fraction of each fully fitted coefficient is learned after two steps? When can this improve prediction?
+
+<details>
+<summary>Solution</summary>
+
+Use $1-(1-\eta s)^2$ for eigenvalue $s$. The fractions are $0.75$ and $0.009975$. Early stopping helps when the weak direction mostly fits noise.
+
+</details>
+
+:::
+
+## 13 · Learning Systems {#chapter-13}
+
+::: {#exr-dl-13-1 name="A Pipeline Full of Gaps"}
+
+A forward pipeline has four equal stages and negligible communication. What fraction of slots is idle on each device for five micro-batches? How many micro-batches are needed to make the fraction at most $10\%$?
+
+<details>
+<summary>Solution</summary>
+
+With $M$ micro-batches the idle fraction is $3/(M+3)$. At $M=5$ it is $3/8$. Solving $3/(M+3)\le0.1$ gives $M\ge27$.
+
+</details>
+
+:::
+
+::: {#exr-dl-13-2 name="What Still Occupies the GPU?"}
+
+A mixed-precision Adam run has $\Psi$ parameters and $N_d=4$ data-parallel workers. Each parameter uses 2 bytes for weights, 2 for gradients and 12 for master weights and moments. Find persistent bytes per worker under ZeRO stages 2 and 3. Can a device with exactly the stage 3 result always run the step?
+
+<details>
+<summary>Solution</summary>
+
+Stage 2 uses $(2+14/4)\Psi=5.5\Psi$ bytes. Stage 3 uses $16\Psi/4=4\Psi$ bytes. Activations, parameter gathering and temporary buffers require additional memory.
+
+</details>
+
+:::
+
+::: {#exr-dl-13-3 name="Serving Two Branches"}
+
+Two requests share a 512-token prefix and each adds 128 distinct tokens. The cache uses blocks of 64 tokens. How many physical blocks are needed with and without shared prefixes? Does sharing also remove attention to the prefix when decoding new tokens?
+
+<details>
+<summary>Solution</summary>
+
+Separate caches use $2(640/64)=20$ blocks. Sharing uses $8+2+2=12$. Each new query still attends to the cached prefix.
+
+</details>
+
+:::
+
+## 14 · Agents and Safety {#chapter-14}
+
+::: {#exr-dl-14-1 name="An Apparently Helpful Tool"}
+
+At one insertion point, the next-token losses are $2.4$ without a call, $1.5$ with the call alone and $1.2$ with its result. Toolformer requires an improvement of at least $0.5$. Should the example be retained? Why compare against the bare call?
+
+<details>
+<summary>Solution</summary>
+
+Reject it. The improvement is $\min(2.4,1.5)-1.2=0.3$. The call text already supplies useful clues, so only the additional gain measures the result's value.
+
+</details>
+
+:::
+
+::: {#exr-dl-14-2 name="A Missing Confirmation"}
+
+A booking tool times out after receiving a reservation request. Five independently generated plans all recommend retrying. Why is majority voting insufficient? Give a safer next action and a condition under which the agent should stop.
+
+<details>
+<summary>Solution</summary>
+
+All plans lack the same external fact. Check the reservation record before retrying. If the booking status remains uncertain, report it and stop to avoid a duplicate purchase.
+
+</details>
+
+:::
+
+::: {#exr-dl-14-3 name="An Evaluator's Denominator"}
+
+A tool-use evaluator flags 80 trajectories. Reviewers confirm 60 of the flags. Can this establish the evaluator's recall or the overall frequency of unsafe behavior? Identify one additional measurement needed.
+
+<details>
+<summary>Solution</summary>
+
+Precision is $60/80=75\%$. Check unflagged trajectories for missed failures. Recall needs the total true failures, and prevalence also needs the total number of trajectories.
+
+</details>
+
+:::

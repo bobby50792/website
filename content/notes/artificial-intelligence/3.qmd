@@ -1,7 +1,8 @@
 ---
-title: "Probabilistic Models"
-description: "Probability rules, conditional independence, Bayesian networks, D-separation, and factor operations."
+title: "Logic"
+description: "How a statement narrows the possible worlds, why a counterexample settles a query and what a proof checker can certify."
 page-layout: article
+lightbox: true
 search: true
 toc-depth: 3
 number-offset: [3]
@@ -10,75 +11,229 @@ crossref:
   chapters: true
 ---
 
-## Probability Fundamentals
+<!-- Artificial Intelligence, Lecture 3, slides 2–10 -->
+## From a Claim to a Formal Statement
 
-- Joint distribution $P(X_1, \dots, X_n)$: Table of size $O(d^n)$ for domain size $d$—exponentially costly to store or estimate.
-- Core rules:
-  - Marginalization: $P(a) = \sum_b P(a, b)$.
-  - Conditioning & normalization trick: $P(a \mid b) = \dfrac{P(a, b)}{P(b)} \propto_A P(a, b)$ (select joint rows matching $b$, then normalize their sum $P(b)$ to $1$).
-  - Product & chain rules: $P(a, b) = P(a \mid b)P(b)$, $\quad P(x_1, \dots, x_n) = \prod_{i=1}^n P(x_i \mid x_1, \dots, x_{i-1})$.
-  - Bayes' rule:
+A robot sees a wet road. Its handbook says that rain makes a road wet. Can it report that it rained? Imagine a street cleaner passing on a sunny day. This single counterexample defeats the claim.
 
-    $$
-    P(x \mid y) = \frac{P(y \mid x)P(x)}{P(y)} = \frac{P(y \mid x)P(x)}{\sum_{x'} P(y \mid x')P(x')}.
-    $$
+Automated theorem proving starts by specifying the **language**, what each sentence **means** and which **inference rules** may produce new sentences. Syntax decides whether a string is well formed. Semantics decides when a well-formed sentence is true. A proof can be mechanically correct even if the first translation omitted a condition.
 
-- **Conditional independence** ($X \perp\!\!\!\perp Y \mid Z$): $P(x, y \mid z) = P(x \mid z)P(y \mid z) \iff P(x \mid y, z) = P(x \mid z)$ (e.g., $\mathrm{Catch} \perp\!\!\!\perp \mathrm{Toothache} \mid \mathrm{Cavity}$, whereas marginally $\mathrm{Catch} \not\perp\!\!\!\perp \mathrm{Toothache}$).
+<!-- Artificial Intelligence, Lecture 3, slides 11–24 -->
+## Propositions and Models
 
-## Bayesian Networks
+Let $R$ mean “it rained” and $W$ mean “the road is wet.” These are **atoms**. Build larger formulas using negation $\neg$, conjunction $\land$, disjunction $\lor$, implication $\to$ and equivalence $\leftrightarrow$.
 
-### Syntax and Factorization
+A **world** $w$ assigns a truth value to each atom $p$. The **interpretation function** starts from $\mathcal I(p,w)=w(p)$ and evaluates compound formulas recursively.
 
-- Components: A DAG (one node per variable $X_i$) plus a local **Conditional Probability Table (CPT)** $P(X_i \mid \operatorname{Parents}(X_i))$ at each node.
+- $\neg R$ flips the truth of $R$. The conjunction $R\land W$ needs both atoms, while $R\lor W$ needs at least one.
+- $R\to W$ abbreviates $\neg R\lor W$. It fails only at $(R,W)=(1,0)$.
+- $R\leftrightarrow W$ requires both directions. It rules out a wet road on a dry day.
 
-![Example Bayesian network (Insurance domain) encoding joint dependencies through sparse local parent–child links.](images/bn-insurance.png){.notes-slide-fig width="80%" fig-align="center"}
-
-![Graphical notation: independent variable (`Weather`) and a common-cause fork (`Cavity` $\to$ `Toothache`, `Catch`).](images/bn-graphical-notation.png){.notes-slide-fig width="46%" fig-align="center"}
-
-::: {#def-ai-3-1 name="Bayesian Network Joint Factorization"}
-
-Assuming $X_i \perp\!\!\!\perp \{X_1,\dots,X_{i-1}\} \setminus \operatorname{Parents}(X_i) \mid \operatorname{Parents}(X_i)$ in topological order:
+Write $w\models f$ when $\mathcal I(f,w)=1$. Such a world is a **model** of $f$. Write $\mathcal M(f)$ for the set of all its models. A **knowledge base** $\mathrm{KB}$ is a collection of formulas. Its models are their common solutions,
 
 $$
-P(x_1, \dots, x_n) = \prod_{i=1}^n P\bigl(x_i \mid \operatorname{Parents}(X_i)\bigr).
+\mathcal M(\mathrm{KB})
+=\bigcap_{f\in\mathrm{KB}}\mathcal M(f).
 $$
+
+Of the four assignments to $(R,W)$, three satisfy $R\to W$. Adding $W$ leaves $(1,1)$ and $(0,1)$. They agree about the road and disagree about rain. Adding facts can only shrink the set of models.
+
+<!-- Artificial Intelligence, Lecture 3, slides 25–42 -->
+## First-Order Logic
+
+A map with thousands of paths suggests one rule with a variable in place of thousands of separate implications.
+
+- A **term** names an object. A variable $x$, a constant $a$ and a function application $f(x)$ are terms.
+- A **predicate** expresses a property or relation. Let $P(x)$ mean that $x$ is a path and $W(x)$ that $x$ is wet.
+- A **quantifier** binds a variable within its scope. A sentence has no free variables.
+
+- Every path is wet becomes $\forall x\,(P(x)\to W(x))$. Objects that are not paths make no demand.
+- Some path is wet becomes $\exists x\,(P(x)\land W(x))$. The witness must be a path.
+
+Using an implication inside the second formula would be too weak. A single non-path would satisfy $\exists x\,(P(x)\to W(x))$ even if every path were dry.
+
+::: {.callout-note title="Negation and the Order of Quantifiers" collapse="true"}
+
+One dry path refutes *every path is wet*. In general, negation switches the quantifier,
+
+$$
+\begin{aligned}
+\neg\forall x\,A(x)&\equiv\exists x\,\neg A(x),\\
+\neg\exists x\,A(x)&\equiv\forall x\,\neg A(x).
+\end{aligned}
+$$
+
+Let $T(x,y)$ mean student $x$ took course $y$, with the variables ranging over students and courses respectively.
+
+- $\forall x\,\exists y\,T(x,y)$ allows a different course for every student.
+- $\exists y\,\forall x\,T(x,y)$ requires one course shared by everyone.
+
+If Alice took only logic and Bob took only calculus, the first claim holds and the second fails.
 
 :::
 
-- Graph semantics vs. causality: Arcs encode conditional independence, not physical causation ($T \to R$ and $R \to T$ can represent the exact same joint $P(R, T)$), though causal ordering yields sparser graphs and simpler CPTs.
+### Interpreting and Grounding a Rule
 
-### D-Separation
+A first-order world $w$ supplies a nonempty domain, an object for each constant, a mapping for each function symbol and a relation for each predicate. A binary relation can be drawn as edges between objects. Two constants may name one object. Some objects may have no name.
 
-Every undirected path between $X$ and $Y$ decomposes into three-node triples given evidence $Z$:
+With a finite domain named exactly once by constants, we can **propositionalize** a function-free sentence. Expand $\forall$ into a conjunction and $\exists$ into a disjunction. Over two named objects $a,b$,
 
-| Triple | $M \notin Z$ | $M \in Z$ | Mechanism |
-| :--- | :--- | :--- | :--- |
-| Causal chain ($X \to M \to Y$) | Active | Blocked ($\perp\!\!\!\perp$) | Observing $M$ intercepts flow |
-| Common cause ($X \leftarrow M \to Y$) | Active | Blocked ($\perp\!\!\!\perp$) | Observing $M$ explains correlation |
-| Common effect ($X \to M \leftarrow Y$) | Blocked ($\perp\!\!\!\perp$) | Active (if $M$ or descendant $\in Z$) | *Explaining away*: causes compete |
+$$
+\forall x\,P(x)\quad\longleftrightarrow\quad P(a)\land P(b).
+$$
 
-::: {#def-ai-3-2 name="D-Separation Rule"}
+Without a domain closure assumption, an unnamed object could violate the left side while both named instances hold.
 
-1. Shade evidence nodes $Z$ and inspect all undirected paths between $X$ and $Y$.
-2. A path is active iff *every* triple along it is active; one blocked triple blocks the path.
-3. If no path is active, $X$ and $Y$ are **d-separated** $\implies X \perp\!\!\!\perp Y \mid Z$ in all distributions compatible with the DAG *(specific numerical CPTs may hold accidental extra independencies)*.
+<!-- Artificial Intelligence, Lecture 3, slides 43–55 -->
+## Entailment and Model Checking
+
+For a consistent $\mathrm{KB}$, compare the models before and after adding a query $f$.
+
+- **Entailed.** Every remaining model satisfies it, written $\mathrm{KB}\models f$. Equivalently, $\mathcal M(\mathrm{KB})\subseteq\mathcal M(f)$.
+- **Contradicted.** No remaining model satisfies it, so $\mathrm{KB}\models\neg f$.
+- **Contingent.** Models exist on both sides. Learning $f$ would add information.
+
+**Tell** updates the knowledge base with a new assertion after checking for conflict. **Ask** classifies a query without changing the facts. Check consistency first. A knowledge base with no models vacuously entails every formula.
+
+### Reducing Entailment to SAT
+
+A **satisfiability** solver looks for a single model. To test entailment, ask for a counterexample. Regard $\mathrm{KB}$ as the conjunction of its formulas.
+
+$$
+\mathrm{KB}\models f
+\iff \mathrm{KB}\land\neg f\ \text{is unsatisfiable}.
+$$
+
+Model checking can enumerate up to $2^n$ assignments for $n$ Boolean atoms. **DPLL** instead searches partial assignments on a conjunction of clauses, each a disjunction of literals. A literal is an atom or its negation.
+
+1. Remove satisfied clauses and delete false literals from remaining clauses.
+2. A single surviving literal is forced. A literal occurring with only one sign can be made true without spoiling any clause.
+3. If no clauses remain, a model exists. An empty clause means conflict. If neither occurs and simplification stalls, branch on an unassigned atom and backtrack on conflict.
+
+<!-- Artificial Intelligence, Lecture 3, slides 56–74 -->
+## Inference Rules and Forward Chaining
+
+An inference rule $\frac{f_1,\ldots,f_k}{g}$ licenses conclusion $g$ once all premises $f_1,\ldots,f_k$ have been derived. Write $\mathrm{KB}\vdash f$ when the inference rules can derive $f$ from the knowledge base.
+
+With a confirmed $R$, **modus ponens** immediately produces $W$ from $R\to W$. **Forward chaining** starts from known facts, applies rules whose premises are established and repeats until the query appears or no new facts arise.
+
+A **Horn clause** has at most one positive literal. Exactly one makes a **definite clause**. Written as a rule,
+
+$$
+\neg P\lor\neg Q\lor R
+\quad\equiv\quad (P\land Q)\to R.
+$$
+
+An empty premise gives a fact. A clause with no positive literal forbids all its corresponding premises from holding together.
+
+### Unification
+
+Suppose $T(x,y)$ says student $x$ took course $y$, $C(y,z)$ says the course covers topic $z$, and $K(x,z)$ says the student knows that topic. The rule is
+
+$$
+T(x,y)\land C(y,z)\to K(x,z).
+$$
+
+Facts $T(a,b)$ and $C(b,c)$ admit one substitution $\theta=\{x\mapsto a,y\mapsto b,z\mapsto c\}$ for both premises, yielding $K(a,c)$. A course with a different identifier cannot supply the second premise.
+
+**Unification** finds a substitution making expressions identical. A most general unifier of $T(x,y)$ and $T(a,z)$ binds $x$ to $a$ and identifies $y$ with $z$, leaving $z$ free. The occurs check rejects circular bindings such as $x=f(x)$ for finite terms.
+
+::: {#thm-ai-2-1 name="Completeness & Semi-Decidability on Horn Clauses"}
+
+For a consistent propositional Horn knowledge base, $\mathrm{KB}\models p$ implies $\mathrm{KB}\vdash p$ by modus ponens for every propositional symbol $p$. For a consistent set of first-order definite clauses, fair forward chaining with unification derives every entailed **ground atom** (an atom containing no variables). A fair search eventually tries every applicable rule instance. Goal clauses can be used to check for inconsistency.
+
+First-order entailment with unrestricted function symbols is **semi-decidable** even for Horn clauses. A fair proof search eventually finds a proof when the query follows. It can run forever otherwise.
 
 :::
 
-## Exact Inference Basics
+::: {.callout-note title="Why Does Forward Chaining Sometimes Stop?" collapse="true"}
 
-### Enumeration and Factors
+For propositional Horn clauses, store how many premises each rule still needs. When a new fact arrives, visit only the rules that mention it as a premise. Each premise occurrence is processed once, so the work is linear in the total rule and fact size.
 
-Partition variables into query $Q$, observed evidence $e$, and hidden $H$:
+At saturation, set exactly the derived atoms to true. Every enabled rule has fired, so this assignment satisfies all definite clauses. Any underived atom is false in this model and cannot be entailed. This establishes completeness for atomic queries.
+
+With a function $F$, a fact $P(a)$ and the rule $P(x)\to P(F(x))$ generate $P(F(a))$, $P(F(F(a)))$ and so on. Waiting for saturation may never answer a query about an unrelated atom.
+
+:::
+
+<!-- Artificial Intelligence, Lecture 3, slides 75–91 -->
+## Resolution and CNF
+
+Suppose the road was rained on or cleaned ($R\lor C$), and either cause suffices for wetness. No individual cause follows. To prove $W$, put the premises and its denial into conjunctive normal form (CNF), an AND of clauses, each an OR of atoms or their negations.
 
 $$
-P(Q \mid e) = \frac{P(Q, e)}{P(e)} = \frac{1}{Z} \sum_h P(Q, h, e) = \frac{1}{Z} \sum_h \prod_{i=1}^n P\bigl(x_i \mid \operatorname{Parents}(X_i)\bigr).
+R\lor C,\quad \neg R\lor W,\quad
+\neg C\lor W,\quad\neg W.
 $$
 
-Three algebraic operations on multidimensional probability tables (**factors**):
+**Resolution** combines $A\lor P$ with $\neg P\lor B$ to obtain $A\lor B$. Whichever truth value $P$ takes, at least one of $A,B$ must hold. Resolve the last clause with the two implications to obtain $\neg R$ and $\neg C$. The first clause now reduces to the empty clause $\square$. This refutes the denial.
 
-1. Evidence instantiation: Restrict each initial CPT to rows matching observed $e$.
-2. Join (`×`): Pointwise product over the union of variables (e.g., $P(R) \times P(T \mid R) = P(R, T)$); any variable unconditioned (left of `|`) in *any* input factor becomes unconditioned in the output factor.
-3. Eliminate (`∑`): Sum out a hidden variable from a factor, projecting onto remaining variables.
+### Converting a Quantified Claim
 
-- Bottleneck of enumeration: Joining all factors before summing out $H$ builds an $O(d^n)$ table—motivating Variable Elimination in Chapter 4.
+::: {#prp-ai-2-1 name="CNF Conversion Steps"}
+
+1. Replace $A\leftrightarrow B$ by both implications. Replace $A\to B$ by $\neg A\lor B$.
+2. Move negations down to atoms using De Morgan's laws, quantifier duality and double-negation elimination.
+3. In first-order logic, rename distinct bound variables apart. Replace existential witnesses by fresh constants or functions of the enclosing universal variables (**Skolemization**). Leave universal quantification implicit.
+4. Distribute OR over AND. For example, $A\lor(B\land C)$ becomes $(A\lor B)\land(A\lor C)$.
+
+:::
+
+::: {.callout-note title="Why Does a Skolem Function Depend on the Earlier Variables?" collapse="true"}
+
+Compare the two course statements again. If every student took some course, the witness can depend on the student. Replace $\forall x\,\exists y\,T(x,y)$ by $T(x,F(x))$, with $x$ implicitly universal and $F$ a fresh function.
+
+If some single course was taken by everyone, replace $\exists y\,\forall x\,T(x,y)$ by $T(x,c)$ with one fresh constant $c$. Making the first witness a constant would wrongly require a shared course.
+
+Skolemization **preserves satisfiability**. A model of the original formula can be extended by choosing witnesses. An arbitrary interpretation of the new function may choose the wrong witnesses, so the two formulas need not be equivalent in the extended language.
+
+:::
+
+### First-Order Resolution
+
+Rename the variables of different clauses apart. Unify opposite literals and apply their substitution to **all** surviving literals. For instance, from
+
+$$
+\neg T(x,y)\lor K(x,f(y)),\qquad T(a,b)
+$$
+
+the substitution $\{x\mapsto a,y\mapsto b\}$ produces $K(a,f(b))$. **Factoring** merges unifiable same-sign literals in a clause after applying their unifier. Fair first-order resolution with factoring is refutation-complete. Equality needs additional rules or axioms.
+
+<!-- Artificial Intelligence, Lecture 3, slides 92–105 -->
+## What Makes an Inference Valid?
+
+Do the rules derive exactly the statements that hold in every model? This asks how derivability $\vdash$ relates to entailment $\models$.
+
+::: {#def-ai-2-1 name="Soundness and Completeness"}
+
+For every knowledge base and query $f$ in the class considered,
+
+$$
+\begin{aligned}
+\text{Soundness}\quad &\mathrm{KB}\vdash f\ \Rightarrow\ \mathrm{KB}\models f,\\
+\text{Completeness}\quad &\mathrm{KB}\models f\ \Rightarrow\ \mathrm{KB}\vdash f.
+\end{aligned}
+$$
+
+A sound system derives only true consequences. A complete system can derive every true consequence.
+
+:::
+
+To prove soundness, show that each rule preserves truth and induct on proof length. For modus ponens, no interpretation can satisfy $R$ and $R\to W$ while falsifying $W$. The converse rule fails on the street-cleaner example.
+
+Sound rules can miss valid conclusions. With $R\lor C$, $R\to W$ and $C\to W$, modus ponens stalls because neither individual cause is known. One can restrict the language to definite clauses for atomic queries or use resolution to handle disjunctions. Completeness guarantees a proof exists. A particular search can still miss it.
+
+<!-- Artificial Intelligence, Lecture 3, slides 106–113 -->
+## Proof Search and Proof Checking
+
+A prover searches for a sequence of steps that closes every goal. A checker receives a candidate proof and verifies each dependency.
+
+The sum of the first $n$ positive odd numbers is $n^2$. Induction starts with the empty sum. If the claim holds at $n$, the next odd number gives $n^2+2n+1=(n+1)^2$. In Lean, **induction** splits the goals, **simp** handles zero, **rw** applies the hypothesis and **ring** verifies the algebra. The kernel checks the resulting proof term against the stated type.
+
+![Follow one tactic across the top. It introduces a candidate prime and leaves the main goal open. Below, the network proposes several tactics and the search explores their consequences.](images/logic-alphaproof.webp){.notes-slide-fig width="98%" fig-align="center" loading="lazy" fig-alt="A Lean goal asks for a prime at least as large as a given natural number. A network proposes tactics and predicts value. A search tree branches on alternative tactics."}
+
+**AlphaProof** uses [tree search](2.qmd#monte-carlo-tree-search) to choose tactics. A learned policy suggests actions, a value estimate guides exploration, and Lean supplies feedback. In the lecture's 2024 Olympiad example, experts translated the problems. AlphaProof solved three non-geometry problems and, together with AlphaGeometry 2, scored 28 of 42 points. Some searches took days.
+
+A timeout may reflect missing tactics or insufficient exploration. A successful check still requires inspecting the formal target, assumptions and any admitted steps such as *sorry*. Proving $0=0$ would certify nothing about odd numbers.
+
+*Figure from Yang Gao, Artificial Intelligence, Lecture 3 (Logic), slide 112 in presentation order, labeled Slide 107.*

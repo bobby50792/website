@@ -1,46 +1,94 @@
 ```{=html}
 <%
-// The notes catalog: every course with its summary, parts, and progress.
-const dirOf = (item) => item.path.slice(0, item.path.lastIndexOf("/"));
-const depthOf = (dir) => dir.split("/").length;
-const isIndex = (item) => item.filename === "0.qmd";
-const isChapter = (item) => !Number.isNaN(parseInt(item.filename, 10)) && !isIndex(item);
-// A chapter with almost no text has not been written yet.
-const wordsOf = (item) => parseInt(String(item["word-count"] || "0").replace(/\D/g, ""), 10) || 0;
-const orderOf = (item) => (item["home-order"] != null ? Number(item["home-order"]) : Infinity);
-const summaryOf = (item) => item["home-description"] || (item.description && !/[<>]/.test(item.description) ? item.description : "");
-
-const indexes = items.filter(isIndex);
-const top = Math.min(...indexes.map((item) => depthOf(dirOf(item))));
-const courses = indexes
-  .filter((item) => depthOf(dirOf(item)) === top)
-  .sort((a, b) => orderOf(a) - orderOf(b) || a.title.localeCompare(b.title));
-const within = (item, course) => (dirOf(item) + "/").startsWith(dirOf(course) + "/");
-const progressOf = (course) => {
-  const chapters = items.filter((item) => isChapter(item) && within(item, course));
-  const planned = chapters.filter((item) => wordsOf(item) < 30).length;
-  const written = chapters.length - planned;
-  return `${written} ${written === 1 ? "chapter" : "chapters"}` + (planned ? ` · ${planned} planned` : "");
+// Pick three starting points per course. New courses start with their first
+// three written chapters, and all links come from the Quarto listing.
+const highlights = {
+  "single-variable": [2, 4, 7],
+  "multivariable": [2, 5, 10],
+  "linear-algebra": [1, 5, 7],
+  "math-for-cs-and-ai": [1, 3, 6],
+  "mechanics-and-thermal-physics": [2, 8, 11],
+  "electricity-and-magnetism": [2, 3, 10],
+  "advanced-applied-probability": [1, 2, 4],
+  "deep-learning": [6, 7, 10],
+  "machine-learning": [1, 3, 4],
+  "advanced-computer-graphics": [1, 6, 12],
+  "artificial-intelligence": [2, 3, 9],
+  "embodied-artificial-intelligence": [4, 8, 10]
 };
-const partsOf = (course) => indexes
-  .filter((item) => item !== course && within(item, course))
-  .sort((a, b) => orderOf(a) - orderOf(b) || a.title.localeCompare(b.title));
+const shortTitles = {
+  "Mechanics and Thermal Physics": "Mechanics & Thermal Physics",
+  "Electricity and Magnetism": "Electricity & Magnetism",
+  "Embodied Artificial Intelligence": "Embodied AI",
+  "Definite and Improper Integrals": "Definite Integrals",
+  "Electrostatic Fields and Potential": "Electrostatic Fields",
+  "Gauss’s Law and Conductors": "Gauss’s Law",
+  "Maxwell’s Equations and Electromagnetic Waves": "Maxwell’s Equations",
+  "MDPs and Reinforcement Learning": "Reinforcement Learning"
+};
+const label = item => shortTitles[item.title] || item.title;
+const dirOf = item => item.path.slice(0, item.path.lastIndexOf("/"));
+const order = item => Number(item["home-order"] ?? Infinity);
+const indexes = items.filter(item => item.filename === "0.qmd")
+  .sort((a, b) => order(a) - order(b) || a.title.localeCompare(b.title));
+const depth = Math.min(...indexes.map(item => dirOf(item).split("/").length));
+const courses = indexes.filter(item => dirOf(item).split("/").length === depth);
+// A course with parts counts once in the lead and gets one entry per part.
+const entries = courses.flatMap(course => {
+  const parts = indexes.filter(item => dirOf(item).startsWith(dirOf(course) + "/"));
+  return parts.length ? parts : [course];
+}).map(index => {
+  const dir = dirOf(index);
+  const pages = items.filter(item => dirOf(item) === dir);
+  const chapters = pages.filter(item => /^[1-9]\d*\.qmd$/.test(item.filename) &&
+    Number(String(item["word-count"] || "0").replace(/\D/g, "")) >= 30)
+    .sort((a, b) => parseInt(a.filename, 10) - parseInt(b.filename, 10));
+  const picks = highlights[dir.split("/").pop()] || [];
+  const selected = picks.map(n => chapters.find(item => item.filename === n + ".qmd")).filter(Boolean);
+  const links = [...new Set([...selected, ...chapters])].slice(0, 3);
+  return { index, pages, count: chapters.length, links };
+});
+const total = entries.reduce((sum, entry) => sum + entry.count, 0);
+const tabs = [
+  { id: "courses", title: "Courses" },
+  { id: "results", title: "Definitions & Theorems" },
+  { id: "exercises", title: "Exercises" }
+];
 %>
-<div class="course-list list">
-<% for (const course of courses) { %>
-<% const parts = partsOf(course); const summary = summaryOf(course); %>
-  <article class="course" <%= metadataAttrs(course) %>>
-    <div class="course-main">
-      <h3 class="course-title"><a class="listing-title" href="<%- course.path %>"><%= course.title %></a></h3>
-<% if (summary) { %>
-      <p class="course-desc listing-description"><%= summary %></p>
+<p class="guide-lead"><%= courses.length %> courses and <%= total %> chapters in mathematics, physics, and computer science.</p>
+<div class="nav guide-tabs" role="tablist" aria-label="Browse study materials">
+<% for (const tab of tabs) { %>
+  <button class="nav-link<%= tab.id === 'courses' ? ' active' : '' %>" type="button" role="tab"
+    id="tab-<%= tab.id %>" data-bs-toggle="tab" data-bs-target="#guide-<%= tab.id %>"
+    aria-selected="<%= tab.id === 'courses' %>" aria-controls="guide-<%= tab.id %>"><%= tab.title %></button>
 <% } %>
-      <p class="course-meta">
-        <%= progressOf(course) %><% if (parts.length) { %> ·
-        <span class="course-parts"><% parts.forEach((part, i) => { %><a href="<%- part.path %>"><%= part.title %></a><%= i < parts.length - 1 ? ", " : "" %><% }); %></span><% } %>
-      </p>
+</div>
+<div class="tab-content">
+  <div class="tab-pane active" role="tabpanel" id="guide-courses" aria-labelledby="tab-courses">
+    <div class="guide-grid">
+<% for (const { index, count, links } of entries) { %>
+      <article>
+        <h2><a href="<%- index.path %>"><%= label(index) %></a></h2>
+        <a class="guide-count" href="<%- index.path %>"><%= count %> <%= count === 1 ? "chapter" : "chapters" %><span class="visually-hidden"> in <%= index.title %></span></a>
+        <div class="guide-links">
+<% for (const chapter of links) { %>
+          <a href="<%- chapter.path %>"><%= label(chapter) %></a>
+<% } %>
+        </div>
+      </article>
+<% } %>
     </div>
-  </article>
+  </div>
+<% for (const tab of tabs.slice(1)) { %>
+  <div class="tab-pane" role="tabpanel" id="guide-<%= tab.id %>" aria-labelledby="tab-<%= tab.id %>">
+    <div class="guide-resources">
+<% for (const { index, pages } of entries) {
+     const page = pages.find(item => item.filename === tab.id + ".qmd");
+     if (!page) continue; %>
+      <a href="<%- page.path %>"><%= label(index) %><i class="bi bi-arrow-right-short" aria-hidden="true"></i></a>
+<% } %>
+    </div>
+  </div>
 <% } %>
 </div>
 ```

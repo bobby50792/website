@@ -1,355 +1,307 @@
 ---
 title: "Generative Adversarial Networks"
-description: "Implicit generative models trained against a learned discriminator: the minimax objective and its Jensen–Shannon optimum, evaluation by Inception Score and FID, mode collapse and unstable training, practical tricks, Wasserstein GANs with weight clipping and gradient penalty, large-scale GANs, and conditional and unpaired image translation."
+description: "What a discriminator estimates, when its gradients fail, and how distribution distances and conditioning change a generator."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [5]
 
 crossref:
   chapters: true
 ---
 
-An energy-based model ([Ch. 4](4.qmd)) gives a density, but sampling from it needs slow MCMC. If the goal is only to **produce good samples**, why model the density at all? A generative adversarial network learns a **sampler** directly, and replaces the likelihood with a learned judge: a classifier that tries to tell real data from generated data.
+<!-- Deep Learning, Lecture 5, slides 3–13 -->
+## Implicit Generation and the GAN Game
 
-## The GAN Objective
+A program draws a random vector and turns it into a handwritten digit. It can show us its next sample immediately. How could we train it if it cannot tell us the probability of an observed image?
 
 ::: {#def-dl-5-1 name="Implicit Generative Model"}
 
-An **implicit generative model** is a network $G(z;\theta)$ that maps noise $z\sim p(z)=\mathcal N(0,I)$ to a sample $x=G(z;\theta)$. It defines a distribution $p_G$ only through sampling, with no formula for $p_G(x)$. It is trained by **likelihood-free learning**: minimize a discrepancy $\mathcal D(p_G,p_{\text{data}})$ that can be estimated from samples alone.
+An **implicit generative model** defines a distribution $p_G$ through a sampling procedure. Draw a latent variable $z$ from a simple prior and return $\hat x=G(z;\theta)$ with learned parameters $\theta$. Sampling may be cheap even when computing a likelihood for an observed image is difficult.
 
 :::
 
-- **Choosing the discrepancy.** A natural judge of "how close is $x$ to the training images" is a **binary classifier** $D(x;\phi)\in[0,1]$, the probability that $x$ came from the data. If $D$ is differentiable, $\theta$ can be trained by gradient descent to make $D(G(z;\theta))$ large.
-- **Choosing the negatives.** The classifier needs negative examples, and random images are far too easy. The generator itself supplies them: as it improves, the negatives get harder and the classifier gets sharper.
+An [energy model](4.qmd#def-dl-4-4) supplies a score and needs a sampler. Here we can already sample. To learn a score, mix equal numbers of real and generated images and train a classifier to identify their source.
 
 ::: {#def-dl-5-2 name="Generative Adversarial Network"}
 
-A **generative adversarial network** (GAN, Goodfellow et al., 2014) trains a generator $G(z;\theta)$ and a discriminator $D(x;\phi)$ on the minimax objective
+A generative adversarial network (GAN) pairs the generator $G(z;\theta)$ with a discriminator $D(x;\phi)$ predicting the probability that $x$ is real. Write $p_{\mathrm{data}}$ for the data distribution. The original game is $\min_\theta\max_\phi L(\theta,\phi)$, where
 
 $$
-\min_\theta\max_\phi\;L(\theta,\phi)=\mathbb E_{x\sim p_{\text{data}}}\bigl[\log D(x;\phi)\bigr]+\mathbb E_{z\sim p(z)}\bigl[\log\bigl(1-D(G(z;\theta);\phi)\bigr)\bigr].
+\begin{aligned}
+L(\theta,\phi)
+&=\mathbb E_{x\sim p_{\mathrm{data}}}\log D(x;\phi)\\
+&\quad+\mathbb E_{\hat x\sim p_G}\log(1-D(\hat x;\phi)).
+\end{aligned}
 $$
-
-Training alternates two steps:
-
-1. **Discriminator step:** with $G$ fixed, ascend $L$ in $\phi$. This is logistic regression on real examples (label $1$) and generated examples (label $0$).
-2. **Generator step:** with $D$ fixed, update $\theta$ so that $D$ calls generated samples real.
 
 :::
+
+The first term rewards recognizing real examples. The second rewards rejecting generated ones. During generator training, a larger $D(G(z))$ reduces the second term.
+
+1. **Discriminator step.** Hold $G$ fixed. Use real images labeled one and generated images labeled zero. Detach the generated batch from the generator's computation graph.
+2. **Generator step.** Hold the weights of $D$ fixed and differentiate its verdict with respect to its input. This time the graph through $G(z)$ must stay connected.
+
+![Compare the black data curve with the green generated curve. The blue posterior becomes one half throughout their common support when the two laws agree.](images/dl05-equilibrium.webp){.notes-slide-fig width="88%" fig-align="center" loading="lazy" fig-alt="Four stages of a one-dimensional GAN. Lines below the curves map evenly spaced latent values to samples, ending with matching data and generator densities."}
+
+<!-- Deep Learning, Lecture 5, slides 14–21 -->
+## The Optimal Discriminator
 
 ::: {#thm-dl-5-1 name="Optimal Discriminator"}
 
-For a fixed generator, the discriminator that maximizes $L$ is
+For fixed $G$, use densities $p_{\mathrm{data}}$ and $p_G$ with respect to a common measure. Wherever their sum is positive, an unrestricted optimal discriminator returns
 
 $$
-D^\star(x)=\frac{p_{\text{data}}(x)}{p_{\text{data}}(x)+p_G(x)}.
+D(x;\phi^\star)=\frac{p_{\mathrm{data}}(x)}{p_{\mathrm{data}}(x)+p_G(x)}.
 $$
-
-In particular, $D^\star\equiv\frac12$ when the generator is perfect.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+**Derivation.** Fix $x$ and write $d=D(x;\phi)$. Maximize $p_{\mathrm{data}}(x)\log d+p_G(x)\log(1-d)$. The second derivative is negative when both densities are positive. Setting $p_{\mathrm{data}}(x)/d-p_G(x)/(1-d)=0$ gives the ratio. Where just one source has positive density, the solution is the corresponding endpoint.
 
-Write $L=\int\bigl[p_{\text{data}}(x)\log D(x)+p_G(x)\log(1-D(x))\bigr]\,\mathrm dx$ and maximize the integrand separately at each $x$. The function $a\log D+b\log(1-D)$ on $(0,1)$ is concave, with derivative $a/D-b/(1-D)$, which vanishes at $D=a/(a+b)$.
+If a digit style occurs twice as frequently in generated samples as in real data, the optimal verdict there is $1/3$. Even a realistic image can receive a low score when the generator overproduces its style.
 
-:::
+### Jensen–Shannon Divergence
 
 ::: {#def-dl-5-3 name="Jensen–Shannon Divergence"}
 
-With the mixture $m=\frac12(p+q)$, the **Jensen–Shannon divergence** is
+For distributions $p,q$, the Jensen–Shannon divergence averages two KL divergences to their mixture $m=(p+q)/2$.
 
 $$
-\mathrm{JSD}(p\,\|\,q)=\frac12\mathrm{KL}(p\,\|\,m)+\frac12\mathrm{KL}(q\,\|\,m).
+\mathrm{JSD}(p\|q)=
+\tfrac12\mathrm{KL}(p\|m)+\tfrac12\mathrm{KL}(q\|m).
 $$
 
 :::
 
-Recall that $\mathrm{KL}(p\|q)=\mathbb E_{x\sim p}\bigl[\log\frac{p(x)}{q(x)}\bigr]$ is asymmetric: $\mathrm{KL}(p\|q)$ is the **forward** (inclusive) KL and $\mathrm{KL}(q\|p)$ the **reverse** (exclusive) KL ([Ch. 6](6.qmd) compares them). JSD symmetrizes KL by comparing both distributions with their average.
+Here $\mathrm{KL}(p\|m)=\mathbb E_{x\sim p}\log[p(x)/m(x)]$. Comparison to $m$ is well defined even when the two sources occupy disjoint regions.
 
 ::: {#prp-dl-5-1 name="Properties of the JSD"}
 
-For discrete distributions $p,q$ with Shannon entropy $H$:
-
-1. $\mathrm{JSD}(p\|q)=H\bigl(\frac{p+q}2\bigr)-\frac12\bigl(H(p)+H(q)\bigr)$;
-2. it is symmetric, and $0\le\mathrm{JSD}(p\|q)\le\log2$, with $0$ iff $p=q$ and $\log2$ iff $p$ and $q$ have disjoint supports;
-3. $\sqrt{\mathrm{JSD}}$ is a metric (it satisfies the triangle inequality).
-
-:::
-
-::: {.callout-note title="Proof of 1 and 2" collapse="true"}
-
-**1.** Expand both KL terms with $m=\frac{p+q}2$:
-
-$$
-\mathrm{JSD}=\frac12\sum_x\Bigl[p\log p+q\log q-(p+q)\log m\Bigr]=-\frac12H(p)-\frac12H(q)+H(m),
-$$
-
-using $\sum_x(p+q)\log m=2\sum_xm\log m=-2H(m)$.
-
-**2.** Each KL is $\ge0$, so $\mathrm{JSD}\ge0$, with equality iff $p=m=q$. For the upper bound, $\frac{2p}{p+q}\le2$, so
-
-$$
-\mathrm{JSD}=\frac12\sum_x\Bigl[p\log\frac{2p}{p+q}+q\log\frac{2q}{p+q}\Bigr]\le\frac12\sum_x(p+q)\log2=\log2,
-$$
-
-with equality iff at every $x$ one of $p(x),q(x)$ is zero.
-
-Part 3 is harder: it follows from showing that JSD is a negative-definite kernel (Endres and Schindelin, 2003), so $\sqrt{\mathrm{JSD}}$ is a distance in a Hilbert-space embedding.
+$\mathrm{JSD}(p\|q)=\mathrm{JSD}(q\|p)$. With natural logs its range is $[0,\log 2]$. It vanishes exactly at equality and reaches its ceiling for mutually singular laws.
 
 :::
 
 ::: {#thm-dl-5-2 name="Global Optimum of the GAN"}
 
-With the optimal discriminator plugged in,
+With $D$ optimized, the generator faces the objective
 
 $$
-L(\theta,\phi^\star)=2\,\mathrm{JSD}\bigl(p_{\text{data}}\,\|\,p_G\bigr)-\log4.
+L(\theta)=2\,\mathrm{JSD}(p_G\|p_{\mathrm{data}})-\log 4.
 $$
 
-Hence the generator's global optimum is $p_G=p_{\text{data}}$, with value $-\log4$ and $D^\star\equiv\frac12$.
+If the generator family can realize $p_{\mathrm{data}}$, the global minimax optimum satisfies $p_{G^\star}=p_{\mathrm{data}}$ and $L^\star=-\log4$.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+::: {.callout-note title="Derive the Constant and Both Bounds" collapse="true"}
 
-Substitute $D^\star$ from @thm-dl-5-1 and multiply numerator and denominator by $\frac12$:
+Let $p=p_{\mathrm{data}}$, $q=p_G$ and $m=(p+q)/2$. Substitute $D^*=p/(2m)$ and $1-D^*=q/(2m)$. Each expectation contributes a KL divergence minus $\log2$. Nonnegativity of KL gives the minimum and its equality condition. Both ratios $p/m$ and $q/m$ are at most two. They attain two almost surely under their respective laws exactly when the sources have no shared mass.
 
-$$
-\begin{aligned}
-L&=\mathbb E_{p_{\text{data}}}\Bigl[\log\frac{p_{\text{data}}}{p_{\text{data}}+p_G}\Bigr]+\mathbb E_{p_G}\Bigl[\log\frac{p_G}{p_{\text{data}}+p_G}\Bigr]\\
-&=\mathbb E_{p_{\text{data}}}\Bigl[\log\frac{p_{\text{data}}}{m}\Bigr]+\mathbb E_{p_G}\Bigl[\log\frac{p_G}{m}\Bigr]-2\log2
-=\mathrm{KL}(p_{\text{data}}\|m)+\mathrm{KL}(p_G\|m)-\log4,
-\end{aligned}
-$$
-
-which is $2\,\mathrm{JSD}-\log4$. JSD is minimized, with value $0$, exactly when $p_G=p_{\text{data}}$.
+For a discrete law $p$, write $H(p)=-\sum_x p(x)\log p(x)$ for entropy. When the entropies are finite, expanding the logarithms gives $\mathrm{JSD}=H(m)-[H(p)+H(q)]/2$.
 
 :::
 
-::: {#prp-dl-5-2 name="Non-Saturating Generator Loss"}
+At equilibrium $D(x;\phi^\star)=1/2$ throughout the common support. A discriminator that always guesses one half can also be undertrained. The equilibrium argument assumes the discriminator has reached its optimum for the proposed generator.
 
-Let $D=\sigma(a)$ with logit $a$. The minimax generator loss $\log(1-D)$ has $\frac{\partial}{\partial a}\log(1-\sigma(a))=-\sigma(a)$, which vanishes when the discriminator confidently rejects a sample ($D\approx0$). The **non-saturating** loss
+<!-- Deep Learning, Lecture 5, slides 22–38 -->
+## Evaluating and Diagnosing a GAN
 
-$$
-L_G=-\mathbb E_z\bigl[\log D(G(z))\bigr],
-\qquad
-\frac{\partial}{\partial a}\bigl(-\log\sigma(a)\bigr)=-(1-\sigma(a))\approx-1,
-$$
-
-has the same fixed point but a strong gradient exactly when the generator is bad. It is the loss used in practice.
-
-:::
-
-- **Why GANs are attractive:** they focus entirely on generation; the loss is itself a neural network, far more expressive than pixel-wise errors; and the framework connects to EBMs, to game theory (a two-player minimax game), and to actor–critic reinforcement learning.
-- **There is no free lunch.** GANs are hard to evaluate, prone to losing diversity, and unstable to train. The next section explains each problem.
-
-## Problems with GANs
-
-### Evaluation
-
-A GAN gives no $p_G(x)$, so likelihood-based evaluation is impossible. The standard metrics use a pretrained classifier instead.
+### Quality and Coverage
 
 ::: {#def-dl-5-4 name="Inception Score and FID"}
 
-Let $f(y\mid x)$ be the Inception-v3 ImageNet classifier.
+Use a frozen Inception network. Let $r_x$ be its class distribution for image $x$, and $\bar r$ the average over generated samples.
 
-- **Inception Score** (IS, higher is better): with $p_f(y)=\mathbb E_{x\sim p_G}f(y\mid x)$,
-  $$
-  \mathrm{IS}=\exp\Bigl(\mathbb E_{x\sim p_G}\,\mathrm{KL}\bigl(f(y\mid x)\,\|\,p_f(y)\bigr)\Bigr).
-  $$
-  It is high when each sample is classified confidently (low-entropy $f(y\mid x)$: good quality) and the samples spread over classes (near-uniform $p_f(y)$: diversity).
-- **Fréchet Inception Distance** (FID, lower is better): fit Gaussians $(\mu_r,\Sigma_r)$ and $(\mu_g,\Sigma_g)$ to the 2048-dimensional pool3 features of real and generated images, and compute the Wasserstein-2 distance between them:
-  $$
-  \mathrm{FID}=\|\mu_r-\mu_g\|^2+\mathrm{tr}\Bigl(\Sigma_r+\Sigma_g-2\bigl(\Sigma_r\Sigma_g\bigr)^{1/2}\Bigr).
-  $$
+- **Inception Score** is $\exp(\mathbb E_{x\sim p_G}\mathrm{KL}(r_x\|\bar r))$. It rewards confident labels across a diverse mix of classes.
+- **Fréchet Inception Distance** compares Gaussian fits to the real and generated feature vectors. Smaller values indicate closer means and covariances.
 
 :::
 
-- IS never looks at the real data: a generator that memorizes one training image per class gets a top score. FID compares with the data's feature statistics, so it also penalizes missing modes, and it became the standard metric.
+Higher IS rewards classes that are individually clear and collectively varied. One memorized image per class could still score well. Lower FID indicates agreement with the reference set in the chosen feature statistics. Very different distributions can share first and second moments.
 
-### Mode Collapse
+::: {.callout-note title="Extension — Computing FID" collapse="true"}
 
-The generator may converge to a few samples, or keep jumping among a few modes. Producing a handful of perfect images is a "cheating" strategy that the discriminator punishes only slowly. It is an intrinsic weakness of the JSD objective, and no fundamental fix is known.
-
-### Training Instability
-
-Simultaneous gradient steps on a minimax game need not converge, and unlike maximum likelihood there is no loss value that signals progress or tells when to stop.
-
-::: {.callout-note title="Example: Gradient Descent–Ascent on a Bilinear Game" collapse="true"}
-
-Take $\min_x\max_y\,xy$, with the generator controlling $x$ and the discriminator $y$. The unique equilibrium is $x=y=0$. Simultaneous updates with step $\eta$ are
+Denote real and generated feature means by $\mu_r,\mu_g$ and their covariances by $A,B$. With $C=(A^{1/2}BA^{1/2})^{1/2}$,
 
 $$
-x\leftarrow x-\eta y,\qquad y\leftarrow y+\eta x,
+\begin{aligned}
+\mathrm{FID}&=\|\mu_r-\mu_g\|^2\\
+&\quad+\mathrm{tr}(A+B-2C).
+\end{aligned}
 $$
 
-and then $x'^2+y'^2=(1+\eta^2)(x^2+y^2)$: the iterates **spiral outward** for every $\eta>0$. In the limit $\eta\to0$, the flow $\dot x=-y$, $\dot y=x$ circles forever around the equilibrium. Each player's step is locally sensible, yet the pair never settles. (Some GAN games have no Nash equilibrium at all; Farnia and Ozdaglar, 2020.)
+The covariance term can detect lost variation even if the means agree.
 
 :::
 
-### Vanishing Gradients
+### Mode Collapse and Oscillation
 
-- The generator maps a low-dimensional $z$ into a high-dimensional image space, so $p_G$ lives on a **low-dimensional manifold**, and so (approximately) does $p_{\text{data}}$. Two such manifolds almost never overlap.
-- Then a discriminator can separate them perfectly, the JSD is stuck at $\log2$ (@prp-dl-5-1), and a confident sigmoid passes back almost no gradient.
-- So the discriminator must **not** learn too fast. In particular, training $D$ to optimality before every generator step is a bad idea.
+A generator produces a convincing 2 for nearly every latent draw. This is **mode collapse**. It can also cover all ten digit labels while producing only one handwriting style per label. Hold the network fixed, draw fresh seeds and inspect variation within each class.
 
-## Training Techniques
+![The ring on the left has eight groups. Inspect each later panel separately. A generator can visit every group over time while covering very few at any one checkpoint.](images/dl05-collapse.webp){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="The first panel shows eight evenly spaced modes. Five successive generator snapshots show mass concentrated near different individual modes."}
 
-::: {.callout-tip title="DCGAN Guidelines (Radford et al., 2016)"}
+Training is a game. A generator can concentrate on the discriminator's current weakness. Once the discriminator learns to recognize that region, the generator moves elsewhere. Neither player's loss alone measures progress toward matching the full distribution.
 
-The first architecture that made GANs work reliably:
+::: {.callout-note title="Extension — Why a Game Can Spiral Outward" collapse="true"}
 
-- fully convolutional networks: no pooling (use strided convolutions) and no fully connected hidden layers;
-- batch normalization, but not on the generator output or the discriminator input, and with separate batches for real and fake data;
-- ReLU in the generator with $\tanh$ at the output; LeakyReLU (slope $0.2$) in the discriminator to avoid dead gradients;
-- Adam with learning rate $2\times10^{-4}$ and $\beta_1=0.5$; batch size $128$.
+In $\min_x\max_y xy$, simultaneous descent and ascent with step $\eta$ give $x'=x-\eta y$ and $y'=y+\eta x$. Squaring and adding yields
+
+$$
+(x')^2+(y')^2=(1+\eta^2)(x^2+y^2).
+$$
+
+Both players follow their local gradients and still move away from the equilibrium.
 
 :::
 
-**Improved techniques** (Salimans et al., 2016):
+### Vanishing Generator Gradients
 
-- **Feature matching.** Instead of maximizing $D(G(z))$, match the discriminator's last-layer features: $L(\theta)=\bigl\|\mathbb E_{x\sim p_G}f(x;\phi)-\mathbb E_{x\sim p_{\text{data}}}f(x;\phi)\bigr\|^2$. Features carry more information than a single score.
-- **Minibatch discrimination.** A collapsed generator produces samples that cluster within a minibatch. Give the discriminator side features measuring each sample's closeness to the others in the batch, $o(x_i)_b=\sum_j\exp\bigl(-\|M_{i,b}-M_{j,b}\|_1\bigr)$, where $M=f(x)T$ for a learned tensor $T$.
-- **Historical averaging.** Penalize $\bigl\|\theta-\frac1T\sum_{t}\theta_t\bigr\|^2$, inspired by fictitious play in game theory. Tricks that stabilize reinforcement learning (such as target networks) tend to help here too.
-- **One-sided label smoothing.** Use target $0.9$ instead of $1$ for real data, but keep $0$ for fake data. With targets $\alpha$ (real) and $\beta$ (fake), the optimal discriminator is $D^\star=\frac{\alpha p_{\text{data}}+\beta p_G}{p_{\text{data}}+p_G}$. If $\beta>0$, then where $p_{\text{data}}=0$ we get $D^\star=\beta$, and the generator has no incentive to move its mass away from there.
-- **Virtual batch normalization.** Batch statistics make generated samples depend on each other. Normalize with a fixed reference batch (combined with the current one).
+::: {#prp-dl-5-2 name="Non-Saturating Generator Loss"}
 
-## Wasserstein GANs
+Write $D=D(\hat x;\phi)=\sigma(a)$ for logit $a$ at a generated example $\hat x=G(z;\theta)$. The original generator minimizes $\log(1-D)$. The **non-saturating** alternative minimizes $-\log D$. Their derivatives with respect to $a$ are
 
-The JSD gives no useful gradient when the two distributions are disjoint. A better objective should still measure **how far apart** they are.
+$$
+\begin{aligned}
+\partial_a\log(1-D)&=-D,\\
+\partial_a(-\log D)&=D-1 .
+\end{aligned}
+$$
+
+:::
+
+For a confidently rejected sample, $D\approx0$. The first derivative is almost zero and the second is close to $-1$. The non-saturating objective improves the signal at the logit. A flat input gradient $\nabla_x a$ can still block that signal before it reaches the generator.
+
+<!-- Deep Learning, Lecture 5, slides 39–54 -->
+## Stabilizing Adversarial Training
+
+**DCGAN** uses strided convolutions in the discriminator and learned upsampling in the generator. Its discriminator uses LeakyReLU to retain negative-side gradients. The generator uses ReLU internally and a final $\tanh$ for pixels scaled to $[-1,1]$. Batch normalization in intermediate layers helps control activation scale.
+
+| Observed failure | Intervention | What changes |
+|:---|:---|:---|
+| The discriminator's verdict fluctuates | Feature matching | Train $G$ to match mean intermediate features of real and generated batches. |
+| Many outputs look alike | Minibatch discrimination | Give $D$ evidence about similarity across examples. |
+| Parameters circle an equilibrium | Historical averaging | Penalize departure from the running average of parameters. |
+| Real examples receive extreme logits | One-sided label smoothing | Use a real target below one while keeping the fake target at zero. |
+| A generated image changes with its batch companions | Virtual batch normalization | Compare each example with a fixed reference batch. |
+
+**Why smooth only real labels?** If the targets for real and generated examples are $\alpha$ and $\beta$, the pointwise optimum becomes
+
+$$
+D(x;\phi^\star)=\frac{\alpha p_{\mathrm{data}}(x)+\beta p_G(x)}{p_{\mathrm{data}}(x)+p_G(x)}.
+$$
+
+Where $p_{\mathrm{data}}(x)=0$ and $p_G(x)>0$, the classifier returns $\beta$. A positive fake target would reward the generator even in a region occupied only by fakes.
+
+<!-- Deep Learning, Lecture 5, slides 55–69 -->
+## Wasserstein Distance and WGAN
+
+### Disjoint Supports
+
+Put all real mass at zero and all generated mass at $t$. Moving $t$ from 10 to 0.01 makes every generated sample closer to the target, yet JSD stays at $\log 2$ for all $t\ne0$. How can a loss measure the distance still to travel?
 
 ::: {#def-dl-5-5 name="Wasserstein Distance"}
 
-Let $\Pi(P,Q)$ be the set of joint distributions (couplings) with marginals $P$ and $Q$. The **Wasserstein-1** or **earth mover's distance** is
+Write $P$ and $Q$ for the two laws, here $p_{\mathrm{data}}$ and $p_G$. A coupling $\gamma$ pairs $x\sim P$ with $y\sim Q$ while preserving both marginals. Over the set $\Pi(P,Q)$ of couplings, the Wasserstein-1 distance is the cheapest average transport cost
 
 $$
-W(P,Q)=\inf_{\gamma\in\Pi(P,Q)}\mathbb E_{(x,y)\sim\gamma}\bigl[\|x-y\|\bigr].
+W(P,Q)=\inf_{\gamma\in\Pi(P,Q)}
+\mathbb E_\gamma\|x-y\| .
 $$
 
 :::
 
-- Picture $P$ and $Q$ as two piles of dirt. A coupling $\gamma(x,y)$ is a transport plan (how much dirt moves from $x$ to $y$), and $W$ is the least total work to reshape $P$ into $Q$.
+For the two point masses the only possible pairing costs $|t|$. For a histogram, each excess unit must move to a site with a deficit.
 
-::: {.callout-note title="Example: Earth Mover's Distance on Four Points" collapse="true"}
+![At four equally spaced sites compare the orange and green counts. Site three needs two units from the left and one from the right.](images/dl05-transport.webp){.notes-slide-fig width="77%" fig-align="center" loading="lazy" fig-alt="A sequence of paired histograms shows two units moving right from the first bin and one unit moving left from the fourth."}
 
-On the points $1,2,3,4$, let $P\propto(3,2,1,4)$ and $Q\propto(1,2,4,3)$, both normalized by $Z=10$. Sweep from left to right and track how much dirt must cross each gap:
+::: {.callout-note title="How to Read the Transport Plan" collapse="true"}
 
-| gap | cumulative $P$ | cumulative $Q$ | dirt crossing |
-|:-:|:-:|:-:|:-:|
-| $1\to2$ | $3$ | $1$ | $2$ to the right |
-| $2\to3$ | $5$ | $3$ | $2$ to the right |
-| $3\to4$ | $6$ | $7$ | $1$ to the left |
-
-The total work is $(2+2+1)/Z=0.5$. In one dimension this is a general formula: $W(P,Q)=\int|F_P(t)-F_Q(t)|\,\mathrm dt$, the area between the two CDFs.
+The two histograms count $(3,2,1,4)$ and $(1,2,4,3)$ units. The imbalance to the left of each gap forces at least two, two and one crossings respectively. Shipping directly to site three attains that bound. Each unit carries probability $1/10$, giving $W=5/10$. The continuous one-dimensional analogue integrates the absolute difference of the cumulative distribution functions.
 
 :::
 
-::: {.callout-note title="Example: Two Parallel Segments" collapse="true"}
-
-Let $P$ be uniform on the segment $\{0\}\times[0,1]$ and $Q$ uniform on $\{\theta\}\times[0,1]$ with $\theta\neq0$. The supports are disjoint, so
-
-- $\mathrm{KL}(P\|Q)=\mathrm{KL}(Q\|P)=\infty$;
-- $\mathrm{JSD}(P\|Q)=\log2$ for every $\theta\neq0$, a constant with zero gradient;
-- $W(P,Q)=|\theta|$: move every point horizontally by $\theta$.
-
-Only the Wasserstein distance shrinks smoothly as $\theta\to0$, which is exactly what gradient descent on $\theta$ needs.
-
-:::
+### A Lipschitz Critic
 
 ::: {#thm-dl-5-3 name="Kantorovich–Rubinstein Duality"}
 
+For probability laws on Euclidean space with finite first moments and any $K>0$,
+
 $$
-W(P,Q)=\sup_{\|f\|_L\le1}\;\mathbb E_{x\sim P}[f(x)]-\mathbb E_{x\sim Q}[f(x)],
+\begin{aligned}
+W(p_{\mathrm{data}},p_G)
+=\frac1K\sup_{\|f\|_L\le K}\big[
+&\mathbb E_{x\sim p_{\mathrm{data}}}f(x)\\
+&-\mathbb E_{x\sim p_G}f(x)\big].
+\end{aligned}
 $$
 
-where the supremum is over $1$-Lipschitz functions, $|f(x)-f(y)|\le\|x-y\|$.
+Here $\|f\|_L\le K$ means $|f(x)-f(y)|\le K\|x-y\|$ for all pairs.
 
 :::
 
-- The easy direction: for any coupling $\gamma$ and $1$-Lipschitz $f$, $\mathbb E_Pf-\mathbb E_Qf=\mathbb E_\gamma[f(x)-f(y)]\le\mathbb E_\gamma\|x-y\|$. Equality for the best pair is the content of the theorem.
-- The dual form makes the triangle inequality immediate: $\sup_f(\mathbb E_pf-\mathbb E_rf)\le\sup_f(\mathbb E_pf-\mathbb E_qf)+\sup_f(\mathbb E_qf-\mathbb E_rf)$.
+Dividing the critic by $K$ reduces the formula to the 1-Lipschitz case. For any such critic and coupling $\gamma$, the score gap is $\mathbb E_\gamma[f(x)-f(y)]\le\mathbb E_\gamma\|x-y\|$. Duality says the best score gap equals the minimum transport cost.
 
 ::: {#def-dl-5-6 name="Wasserstein GAN"}
 
-A **Wasserstein GAN** (WGAN, Arjovsky et al., 2017) replaces the discriminator with a **critic** $f(x;\phi)$, which outputs an unbounded score, and solves
-
-$$
-\min_\theta\max_{\phi:\,\|f_\phi\|_L\le1}\;\mathbb E_{x\sim p_{\text{data}}}\bigl[f(x;\phi)\bigr]-\mathbb E_{z}\bigl[f(G(z;\theta);\phi)\bigr].
-$$
-
-The inner maximum estimates $W(p_{\text{data}},p_G)$ by @thm-dl-5-3. The original paper enforces the Lipschitz constraint by **clipping** every weight to $[-c,c]$ ($c=0.01$), uses RMSProp without momentum (learning rate $5\times10^{-5}$), and takes $n_{\text{critic}}=5$ critic steps per generator step.
+In a **Wasserstein GAN**, a real-valued critic $f$ maximizes the score gap subject to Lipschitz control. The generator minimizes $-\mathbb E_z f(G(z))$. A larger critic score marks a more favorable sample.
 
 :::
 
-- **Pros:** fixes the vanishing gradients of JSD, reduces mode collapse, is robust to architecture choices, and the critic loss correlates with sample quality. Most lastingly, it introduced **Lipschitz control** as a way to stabilize GAN training.
-- **Cons:** weight clipping is crude: a small $c$ limits capacity and slows training, a large $c$ makes the constraint meaningless.
+A critic outputs an unrestricted real score. Several critic updates per generator update can improve the estimate. Early WGAN implementations clipped weights, which can severely restrict the functions available.
 
-**WGAN-GP** (Gulrajani et al., 2017). The optimal critic has gradient norm $1$ almost everywhere along the transport paths. So replace clipping with a **gradient penalty** on random interpolates $\tilde x=(1-\epsilon)x+\epsilon\hat x$, $x\sim p_{\text{data}}$, $\hat x\sim p_G$, $\epsilon\sim\mathrm{Unif}(0,1)$:
-
-$$
-L(\phi)=\mathbb E_{\hat x\sim p_G}f(\hat x;\phi)-\mathbb E_{x\sim p_{\text{data}}}f(x;\phi)+\lambda\,\mathbb E_{\tilde x}\Bigl[\bigl(\|\nabla_{\tilde x}f(\tilde x;\phi)\|_2-1\bigr)^2\Bigr]
-$$
-
-(minimized by the critic). It trains stably with many architectures, even ResNets with Adam. The penalty is per sample, so the critic must not use batch normalization (use layer norm instead), and the gradient of a gradient makes each step more expensive.
-
-::: {.callout-note title="Example: Why Adding Noise Helps" collapse="true"}
-
-Let $\epsilon\sim\mathcal N(0,\sigma^2I)$ with $V=\mathbb E\|\epsilon\|^2$, and let $p_{x+\epsilon}$ be the distribution of $x+\epsilon$.
-
-**Noise moves little mass.** Couple $x$ with $x+\epsilon$: $W(p_x,p_{x+\epsilon})\le\mathbb E\|\epsilon\|\le\sqrt{\mathbb E\|\epsilon\|^2}=\sqrt V$ by Jensen.
-
-**JSD controls $W$ after smoothing.** Suppose the noisy distributions live in a ball of diameter $C$. Leave the shared mass $\min(p,q)$ in place and move the rest at most $C$, so $W(p,q)\le C\cdot\mathrm{TV}(p,q)$ with $\mathrm{TV}=\frac12\int|p-q|$. By Pinsker's inequality $\mathrm{TV}(p,m)\le\sqrt{\mathrm{KL}(p\|m)/2}$ and the triangle inequality through $m=\frac{p+q}2$, $\mathrm{TV}(p,q)\le\sqrt{2\,\mathrm{JSD}(p\|q)}$. Putting these together with the triangle inequality for $W$:
+**WGAN-GP** takes real $x$, generated $y$ and uniform $u\in[0,1]$. For an intermediate point $s=ux+(1-u)y$, subtract the following penalty from the maximized critic objective with strength $\lambda>0$,
 
 $$
-W(p_r,p_g)\le W(p_r,p_{r+\epsilon})+W(p_{r+\epsilon},p_{g+\epsilon})+W(p_{g+\epsilon},p_g)\le2\sqrt V+2C\sqrt{\mathrm{JSD}\bigl(p_{r+\epsilon}\,\|\,p_{g+\epsilon}\bigr)}.
+\lambda\,\mathbb E_s(\|\nabla_s f(s)\|_2-1)^2.
 $$
 
-**The trick.** Add the same noise ("instance noise") to real and generated samples before the discriminator. The noisy distributions overlap, so the JSD has useful gradients, and minimizing it now provably pulls $W(p_r,p_g)$ down. **The cost:** the bound never goes below $2\sqrt V$, so the noise must be annealed toward zero, or the generator ends up matching a blurred version of the data.
+This encourages unit slope along sampled paths. A global Lipschitz bound would constrain every pair of inputs.
+
+::: {.callout-note title="Extension — Why Add Noise to Both Sources?" collapse="true"}
+
+Perturb both sources with independent noise of the same law and second moment $V$. Pairing points with their perturbations costs at most $\sqrt V$ per source. Write $P',Q'$ for the resulting laws. If their joint support has diameter $C$, moving just the unshared mass costs at most $C$ times their total variation distance.
+
+Apply Pinsker's inequality to each law and the mixture. The triangle inequality then gives
+
+$$
+\begin{aligned}
+\delta&=\sqrt{2\,\mathrm{JSD}(P'\|Q')},\\
+W(P,Q)&\le 2\sqrt V+C\delta .
+\end{aligned}
+$$
+
+Noise can create overlap early and be reduced as training progresses. The diameter argument requires bounded support and does not directly cover Gaussian perturbations.
 
 :::
 
-## Large-Scale and Modern GANs
+<!-- Deep Learning, Lecture 5, slides 70–79 -->
+## Large-Scale GANs
 
-- **BigGAN** (2019): about $10^8$ parameters trained on TPUs. As large a batch and as wide a model as possible; class-conditional batch norm; orthogonal initialization and **spectral normalization** of weights (another Lipschitz control); a **hinge loss** $\max(0,1-t\,D(x))$ that ignores examples the discriminator already gets right with confidence; and the **truncation trick**, sampling $z$ from a truncated Gaussian to trade diversity for quality.
-- **StyleGAN** and **GigaGAN** (2023): about $6.5\times10^8$ parameters, text-to-image generation with attention and adaptive convolutions, a 512px image in $0.13$ s. Smooth latent spaces allow interpolation and style mixing between images.
-- **R3GAN** (2024): a modern GAN with few tricks and a (simplified) convergence guarantee. It uses a **relativistic pairwise loss** $\mathbb E_{z,x}\bigl[f\bigl(D(G(z))-D(x)\bigr)\bigr]$, which improves mode coverage, plus **zero-centered gradient penalties** $R_1=\frac\gamma2\mathbb E_{p_{\text{data}}}\|\nabla_xD\|^2$ and $R_2=\frac\gamma2\mathbb E_{p_G}\|\nabla_xD\|^2$, on a ConvNeXt-style architecture.
+- **BigGAN** uses large batches, class-conditioned normalization and spectral normalization. Restricting latent draws to a more typical region can improve fidelity while reducing variety.
+- **GigaGAN** uses attention and adaptive convolutions to condition generation on text. A separate upsampler learns to restore high-frequency detail. Interpolating codes tests how smoothly the output changes.
+- **R3GAN** compares the score of a real example with that of a generated one. Its zero-centered penalties discourage large input gradients at both kinds of sample. WGAN-GP targets unit slope between samples, a different constraint.
 
-## Extensions and Applications
+<!-- Deep Learning, Lecture 5, slides 80–96 -->
+## Learning Representations and Controlling Outputs
 
-- **Semi-supervised learning.** With $K$ labeled classes, let the discriminator output $K+1$ logits, the last meaning "fake". Labeled data trains the first $K$ classes as usual; unlabeled real data is trained to have low probability of class $K+1$. The extra labels give a much better discriminator and better samples.
-- **BiGAN** (adversarial feature learning). Learn an encoder $E:x\to z$ along with $G:z\to x$. The discriminator $D(x,z)$ sees either $(G(z),z)$ or $(x,E(x))$ and must tell them apart; at the optimum $E$ inverts $G$, giving a learned representation. BigBiGAN scales this up with BigGAN components.
-- **Pix2Pix** (paired translation). Given pairs $(z,x)$, e.g. edge map and photo, train $G:z\to x$ with a **conditional** discriminator $D(z,x)$ versus $D(z,G(z))$, a U-Net generator whose skip connections preserve the input's structure, and an extra $L_1$ loss $\|x-G(z)\|_1$.
-- **CycleGAN** (unpaired translation). With only two unpaired collections $X$ and $Y$ (horses and zebras), train two generators $G:X\to Y$ and $F:Y\to X$ with discriminators $D_X,D_Y$, plus a **cycle-consistency loss**
-  $$
-  L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\bigr\|_1
-  $$
-  so that translating and translating back returns the original.
-- **DragGAN** (2023): edit an image by dragging points. With a trained generator fixed, search over the latent $z'$ so that the chosen points move along the drags, with no fine-tuning.
+### Labels and Latent Codes
 
-::: {.callout-tip title="GANs Among Generative Models"}
+**Semi-supervised GANs** extend a classifier for $K$ real classes with a fake class. A labeled real digit teaches the correct class. An unlabeled real digit still teaches that its probability mass belongs somewhere in the first $K$ classes.
 
-| | density $p(x)$ | sampling | training |
-|:--|:--|:--|:--|
-| EBM ([Ch. 4](4.qmd)) | unnormalized, most general | slow MCMC | needs model samples, slow |
-| GAN | none (implicit) | one forward pass | adversarial, unstable, many tricks |
-| VAE ([Ch. 6](6.qmd)) | lower bound | one forward pass | stable, but approximate inference |
-| Flow ([Ch. 6](6.qmd)) | exact | one forward pass | stable, restricted architectures |
-| Diffusion ([Ch. 7](7.qmd)) | bound, via score | many denoising steps | stable regression |
+**BiGAN** learns an encoder $E$ and a generator $G$. Its discriminator distinguishes $(x,E(x))$ from $(G(z),z)$. Matching these joint laws encourages deterministic $E$ and $G$ to invert each other on the sampled supports. BigBiGAN extends this idea to larger models.
 
-Every model trades off sampling speed, expressiveness, and ease of training.
+A **conditional GAN** supplies class $c$ to both players. The discriminator compares $(x,c)$ with $(G(z,c),c)$. If it sees only images, a generator could swap the labels 2 and 5 without changing the marginal distribution when both labels occur equally often.
 
-:::
+### Paired and Unpaired Translation
 
-## Supplementary Notes {.supplementary-notes}
+**Pix2Pix** learns from matched inputs and outputs, such as a sketch $s$ and photograph $x$. A U-Net carries layout across resolutions. The discriminator checks whether the pair belongs together, and an extra $\|x-G(s)\|_1$ loss directly rewards alignment.
 
-### Key Results
+**CycleGAN** uses unpaired collections $X$ and $Y$. It learns two maps $G:X\to Y$ and $F:Y\to X$, with an adversarial loss in each domain and cycle penalties encouraging $F(G(x))\approx x$ and $G(F(y))\approx y$. Several reversible mappings can fit both collections.
 
-- @def-dl-5-2: $\min_G\max_D\mathbb E_{p_{\text{data}}}\log D(x)+\mathbb E_z\log(1-D(G(z)))$.
-- @thm-dl-5-1: $D^\star=p_{\text{data}}/(p_{\text{data}}+p_G)$.
-- @thm-dl-5-2: $L(G,D^\star)=2\,\mathrm{JSD}(p_{\text{data}}\|p_G)-\log4$, optimum $p_G=p_{\text{data}}$.
-- @prp-dl-5-1: $\mathrm{JSD}=H(m)-\frac12(H(p)+H(q))\in[0,\log2]$.
-- @prp-dl-5-2: non-saturating loss $-\mathbb E\log D(G(z))$.
-- @def-dl-5-4: $\mathrm{FID}=\|\mu_r-\mu_g\|^2+\mathrm{tr}(\Sigma_r+\Sigma_g-2(\Sigma_r\Sigma_g)^{1/2})$, lower is better.
-- @def-dl-5-5, @thm-dl-5-3: $W(P,Q)=\inf_\gamma\mathbb E\|x-y\|=\sup_{\|f\|_L\le1}\mathbb E_Pf-\mathbb E_Qf$.
-- @def-dl-5-6: WGAN critic with Lipschitz constraint; WGAN-GP penalty $\lambda\mathbb E(\|\nabla f(\tilde x)\|-1)^2$.
+![Stripes on the rider expose the ambiguity. Recovering the original scene leaves open which object should change on the outward trip.](images/dl05-translation.webp){.notes-slide-fig width="56%" fig-align="center" loading="lazy" fig-alt="A horse and rider alongside a translated image with zebra stripes across both the horse and the rider."}
+
+**DragGAN** takes a trained generator and changes its latent code to move selected image points toward target locations. The weights stay fixed. The quality of the edit depends on which variations the generator already represents.
+
+*Figures from Yi Wu, Deep Learning, Lecture 5, PDF pages 11, 30, 57 and 95.*

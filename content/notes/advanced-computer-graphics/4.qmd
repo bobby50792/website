@@ -1,214 +1,265 @@
 ---
 title: "Rasterization"
-description: "Displays, triangle rasterization, antialiasing, and z-buffering."
+description: "Turn a projected mesh into pixels, keep thin edges from flickering and decide which triangle is visible at each sample."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [4]
 
 crossref:
   chapters: true
 ---
 
-## Display
+<!-- ACG Lecture 5, slides 3–29 -->
+## From Learned Geometry to a Scene
 
-- An image is a 2D array of pixel colors.
-- Display hardware converts these values into visible light.
+Take a photograph of a runner. Reconstruct a 3D model, move the camera sideways and draw the runner again. The shoelaces are still in the mesh, yet some of them disappear in the new image. Where did the detail go?
 
-#### Frame Buffer
+First separate two problems. **Reconstruction** estimates which surfaces exist. **Rasterization** finds the screen samples covered by each projected surface. A lace can be present in 3D and still fall between samples.
 
-- Memory storing the color of each pixel.
-- For analog CRT displays, DACs (Digital-to-Analog Converters) convert digital RGB values into analog signals. 
-- For modern digital displays, the frame buffer is sent to the display controller, which drives the pixels directly.
+### Predicting Points and Meshes
 
-#### Display Technologies at a Glance
+A [shape predictor](3.qmd#learning-workflow) could output an unordered set of 3D points. A two-way **Chamfer loss** asks whether predicted points lie near the target surface and whether the predictions cover the target. The second direction penalizes a network that places every point on one well-reconstructed shoe.
 
-::: {.overflow-auto}
+A parametric decoder can map a grid of 2D coordinates onto each surface patch. A mesh decoder can start with a template and move its vertices while preserving the faces. Sampling points on the predicted triangles gives a differentiable data term. Edge-length and Laplacian penalties discourage stretched triangles and noisy surfaces. A fixed template also fixes the connectivity, which can make new holes hard to represent.
 
-| Display | How pixel values become light |
-|---|---|
-| CRT | Value → voltage → electron-beam intensity → phosphor **emits light** |
-| LCD | Value → liquid-crystal rotation → controls how much **backlight passes through** |
-| OLED | Value → current → each pixel **emits its own light** |
-| E-Ink | Value → electric field → black and white particles move → **reflect** ambient light |
+### Human Bodies, Hands and Scenes
+
+**How can the same runner be recognized in a different stride?** The SMPL body model separates **shape**, such as limb proportions, from **pose**, such as knee flexion. Fit the model to a photograph by detecting 2D joints, projecting the model's 3D joints into the image and adjusting pose, shape and camera to reduce the discrepancy. Priors help when multiple 3D poses explain the same image. A hand model makes a similar separation for fingers.
+
+A whole room introduces another ambiguity. A chair could move without changing shape. Predicting the room layout, each object's geometry and its placement separately lets the renderer reuse a chair in several positions. A system such as Instant3D can generate sparse views and reconstruct a scene from them. Once a mesh is available, the same screen-space problem remains.
+
+<!-- ACG Lecture 5, slides 30–43 -->
+## Display and Frame Buffer
+
+The model and view transformations place the runner relative to the camera. Projection, clipping, the perspective divide and [viewport mapping](3.qmd#viewport-transformation) turn each surviving triangle into a screen-space triangle. Its corners can fall between pixel centers.
+
+A **raster** is a rectangular grid. Its resolution gives the number of columns and rows. We model a **pixel** as a square assigned one color. Physical displays can use several subpixels to produce that color.
+
+A **frame buffer** holds an image in memory. The display controller reads its color values during refresh. Other buffers can store information used to construct that image, such as depth.
+
+::: {.callout-note title="How Does a Display Produce the Image?" collapse="true"}
+
+An oscilloscope can steer a beam along a curve. A raster **CRT** scans rows, varying beam intensity to excite phosphors. A digital-to-analog converter can supply the drive voltages from stored pixel values.
+
+An **LCD** controls transmission of a backlight through liquid crystals and polarizers. **LED arrays** and **OLEDs** use individual emitters. **Electronic ink** moves pigment particles in an electric field and relies on reflected light.
 
 :::
 
-## Rasterizing a Triangle
+<!-- ACG Lecture 5, slides 44–66 -->
+## Rasterizing a Triangle {#rasterizing-a-triangle}
 
-#### Triangles as Fundamental Shape Primitives
+### Coverage as Sampling {#triangles-as-fundamental-shape-primitives}
 
-- Guaranteed to be planar
-- Well-defined interior
-- Well-defined method for interpolating vertex values over the triangle
+Three noncollinear vertices define a plane and enclose an unambiguous interior. A renderer can split a polygon into triangles, test their edges and reuse those edge calculations to [interpolate attributes](5.qmd#def-acg-5-7).
 
-#### Rasterization as Sampling
+Let $T$ be one projected triangle. Its **indicator function** $\chi_T(x,y)$ equals one inside the triangle and zero outside. Pixel $(i,j)$ starts at integer coordinates $(i,j)$ and extends one unit along each axis. A center sample gives the binary coverage value
 
-Sample a 2D indicator function by testing whether each pixel center lies inside the triangle.
+$$
+m_{ij}=\chi_T(i+\tfrac12,j+\tfrac12).
+$$
 
-#### Incremental Triangle Traversal
+A covered location produces a **fragment** carrying candidate surface attributes and depth. Several triangles may cover the same sample.
 
-Use edge functions to test whether a pixel center is inside the triangle.
+### Edge Functions and Shared Edges
 
-::: {#prp-acg-4-1 name="Incremental Edge-Function Updates"}
+**How do we evaluate the indicator?** Walk counterclockwise around the triangle with the screen's $y$ axis pointing up. The interior stays on your left.
 
-For an edge from $(x_0,y_0)$ to $(x_1,y_1)$:
+Let the directed edge run from $p_0=(x_0,y_0)$ to $p_1=(x_1,y_1)$. Its direction is $e=p_1-p_0=(\Delta x,\Delta y)$. As in the slides, turn $e$ clockwise by a quarter-turn to get the **rightward normal** $n=(\Delta y,-\Delta x)$. For a sample $p=(x,y)$ use the edge function
 
 $$
 \begin{aligned}
-E(x,y) &= (x_1-x_0)(y-y_0) - (y_1-y_0)(x-x_0) = Ax + By + C, \\
-E(x+1,y) &= E(x,y) + A, \\
-E(x,y+1) &= E(x,y) + B,
+E(x,y)&=(p-p_0)\cdot n\\
+&=\Delta y(x-x_0)-\Delta x(y-y_0).
 \end{aligned}
 $$
 
-where $A=y_0-y_1$ and $B=x_1-x_0$. A pixel is inside when all three edge functions have the same sign.
+For a bottom edge pointing right, $E=-\Delta x(y-y_0)$ is negative above the edge. The same sign means **left** for any directed edge. A strictly interior point passes all three tests with $E<0$. Clockwise winding reverses the signs.
+
+**What if $E=0$?** Two neighboring triangles traverse their shared edge in opposite directions. A consistent convention such as the **top-left rule** includes that edge for just one of them. Including it twice risks duplicate contributions. Excluding it twice leaves a crack.
+
+### Hierarchical Rasterization
+
+Begin with the triangle's screen-aligned bounding box. A narrow, tilted shoelace may occupy very little of that rectangle. Group the samples into tiles and check the corners first.
+
+- **Reject** a tile if all four corners fail the *same* edge test.
+- **Accept coverage** if every corner passes all three tests. Depth and shading still need evaluation.
+- **Subdivide** the remaining tiles or test their samples individually.
+
+An edge function is affine, so its maximum and minimum on a rectangle occur at corners. Four corners outside **different** edges can still enclose part of the triangle.
+
+<!-- Slide 62 -->
+![The blue tile lies entirely outside one edge. The red tile above the triangle's center straddles the boundary. Only the filled dots pass the individual coverage tests.](images/acg04-tiles.webp){.notes-slide-fig width="68%" fig-align="center" loading="lazy" fig-alt="A triangle crossing a grid. A blue tile has no covered centers. Two red tiles contain both covered and uncovered centers."}
+
+### Incremental Traversal
+
+::: {#prp-acg-4-1 name="Incremental Edge-Function Updates"}
+
+Once $E$ is known at one sample, substitute $x+1$ or $y+1$ into its formula. Only one term changes in each case.
+
+$$
+\begin{aligned}
+E(x+1,y)&=E(x,y)+\Delta y,\\
+E(x,y+1)&=E(x,y)-\Delta x.
+\end{aligned}
+$$
 
 :::
 
-#### Bresenham's Line Algorithm
+Moving across a row now costs one addition per edge. A renderer can also follow the boundary of a thin triangle to avoid long runs of empty samples.
 
-Incrementally traverse a line segment from one endpoint to the other.
+::: {.callout-note title="Extension — Bresenham's Line Algorithm" collapse="true"}
 
-```python
-# Integer endpoints, x0 < x1, 0 <= slope <= 1 (other slopes by symmetry)
+For integer endpoints with increasing $x$ and slope between zero and one, choose between the next pixel to the right and the one diagonally above it. Test whether the line passes above their midpoint.
+
+At the first step the ideal line rises by $\Delta y/\Delta x$ and the midpoint by $1/2$. Multiply their difference by $2\Delta x$ to obtain the initial decision variable $D=2\Delta y-\Delta x$. Each column adds $2\Delta y$. Moving up one row subtracts $2\Delta x$.
+
+~~~python
 dx, dy = x1 - x0, y1 - y0
-D = 2*dy - dx               # decision variable
-y = y0
+D, y = 2 * dy - dx, y0
 for x in range(x0, x1 + 1):
     plot(x, y)
-    if D > 0:               # line passes above the midpoint: step up
+    if D > 0:
         y += 1
-        D -= 2*dx
-    D += 2*dy
-```
+        D -= 2 * dx
+    D += 2 * dy
+~~~
 
-#### Hierarchical Rasterization
-
-Test blocks of pixels before testing individual samples:
-
-- Fully outside: Skip the entire block.
-- Fully inside: Mark all samples as covered; color and depth still need to be computed.
-- Partially intersecting: Subdivide into smaller blocks until individual pixel tests are needed.
-
-
-## Antialiasing
-
-#### Aliasing
-
-Artifacts caused by sampling are called aliasing:
-
-- Jaggies: Sampling in space.
-- Moiré patterns: Undersampling images.
-- Wagon-wheel effect: Sampling in time.
-
-::: {.callout-note collapse="true"}
-
-## Why Aliasing Happens
-
-Aliasing occurs when a signal changes too quickly (high frequency) relative to its sampling rate.
+Swap axes or reflect coordinates to handle other slopes.
 
 :::
 
-#### Antialiased Sampling
+<!-- ACG Lecture 5, slides 67–90 -->
+## Aliasing and Sampling {#aliasing}
 
-- Original signal → Pre-filter → Sample.
-- Remove frequencies above the Nyquist limit before sampling.
-- Along antialiased triangle edges, pixel values take intermediate values.
+A black lace crossing a white shoe can lie entirely between two rows of pixel centers. Shift the camera a fraction of a pixel and the lace suddenly covers a whole row of samples.
+
+**Aliasing** occurs when different signals produce identical samples. It causes stair steps along edges, false bands in fine patterns (**moiré**) and even the apparent reversal of a spinning wheel in a video.
+
+A better target for the lace is the average color over a pixel. **Prefiltering** computes such an average before taking the final sample. If every center sample missed the lace, blurring the resulting white image cannot bring it back.
+
+### Fourier Transform
+
+A sinusoid with period $T$ repeats every $T$ units of distance. The frequency slide writes this as $f=1/T$ and draws $\cos(2\pi f x)$. In the Fourier transform below, $f(x)$ denotes brightness along a row and $\omega$ denotes frequency. A Fourier series combines discrete harmonics of a periodic signal. The Fourier transform lets us consider a continuous range of frequencies.
 
 ::: {#def-acg-4-1 name="Fourier Transform"}
 
-The Fourier transform decomposes a signal into frequencies, moving between the spatial domain $f(x)$ and the frequency domain $F(\omega)$.
-
-Forward transform, from the spatial domain to the frequency domain:
+With $\omega$ measured in cycles per unit length and $i$ the imaginary unit, $F(\omega)$ records amplitude and phase. The inverse reconstructs the signal.
 
 $$
-F(\omega) = \int_{-\infty}^{\infty} f(x)e^{-2\pi i\omega x}\,dx.
-$$
-
-Inverse transform, from the frequency domain to the spatial domain:
-
-$$
-f(x) = \int_{-\infty}^{\infty} F(\omega)e^{2\pi i\omega x}\,d\omega.
+\begin{aligned}
+F(\omega)&=\int_{-\infty}^{\infty} f(x)e^{-2\pi i\omega x}\,dx,\\
+f(x)&=\int_{-\infty}^{\infty} F(\omega)e^{2\pi i\omega x}\,d\omega.
+\end{aligned}
 $$
 
 :::
+
+### Why Do High Frequencies Appear as Low Ones?
+
+Let $f_s$ be the number of samples per unit length, with sample positions $x_k=k/f_s$ for integer $k$. Increasing a wave's frequency by $f_s$ adds exactly $k$ complete cycles at each sample.
+
+$$
+\begin{aligned}
+\cos(2\pi(\omega+f_s)x_k)
+&=\cos(2\pi\omega x_k+2\pi k)\\
+&=\cos(2\pi\omega x_k).
+\end{aligned}
+$$
+
+Uniform sampling repeats the spectrum at intervals of $f_s$. When neighboring copies overlap, distinct frequencies contribute to the same observed signal.
+
+<!-- Slide 88 -->
+![The center copy spans the original frequencies. Dense sampling keeps its neighbors separate. In the lower plot, reducing the sampling rate brings the copies together in the circled regions.](images/acg04-aliasing.webp){.notes-slide-fig width="87%" fig-align="center" loading="lazy" fig-alt="Two spectra show how the spacing of repeated copies decreases with the sample rate."}
 
 ::: {#thm-acg-4-1 name="Nyquist–Shannon Sampling Theorem"}
 
-A signal with no frequencies above $f_{\max}$ can be reconstructed exactly from samples taken at rate
+Let $f_0$ be the highest frequency in the original spectrum, as in the sampling diagram. If the spectrum vanishes outside $[-f_0,f_0]$, uniform samples suffice for ideal reconstruction when
 
 $$
-f_s > 2f_{\max}.
+f_s>2f_0.
 $$
-
-Frequencies above the Nyquist limit $f_s/2$ cannot be represented and alias to lower frequencies.
 
 :::
 
+The central spectrum has width $2f_0$. Increasing $f_s$ separates the copies. Filtering away frequencies above the **Nyquist frequency** $f_s/2$ narrows the spectrum to fit the available spacing.
 
-#### Reducing Aliasing Error
+<!-- ACG Lecture 5, slides 91–110 -->
+## Filtering and Antialiasing
 
-1. Increase the sampling rate: Increase the distance between replicas in the frequency domain.
-2. Apply antialiasing: Narrow the frequency content before repeating it.
+### Convolution and the Box Filter
 
-#### Filtering
+A **low-pass** filter smooths fine detail. A **high-pass** filter emphasizes edges. A **band-pass** filter retains a range of scales. We can implement a filter by combining neighboring values in the spatial domain.
 
-Remove selected frequency components using either approach:
+For a kernel $h$, the convolution $g=f*h$ and its Fourier transform $G$ satisfy
 
-1. Spatial domain: Convolve the signal with a filter kernel.
-2. Frequency domain (not practical for images):
-   - Apply the Fourier transform.
-   - Multiply by the Fourier transform of the convolution kernel.
-   - Apply the inverse Fourier transform.
+$$
+\begin{aligned}
+g(x)&=\int f(x-u)h(u)\,du,\\
+G(\omega)&=F(\omega)H(\omega),
+\end{aligned}
+$$
 
-#### Supersample Antialiasing
+where $H$ is the transform of $h$. The second line is the **convolution theorem**. It explains why a local average can reduce energy at high frequencies.
 
-Approximate a one-pixel box filter by:
+A box filter gives equal weight to all points within its window. A wider box narrows the main passband. Its frequency response still has sidelobes, so some high frequencies survive.
 
-1. Sampling multiple locations within each pixel.
-2. Averaging the sample values.
+### Pixel Coverage
 
-#### Antialiasing Methods at a Glance
+For a one-pixel box, let $P$ denote the pixel region, $C_T$ the uniform color of an opaque triangle and $C_B$ the uniform background color. The box average in linear light depends on the fraction $a$ of the pixel occupied by the triangle.
 
-::: {.overflow-auto tabindex="0" role="region" aria-label="Comparison of antialiasing methods"}
+$$
+\begin{aligned}
+a&=\frac{\operatorname{area}(P\cap T)}{\operatorname{area}(P)},\\
+C_P&=aC_T+(1-a)C_B.
+\end{aligned}
+$$
 
-| Method | Core idea | Characteristics |
-|---|---|---|
-| **SSAA** | Multiple samples per pixel, all fully shaded | Best quality, highest cost |
-| **MSAA** | Multiple coverage/depth samples, shade once | Only improves geometric edges, high memory cost |
-| **FXAA** | Post-process edge blurring | Fastest, blurry result |
-| **TAA** | Accumulate jittered samples across frames | Cheap and effective, may ghost |
-| **DLSS** | Neural-network reconstruction of high resolution | Improves both performance and quality |
+As the lace moves, its area inside $P$ changes gradually. This is the quantity that the single center test failed to measure.
 
-:::
+<!-- ACG Lecture 5, slides 111–120 -->
+### Multisampling and Supersampling {#antialiasing-methods-at-a-glance}
 
-## Z-Buffering
+Approximate the area with an $N\times N$ grid. If $m$ samples are covered, estimate $a$ by $m/N^2$. Three covered samples on a $2\times2$ grid give three-quarters coverage. For overlapping objects, decide visibility at **each sample** before averaging colors.
 
-#### Depth Buffer
+| Method | How it constructs the pixel | Main cost or limitation |
+|:---|:---|:---|
+| Multisampling (MSAA) | Tests coverage and depth at several locations, typically sharing shading within a primitive and pixel | Can miss variation inside a triangle |
+| Supersampling (SSAA) | Evaluates shading at each subpixel sample | More shading work |
+| FXAA | Detects and smooths edges in the finished image | May soften fine detail |
+| Temporal antialiasing (TAA) | Jitters samples and reprojects previous frames | Incorrect history leaves trails |
+| Super resolution such as DLSS | Learns to reconstruct a higher-resolution image using lower-resolution frames and temporal information | Sensitive to motion and history errors |
 
-- Store the minimum depth value for each sample (pixel).
-- Frame buffer: Stores color values.
-- Depth buffer (z-buffer): Stores depth values in an additional buffer.
+For a lace modeled with triangles, MSAA can catch its thin silhouette. For a lace painted onto a single textured triangle, more coverage tests alone cannot reveal the pattern. That requires [texture filtering](5.qmd#texture-minification-hard-case).
 
-#### Z-Buffer Algorithm (Pseudocode)
+<!-- ACG Lecture 5, slides 121–132 -->
+## Z-Buffering {#z-buffering}
 
-```python
-# Initialization
-for each sample (x, y):
-    zbuffer[x][y]     = +infinity   # farthest depth
-    framebuffer[x][y] = background_color
+One lace passes over another, then disappears beneath it. The **painter's algorithm** sorts surfaces by depth and draws the farthest first. Intersecting triangles and cycles of overlap can make a single back-to-front order impossible.
 
-# Rasterization
+### Depth Buffer
+
+A **z-buffer** stores the nearest depth seen so far at each sample. Use the convention that smaller projected depth is closer. Update the color and depth together whenever a nearer fragment arrives.
+
+<!-- Slide 127 -->
+![R marks the untouched background. The red triangle first writes depth 5. Where the triangles overlap, blue wins with depth 4, while red stays visible against blue at depth 6. The numbers are depth values in the same comparison scale.](images/acg04-depth.webp){.notes-slide-fig width="79%" fig-align="center" loading="lazy" fig-alt="Two rows show a depth buffer after adding red and blue triangles. Each sample keeps the nearer of the two depths."}
+
+### Z-Buffer Algorithm {#z-buffer-algorithm-pseudocode}
+
+Initialize every sample with infinite depth and the background color. For triangle $T$ and sample $s$, use the same projected depth convention throughout.
+
+~~~text
 for each triangle T:
-    for each sample (x, y) covered by T:
-        z = interpolate_depth(T, x, y)
-        if z < zbuffer[x][y]:       # closer than the current one
-            zbuffer[x][y]     = z
-            framebuffer[x][y] = shade(T, x, y)
-        # else: discard the fragment
-```
+    for each covered sample s of T:
+        z = projected_depth(T, s)
+        if z < depth[s]:
+            depth[s] = z
+            color[s] = shade(T, s)
+~~~
 
-<!-- ## Supplementary Notes {.supplementary-notes}
+**Why can the triangles arrive in any order?** After every update the buffer holds the smallest depth among all candidates processed so far. For opaque surfaces with distinct depths, this minimum determines the visible fragment regardless of order. Transparent surfaces can contribute at several depths. Nearly coincident surfaces may exchange order under rounding, causing **z-fighting**.
 
-### Key Results -->
+For $F$ candidate fragments the comparisons take $O(F)$ time. This is linear in the number of triangles when average coverage per triangle stays bounded. We now know which surface is visible. [Shading](5.qmd#shading) determines its color.
 
+*Figures adapted from Li Yi, Advanced Computer Graphics, Lecture 5 (Rasterization), slides 62, 88 and 127.*

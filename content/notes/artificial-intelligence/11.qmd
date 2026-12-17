@@ -1,0 +1,403 @@
+---
+title: "Policy Gradient Methods"
+description: "Derive the policy gradient, assign credit with an advantage and see where reusing a batch introduces an approximation."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [11]
+
+crossref:
+  chapters: true
+---
+
+<!-- Artificial Intelligence 11, slides 3–16 -->
+## Policy-Based Reinforcement Learning {#policy-based-reinforcement-learning}
+
+A [Q-network](10.qmd#correlated-examples-and-moving-targets) compares one predicted return per joystick command. How would it choose a steering angle from a continuum? An alternative is to learn a rule that directly generates a good action.
+
+### Value Functions and Policies
+
+- A **value-based** method learns how good each action is and derives a policy, for example by acting greedily.
+- A **policy-based** method learns a distribution over actions and adjusts it to improve expected return.
+- An **actor–critic** method maintains both a policy and an estimate of how well it performs.
+
+The policy gradient slides write $\pi_\theta(s,a)$ for the conditional probability $\pi_\theta(a\mid s)$ of choosing $a$ in state $s$, with parameters $\theta$. For continuous actions the same notation represents a density.
+
+A stochastic policy is useful when an opponent can exploit predictable moves, as in rock–paper–scissors. It can also help when different locations produce an identical observation.
+
+![At the left gray cell the agent needs to move right. At the right gray cell it needs to move left. The identical observations force a memoryless policy to use the same rule in both places.](images/rl3-aliased-gridworld.webp){.notes-slide-fig width="52%" fig-align="center" loading="lazy" fig-alt="Two gray cells flank a central cell with an arrow down to the goal. Both gray cells have arrows pointing in both directions."}
+
+If a memoryless agent always gives the same command on gray, it can get trapped on one side. Randomization lets it try both commands. This example restricts what the agent can observe. A finite, fully observed discounted MDP admits a deterministic optimal policy.
+
+### Objectives and Gradient Ascent
+
+::: {#def-ai-10-1 name="Policy Objective Functions"}
+
+In an episode starting at $s_1$ and ending at $s_T$, let $v_t=r_{t+1}+\gamma v_{t+1}$ be the **sample return**, with $v_T=0$. This is the $G_t$ of [Lecture 9](9.qmd#policies-and-bellman-equations). Its conditional mean is the state value $V^{\pi_\theta}(s_t)$.
+
+The **start value** measures performance from the chosen starting state,
+
+$$
+J_1(\theta)=V^{\pi_\theta}(s_1)=\mathbb E_{\pi_\theta}[v_1].
+$$
+
+For a continuing process let $d^{\pi_\theta}(s)$ denote its stationary state distribution and $\mathcal R_s^a$ the mean immediate reward at $(s,a)$. The **average value** and **average reward per step** are
+
+$$
+\begin{aligned}
+J_{\mathrm{avV}}(\theta)
+&=\sum_s d^{\pi_\theta}(s)V^{\pi_\theta}(s),\\
+J_{\mathrm{avR}}(\theta)
+&=\sum_s d^{\pi_\theta}(s)\sum_a\pi_\theta(s,a)\mathcal R_s^a.
+\end{aligned}
+$$
+
+:::
+
+In stationarity each future reward has the same mean. For $\gamma<1$, summing the geometric series gives $J_{\mathrm{avV}}=J_{\mathrm{avR}}/(1-\gamma)$. A particular starting state need not be typical, so $J_1$ can rank policies differently.
+
+Choose an objective $J$. For step size $\alpha>0$, gradient **ascent** updates $\theta\leftarrow\theta+\alpha\nabla_\theta J(\theta)$. The challenge is that the only evidence may be the outcomes of sampled decisions.
+
+<!-- Artificial Intelligence 11, slides 17–24 -->
+## Finite-Difference Policy Gradients
+
+The AIBO walking experiment adjusts twelve numbers controlling a gait. The robot can try a candidate gait and measure how fast it walks, even if the interaction between its feet and the floor is difficult to model.
+
+For parameter $\theta_k$, let $u_k$ have a one in coordinate $k$ and zero elsewhere. Perturbing just that coordinate by a small $\epsilon>0$ gives
+
+$$
+\frac{\partial J(\theta)}{\partial\theta_k}
+\approx\frac{J(\theta+\epsilon u_k)-J(\theta)}{\epsilon}.
+$$
+
+One common reference gait and one perturbation per coordinate give a direction to try. This requires no derivatives of the simulator. It costs separate evaluations for each direction, and dividing the difference between noisy performance estimates by a tiny $\epsilon$ magnifies the noise.
+
+<!-- Artificial Intelligence 11, slides 25–34 -->
+## The Policy Gradient Theorem and REINFORCE
+
+### Score Functions
+
+A sampled action may be discrete even when its probability varies smoothly with the parameters. We can differentiate the probability of the outcome we observed.
+
+::: {#def-ai-10-2 name="Score Function"}
+
+For a differentiable policy, the **score function** is the gradient of the log probability of an action, or its log density for a continuous action. Wherever that probability or density is positive,
+
+$$
+\begin{aligned}
+\psi_\theta(s,a)&=\nabla_\theta\log\pi_\theta(s,a),\\
+\nabla_\theta\pi_\theta(s,a)
+&=\pi_\theta(s,a)\psi_\theta(s,a).
+\end{aligned}
+$$
+
+:::
+
+::: {.callout-note title="Scores for Discrete and Continuous Actions" collapse="true"}
+
+**Softmax policy.** Let $\phi(s,a)$ be the feature vector for a candidate action and $z_a=\phi(s,a)^\top\theta$ its logit. Subtracting the log normalizer gives
+
+$$
+\log\pi_\theta(s,a)=z_a-\log\sum_b e^{z_b}.
+$$
+
+Differentiating gives the chosen features minus the policy's mean features,
+
+$$
+\psi_\theta(s,a)=\phi(s,a)
+-\mathbb E_{b\sim\pi_\theta}[\phi(s,b)].
+$$
+
+**Gaussian policy.** For a scalar action, let the mean be $\mu_\theta(s)=\phi(s)^\top\theta$ and hold the variance $\sigma^2$ fixed. The part of the log density depending on $\theta$ is $-(a-\mu_\theta(s))^2/(2\sigma^2)$. Its gradient is
+
+$$
+\psi_\theta(s,a)=
+\frac{a-\mu_\theta(s)}{\sigma^2}\phi(s).
+$$
+
+An action above the current mean has a score that points toward increasing the mean. Learning the variance adds a separate derivative.
+
+:::
+
+### From One Step to an Episode
+
+Let the starting state have fixed distribution $d(s)$. Suppose a single action earns reward $r$ and ends the episode. The expected reward is $J(\theta)=\sum_s d(s)\sum_a\pi_\theta(s,a)\mathcal R_s^a$. The score identity gives
+
+$$
+\begin{aligned}
+\nabla_\theta J
+&=\sum_s d(s)\sum_a\pi_\theta(s,a)\psi_\theta(s,a)\mathcal R_s^a\\
+&=\mathbb E_{\pi_\theta}[\psi_\theta(s,a)r].
+\end{aligned}
+$$
+
+In a longer episode, choosing $a$ also affects every future reward. Replace the immediate reward by the expected return $Q^{\pi_\theta}(s,a)$ conditional on that choice.
+
+::: {#thm-ai-10-1 name="Policy Gradient Theorem"}
+
+For a differentiable policy with fixed support, assume the starting distribution and the environment are independent of $\theta$. The lecture writes the gradient in score form,
+
+$$
+\nabla_\theta J(\theta)
+=\mathbb E_{\pi_\theta}\!\left[
+\nabla_\theta\log\pi_\theta(s,a)\,Q^{\pi_\theta}(s,a)
+\right].
+$$
+
+The weighting of visits depends on the objective. For the discounted start value $J_1$, write $\psi_t=\psi_\theta(s_t,a_t)$ and include time in the state for a finite horizon. The explicit trajectory form is
+
+$$
+\begin{aligned}
+\nabla_\theta J_1
+&=\mathbb E_{\pi_\theta}\!\left[
+\sum_{t=1}^{T-1}\gamma^{t-1}\psi_t Q^{\pi_\theta}(s_t,a_t)
+\right]\\
+&=\mathbb E_{\pi_\theta}\!\left[
+\sum_{t=1}^{T-1}\gamma^{t-1}\psi_t v_t\right].
+\end{aligned}
+$$
+
+:::
+
+The outer factor $\gamma^{t-1}$ discounts from the start to the decision. The return $v_t$ discounts from the decision onward. For average reward one uses stationary visitation and measures future rewards relative to their long-run mean.
+
+::: {.callout-note title="Why Can We Discard Rewards Already Received?" collapse="true"}
+
+Let $\tau$ be a trajectory and $P_t$ the probability of the observed reward and successor given $(s_t,a_t)$. The trajectory probability is
+
+$$
+p_\theta(\tau)=d(s_1)\prod_{t=1}^{T-1}\pi_\theta(s_t,a_t)P_t.
+$$
+
+Only the policy factors depend on $\theta$. Differentiating the log of the product and applying the score identity gives $\nabla_\theta J_1=\mathbb E_{\pi_\theta}[v_1\sum_t\psi_t]$.
+
+Before drawing $a_t$, the conditional mean score is zero because
+
+$$
+\sum_a\pi_\theta(s_t,a)\psi_\theta(s_t,a)
+=\nabla_\theta\sum_a\pi_\theta(s_t,a)=0.
+$$
+
+Earlier rewards are already fixed, so their products with the score average to zero. The remaining part of $v_1$ is $\gamma^{t-1}v_t$. Given $s_t,a_t$, replacing $v_t$ by its conditional mean $Q^{\pi_\theta}(s_t,a_t)$ preserves the expectation.
+
+:::
+
+### REINFORCE and the Short Corridor
+
+**REINFORCE** runs a complete episode and computes $v_t$ backward. For an undiscounted episode each decision contributes the lecture update $\Delta\theta_t=\alpha\nabla_\theta\log\pi_\theta(s_t,a_t)v_t$. For the discounted start objective include the outer factor above. Evaluate the scores under the policy that generated the episode.
+
+A walker starts in the first of three cells. Right normally advances, but the middle cell reverses the controls. Moving left at the start has no effect. Exiting to the right of the last cell ends the episode. Each command costs one point. If every cell looks identical and the walker has no memory, always moving right cycles forever. Always moving left never starts.
+
+Let $p$ be the probability of choosing right in every cell. For $0<p<1$ the walker can escape. With $\gamma=1$, maximizing return is the same as minimizing the expected number of steps.
+
+![The horizontal axis gives the probability of choosing right. Both ends perform poorly. The peak lies just to the right of an even split because the outer cells and the middle cell need opposite commands.](images/rl3-short-corridor.webp){.notes-slide-fig width="80%" fig-align="center" loading="lazy" fig-alt="A corridor diagram sits inside a plot of expected return. The optimal probability of choosing right is about 0.59."}
+
+::: {.callout-note title="Finding the Peak of the Corridor Curve" collapse="true"}
+
+Let $m_i$ be the expected number of steps left from cell $i$, numbered from zero. Each move spends one step. For $0<p<1$, conditioning on the next cell gives
+
+$$
+\begin{aligned}
+m_0&=1+(1-p)m_0+p m_1,\\
+m_1&=1+p m_0+(1-p)m_2,\\
+m_2&=1+(1-p)m_1.
+\end{aligned}
+$$
+
+The middle equation sends a *right* command back to cell zero. Substitute $m_1=m_0-1/p$ from the first equation and eliminate $m_2$ with the third. The expected time and its minimum satisfy
+
+$$
+\begin{aligned}
+m_0&=\frac4p+\frac2{1-p},\\
+\frac{d m_0}{dp}&=-\frac4{p^2}+\frac2{(1-p)^2}=0.
+\end{aligned}
+$$
+
+Solving gives $p^*=2-\sqrt2\approx0.586$. The best return is $-m_0(p^*)\approx-11.66$. The two marked $\varepsilon$-greedy policies explore uniformly with probability $0.1$. The chance of choosing right is then either $0.05$ or $0.95$, far from the peak.
+
+:::
+
+Learning $p$ directly permits any point on the curve. Performance depends on the policy class, and noisy samples can make ascent slow even for a single parameter.
+
+<!-- Artificial Intelligence 11, slides 35–44 -->
+## Actor–Critic Methods
+
+### Estimating Action Values
+
+Two episodes can start with exactly the same action and end with very different returns. A **critic** learns the average outcome of the action so the **actor** need not rely on a single completed episode.
+
+For a linear action-value critic $Q_w(s,a)=\phi(s,a)^\top w$, let $\phi$ denote its feature vector. Sample $a'$ in the next state $s'$ using the current policy as in [SARSA](10.qmd#sarsa-on-policy-vs.-off-policy). The lecture's one-step update with actor rate $\alpha$ and critic rate $\beta$ is
+
+$$
+\begin{aligned}
+\delta&=r+\gamma Q_w(s',a')-Q_w(s,a),\\
+\theta&\leftarrow\theta+\alpha\nabla_\theta\log\pi_\theta(s,a)Q_w(s,a),\\
+w&\leftarrow w+\beta\,\delta\phi(s,a).
+\end{aligned}
+$$
+
+At termination use zero continuation. The actor weights the chosen action by the **prediction**. The critic corrects that prediction using the **error**.
+
+### Baselines and Advantage
+
+A high return can simply mean that the starting position was easy. To judge the decision, compare it with what the agent could expect from that same state.
+
+::: {#prp-ai-10-1 name="Baselines Do Not Bias the Policy Gradient"}
+
+Subtracting a baseline $B(s_t)$ from $v_t$ leaves the expected gradient unchanged if the baseline is independent of the sampled action given the state and is treated as fixed during the actor update.
+
+At a fixed state, the baseline multiplies a score whose expectation is zero,
+
+$$
+\begin{aligned}
+\mathbb E[\psi_t B(s_t)\mid s_t]
+&=B(s_t)\mathbb E[\psi_t\mid s_t]\\
+&=0.
+\end{aligned}
+$$
+
+:::
+
+Taking $B(s)=V^{\pi_\theta}(s)$ makes the expected difference conditional on $s,a$ the **advantage**,
+
+$$
+A^{\pi_\theta}(s,a)=Q^{\pi_\theta}(s,a)-V^{\pi_\theta}(s).
+$$
+
+::: {#prp-ai-10-2 name="The TD Error Estimates the Advantage"}
+
+With the exact state value, let $\delta^{\pi_\theta}=r+\gamma V^{\pi_\theta}(s')-V^{\pi_\theta}(s)$. The [Bellman equation](9.qmd#policies-and-bellman-equations) yields
+
+$$
+\begin{aligned}
+\mathbb E[\delta^{\pi_\theta}\mid s,a]
+&=Q^{\pi_\theta}(s,a)-V^{\pi_\theta}(s)\\
+&=A^{\pi_\theta}(s,a).
+\end{aligned}
+$$
+
+:::
+
+![Across 100 runs, the green curve with a baseline reaches the high-return region earlier. Both methods approach a similar final return. The superscripts on the learning rates distinguish the policy and baseline updates.](images/rl3-baseline-effect.webp){.notes-slide-fig width="79%" fig-align="center" loading="lazy" fig-alt="Short-corridor returns rise toward the optimum earlier with a learned baseline than with plain REINFORCE."}
+
+### Comparing Gradient Estimates
+
+The policy score is common to the estimators. REINFORCE weights it by a sampled return, an action-value critic by $Q_w$, and an advantage actor–critic by an estimate of $A^{\pi_\theta}$. A learned state-only baseline can change variance. Bootstrapping from an inaccurate **next-state** value can also introduce bias because the action affects which state comes next.
+
+TD($\lambda$) uses decaying eligibility traces to credit earlier decisions. A natural actor–critic changes the direction of ascent to $G_\theta^{-1}\nabla_\theta J$, where $G_\theta$ is the Fisher information matrix of the policy, assumed invertible. It accounts for how the parameter change affects action probabilities.
+
+<!-- Artificial Intelligence 11, slides 45–51 -->
+## Reusing Trajectories for Policy Improvement
+
+A new policy needs fresh on-policy samples. Reusing the last batch saves interaction, but a step that looks promising in the visited states can steer the agent into unfamiliar ones. A trust region limits how far the action distributions change in one update.
+
+### Relative Performance
+
+Let $\pi$ be the old policy and $\pi'$ a candidate with the same starting distribution. The policy comparison slides index time from **zero**, use $\pi(a\mid s)$ and assume bounded rewards with $\gamma<1$. Write $J(\pi)$ for expected discounted return.
+
+::: {#lem-ai-10-1 name="Performance Difference Lemma"}
+
+The change in return equals the discounted sum of **old-policy advantages** along **new-policy trajectories**,
+
+$$
+\begin{aligned}
+&J(\pi')-J(\pi)\\
+&\quad=\mathbb E_{\pi'}\!\left[
+\sum_{t=0}^{\infty}\gamma^t A^\pi(s_t,a_t)
+\right].
+\end{aligned}
+$$
+
+:::
+
+::: {.callout-note title="Why Do the Intermediate Values Cancel?" collapse="true"}
+
+Set $v_t=V^\pi(s_t)$. By @prp-ai-10-2, inside the expectation we can replace the advantage by $\delta_t=r_{t+1}+\gamma v_{t+1}-v_t$. Each positive next-state term cancels the negative term at the following step,
+
+$$
+\begin{aligned}
+\sum_{t=0}^{T-1}\gamma^t\delta_t
+&=\sum_{t=0}^{T-1}\gamma^t r_{t+1}\\
+&\quad-v_0+\gamma^T v_T.
+\end{aligned}
+$$
+
+As $T$ grows the final term vanishes. Under the candidate, the reward sum has mean $J(\pi')$. The common starting distribution makes the mean of $v_0$ equal to $J(\pi)$.
+
+:::
+
+### Importance Sampling and the Surrogate Objective
+
+The policy comparison slides repurpose $d^\pi$. It now denotes **discounted visitation** from the starting distribution,
+
+$$
+d^\pi(s)=(1-\gamma)\sum_{t=0}^\infty\gamma^t P(s_t=s\mid\pi).
+$$
+
+At a fixed state, the ratio $\rho(s,a)=\pi'(a\mid s)/\pi(a\mid s)$ corrects the frequency of sampled actions as long as the old policy covers every action the candidate might take. Define $g(s)=\mathbb E_{a\sim\pi}[\rho(s,a)A^\pi(s,a)]$. Then
+
+$$
+\begin{aligned}
+J(\pi')-J(\pi)
+&=\frac{1}{1-\gamma}\mathbb E_{s\sim d^{\pi'}}[g(s)],\\
+\mathcal L_\pi(\pi')
+&=\frac{1}{1-\gamma}\mathbb E_{s\sim d^\pi}[g(s)].
+\end{aligned}
+$$
+
+Only the **state distribution** changes between the exact difference and the surrogate. The second expression can be estimated from the old batch.
+
+Let $\bar D$ be the mean [KL divergence](../machine-learning/3.qmd#def-kl-divergence) from candidate to old action probabilities over old discounted states. With bounded advantages, a [policy improvement bound](https://arxiv.org/pdf/1705.10528#page=4) takes the form
+
+$$
+|\Delta J-\mathcal L_\pi(\pi')|\le C\sqrt{\bar D},
+$$
+
+where $C$ depends on the discount and the advantage bound. The approximation is more reliable when the two policies stay close.
+
+<!-- Artificial Intelligence 11, slides 52–57 -->
+## Proximal Policy Optimization
+
+### KL Penalty and Clipping
+
+TRPO constrains the size of the change in policy space. **Proximal policy optimization** (PPO) either penalizes KL divergence with an adaptive coefficient or clips the benefit of moving an action probability too far.
+
+::: {#def-ai-10-3 name="PPO Clipped Objective"}
+
+Freeze the policy $\pi_{\theta_k}$ that collected the batch at iteration $k$ and its estimated advantages $\hat A_t^{\pi_k}$, where $\pi_k=\pi_{\theta_k}$. For candidate parameters $\theta$ and width $0<\epsilon<1$, define
+
+$$
+\begin{aligned}
+r_t(\theta)&=\frac{\pi_\theta(a_t\mid s_t)}
+{\pi_{\theta_k}(a_t\mid s_t)},\\
+c_t(\theta)&=\operatorname{clip}(r_t(\theta),1-\epsilon,1+\epsilon).
+\end{aligned}
+$$
+
+Here $r_t(\theta)$ is a probability ratio. Clipping moves values outside the interval to the nearer endpoint. Maximize the expected sum of the smaller contributions over the collected steps,
+
+$$
+\begin{aligned}
+\ell_t(\theta)&=\min\big(r_t(\theta)\hat A_t^{\pi_k},
+c_t(\theta)\hat A_t^{\pi_k}\big),\\
+\mathcal L_{\theta_k}^{\mathrm{CLIP}}(\theta)
+&=\mathbb E_{\tau\sim\pi_k}\left[\sum_t\ell_t(\theta)\right].
+\end{aligned}
+$$
+
+:::
+
+![Start at the red dot where the ratio equals one. For a good action the curve flattens on the right. For a bad action it flattens on the left. Changes in the harmful direction keep lowering the objective.](images/rl3-ppo-clipping.webp){.notes-slide-fig width="86%" fig-align="center" loading="lazy" fig-alt="The positive-advantage objective is capped above the upper threshold. The negative-advantage objective is flat below the lower threshold."}
+
+For positive advantage, raising the ratio helps until $1+\epsilon$. For negative advantage, lowering it helps until $1-\epsilon$. The minimum preserves the penalty for changes in the wrong direction. It does not impose a hard constraint on the ratio or on KL divergence.
+
+![Move along one proposed update from factor zero to one and beyond. The orange surrogate keeps rising. Clipping both directions gives the green plateau. The red PPO objective falls once harmful changes outweigh the remaining gains.](images/rl3-ppo-objectives.webp){.notes-slide-fig width="80%" fig-align="center" loading="lazy" fig-alt="The red clipped objective peaks near the proposed step. The blue KL divergence continues rising as the candidate moves farther away."}
+
+### Training and Evaluation
+
+Collect trajectories once under $\pi_{\theta_k}$, estimate the advantages and take several minibatch steps. Recompute only the candidate probabilities inside the actor update. Replacing the denominator with the latest candidate on every step would erase the distance already traveled from the behavior policy.
+
+The MuJoCo experiments compare return against interaction steps across simulated control tasks. The spread of the curves varies by task and training stage. A comparison at a fixed sample budget can favor a different method from one based on the final return. In [preference learning](12.qmd#learning-from-preferences), a policy can instead generate tokens and receive a learned reward for its response.
+
+*Figures from Yang Gao, Artificial Intelligence, Lecture 11 (Reinforcement Learning III), slides 12, 32, 43, 54 and 55.*

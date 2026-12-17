@@ -1,277 +1,142 @@
 ---
-title: "Neural Networks and Backpropagation"
-description: "What makes deep learning different, a short history from the McCulloch–Pitts neuron to large models, perceptrons and the XOR problem, logistic regression and softmax classification, multilayer perceptrons, backpropagation, and activation functions."
+title: "Overview"
+description: "Why learned features change the decisions a network can make, how hidden units learn, and what made deep networks practical."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [1]
 
 crossref:
   chapters: true
 ---
 
-Deep learning is machine learning with neural networks that learn their own features from raw data. This chapter builds the basic machinery. It starts with the simplest task, classification. A linear classifier with a smooth output can be trained by gradient descent; stacking such units gives the multilayer perceptron; and **backpropagation** computes all the gradients in one backward sweep. Everything later in these notes, from CNNs to Transformers and diffusion models, is trained with exactly this recipe: a differentiable network, a loss, and gradients.
+<!-- Deep Learning, Lecture 1, slides 9–13 -->
+## Samples, Labels and Generation
 
-## What Is Deep Learning?
+A camera reads a handwritten digit on an envelope. Show it eight examples of the digit 3. Can it recognize another writer's 3? Can it draw a new one?
+
+- A **sample** $x$ is one observed image. The **label** $y$ is its digit. Many different images carry the same label.
+- **Classification** learns a rule for choosing $y$ given $x$. A probabilistic classifier estimates $p(y\mid x)$ and can report which digits remain plausible.
+- **Generation** learns a distribution over samples. Draw from $p(x)$ for any digit, or from $p(x\mid y=3)$ for a new 3. The conditional distribution must preserve variation in writing style.
+
+A classifier can ignore the width of the strokes if it does not help identify the digit. A generator has to decide how wide each stroke should be. The same images therefore support learning problems with different objectives.
+
+<!-- Deep Learning, Lecture 1, slides 14–19 -->
+## Representation Learning
+
+A hand-designed digit classifier might count loops and measure the direction of each stroke. If the writer leaves a gap in an 8, the loop counter can fail before the classifier sees the image.
 
 ::: {#def-dl-1-1 name="Representation Learning"}
 
-Classical machine learning first hand-designs features $\phi(x)$ and then learns a simple model on top:
-
-$$
-y=f\bigl(\phi(x);\theta_f\bigr),\qquad\phi\ \text{fixed}.
-$$
-
-**Deep learning** replaces the hand-designed features with a neural network and learns everything **end to end**:
-
-$$
-y=f\bigl(\mathrm{NN}(x;\theta_{\mathrm{NN}});\theta_f\bigr).
-$$
+In **representation learning**, training adjusts a feature map $x\mapsto h$ as well as the final rule that uses $h$. The same raw inputs can become easier to separate in learned coordinates.
 
 :::
 
-- This rests on two assumptions: a neural network can approximately represent any function we need, and a good learning algorithm can find suitable weights from data.
-- It changes what an "algorithm" is. A conventional ML pipeline is a short program: data → features → model → output. In deep learning the algorithm is the **network architecture** plus weights fitted to data. Designing the architecture is a central task.
-- The course splits problems into **discriminative** models (learn $X\to Y$, e.g. classification) and **generative** models (learn to produce $X$, possibly given $Y$).
+An **artificial neural network** connects units that take weighted inputs and apply a response function. Weights determine which inputs matter to a unit. A hidden unit sends its response on to later units. In **deep learning**, several successive transformations can build increasingly complex features. For handwriting, short edges can combine into corners, curved strokes and entire digit shapes. Only the final answer may have a label.
 
-::: {.callout-note title="A Short History" collapse="true"}
+<!-- Deep Learning, Lecture 1, slides 20–28 -->
+## Connectionism
 
-| Year | Milestone |
-|---|---|
-| 1943 | McCulloch–Pitts neuron: a Boolean threshold unit $y=\mathbb 1[\sum_ix_i>\theta]$ that can represent any Boolean function |
-| 1949 | Hebbian learning, "cells that fire together wire together": $w_i\leftarrow w_i+\eta x_iy$ |
-| 1958 | Rosenblatt's perceptron: the first learning machine, built in hardware for image recognition |
-| 1969 | Minsky and Papert's *Perceptrons*: a single perceptron cannot compute XOR. Training even small threshold networks is later shown to be NP-complete (Blum and Rivest, 1992). First AI winter |
-| 1986 | Rumelhart, Hinton and Williams: backpropagation in differentiable networks learns useful internal features |
-| 1989–98 | LeCun's convolutional networks read handwritten digits (LeNet), the first commercial use |
-| 2000–15 | Bengio's neural language model (2000) and neural machine translation with attention (2015) |
-| 2012 | The "magic year": deep speech recognition, unsupervised "cat" neurons from YouTube, and AlexNet winning ImageNet by a wide margin |
-| 2014–16 | Deep Q-learning (Atari), AlphaGo beats Lee Sedol |
-| 2020– | GPT-3 (few-shot learning), AlphaFold, ChatGPT (2022), text-to-video, reasoning models (o1, DeepSeek-R1), coding agents |
+Where is a rule stored? A symbolic program might record an explicit condition for a loop. **Connectionism** explains behavior through the collective activity of simple units and their connections.
 
-Hinton, LeCun and Bengio received the 2018 Turing Award; Hinton shared the 2024 Nobel Prize in Physics. The lesson of this history: most ideas were proposed decades before they worked, and making them work at scale was the hard part.
+### Logic and Learning
 
-:::
+McCulloch and Pitts modeled a neuron as a threshold device in 1943. With two binary inputs, a unit that fires when their sum exceeds $1.5$ computes AND. Changing the threshold to $0.5$ gives OR. Turing's 1948 proposal for connectionist machines used networks of NAND gates, with modifiable connections in the B-type design.
 
-## From Perceptrons to Logistic Regression
+**Hebbian learning**, proposed in 1949, gives a local way to adjust a connection. If unit $i$ has activity $x_i$ and its receiving unit has activity $y$, one simple rule with learning rate $\eta>0$ is
+
+$$
+\Delta w_i=\eta x_i y.
+$$
+
+Repeated joint activity strengthens the connection for positive activities. No teacher needs to identify the correct output. This makes correlations easy to record, but a frequently repeated mistake could also be reinforced. [Associative memory](4.qmd#def-dl-4-1) makes this distinction concrete.
+
+Early work ranged from the SNARC machine for learning routes through a maze to the MIT Summer Vision Project. Recognizing objects in ordinary photographs exposed a difficulty that logic circuits alone left unresolved. Which features should the system compute in the first place?
+
+<!-- Deep Learning, Lecture 1, slides 29–38 -->
+## Perceptrons and XOR
+
+### A Linear Decision Boundary
 
 ::: {#def-dl-1-2 name="Perceptron"}
 
-A **perceptron** outputs a hard threshold of a weighted sum:
-
-$$
-y(x)=\mathbb 1\Bigl[\sum_iw_ix_i-T>0\Bigr].
-$$
-
-The **perceptron learning rule** updates the weights only when the output is wrong, with $d(x)$ the desired label:
-
-$$
-w\leftarrow w+\eta\bigl(d(x)-y(x)\bigr)x.
-$$
+A **perceptron** uses a weight vector $w$ and an offset $b$ to turn features $x$ into a binary decision. Predict $1$ when $w^\top x+b>0$ and $0$ otherwise. The separating surface is a hyperplane.
 
 :::
 
-- If the data are linearly separable, the perceptron rule converges. A single perceptron can implement AND, OR and NOT, but **not XOR**, whose two classes cannot be separated by one line.
-- **Multilayer perceptrons (MLPs)** fix this. A two-layer network of threshold units can compute any Boolean function, and with real inputs MLPs can carve out arbitrarily complex decision regions: the first layer draws lines, the second intersects them into convex regions, the third unites regions.
-- **Depth matters.** The parity (XOR) of $N$ bits needs $O(2^{N-1})$ units in a two-layer network, and depth-$k$ circuits need size $\exp\bigl(\Omega(N^{1/(k-1)})\bigr)$ (Håstad). A deep network can do it with $O(N)$ units.
-- **The training problem.** With hard thresholds, changing a weight slightly usually changes nothing, so there is no signal about which direction improves the error. Learning becomes a combinatorial search.
+Rosenblatt's 1958 perceptron learns from labeled mistakes. For a target sign $s\in\{-1,+1\}$, a mistaken prediction triggers $w\leftarrow w+\eta s x$ and $b\leftarrow b+\eta s$. This increases the signed score of that example by $\eta(\|x\|^2+1)$. A different sample can move closer to the wrong side.
 
-::: {.callout-note title="Example: XOR with Two Layers" collapse="true"}
+### Why One Threshold Fails
 
-With inputs $x_1,x_2\in\{0,1\}$, take two hidden threshold units and one output unit:
+Two switches should light an indicator if exactly one is on. This is **exclusive OR** (XOR). If one perceptron works, adding the scores at the two accepted corners must give a strictly positive sum. Adding the scores at the rejected corners must give a nonpositive sum. But
 
 $$
-h_1=\mathbb 1[x_1+x_2-0.5>0]\ (\text{OR}),
-\qquad
-h_2=\mathbb 1[x_1+x_2-1.5>0]\ (\text{AND}),
-\qquad
-y=\mathbb 1[h_1-h_2-0.5>0].
+\begin{aligned}
+z(1,0)+z(0,1)&=w_1+w_2+2b,\\
+z(0,0)+z(1,1)&=w_1+w_2+2b,
+\end{aligned}
 $$
 
-$y=1$ exactly when at least one input is on but not both: XOR. The hidden layer re-represents the input so that the output problem becomes linearly separable. This is representation learning in miniature, except that here the features were designed by hand.
+where $z(x)=w^\top x+b$. The sums are equal. Changing the learning rate cannot make this boundary exist.
+
+### Hidden Layers
+
+Let $u=x_1+x_2$. A hidden layer can compute $h_1=\mathbf1\{u>0.5\}$ and $h_2=\mathbf1\{u>1.5\}$. Then $h_1-h_2$ is one only for $u=1$. The output can separate the examples in the new coordinates.
+
+For real inputs, a threshold test selects a half-space. An AND unit intersects several half-spaces. An OR unit joins the resulting regions.
+
+![Each of the ten bottom units tests one side of a pentagon. Five tests together select an intersection. The top unit takes the union of the two yellow regions.](images/dl01-regions.webp){.notes-slide-fig width="85%" fig-align="center" loading="lazy" fig-alt="Two yellow pentagons and a network combining ten threshold tests through two AND gates and an OR gate."}
+
+::: {.callout-note title="How Much Can One Hidden Layer Express?" collapse="true"}
+
+A detector for one binary pattern can count matching bits and accept only a perfect match. Each match contributes either $x_j$ or $1-x_j$, so a single threshold suffices. Place one detector per accepted pattern in a hidden layer and take their OR. This represents every finite Boolean rule.
+
+For odd parity on $d$ bits this enumeration uses $2^{d-1}$ detectors. Combining pairs by XOR in a tree needs $d-1$ small XOR modules. Depth can reuse intermediate results. The enumeration cost applies to that construction, with no claim that every shallow parity network needs exponentially many units.
 
 :::
 
-The fix for the training problem is to replace the hard threshold by a **smooth** one, so that the loss becomes a differentiable function of the weights and its gradient points toward improvement.
+With suitable nonlinear activations and enough width, networks can also approximate continuous functions on compact sets to arbitrary accuracy. **Expressiveness** asks whether good weights exist. **Optimization** asks whether training can find them. Early optimism ran ahead of both the available compute and the methods for training hidden layers. The 1969 analysis of perceptrons highlighted the limits of one layer. The 1973 Lighthill report questioned progress on broader AI goals. Both episodes illustrate how expectations changed going into the first AI winter.
 
-::: {#def-dl-1-3 name="Logistic Regression"}
+<!-- Deep Learning, Lecture 1, slides 39–48 -->
+## Differentiable Networks and Backpropagation
 
-For binary labels $y\in\{0,1\}$, **logistic regression** models
-
-$$
-P(y=1\mid x)=\sigma(w^\top x+b),
-\qquad
-\sigma(z)=\frac1{1+e^{-z}},
-$$
-
-and is trained by minimizing the **negative log-likelihood** (binary cross-entropy) over the training set $X=\{(x_i,y_i)\}_{i=1}^N$:
+A hard threshold has zero derivative away from the boundary. A tiny weight change then gives no local indication of how to correct a mistake. A smooth alternative is the **sigmoid**
 
 $$
-L(w)=\frac1N\sum_{i=1}^N\Bigl[-y_i\log\sigma(w^\top x_i+b)-(1-y_i)\log\bigl(1-\sigma(w^\top x_i+b)\bigr)\Bigr].
+p=\sigma(z)=\frac{1}{1+e^{-z}},\qquad
+\frac{dp}{dz}=p(1-p).
 $$
 
-:::
+Interpret $p$ as the probability of the positive label. Unlike a binary verdict, this probability distinguishes a marginal decision from a confident one. Its derivative becomes small near either extreme.
 
-- This is **empirical risk minimization**: the ideal goal is to minimize the expected error $\int\mathrm{err}(f(x;\theta),y(x))P(x)\,\mathrm dx$ over the unknown data distribution; we minimize its average over samples instead. Whether the result works on new data is the question of generalization ([Ch. 12](12.qmd)).
-- $\sigma'(z)=\sigma(z)\bigl(1-\sigma(z)\bigr)$, and the gradient of the loss for one example is simply $\bigl(\sigma(w^\top x+b)-y\bigr)x$: prediction error times input.
-- The logistic loss is convex in $w$, so gradient descent finds the global optimum. Neural networks are **not** convex; deep learning is non-convex optimization with no guarantee of a global optimum, which nevertheless works well in practice ([Ch. 2](2.qmd)).
-
-::: {#def-dl-1-4 name="Softmax and Cross-Entropy"}
-
-For $C$ classes, a linear layer produces a vector of **logits** $z=Wx\in\mathbb R^C$. The **softmax** turns logits into a probability distribution:
+The 1986 work of Rumelhart, Hinton and Williams helped popularize **backpropagation**, which applies the chain rule from the loss back through the network. If weight $w$ changes hidden value $h$, which changes score $z$, its contribution along that path is
 
 $$
-p_c=\operatorname{softmax}(z)_c=\frac{e^{z_c}}{\sum_{j=1}^Ce^{z_j}}.
+\frac{\partial L}{\partial z}
+\frac{\partial z}{\partial h}
+\frac{\partial h}{\partial w}.
 $$
 
-The **cross-entropy** (negative log-likelihood) loss of an example with label $y$ is
+Add contributions from every path that uses $w$. The next chapter derives a [layer-by-layer implementation](2.qmd#thm-dl-2-1).
 
-$$
-\ell=-\log p_y=-z_y+\log\sum_je^{z_j}.
-$$
+LeNet applied this idea to handwritten characters by reusing a detector at many image locations. Neural language models learned vectors for words by predicting the next word from context. Attention in translation let the decoder weight different source words for each output word. All three designs let the final prediction error train internal representations.
 
-:::
+<!-- Deep Learning, Lecture 1, slides 49–71 -->
+## From Recognition to Action
 
-- Softmax is a smooth version of the max (argmax) operator. Adding the same constant to all logits does not change it; implementations subtract $\max_jz_j$ first to avoid overflow.
-- The loss equals the cross-entropy $-\sum_cq_c\log p_c$ between the model's $p$ and the **one-hot** label vector $q=e_y$. With $C=2$ it reduces to logistic regression.
+The training signal changes with the task.
 
-::: {#prp-dl-1-1 name="Gradient of Softmax Cross-Entropy"}
+- **Speech and vision.** Acoustic models learned to distinguish speech sounds from short audio windows. Large unlabeled video collections also yielded feature detectors. In 2012 AlexNet won the ImageNet challenge by combining training on labeled images with GPU computation, rectified activations and regularization.
+- **Sequential decisions.** Deep Q-learning trained a network to predict future reward for each action from game observations. In 2016 AlphaGo combined learned move probabilities and board values with search. Here a decision affects what the system sees next.
+- **Language and science.** Neural translation learns from parallel sentences. In 2020 GPT-3 demonstrated next-token prediction at a scale where demonstrations in the prompt could specify a task. AlphaFold used sequence information and geometric structure to predict protein structures. AlphaCode combined candidate generation with program testing.
+- **Generative models and agents.** Instruction tuning and feedback help adapt language models to dialogue. Multimodal models accept images as context. Video generators synthesize sequences. An agent also chooses operations, observes results and revises its plan.
 
-$$
-\frac{\partial\ell}{\partial z}=p-e_y,
-\qquad
-\frac{\partial\ell}{\partial W}=(p-e_y)\,x^\top.
-$$
+<!-- Deep Learning, Lecture 1, slides 72–78 -->
+## Scaling and Its Limits
 
-:::
+Why did large gains in speech and vision arrive decades after the basic learning rules? Larger datasets exposed more variation, parallel hardware made many training passes affordable, and improved architectures let gradients reach earlier layers. Scaling any one ingredient alone can leave a different bottleneck.
 
-::: {.callout-note title="Proof" collapse="true"}
+For the digit reader, more examples of the same handwriting cannot reveal every style of 3. Hold out writers when the deployment goal is to recognize unfamiliar writers. A falling training loss establishes progress on the observed examples. The [generalization question](12.qmd) concerns performance beyond them.
 
-$\partial\ell/\partial z_c=-\mathbb 1[c=y]+e^{z_c}/\sum_je^{z_j}=p_c-\mathbb 1[c=y]$. Since $z_c=\sum_jW_{cj}x_j$, $\partial z_c/\partial W_{cj}=x_j$, and the chain rule gives the outer product.
-
-:::
-
-- The gradient pushes the correct logit up by $1-p_y$ and every other logit down by its own probability. Once the model is confident and correct, the gradient vanishes.
-
-## Gradient Descent
-
-::: {#def-dl-1-5 name="Gradient Descent"}
-
-To minimize a differentiable loss $L(\theta)$, start from $\theta^{(0)}$ and repeat
-
-$$
-\theta^{(k+1)}=\theta^{(k)}-\eta_k\nabla L\bigl(\theta^{(k)}\bigr)
-$$
-
-until the change in $L$ is below a tolerance. The step size $\eta_k$ is the **learning rate**.
-
-:::
-
-- The gradient points in the direction of steepest increase and is perpendicular to the level sets, so $-\nabla L$ is the locally best direction.
-- At a stationary point $\nabla L=0$; it is a local minimum if the Hessian $\nabla^2L$ is positive definite. Gradient descent may also stop near saddle points or poor local minima.
-- **Learning rate:** too small is safe but slow; too large oscillates or diverges. How to choose it, and better optimizers, are the topic of [Ch. 2](2.qmd).
-
-::: {.callout-note title="Example: Learning Rate on a Quadratic" collapse="true"}
-
-Minimize $f(x_1,x_2)=x_1^2+x_1x_2+4x_2^2$ from $(3,3)$. The Hessian is $\begin{bmatrix}2&1\\1&8\end{bmatrix}$ with eigenvalues $5\pm\sqrt{10}\approx1.84$ and $8.16$. Along each eigenvector, gradient descent multiplies the error by $1-\eta\lambda$ per step, so it converges iff $|1-\eta\lambda|<1$ for both:
-
-$$
-\eta<\frac{2}{\lambda_{\max}}\approx0.245.
-$$
-
-At $\eta=0.2$ the steep direction oscillates (factor $-0.63$) while the flat direction crawls (factor $0.63$); at $\eta=0.25$ the steep direction diverges. One learning rate must serve all directions, which is the root of most optimization difficulties.
-
-:::
-
-## Multilayer Perceptrons and Backpropagation
-
-::: {#def-dl-1-6 name="Multilayer Perceptron"}
-
-An $N$-layer **multilayer perceptron** (fully connected feedforward network) computes, from $a^{(0)}=x$,
-
-$$
-z^{(l)}=W^{(l)}a^{(l-1)}+b^{(l)},
-\qquad
-a^{(l)}=\phi\bigl(z^{(l)}\bigr),
-\qquad l=1,\ldots,N,
-$$
-
-with an elementwise nonlinear **activation** $\phi$, and a final softmax for classification. The parameters are all weights $W^{(l)}$ and biases $b^{(l)}$.
-
-:::
-
-- Without the nonlinearity, the layers would collapse into a single linear map. With it, an MLP is a **universal approximator**: one wide enough hidden layer can approximate any continuous function on a compact set.
-- **What an MLP learns.** A neuron $\phi(w^\top a)$ fires when its input correlates with $w$: weights act as pattern detectors ("filters"), and layers build a cascade from low-level to high-level features.
-
-::: {#thm-dl-1-1 name="Backpropagation"}
-
-Let $\ell$ be the loss of one example and define the error at layer $l$ as $\delta^{(l)}=\partial\ell/\partial z^{(l)}$. Then
-
-$$
-\delta^{(l)}=\Bigl(\bigl(W^{(l+1)}\bigr)^\top\delta^{(l+1)}\Bigr)\odot\phi'\bigl(z^{(l)}\bigr),
-\qquad
-\frac{\partial\ell}{\partial W^{(l)}}=\delta^{(l)}\bigl(a^{(l-1)}\bigr)^\top,
-\qquad
-\frac{\partial\ell}{\partial b^{(l)}}=\delta^{(l)},
-$$
-
-starting from the output layer (for softmax cross-entropy, $\delta^{(N)}=p-e_y$). One forward pass storing all $z^{(l)},a^{(l)}$ followed by one backward pass computes every gradient, at a cost comparable to the forward pass.
-
-:::
-
-::: {.callout-note title="Derivation" collapse="true"}
-
-$z^{(l)}$ influences the loss only through $z^{(l+1)}=W^{(l+1)}\phi(z^{(l)})+b^{(l+1)}$. By the multivariate chain rule, summing over all paths,
-
-$$
-\frac{\partial\ell}{\partial z^{(l)}_i}
-=\sum_j\frac{\partial\ell}{\partial z^{(l+1)}_j}\frac{\partial z^{(l+1)}_j}{\partial z^{(l)}_i}
-=\sum_j\delta^{(l+1)}_jW^{(l+1)}_{ji}\,\phi'\bigl(z^{(l)}_i\bigr).
-$$
-
-For the weights, $z^{(l)}_i=\sum_jW^{(l)}_{ij}a^{(l-1)}_j+b^{(l)}_i$, so $\partial\ell/\partial W^{(l)}_{ij}=\delta^{(l)}_ia^{(l-1)}_j$.
-
-The forward pass must store the intermediate values because the backward formulas need $a^{(l-1)}$ and $\phi'(z^{(l)})$. Computing each gradient separately by the chain rule would repeat the same products over and over; backpropagation is dynamic programming over the computational graph, reusing $\delta^{(l+1)}$ for all of layer $l$.
-
-:::
-
-- Backpropagation is a special case of **reverse-mode automatic differentiation**, which applies to any computational graph built from differentiable operations. Frameworks such as PyTorch record the graph during the forward pass and run this recursion automatically.
-- **Shared parameters.** If one parameter is used on several edges $S$ (as in convolutions and RNNs), its gradient is the sum of the gradients over those edges: $\nabla_w\ell=\sum_{e\in S}\nabla_{w_e}\ell$.
-- **Mini-batches.** For a batch, the gradient is the average of the per-example gradients; in matrix form the outer products become $\Delta^{(l)}(A^{(l-1)})^\top$.
-
-### Activation Functions
-
-The error signal $\delta^{(l)}$ is multiplied by $\phi'(z)$ at every layer. In a deep network these factors multiply, so the choice of $\phi$ decides whether gradients survive.
-
-| Activation | Formula | Notes |
-|---|---|---|
-| Sigmoid | $\sigma(z)=1/(1+e^{-z})$ | probabilistic meaning, but outputs always positive and $\sigma'\le\frac14$: gradients **vanish** across layers, and saturate for large $|z|$ |
-| Tanh | $\tanh z=\dfrac{e^{2z}-1}{e^{2z}+1}$ | zero-centered, $\tanh'(0)=1$, still saturates |
-| ReLU | $\max(0,z)$ | derivative $1$ for $z>0$: no vanishing on the active side; cheap. Units can "die" if always negative |
-| Leaky ReLU, ELU, GELU, ... | small slope or smooth curve for $z<0$ | keep a gradient for negative inputs |
-
-::: {#def-dl-1-7 name="Subgradient"}
-
-For a convex function $f$, a vector $g$ is a **subgradient** at $x$ if $f(y)\ge f(x)+g^\top(y-x)$ for all $y$. At points where $f$ is differentiable the gradient is the only subgradient; at kinks there are many.
-
-:::
-
-- ReLU is **not differentiable** at $z=0$; any value in $[0,1]$ is a subgradient there, and frameworks simply use $0$. This never matters in practice.
-- For $f(x)=\max(x_1,\ldots,x_n)$, the unit vector $e_{i^*}$ with $i^*=\arg\max_ix_i$ is a subgradient. Backpropagation through a max (as in max-pooling, [Ch. 3](3.qmd)) sends the whole gradient to the winning input.
-
-### Practical Advice
-
-- **Width and depth.** Give low layers enough neurons to capture the important low-level features. Deeper networks are more expressive but harder to train, because gradients are products over layers; the remedies (initialization, normalization, residual connections) are in [Ch. 3](3.qmd).
-- **Weight decay.** Adding $\frac\alpha2\|w\|^2$ to the loss adds $\alpha w$ to the gradient, shrinking weights each step. It discourages the large weights that overfitted networks need.
-- **Tuning.** Watch training and validation loss; start by making the network fit (even overfit) the training data, then regularize. Interactive tools such as the TensorFlow Playground are useful for building intuition.
-
-## Supplementary Notes {.supplementary-notes}
-
-### Key Results
-
-- @def-dl-1-1: deep learning learns features end to end, $y=f(\mathrm{NN}(x;\theta))$.
-- @def-dl-1-2: perceptron $y=\mathbb 1[w^\top x>T]$; cannot represent XOR; MLPs can.
-- @def-dl-1-3: logistic regression $P(y=1|x)=\sigma(w^\top x+b)$, gradient $(\sigma-y)x$.
-- @def-dl-1-4: softmax $p_c=e^{z_c}/\sum_je^{z_j}$, loss $-\log p_y$; @prp-dl-1-1: $\nabla_z\ell=p-e_y$.
-- @def-dl-1-5: gradient descent $\theta\leftarrow\theta-\eta\nabla L$.
-- @thm-dl-1-1: $\delta^{(l)}=((W^{(l+1)})^\top\delta^{(l+1)})\odot\phi'(z^{(l)})$, $\nabla_{W^{(l)}}\ell=\delta^{(l)}(a^{(l-1)})^\top$.
-- @def-dl-1-7: ReLU is not differentiable at $0$; use a subgradient.
+*Figure from Yi Wu, Deep Learning, Lecture 1, PDF page 33.*

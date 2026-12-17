@@ -1,0 +1,239 @@
+---
+title: "Audio and Other Modalities"
+description: "Use phase, level and timing to locate a sound, then combine hearing with movement, vision and other senses."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [7]
+
+crossref:
+  chapters: true
+---
+
+<!-- File 07, pp. 2–16 -->
+## Robot Hearing and Auditory Scene Analysis
+
+A robot in a dining room hears a phone ring behind a wall. The camera sees chairs. The fingertips have no contact. Sound can reveal a distant event before either of these sensors gives useful evidence. The robot must still identify the sound, estimate its direction and find a traversable route.
+
+### From Pressure to Perception
+
+In the outer ear, the pinna and ear canal guide pressure waves to the eardrum. The middle-ear bones transmit vibrations to the cochlea. Different regions of the cochlea respond most strongly to different frequencies. Hair cells convert motion into signals carried by the auditory nerve. The two ears receive different versions of the same event.
+
+In a **constrained interaction**, a close microphone isolates one speaker. A mobile robot instead hears people, fans, reflections and its own motors together. Following one voice in that mixture is the **cocktail party problem**.
+
+**Auditory scene analysis** groups components into events and sources. Detect speech, separate the voices, associate each voice with a face, track the speaker, then decide when to respond. The same pipeline can recognize footsteps, a falling object or a change in a motor's sound.
+
+<!-- File 07, pp. 17–28 -->
+## Binaural Cues
+
+One microphone records pressure over time. Two synchronized microphones also reveal how the propagation paths differ. For a sound on the right, the right ear typically receives it earlier, and the head can attenuate high frequencies on the left.
+
+- **Interaural time difference (ITD)** measures the arrival delay. A known baseline turns this into a geometric constraint.
+- **Interaural level difference (ILD)** compares amplitudes. For complex coefficients $X_R,X_L$ from the same frequency band, the right-relative-to-left level is $20\log_{10}(|X_R|/|X_L|)$ dB when both magnitudes are positive.
+
+A **spectrogram** displays how energy in each frequency band changes over time. Two voices may overlap in the waveform while dominating different time–frequency regions. Compare matching regions across channels. Keep the original complex coefficients because a magnitude plot discards phase.
+
+![Follow the left and right paths separately to the STFT. The processor compares corresponding complex coefficients to associate voices with visible speakers.](images/07-processing.webp){.notes-slide-fig width="84%" fig-align="center" loading="lazy" fig-alt="Two voices reach an artificial head. Left and right recordings pass through digital conversion and separate STFTs before a binaural processor associates sounds with faces."}
+
+<!-- File 07, pp. 29–39 -->
+## Propagation and Spectral Analysis
+
+### Direct and Reflected Paths
+
+For a source waveform $s(t)$, a direct path of gain $A$ and travel time $T$ contributes $A s(t-T)$. Every reflection adds a copy with its own delay and filtering.
+
+::: {#def-eai-7-1 name="Acoustic Impulse Response"}
+
+An **acoustic impulse response** $h_{jk}(t)$ is the signal at microphone $j$ from a unit impulse at source position $k$. For linear, time-invariant paths, emitted sounds $s_k$ and additive noise $n_j$, the recorded pressure is
+
+$$
+x_j(t)=\sum_k(h_{jk}*s_k)(t)+n_j(t).
+$$
+
+Convolution sums shifted copies of the waveform, weighted by the impulse response.
+
+:::
+
+For the direct path alone, $h(t)=A\delta(t-T)$, where $\delta$ denotes a unit impulse. A change of head orientation changes the path, so treating the filter as fixed is a local approximation.
+
+### Fourier Transform and Windowing {#reading-a-spectrogram}
+
+At frequency $f$ in hertz, the Fourier transform and its inverse are
+
+$$
+\begin{aligned}
+X(f)&=\int x(t)e^{-2\pi i ft}\,dt,\\
+x(t)&=\int X(f)e^{2\pi i ft}\,df .
+\end{aligned}
+$$
+
+Both integrals run over the real line. Substituting $u=t-T$ gives $\mathcal F[s(t-T)]=e^{-2\pi i fT}S(f)$. A delay rotates phase. Adding weighted delayed copies turns convolution into multiplication, $X(f)=H(f)S(f)$. A pure tone cannot distinguish delays a whole period apart.
+
+A single spectrum loses the timing of a short ring. Window the recording and transform each frame separately. For sufficiently short acoustic filters relative to the window, each frequency bin is approximately multiplied by its own path gain.
+
+<!-- File 07, pp. 40–53 -->
+## Digital Signals and Relative Transfer
+
+### Sampling and the STFT
+
+At sampling rate $f_s$ hertz, $x[n]=x(n/f_s)$. Sampling discretizes time and quantization rounds amplitude. In a frame with $N$ samples, the discrete Fourier transform (DFT) measures complex coefficients on a frequency grid spaced by $f_s/N$.
+
+::: {#def-eai-7-2 name="Short-Time Fourier Transform"}
+
+The **short-time Fourier transform** (STFT) computes a discrete Fourier transform in each short window. For $N$ samples per window, hop $H$, window function $w$ and frame index $\ell$,
+
+$$
+\begin{aligned}
+x_\ell[n]&=w[n]x[\ell H+n],\\
+X_\ell[k]&=\sum_{n=0}^{N-1}x_\ell[n]e^{-2\pi i kn/N}.
+\end{aligned}
+$$
+
+Bin $k$ corresponds to frequency $kf_s/N$ modulo the sampling rate. A spectrogram displays magnitude or power across frames and bins.
+
+:::
+
+A longer window separates nearby frequencies but blurs short events. The hop sets the spacing between frames. To invert the STFT, apply the inverse DFT per frame and overlap-add using compatible windows. With the same real window on analysis and synthesis, divide by the sum of squared window weights wherever it is positive.
+
+### Correlation and Power
+
+Number the left and right microphones 1 and 2. To test whether the left channel lags the right by $k$ samples, align $x_1[n]$ with $x_2[n-k]$. For real recordings their **cross-correlation** is
+
+$$
+R_{12}[k]=\sum_n x_1[n]x_2[n-k].
+$$
+
+A matching broadband event produces a peak. **Normalized cross-correlation** divides by both signal norms over the same overlap. It lies in $[-1,1]$ for nonzero norms and is invariant to positive channel gains.
+
+At frequency $f$, average $X_i(f,l)X_j(f,l)^*$ over frames $l$ to estimate the **cross-power spectral density** $\Phi_{x_i,x_j}(f)$. Here $X_i$ is the complex short-time Fourier coefficient of microphone $i$ and the star denotes complex conjugation. The diagonal $\Phi_{x_i,x_i}$ measures its power.
+
+### Relative and Head-Related Transfer Functions
+
+How can we learn about the path when we do not know which ringtone is playing?
+
+::: {#prp-eai-7-1 name="Relative Transfer from Cross-Spectra"}
+
+For a single source $S$ and negligible noise, $X_i(f,l)=H_i(f)S(f,l)$, where $H_i$ is the transfer function to microphone $i$. If $\Phi_{x_1,x_1}(f)>0$, the relative transfer function is
+
+$$
+H_{\rm rel}(f)=\frac{H_2(f)}{H_1(f)}
+=\frac{\Phi_{x_2,x_1}(f)}{\Phi_{x_1,x_1}(f)}.
+$$
+
+:::
+
+Suppressing $f$, the numerator is $H_2 H_1^*\,\mathbb E|S|^2$ and the denominator is $|H_1|^2\mathbb E|S|^2$. The source power cancels. **Channel order matters.** With the product $X_i X_j^*$ on slide 52, using $\Phi_{x_1,x_2}$ instead gives $H_{\rm rel}^*$. To recover the slide's $H_2/H_1$, reverse the indices or conjugate that numerator.
+
+Relative magnitude gives a level ratio and relative phase carries timing. Multiple sources or noise in the reference channel can bias this estimate.
+
+A **head-related transfer function** describes the filtering from a source direction to one ear in the absence of room reflections. The pinnae and head add direction-dependent spectral detail to the two basic binaural cues.
+
+<!-- File 07, pp. 54–66 -->
+## Sound-Source Localization
+
+### From Delay to a Distance Difference
+
+::: {#def-eai-7-3 name="Time Difference of Arrival"}
+
+Let $\mathbf S$ be the source position, $\mathbf M_1,\mathbf M_2$ the microphone positions and $\nu$ the speed of sound. Write $r_i=\|\mathbf S-\mathbf M_i\|$ for distance and $\tau_i$ for direct arrival time. The signed **time difference of arrival** (TDOA) is
+
+$$
+\tau=\tau_1-\tau_2=\frac{r_1-r_2}{\nu}.
+$$
+
+The unknown emission time cancels. A positive $\tau$ means the right microphone heard the sound first.
+
+:::
+
+For microphone spacing $2m$, the triangle inequality gives $|r_1-r_2|\le 2m$. Only search correlation lags with $|k|\le 2mf_s/\nu$, then estimate $\hat\tau=\hat k/f_s$. A peak outside that range is inconsistent with the synchronized direct-path model.
+
+An echo can create a second peak. **GCC-PHAT** takes the inverse transform of $G/(|G|+\epsilon)$ with $G=X_1X_2^*$ and a small positive stabilizer $\epsilon$. This emphasizes phase agreement across bands. A steady pure tone still gives ambiguous lags.
+
+### Geometry of the Source
+
+::: {#prp-eai-7-2 name="Feasible Delays and the Source Locus"}
+
+Place $\mathbf M_1=(-m,0,0)$ and $\mathbf M_2=(m,0,0)$. A source $\mathbf S=(x,y,z)$ must satisfy $|\tau|\le 2m/\nu$. For $0<|\nu\tau|<2m$ set $a^2=\nu^2\tau^2/4$ and $b^2=(4m^2-\nu^2\tau^2)/4$. Its possible positions satisfy
+
+$$
+\begin{gathered}
+\frac{x^2}{a^2}-\frac{y^2}{b^2}-\frac{z^2}{b^2}=1,\\
+\mathrm{sgn}(x)=\mathrm{sgn}(\tau).
+\end{gathered}
+$$
+
+The sign picks one sheet of a hyperboloid. Zero delay gives the bisecting plane. At the limiting magnitude the locus degenerates to an outward ray along the baseline.
+
+:::
+
+![Compare the green surfaces for increasing delay magnitude. The two sides represent opposite signs, so a signed measurement retains only one side.](images/07-tdoa.webp){.notes-slide-fig width="84%" fig-align="center" loading="lazy" fig-alt="Green hyperboloid sheets are broad for a small arrival-time difference and narrow for a large difference."}
+
+::: {.callout-note title="Derive the Surface Without Losing the Sign" collapse="true"}
+
+Write $\Delta=\nu\tau=r_1-r_2$. Subtract the squared distance formulas to obtain
+
+$$
+\Delta(r_1+r_2)=4mx .
+$$
+
+Because the sum is positive, $x$ has the sign of $\Delta$. For nonzero $\Delta$, solve for $r_1=2mx/\Delta+\Delta/2$. Square this expression and equate it to $(x+m)^2+y^2+z^2$. Cancel $2mx$ and rearrange to obtain
+
+$$
+\begin{gathered}
+\left(\frac{4m^2}{\Delta^2}-1\right)x^2\\
+=y^2+z^2+\frac{4m^2-\Delta^2}{4}.
+\end{gathered}
+$$
+
+Substitution of $a,b$ now gives the equation. Squaring discarded the sign, so impose it separately.
+
+:::
+
+### Microphone Arrays and Head Motion
+
+For a distant source in the horizontal plane, approximate the incoming wave as planar. Measure azimuth $\theta$ from straight ahead, positive to the right. Projecting the baseline onto the source direction gives
+
+$$
+\nu\tau\approx 2m\sin\theta,\qquad k=f_s\tau ,
+$$
+
+where $f_s$ is the sample rate and $k$ the delay in samples. Two angles with the same sine predict the same lag. An array provides additional baselines. A moving head can collect one through [active perception](5.qmd#def-eai-5-1).
+
+::: {#ea-audio .callout-note title="Resolving Front and Back by Turning" collapse="true"}
+
+Take a microphone separation of $0.172$ m, sound speed $344$ m/s and $16{,}000$ samples per second. The largest lag $2mf_s/\nu$ is eight samples. A measured lag of four gives $\sin\theta=1/2$, consistent with $30^\circ$ in front or $150^\circ$ behind.
+
+If the source continues sounding, rotate $30^\circ$ to the right. The first hypothesis predicts zero lag. The second predicts $8\sin120^\circ$, about seven samples. A second measurement distinguishes the hypotheses if the source stayed put.
+
+:::
+
+<!-- File 07, pp. 67–76 -->
+## Audio-Motor Robots and Multisensory Platforms
+
+### Navigation and Echolocation
+
+A direction through a wall is a poor motion command. In SoundSpaces a listener can follow a hidden phone by combining the audio cue with a visual map and updating both after each move.
+
+![The camera initially shows a dining room. Trace the dashed route through the doorways. The route to the phone differs from the straight direction of arrival.](images/07-navigation.webp){.notes-slide-fig width="86%" fig-align="center" loading="lazy" fig-alt="A floor plan traces a detour to a ringing phone. A camera view and two spectrograms show the observations available from the starting room."}
+
+**PointGoal** supplies relative goal coordinates. **AudioPointGoal** adds sound emitted by that goal. Success weighted by path length (SPL) assigns zero to failure and discounts successful paths by shortest-path length divided by actual length, capped at one.
+
+![Compare orange with blue for each matched visual input. Blind means no camera. The Replica and Matterport3D panels have different vertical scales.](images/07-spl.webp){.notes-slide-fig width="91%" fig-align="center" loading="lazy" fig-alt="In each simulated environment, orange AudioPointGoal bars exceed blue PointGoal bars for blind, RGB and depth inputs."}
+
+In **semantic audio-visual navigation**, an intermittent drip can suggest a sink. The agent can remember where the sound occurred and use scene knowledge after it stops. With **echolocation**, the robot emits its own pulse. For a colocated transmitter and receiver the round-trip delay $T$ gives range $cT/2$ to a single reflector.
+
+### Sound from Interaction
+
+- **Speech.** Swap the two audio channels while keeping video unchanged to test whether a speaker detector uses spatial agreement with lip motion.
+- **Manipulation.** Tilt-Bot pairs a controlled tilt with video and sound. Match tilt speed when comparing rattles. Impact sounds during pouring can reveal flow and amount of granular material.
+- **Simulation.** RealImpact captures how impact sounds vary with listener position. Sonicverse links changing views to changing room acoustics. A moving robot also needs to account for its own motor noise.
+
+<!-- File 07, pp. 77–82 -->
+## Olfaction and Gustation
+
+Olfaction concerns airborne compounds. Gustation concerns dissolved chemicals. An electronic nose can distinguish odors by the joint response of partially selective sensors. Compare baseline, response and recovery patterns. Test across concentrations and airflow to separate identity from sampling conditions.
+
+Predicting a scent descriptor such as *floral* from a molecular graph asks a different question. The inputs are atoms and bonds, while an electronic nose receives a sensor response from its surroundings.
+
+*Figures from Huazhe Xu, Embodied Artificial Intelligence, Audio and Other Modalities for Embodied AI, PDF pages 28, 63, 67 and 70.*

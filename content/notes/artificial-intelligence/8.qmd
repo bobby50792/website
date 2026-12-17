@@ -1,7 +1,8 @@
 ---
-title: "From MDPs to RL"
-description: "Markov decision processes, value and policy iteration, dynamic programming extensions, and passive RL."
+title: "Deep Learning II"
+description: "Compare neighboring pixels, recurrent memory and token attention by tracing what an output can read and how gradients return."
 page-layout: article
+lightbox: true
 search: true
 toc-depth: 3
 number-offset: [8]
@@ -10,89 +11,326 @@ crossref:
   chapters: true
 ---
 
-## Markov Decision Processes (MDPs)
+<!-- Artificial Intelligence 8, slides 2–45 -->
+## Convolution and Feature Maps
 
-::: {#def-ai-8-1 name="Markov Decision Process"}
+How can a classifier distinguish a handwritten X from an O when the letters vary in size, thickness and location? A fully connected neuron sees every pixel, but a diagonal stroke in the upper left uses different weights from the same stroke in the lower right. A convolutional neural network (CNN) learns a detector once and reuses it across the image.
 
-Sequential decision model under stochastic dynamics: states $S$, actions $A$, transition $T(s,a,s') = P(s' \mid s,a)$, reward $R(s)$ (or $R(s,a,s')$), start state, and optional terminal states.
+### Local Matching
 
-:::
+In the lecture's toy image, black and white pixels have values $+1$ and $-1$. A $3\times3$ template represents a short stroke using the same two values. Each matching pixel contributes $+1$ to the dot product and each mismatch contributes $-1$. Averaging over nine pixels gives a perfect match score of one. With two mismatches it gives $(7-2)/9=5/9$.
 
-- Experience & assumptions: History $o_1, r_1, a_1, \dots, o_t, r_t$ summarizes to $s_t = f(\dots)$, reducing to $s_t = f(o_t)$ under **full observability**; dynamics are first-order Markov and stationary; scalar rewards specify *what* to achieve (dense rewards learn faster than sparse rewards).
-- Planning (known $T, R$) vs. reinforcement learning (unknown $T, R$, learned from $\langle s, a, r, s' \rangle$ samples).
+A learned filter replaces the binary template with trainable weights. Sliding that filter over the image gives a **feature map** whose location records *where* the pattern appeared and whose value records *how strongly* it matched.
 
-![Stochastic Grid World: intended move succeeds with probability 0.8 and slips laterally with 0.1 each.](images/rl-stochastic-gridworld.png){.notes-slide-fig width="58%" fig-align="center"}
+::: {#def-ai-8-convolution name="Convolutional Layer"}
 
-### Policies and Bellman Equations
+Let $x_{i,j,c}$ denote a pixel at row $i$, column $j$, input channel $c$. A filter $W_m$ spans a $k\times k$ patch across all $C$ channels. With unit stride and bias $b_m$, its output at one location is
 
-- Policy: Closed-loop map $\pi(s, t)$ (finite horizon, $t$ stages-to-go) or stationary $\pi: S \to A$ (infinite horizon).
-- Discounted value ($0 \le \gamma < 1$, bounding cyclic sums and favoring earlier rewards):
+$$
+y_{i,j,m}=b_m+
+\sum_{u,v=0}^{k-1}\sum_{c=1}^C
+W_{m,u,v,c}\,x_{i+u,j+v,c}.
+$$
 
-  $$
-  V^\pi(s) = \mathbb{E}\!\left[\sum_{t=0}^\infty \gamma^t R(S_t) \;\middle|\; S_0 = s, \pi\right] = R(s) + \gamma \sum_{s' \in S} T\bigl(s, \pi(s), s'\bigr) V^\pi(s').
-  $$
-
-- **Bellman optimality** (from the *Principle of Optimality*):
-
-  $$
-  V^*(s) = R(s) + \gamma \max_{a \in A} \sum_{s' \in S} T(s, a, s') V^*(s').
-  $$
-
-- Living-reward regimes (Grid World with $+1$ goal, $-1$ cliff): $R(s) = -2.0$ rushes into nearest exit (even $-1$); $-0.4$ risks the short cliff path; $-0.03$ detours safely; $-0.01$ faces into the safe wall so lateral slips never hit $-1$.
-
-## Value and Policy Iteration
-
-### Value Iteration (VI)
-
-Repeatedly apply $V_{k+1}(s) \leftarrow R(s) + \gamma \max_a \sum_{s'} T(s,a,s') V_k(s')$ from $V_0 = 0$:
-
-::: {#thm-ai-8-1 name="Contraction and Greedy Bounds"}
-
-1. $\gamma$-contraction: $\|V_{k+1} - V^*\|_\infty \le \gamma \|V_k - V^*\|_\infty \implies V_k \to V^*$ uniquely.
-2. Stopping rule: $\|V_k - V_{k-1}\|_\infty \le \epsilon \implies \|V_k - V^*\|_\infty \le \dfrac{\epsilon\gamma}{1 - \gamma}$.
-3. Greedy policy $\pi_g(s) = \arg\max_a \sum_{s'} T(s,a,s') V_k(s')$:
-
-   $$
-   \|V_k - V^*\|_\infty \le \lambda \;\implies\; \|V^{\pi_g} - V^*\|_\infty \le \frac{2\lambda\gamma}{1 - \gamma},
-   $$
-
-   and $\pi_g = \pi^*$ is exact once $\lambda$ drops below a finite positive gap.
+One output channel corresponds to one filter. The operation shown is cross-correlation, the convention common in neural networks.
 
 :::
 
-- Drawbacks of VI: $O(|S|^2|A|)$ per sweep; $\arg\max_a$ rarely changes, and $\pi_g$ converges long before $V_k$.
+The weights have no location index $i,j$. Away from image boundaries, shifting the input shifts the unit-stride output by the same amount. This is **translation equivariance**. The response can still change if the stroke rotates or changes scale.
 
-### Policy Iteration (PI) and DP Extensions
+<!-- Artificial Intelligence 8, slides 46–84 -->
+## From Local Responses to a Class
 
-Policy Iteration alternates until $\pi' = \pi$ (monotonic $V^{\pi'} \ge V^\pi$; at most $|A|^{|S|}$ steps, empirically $O(|S|)$, worst-case polynomial bound open):
+### Vanishing Gradients and ReLU
 
-1. Evaluation: Solve $(I - \gamma T^\pi)V^\pi = R$ ($O(|S|^{2.373})$), or run $k$ iterative backups (**Modified PI**; GPI = any interleaving).
-2. Improvement: $\pi'(s) = \arg\max_a \sum_{s'} T(s,a,s') V^\pi(s')$.
+Stacked linear filters still implement a linear map. A nonlinearity lets a network respond differently depending on which features are present. The choice also affects [backpropagation](7.qmd#def-ai-6-1). Each sigmoid slope is at most $1/4$, so a long chain of sigmoid activations can sharply attenuate gradients.
 
-Scaling beyond full-width $O(|S|^2|A|)$ sweeps (**curse of dimensionality**):
+The **rectified linear unit** returns $\max(0,z)$. Its derivative is one for positive $z$ and zero for negative $z$. Active units pass the gradient through unchanged at the activation. A unit whose input stays negative receives no correction through that path. The weight matrices still influence gradient size.
 
-- Asynchronous DP (individual state backups): In-place DP (1 table), Prioritized sweeping (max Bellman error via reverse dynamics), and Real-time DP (states visited along agent trajectories).
-- Sample backups ($O(1)$ per $\langle s,a,r,s'\rangle$) & Fitted Value Iteration on approximator $\hat{v}(s, w)$:
-  1. Sample state batch $\{s^{(i)}\}_{i=1}^m$.
-  2. Compute Bellman targets $y^{(i)} = R(s^{(i)}) + \gamma \max_a \sum_{s'} T(s^{(i)}, a, s')\,\hat{v}(s', w_k)$.
-  3. Regress $\hat{v}(s^{(i)}, w)$ onto $y^{(i)}$ to obtain $w_{k+1}$.
+### Pooling, Stacking and Classification
 
-## Passive Reinforcement Learning
+**Max pooling** takes the strongest response in a window, independently for each channel. If the strongest diagonal shifts within the same window and retains its strength, the pooled output stays fixed. This reduces sensitivity to small shifts but discards the exact location of the response.
 
-Fix policy $\pi$ under unknown $(T, R)$ and estimate $V^\pi(s)$ from trajectory episodes:
+Stacking layers expands a unit's **receptive field**, the input region that can affect it. Two successive $3\times3$ convolutions at stride one cover a $5\times5$ region. Pooling with stride two increases the spacing between positions seen by later layers.
 
-| Method | Estimator | Bellman | Cost | Sample Eff. |
-| :--- | :--- | :--- | :--- | :--- |
-| MC (model-free) | Empirical mean of reward-to-go $G_t = \sum_{k=0}^{T-t}\gamma^k r_{t+k}$ | None | Low | Low |
-| ADP (model-based) | $\hat{T}(s,a,s') = \frac{N(s,a,s')}{N(s,a)}$, $\hat{R}(s) \to$ full DP eval | Full | High | High |
-| TD (model-free) | Bootstrap update on observed $(s,a,r,s')$ | Partial | Low | Medium |
+The final maps can be flattened into a vector. A dense output layer learns how much each feature contributes to the scores for X and O. A crossing between diagonals may favor X, while a closed curve favors O. Softmax turns the scores into class probabilities.
 
-- **Temporal Difference (TD)** derivation: Applying online running-mean estimation $\bar{x}_{n+1} = \bar{x}_n + \frac{1}{n+1}(x_{n+1} - \bar{x}_n)$ to noisy one-step Bellman samples $R(s) + \gamma V^\pi(s')$ yields (converging to $V^\pi$ as $\alpha_n \propto 1/n$):
+<!-- Artificial Intelligence 8, slides 85–108 -->
+## Training and Scaling CNNs
 
-  $$
-  V^\pi(s) \leftarrow V^\pi(s) + \alpha \Bigl(\underbrace{R(s) + \gamma V^\pi(s')}_{\text{TD target}} - V^\pi(s)\Bigr).
-  $$
+### Parameter Counts and Backpropagation
 
-- Bridging TD & ADP: Mix real TD updates with TD updates on "imagined" transitions sampled from $\hat{T}$—trading extra compute per step for higher sample efficiency (approaching ADP as imagined samples $\to \infty$).
+For $M$ filters, sharing across locations gives $M(k^2 C+1)$ trainable parameters including biases. An image twice as wide requires more work per filter while keeping the same set of weights.
 
-![Grid World value convergence: TD has lower per-episode compute but higher variance than model-based ADP.](images/rl-td-vs-adp.png){.notes-slide-fig width="90%" fig-align="center"}
+::: {.callout-note title="How Large Is Each Feature Map?" collapse="true"}
+
+For a square input of width $n$, add $p$ pixels of padding on each side. A filter of width $k$ starts at the left edge and moves $s$ pixels at a time. This step size is the **stride**. The last valid starting offset is at most $n+2p-k$, so the number of positions along one axis is
+
+$$
+n_{\mathrm{out}}=
+1+\left\lfloor\frac{n+2p-k}{s}\right\rfloor.
+$$
+
+LeNet's first layer uses width $32$, a $5\times5$ filter, no padding and stride one. This gives $32-5+1=28$ positions. A $2\times2$ subsampling window with stride two reduces 28 to 14.
+
+:::
+
+The same weight contributes to every patch. Its gradient adds the corrections from **all** locations. Likewise, a pixel shared by several overlapping patches receives a sum of gradients. ReLU passes the gradient at positive pre-activations. Max pooling sends it back to a maximizing input recorded during the forward pass.
+
+::: {.callout-note title="Why Does the Backward Pass Use a Transpose?" collapse="true"}
+
+Consider one input channel and one filter. Stack the flattened input patches as rows of $P$ and the filter weights in a column $w$. Omitting the bias, the feature map flattened into a vector is $y=Pw$. Let $g=\nabla_y L$ be the incoming loss gradient. Then
+
+$$
+\nabla_w L=P^\top g.
+$$
+
+Each column of $P$ contains all pixels that multiplied a particular weight. The transpose sums those contributions, weighted by their output gradients.
+
+To differentiate with respect to the whole input $x$, hold the filter fixed. Convolution is then a sparse linear map $y=C_w x$, so $\nabla_x L=C_w^\top g$. This transpose distributes gradients back to the contributing pixels. It need not invert the forward operation.
+
+:::
+
+### Residual Connections
+
+The plain 34-layer network in the ImageNet comparison had higher **training** error than the 18-layer model. Adding layers made the training examples harder to fit. What if each new pair of layers could start by preserving a useful input?
+
+::: {#def-ai-7-1 name="Residual Block"}
+
+A **residual block** adds a learned change $F(x)$ to the input $x$ carried by a shortcut. For equal input and output shapes, the sum $H$ and its Jacobian are
+
+$$
+\begin{aligned}
+H(x)&=x+F(x),\\
+J_H(x)&=I+J_F(x).
+\end{aligned}
+$$
+
+Here $I$ is the identity matrix. Learning $F(x)=0$ leaves the input unchanged at the addition.
+
+:::
+
+![Follow the curved arrow on the right. The shortcut skips two convolutions and adds the original features to their output, before the final ReLU.](images/resnet-block.png){.notes-slide-fig width="86%" fig-align="center" loading="lazy" fig-alt="A plain two-convolution stack beside a residual block that adds an identity shortcut to the convolution branch."}
+
+For an upstream gradient $g$, the gradient at the shortcut input is $g+J_F^\top g$. The first term provides a direct path. The second can still cancel it. If shapes differ, the shortcut needs a projection to make the addition possible.
+
+### Architectures and Limits
+
+LeNet combines local filters, subsampling and a classifier to recognize digits. Deeper CNNs can supply intermediate features to another classifier or turn game frames into the state features used by a [DQN](10.qmd#correlated-examples-and-moving-targets).
+
+![Read LeNet from left to right. The first convolution creates six maps, each 28 pixels wide. Subsampling halves their width and height while keeping all six maps.](images/cnn-lenet5.png){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="LeNet-5 transforms a 32 by 32 image through two convolution and subsampling stages, then combines the features into ten outputs."}
+
+A spectrogram also has local structure in time and frequency. A customer record with columns for age, email and purchase history has no reason to repeat the same pattern across neighboring columns. Ask whether moving a patch to another location preserves the kind of evidence it supplies.
+
+<!-- Artificial Intelligence 8, slides 109–122 -->
+## Recurrent Networks and LSTM
+
+### Sequence Tasks and Hidden State
+
+A captioner decodes one image into many words. A sentiment classifier compresses many words into one label. A translator needs to connect two sequences whose lengths may differ.
+
+![Red boxes are inputs and blue boxes are outputs. Captioning starts with one image, sentiment classification ends with one label and translation can have different input and output lengths.](images/rnn-topologies.png){.notes-slide-fig width="93%" fig-align="center" loading="lazy" fig-alt="Five diagrams compare one-to-one, one-to-many, many-to-one, delayed many-to-many and aligned many-to-many predictions."}
+
+Imagine reading a bracketed expression from left to right. A closing bracket might depend on an opening bracket many characters back. A recurrent neural network (RNN) updates a shared memory. Let $x_t$ encode the next character, $h_0$ be an initial vector and $h_t$ be the state after reading position $t$. With biases omitted,
+
+$$
+\begin{aligned}
+h_t&=\tanh(W_{hh}h_{t-1}+W_{xh}x_t),\\
+s_t&=W_{hy}h_t .
+\end{aligned}
+$$
+
+The matrices transform the previous state, input and output respectively. Read scores $s_t$ where the task supplies targets.
+
+![Stacking the previous state and current input lets one matrix multiply perform both transformations. The new state becomes the next step's memory.](images/rnn-cell.png){.notes-slide-fig width="52%" fig-align="center" loading="lazy" fig-alt="The previous hidden state enters from the left and the current input from below. A shared matrix and tanh produce the next hidden state."}
+
+### Backpropagation Through Time
+
+Unrolling exposes a chain of copies of the cell. All copies use the same matrices. **Backpropagation through time** (BPTT) adds the gradient from each use of a shared parameter. A loss at the final position can affect the first update only through every intervening recurrent step.
+
+For the tanh cell, the derivative of $h_t$ with respect to $h_{t-1}$ is
+
+$$
+J_t=\operatorname{diag}(1-h_t^2)W_{hh},
+$$
+
+where the square is elementwise. A long product of these matrices can shrink or explode. Clipping an excessive gradient limits the size of an update. To preserve a weak signal over many steps, the cell needs a more direct route.
+
+### Long Short-Term Memory
+
+::: {#def-ai-7-2 name="LSTM Gated Memory Cell"}
+
+Apply four learned affine maps to the concatenation of $x_t$ and $h_{t-1}$. The outputs $z,z_i,z_f,z_o$ determine a candidate $\tilde c_t$ and three gates. The sigmoid $\sigma$ gives each gate a value between zero and one per coordinate.
+
+$$
+\begin{aligned}
+\tilde c_t&=\tanh(z), & i_t&=\sigma(z_i),\\
+f_t&=\sigma(z_f), & o_t&=\sigma(z_o).
+\end{aligned}
+$$
+
+The forget gate $f_t$ controls retention, the input gate $i_t$ controls writing and the output gate $o_t$ controls exposure. With elementwise multiplication $\odot$,
+
+$$
+\begin{aligned}
+c_t&=f_t\odot c_{t-1}+i_t\odot\tilde c_t,\\
+h_t&=o_t\odot\tanh(c_t).
+\end{aligned}
+$$
+
+:::
+
+![Read from the bottom up. The input gate admits new content, the loop on the right carries old content and the top gate controls what leaves the cell.](images/lstm-cell.png){.notes-slide-fig width="60%" fig-align="center" loading="lazy" fig-alt="An annotated LSTM cell showing the candidate entering from below, gated feedback on the right and the output above."}
+
+When $f_t$ is near one and $i_t$ near zero, the cell largely preserves a memory even if the output gate hides it. Products of forget gates can still decay over long intervals.
+
+<!-- Artificial Intelligence 8, slides 123–141 -->
+## Attention
+
+### Queries, Keys and Values
+
+Consider the sentence *The cyclists parked their bicycles*. To interpret *their*, a recurrent network has to keep *cyclists* in its state through intervening words. Attention lets the current token retrieve information directly from earlier representations.
+
+::: {#def-ai-7-3 name="Scaled Dot-Product Self-Attention"}
+
+Let $X\in\mathbb R^{n\times d}$ contain one row of $d$ features per token, for $n$ tokens. **Self-attention** applies three learned weight matrices to the same sequence.
+
+- **Queries** $Q=XW_Q$. Row $q_i$ specifies what position $i$ seeks.
+- **Keys** $K=XW_K$. Row $k_j$ describes what position $j$ matches.
+- **Values** $V=XW_V$. Row $v_j$ supplies the content to pass on.
+
+Queries and keys share width $d_k$. Compute pairwise scores $E$, turn each row into attention weights $A$ and combine the values to obtain the output $Y$,
+
+$$
+\begin{aligned}
+E&=\frac{QK^\top}{\sqrt{d_k}},\\
+A&=\operatorname{softmax}_{\mathrm{row}}(E),\\
+Y&=AV.
+\end{aligned}
+$$
+
+:::
+
+![This drawing transposes the score and weight arrays. Follow the middle column upward to see query 2 compare all keys and combine their values into output 2.](images/self-attention.png){.notes-slide-fig width="42%" fig-align="center" loading="lazy" fig-alt="Each of three queries has a column of scores. Softmax across the keys within that column gives weights for summing three values."}
+
+::: {.callout-note title="Why Divide by the Square Root of the Key Width?" collapse="true"}
+
+Suppose each query and key coordinate is independent with mean zero and variance one. Each product has mean zero and variance one. Summing $d_k$ such products gives a dot product with variance $d_k$ and standard deviation $\sqrt{d_k}$.
+
+Dividing by that standard deviation keeps the score scale roughly constant. Otherwise a large difference between scores can make softmax put almost all its weight on one key and leave very small gradients.
+
+:::
+
+### Position Information
+
+Without positions or masks, swapping the input rows simply swaps the corresponding output rows. A sentence and its word scramble would produce the same collection of outputs. Adding a learned position vector or a fixed sinusoidal vector to each embedding makes word order available.
+
+**Rotary position embeddings** (RoPE) instead rotate coordinate pairs in queries and keys. The rotation angle depends on position, with a different rate for each pair.
+
+![The top panel rotates one pair of coordinates. In the lower panel, different pairs rotate at different rates as the position advances.](images/rope.png){.notes-slide-fig width="82%" fig-align="center" loading="lazy" fig-alt="A position multiplies an angular step to determine the rotation of a query or key coordinate pair. The construction repeats across pairs."}
+
+::: {.callout-note title="Why Does RoPE Encode Relative Position?" collapse="true"}
+
+For one coordinate pair, write $R(i)$ for rotation through $i\theta$, where $\theta$ is the angle per step. Treat the pair as a column vector. A transpose reverses the rotation, so
+
+$$
+\begin{aligned}
+&(R(i)q_i)^\top(R(j)k_j)\\
+&=q_i^\top R(-i)R(j)k_j\\
+&=q_i^\top R(j-i)k_j.
+\end{aligned}
+$$
+
+Shifting both positions by the same amount preserves $j-i$. The dot product still depends on the two content vectors.
+
+:::
+
+### Multiple Heads
+
+Each head has its own projections for queries, keys and values. One head can track a subject while another looks at adjacent words. For $h$ heads of width $d/h$, concatenating their outputs restores width $d$. A final learned projection mixes the results. Full self-attention computes a score for every token pair, so storing its score matrix requires quadratic space in sequence length.
+
+<!-- Artificial Intelligence 8, slides 142–152 -->
+## Transformers
+
+### Causal Masking
+
+In next-token prediction the target at position $i$ is token $i+1$. During training the full sequence is already in memory. To prevent a token from reading its own target, add a mask **before** softmax.
+
+$$
+M_{ij}=\begin{cases}
+0 & j\le i,\\
+-\infty & j>i.
+\end{cases}
+\qquad
+A=\operatorname{softmax}_{\mathrm{row}}(E+M).
+$$
+
+Future positions now receive zero weight and the permitted weights sum to one. Training can evaluate all prefixes in parallel. Generation still adds one sampled token at a time.
+
+### The Transformer Block
+
+Attention combines information across positions. A position-wise feed-forward network (FFN) combines channels within each token, with shared weights across positions. Each sublayer has a shortcut. Layer normalization controls the scale of the resulting features.
+
+::: {.callout-note title="What Happens Inside Add and Norm?" collapse="true"}
+
+For a sublayer update $F(x)$, the diagram first forms $u=x+F(x)$, then applies **layer normalization** across the feature coordinates of each token. Let $\mu$ and $\sigma^2$ be the mean and variance of that token's coordinates. With learned scale $\gamma$, offset $\beta$ and a small positive $\epsilon$,
+
+$$
+\operatorname{LN}(u)=
+\gamma\odot\frac{u-\mu}{\sqrt{\sigma^2+\epsilon}}+\beta.
+$$
+
+In the FFN sublayer, for a token written as a column, the original Transformer uses two affine maps and a ReLU,
+
+$$
+F(x)=W_2\,\mathrm{ReLU}(W_1x+b_1)+b_2.
+$$
+
+The first map can expand the feature dimension. The second restores the input width for addition.
+
+:::
+
+### Encoder and Decoder Variants
+
+- A **decoder-only** model stacks causal blocks to predict the next token.
+- An **encoder-only** model allows each position to see the whole input, useful for contextual classification.
+- An **encoder–decoder** model reads a complete source sequence and generates a target prefix. Its **cross-attention** takes queries from the decoder and keys and values from the encoder.
+
+![Trace the long arrow from the encoder into the decoder's middle attention layer. This is where the generated prefix can query the source sentence.](images/transformer-encoder-decoder.png){.notes-slide-fig width="68%" fig-align="center" loading="lazy" fig-alt="The encoder reads the full input. The decoder applies masked attention, then cross-attention to encoder outputs, then a feed-forward layer."}
+
+For a comparison of training objectives and computational cost, see [Sequence Modeling II](../deep-learning/9.qmd).
+
+<!-- Artificial Intelligence 8, slides 153–170 -->
+## Adaptive Learning Rates and Dropout {#training-tips-adaptive-rates-and-dropout}
+
+### AdaGrad
+
+One learning rate can cause oscillation along a steep direction and little progress along a shallow one.
+
+**AdaGrad** accumulates squared derivatives for each weight $w$. With current gradient $g_t$, base rate $\eta$ and small positive $\epsilon$ for numerical stability,
+
+$$
+\eta_w=\frac{\eta}{\sqrt{\sum_{i=0}^t g_i^2}+\epsilon},\qquad
+w_{t+1}=w_t-\eta_w g_t.
+$$
+
+Frequent large derivatives reduce future steps. The sum can grow until progress becomes slow. [Adaptive optimizers](../deep-learning/3.qmd#def-dl-3-10) also use decaying moment estimates.
+
+### Dropout During Training and Inference
+
+**Dropout** independently removes units with probability $p$ during training. Each minibatch trains a different subnetwork with shared weights. The remaining units learn to work with several combinations of features. At inference, the full network approximates an ensemble of those subnetworks.
+
+::: {.callout-note title="When Should Dropout Rescale Activations?" collapse="true"}
+
+Let $q=1-p>0$ be the keep probability. For activation $x$, a random mask $m$ equals one with probability $q$ and zero otherwise. Then $\mathbb E[mx\mid x]=qx$.
+
+- **Lecture convention.** Use $mx$ during training and $qx$ at test time, equivalently multiplying the outgoing weights by $q$.
+- **Inverted dropout.** Use $mx/q$ during training and $x$ at test time.
+
+Apply the scaling once. Both conventions match the expected contribution to the next linear operation. Later nonlinearities prevent an exact equality with the average network prediction.
+
+:::
+
+**DropConnect** masks weights instead of activations. **Annealed dropout** reduces the drop probability over training. **Standout** allows the drop probability to depend on the unit.
+
+*Figures adapted from Yang Gao, Artificial Intelligence, Lecture 8 (Deep Learning II), slides 95, 99, 113, 115, 121, 129, 136 and 151.*

@@ -1,223 +1,350 @@
 ---
-title: "Learning Geometry"
-description: "Geometric datasets and data-driven shape analysis and synthesis."
+title: "Learning + Geometry"
+description: "How a camera maps a 3D object to pixels and what a network can infer about that object from images, voxels or points."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [3]
 
 crossref:
   chapters: true
 ---
 
-## Geometric Datasets
+<!-- ACG Lecture 4, slides 3–32 -->
+## Projection Transformation {#projection-transformation}
 
-| Dataset | Focus |
-|---|---|
-| [WordNet](https://wordnet.princeton.edu/){.text-nowrap} | Semantic categories |
-| [ImageNet](https://www.image-net.org/){.text-nowrap} | Images organized by semantic category |
-| [ShapeNet](https://huggingface.co/ShapeNet){.text-nowrap} | Richly annotated 3D shapes |
+A product designer needs a drawing in which identical lamps have the same width. A photographer wants the lamp at the far end of the desk to look smaller. A robot looking at that photograph needs to infer which switch it can reach. The first two problems turn geometry into an image. The last tries to recover the geometry lost along the way.
 
-#### Other 3D Object and Scene Datasets
+### The Camera's Viewing Volume
 
-- [A Large Dataset of Object Scans](http://redwood-data.org/3dscan/) ([paper](https://arxiv.org/abs/1602.02481))
-- [Thingi10K: A Dataset of 10,000 3D-Printing Models](https://ten-thousand-models.appspot.com/)
-- [ABC: A Big CAD Model Dataset for Geometric Deep Learning](https://deep-geometry.github.io/abc-dataset/)
-- [Objaverse-XL](https://objaverse.allenai.org/)
-- [ScanNet](https://www.scan-net.org/ScanNet/)
-- [ScanNet++](https://scannetpp.mlsg.cit.tum.de/scannetpp/)
-- [SceneNet](https://github.com/ankurhanda/SceneNetv1.0)
+The [view matrix](2.qmd#viewing-transformation) puts the eye at the origin looking down $-z$. The **projection matrix** determines how the camera maps the visible region to a standard cube.
 
-#### Driving Datasets
+![Perspective rays meet at the eye (left). Orthographic rays stay parallel (right). Follow the red and yellow spheres to the near clipping plane to compare their projected sizes.](images/acg02-projections.webp){.notes-slide-fig width="83%" fig-align="center" loading="lazy" fig-alt="Perspective and orthographic projections of the same spheres on a checkerboard, with converging and parallel rays."}
 
-- [Waymo Open Dataset](https://waymo.com/open/)
-- [SemanticKITTI](https://www.semantic-kitti.org/)
+Let $n$ and $f$ be the **signed camera coordinates** of the near and far planes. Here $0>n>f$. The near rectangle has left, right, bottom and top bounds $l,r,b,t$. The lecture maps it to depth $+1$ and the far plane to $-1$ in **normalized device coordinates** (NDC). The sign convention matters when we later compare depths.
 
-#### 4D Datasets
+### Orthographic Projection
 
-- [HOI4D: A 4D Egocentric Dataset for Category-Level Human-Object Interaction](https://hoi4d.github.io/)
-- [BEHAVE: Dataset and Method for Tracking Human Object Interactions](https://virtualhumans.mpi-inf.mpg.de/behave/)
-- [EgoBody: Human Body Shape and Motion of Interacting People from Head-Mounted Devices](https://sanweiliti.github.io/egobody/egobody.html)
-- [ARCTIC: A Dataset for Dexterous Bimanual Hand-Object Manipulation](https://arctic.is.tue.mpg.de/)
+::: {#def-acg-2-9 name="Orthographic Projection"}
 
-#### Virtual Environments
+**Orthographic projection** maps a rectangular viewing box to $[-1,1]^3$. Translate its center to the origin and scale each axis to length two,
 
-- [ThreeDWorld (TDW)](https://github.com/threedworld-mit/tdw)
-- [AI2-THOR](https://ai2thor.allenai.org/)
-- [DeepMind Lab](https://github.com/google-deepmind/lab)
-- [Gibson](https://gibsonenv.github.io/)
-- [Habitat](https://aihabitat.org/)
-- [HoME](https://arxiv.org/abs/1711.11017)
-- [MuJoCo](https://mujoco.org/)
-- [PyBullet](https://pybullet.org/)
-- [VirtualHome](https://github.com/xavierpuigf/virtualhome)
-- [iGibson](https://svl.stanford.edu/igibson/)
-- [SAPIEN: A SimulAted Part-Based Interactive ENvironment](https://sapien.ucsd.edu/)
+$$
+P_o=\begin{bmatrix}
+\frac{2}{r-l}&0&0&-\frac{r+l}{r-l}\\
+0&\frac{2}{t-b}&0&-\frac{t+b}{t-b}\\
+0&0&\frac{2}{n-f}&-\frac{n+f}{n-f}\\
+0&0&0&1
+\end{bmatrix}.
+$$
 
-#### AI + Geometry
-
-Let $S$ denote a shape and $c$ a label or condition.
-
-- Shape analysis — $P(c \mid S)$:
-
-  - Learning shape descriptors
-  - Shape classification, segmentation, view estimation, etc.
-
-- Shape synthesis — $P(S)$ or $P(S \mid c)$:
-
-  - Learning (conditional) shape priors
-  - Shape generation, completion, and reconstruction
-
-## Data-Driven Shape Analysis
-
-#### Multi-View Representations
-
-- Projection is required.
-- $\mathrm{CNN}_1$: a ConvNet extracting image features
-- $\mathrm{CNN}_2$: a second ConvNet producing shape descriptors
-
-#### 3D CNN on Volumetric Data
-
-- Voxelization: Information loss.
-- Learn to project: Exploit the sparsity of 3D shapes and store sparse surface signals.
-- Sparse convolution: Output feature $\mathrel{+}=$ input feature $\times$ kernel.
-
-#### Octree
-
-Recursively partition space. Each internal node has exactly eight children; hash tables store the octree structure.
-
-#### PointNet
-
-The first learning tool for point clouds.
-
-- End-to-end learning for irregular point data
-- Unified framework for various tasks
-- Unordered input: construct symmetric functions using neural networks
-
-::: {.callout-note collapse="true"}
-
-## Limitations of PointNet
-
-- No local context for each point
-- Global features depend on absolute coordinates, making it hard to generalize to unseen scene configurations
+The screen coordinates are independent of $z$. Keep the transformed depth for visibility tests.
 
 :::
 
-#### PointNet++
+Check the first row at the two sides. The coordinate $x=l$ maps to $-1$, and $x=r$ maps to $+1$. Keeping $x$ fixed while varying $z$ leaves that coordinate unchanged. This makes orthographic projection useful for comparing dimensions.
 
-Recursively apply PointNet to local regions.
+### Perspective Projection
 
-- Hierarchical feature learning
-- Local translation invariance
+::: {#def-acg-2-10 name="Perspective Projection"}
 
-#### Monte Carlo Convolution
+The **view frustum** is the truncated pyramid visible between the clipping planes. Similar triangles give the near-plane coordinates $(nx/z,ny/z)$ of a camera point $(x,y,z)$. Doubling its distance along the viewing axis halves its projected size.
 
-A method for performing convolution on point clouds using Monte Carlo sampling.
+The perspective matrix $P=P_o S$ first maps the frustum to a box with $S$, then applies orthographic normalization. The first map is
 
-## Data-Driven Shape Synthesis
+$$
+S=\begin{bmatrix}
+n&0&0&0\\
+0&n&0&0\\
+0&0&n+f&-nf\\
+0&0&1&0
+\end{bmatrix}.
+$$
 
-#### Single-View Conditioned 3D Modeling
+:::
 
-A canonical problem.
+![The near and far planes keep their depths as the frustum becomes a box. The second map normalizes that box to the canonical cube.](images/acg02-frustum.webp){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="A frustum becomes a cuboid, then a cube whose coordinates run from minus one to one."}
 
-#### Model-Based Fitting (The First Vision Thesis)
+**Where does the division come from?** Multiplying $S$ by $(x,y,z,1)^\top$ produces $(nx,ny,(n+f)z-nf,z)^\top$. The fourth component is $w=z$. Dividing the first two components by $w$ gives precisely the two similar-triangle ratios. In the actual pipeline we divide only after the full projection and clipping.
 
-- Fit predefined 3D models to image features.
-- Limited by the expressiveness of simple geometric models.
+::: {.callout-note #effect-on-a-point-xyz title="Deriving the Third Row of the Perspective Matrix" collapse="true"}
 
-#### Data-Driven Modeling (A Modern View)
+Try a third component $Az+B$ before the divide. We want $(Az+B)/z$ to preserve the original near and far depths before the box is normalized. Substitute $z=n$ and $z=f$.
 
-- Learn image-to-3D mappings from large datasets using neural networks.
-- Reduce explicit geometric reasoning, though it remains helpful.
+$$
+An+B=n^2,\qquad Af+B=f^2.
+$$
 
-#### 2D to 2.5D — Depth Prediction
+Subtracting gives $A=n+f$, then $B=-nf$. Thus the intermediate depth is $z'=n+f-nf/z$. Remapping $z'=n$ to zero and $z'=f$ to one gives
 
-- Input image $\to$ convolutional network $\to$ predicted depth.
+$$
+z_{\mathrm{buf}}=\frac{z'-n}{f-n}=\frac{f-nf/z}{f-n}.
+$$
 
-- Compare predicted depth $y$ with ground-truth depth $y^*$:
+The matrix above gives $w=z<0$ for visible points. A clipper that tests $-w\le x,y,z\le w$ expects positive $w$. Use $-P$ for that convention. Negating all four components leaves the divided coordinates unchanged.
+
+:::
+
+For a symmetric frustum, let $h=t-b$ be the near-plane height. The vertical field of view $\phi$ and aspect ratio $a$ satisfy
+
+$$
+\phi=2\arctan\frac{h}{2|n|},\qquad a=\frac{r-l}{h}.
+$$
+
+A wider angle fits more of the scene into the same image.
+
+### Clipping, Depth and Viewport {#viewport-transformation}
+
+The near plane keeps the divide away from the singularity at the eye. The far plane bounds the depth range. Clip crossing primitives against the viewing volume before dividing by $w$. Because perspective depth varies with $1/z$, uniformly spaced depth values distinguish nearby surfaces more finely than distant ones. Near-coincident surfaces can flicker as they trade visibility, an artifact called **z-fighting**.
+
+The **viewport** converts an NDC point $(x_d,y_d,z_d)$ to screen coordinates and a stored depth. Let $(s_x,s_y)$ be the lower-left corner and $W,H$ the width and height in pixels.
+
+$$
+\begin{aligned}
+x_s&=s_x+\tfrac{W}{2}(x_d+1),\\
+y_s&=s_y+\tfrac{H}{2}(y_d+1),\\
+z_{\mathrm{buf}}&=(1-z_d)/2.
+\end{aligned}
+$$
+
+These bounds describe pixel edges. The NDC origin maps to the viewport center. The near plane now has stored depth zero and the far plane has depth one, so smaller depths win the [z-buffer test](4.qmd#z-buffering).
+
+<!-- ACG Lecture 4, slides 33–60 -->
+## Geometric Datasets {#d-datasets}
+
+An image network can classify a lamp, segment its outline or generate a plausible photograph. A 3D system may also need to identify the hinge, recover the hidden side or predict how the lamp moves. Those questions require different training data.
+
+### Objects and Parts
+
+[WordNet](https://wordnet.princeton.edu/) organizes concepts into a hierarchy. [ImageNet](https://www.image-net.org/) associates categories with images. [ShapeNet](https://huggingface.co/ShapeNet) supplies categorized 3D models. Consistent pose and scale annotations let a network compare corresponding directions and dimensions across objects.
+
+- **Classification** gives the entire object a label.
+- **Semantic segmentation** assigns a category such as *leg* to each point of a chair.
+- **Instance segmentation** distinguishes one leg from another. **PartNet** adds hierarchical labels, so individual legs can also belong to one support assembly.
+
+### Scenes, Sequences and Interaction
+
+A desk scan tells us where the lamp stood. A **4D dataset** adds time, so we can follow a hand reaching toward the switch. A **virtual environment** lets an agent choose a new action and observe how the lamp responds.
+
+::: {.callout-note #other-3d-object-and-scene-datasets title="Choosing Object and Scene Data" collapse="true"}
+
+- **Object geometry.** [Object scans](http://redwood-data.org/3dscan/) ([paper](https://arxiv.org/abs/1602.02481)) preserve sensor artifacts. [Thingi10K](https://ten-thousand-models.appspot.com/) collects 3D-printing models, [ABC](https://deep-geometry.github.io/abc-dataset/) focuses on CAD geometry and [Objaverse-XL](https://objaverse.allenai.org/) covers a broad collection of 3D assets.
+- **Indoor scenes.** [ScanNet](https://www.scan-net.org/ScanNet/) and [ScanNet++](https://scannetpp.mlsg.cit.tum.de/scannetpp/) contain real scans. [SceneNet](https://github.com/ankurhanda/SceneNetv1.0) supplies synthetic scenes with controllable viewpoints and labels.
+- [**Driving.**]{#driving-datasets} [Waymo Open Dataset](https://waymo.com/open/) and [SemanticKITTI](https://www.semantic-kitti.org/) provide sensor sequences. Motion and changing visibility matter when associating objects across frames.
+
+:::
+
+::: {.callout-note #virtual-environments title="Interaction Datasets and Simulators" collapse="true"}
+
+- [HOI4D](https://hoi4d.github.io/) records first-person human–object interaction. [BEHAVE](https://virtualhumans.mpi-inf.mpg.de/behave/) captures people interacting with objects, [EgoBody](https://sanweiliti.github.io/egobody/egobody.html) captures interacting people and [ARCTIC](https://arctic.is.tue.mpg.de/) focuses on two-handed manipulation.
+- For navigation and activities in simulated scenes, examples include [AI2-THOR](https://ai2thor.allenai.org/), [DeepMind Lab](https://github.com/google-deepmind/lab), [Gibson](https://gibsonenv.github.io/), [Habitat](https://aihabitat.org/), [HoME](https://arxiv.org/abs/1711.11017) and [VirtualHome](https://github.com/xavierpuigf/virtualhome).
+- To study physical interactions, examples include [ThreeDWorld](https://github.com/threedworld-mit/tdw), [MuJoCo](https://mujoco.org/), [PyBullet](https://pybullet.org/), [iGibson](https://svl.stanford.edu/igibson/) and [SAPIEN](https://sapien.ucsd.edu/). An articulated model lets an agent test whether a handle turns or a drawer slides.
+
+:::
+
+<!-- ACG Lecture 4, slides 61–78 -->
+## Data-Driven Shape Analysis {#ai-geometry}
+
+Let $S$ denote a shape and $c$ a label or condition. **Analysis** estimates $P(c\mid S)$, for example the category of a scanned object. **Synthesis** models $P(S)$ or $P(S\mid c)$, for example which complete shapes could explain a photograph.
+
+For analysis, the first decision is how to turn a [geometric representation](1.qmd#taxonomy) into a **descriptor**, a vector of features that helps distinguish shapes.
+
+### Multiview Networks
+
+Render the lamp from several viewpoints. Apply the same convolutional neural network (CNN) to each image, then pool across views, for example by keeping the largest response at each feature location. A classifier predicts a category from the combined descriptor. A retrieval system uses it to rank similar models.
+
+This reuses image features. If the camera never sees the switch, even perfect view pooling has no direct evidence of it.
+
+### Voxelization and Sparse Convolution
+
+A **voxel** stores occupancy or a feature in a cell of a 3D grid. A 3D convolution slides a kernel along three spatial axes and combines input channels at each offset. A grid with $D$ cells per side has $D^3$ sites. Fine resolution can recover the cable but spends memory on the empty air around it.
+
+- **Learn a projection.** Collapse one spatial dimension into image features, then use a 2D CNN. Different depths can overlap in this representation.
+- **Use sparse convolution.** Store coordinates and features at active sites. For each kernel offset, look up matching sites and accumulate their weighted features. Ordinary sparse layers can activate new sites. A submanifold convolution preserves the active set.
+
+### Octrees
+
+Start with one cube. Halving every axis makes eight children. Repeat near the surface, retaining large cells where values are uniform. Neighbor lookups use cell coordinates and the tree level.
+
+![Each split of a cube on the left adds eight children on the right. Only two of the first eight cells split again. The remaining leaves cover larger regions at lower resolution.](images/acg03-octree.webp){.notes-slide-fig width="71%" fig-align="center" loading="lazy" fig-alt="A cube is divided into eight cells and two cells are refined again, with a matching tree of the subdivisions."}
+
+For a thin, smooth surface, doubling the resolution typically multiplies the number of touched cells by roughly four. A dense volume grows by a factor of eight. The saving depends on how much space is active.
+
+<!-- ACG Lecture 4, slides 79–106 -->
+## Learning Directly from Point Clouds
+
+### PointNet and Permutation Symmetry
+
+A grid gives every feature a fixed array position and a natural neighborhood. A scan can list the same points in any order. **What should happen when we shuffle the rows?**
+
+- A class label should be **invariant**. The whole scan still depicts a lamp.
+- Point labels should be **equivariant**. The label of a switch point must travel with that point.
+
+For $N$ points, let $x_i$ contain the coordinates of point $i$ and optional attributes such as its normal. Apply the same multilayer perceptron $h$ to each point. PointNet takes the maximum in each feature channel $j$ to build a global descriptor $z$, which a classifier $\gamma$ reads.
+
+$$
+z_j=\max_{1\le i\le N}h_j(x_i),
+\qquad \hat c=\gamma(z).
+$$
+
+Reordering the rows cannot change a maximum. For segmentation, concatenate $z$ with each local feature $h(x_i)$ and apply a shared point classifier. The global part stays fixed while the local part follows the permutation.
+
+::: {.callout-note #limitations-of-pointnet title="What Can Max Pooling Forget?" collapse="true"}
+
+Imagine a feature channel that detects whether a point falls in a small spatial cell. Pooling by maximum records whether the cell is occupied. Duplicating a point changes none of the maxima, so the descriptor loses multiplicity. The original model also lacks an explicit local neighborhood for each point. Rotation and translation can still change the coordinates and features.
+
+:::
+
+### PointNet++ and Local Neighborhoods
+
+An isolated point on the cable may resemble one on the shade. A neighborhood reveals the shape around it. PointNet++ repeats three operations at progressively larger scales.
+
+1. Pick well-spaced centers, often by [farthest point sampling](1.qmd#sampling-methods).
+2. Group nearby points by radius or nearest neighbors. Subtract the center coordinates to cancel a common translation.
+3. Apply a local PointNet to each group and carry its descriptor with its center into the next level.
+
+![In this 2D example each red center collects points from its dotted circle into a feature vector $F$. The next level takes $N_1$ representatives of the original $N$ points. Each representative keeps its position $(X,Y)$ and its feature $F$.](images/acg03-pointnet.webp){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="Overlapping local groups of points become a smaller set of feature-bearing centers and then one global shape descriptor."}
+
+### Monte Carlo Convolution
+
+A scanner can leave far more samples on the near side of the lamp. A plain sum gives that side extra weight. To approximate an integral over space, divide each contribution by the density from which its position was sampled.
+
+::: {.callout-note title="Why the Sampling Density Appears in the Denominator" collapse="true"}
+
+At query $x$, let $B$ be its neighborhood, $f$ an input feature and $K$ a learned kernel. Draw $m$ neighbors $y_i$ with density $p(y\mid x)$ positive wherever the integrand contributes. The [Monte Carlo estimator](7.qmd#def-acg-7-1) is
+
+$$
+\begin{aligned}
+I(x)&=\int_B K(x-y)f(y)\,dy,\\
+\widehat I(x)&=\frac1m\sum_{i=1}^{m}
+\frac{K(x-y_i)f(y_i)}{p(y_i\mid x)}.
+\end{aligned}
+$$
+
+Taking expectation multiplies each term by the sampling density, canceling the denominator. In practice the density is usually estimated from the scan, so mistakes in that estimate can bias the result.
+
+:::
+
+<!-- ACG Lecture 4, slides 107–120 -->
+## Single-View Shape Synthesis
+
+### What Can One Image Determine?
+
+Replace the lamp with a replica twice its size and twice as far from the camera. Multiplying $x,y,z$ by the same positive number leaves $x/z$ and $y/z$ unchanged. A single perspective image cannot resolve that scale ambiguity. It also hides the back of the object.
+
+![The small nearby cat and the large distant cat lie between the same viewing rays. They occupy the same interval on the image plane. A single view leaves absolute scale undetermined.](images/acg03-scale.webp){.notes-slide-fig width="76%" fig-align="center" loading="lazy" fig-alt="Two differently sized cats project to the same image because their distances scale with their sizes."}
+
+A **prior** captures regularities such as the typical shape of a base or the symmetry of a shade. It can supply plausible hidden geometry. Multiple objects can still match the same image.
+
+[**Model-based fitting**]{#model-based-fitting-the-first-vision-thesis} adjusts the shape and pose of a predefined model until its projection matches the image. A simple family can exclude a bent neck entirely. [**Data-driven prediction**]{#data-driven-modeling-a-modern-view} learns a mapping from examples. A hybrid approach predicts parameters and checks the fit by projecting the result back into the image.
+
+### Depth Prediction and Scale {#d-to-2.5d-depth-prediction}
+
+Predicting the first visible depth at each pixel gives **2.5D**. Which errors matter depends on the task.
 
 ::: {#def-acg-3-1 name="Squared Depth Loss"}
 
+At $n$ valid pixels write predicted depth $y_i$ and target depth $y_i^*$. For an application such as reaching the switch, actual distance matters. Squared depth error penalizes the same absolute mistake equally at any range.
+
 $$
-L(y, y^*) = \sum_i \|y_i - y_i^*\|^2.
+L_{\mathrm{depth}}=\sum_{i=1}^n (y_i-y_i^*)^2.
 $$
 
 :::
 
 ::: {#def-acg-3-2 name="Log-Space Depth Loss"}
 
-With $\alpha = \alpha(y, y^*)$,
+For positive depths define log errors $d_i=\log(y_i/y_i^*)$ with average $\bar d$. To ignore a common multiplicative scale, center the errors.
 
 $$
-L(y, y^*) = \sum_i
-\left\|\log y_i - \log y_i^* + \alpha\right\|^2,
-$$
-
-where
-
-$$
-\alpha = \frac{1}{n}
-\sum_i \left(\log y_i^* - \log y_i\right).
+L_{\mathrm{rel}}=\sum_{i=1}^n(d_i-\bar d)^2.
 $$
 
 :::
 
-#### Image-Based 3D Object Modeling
+Double every correct prediction. The metric error increases, yet the centered loss remains zero because every log error equals $\log 2$. For a robot that needs the absolute distance to the switch, a known length, calibrated baseline or metric supervision must supply the missing scale.
 
-- Object-centric, supervised 3D learning.
+::: {.callout-note title="Why Centering Removes Exactly One Scale" collapse="true"}
 
-- Input image $\to$ CNN $\to$ predicted 3D; compare with ground-truth 3D.
+Rescale the entire prediction by $s>0$. This adds $\alpha=\log s$ to all $d_i$. The best alignment minimizes
 
-#### Learning Workflow
+$$
+J(\alpha)=\sum_i(d_i+\alpha)^2.
+$$
 
-0. Decide on the model and objectives.
-1. Collect training data: lots of [image, 3D] pairs — not easy to obtain.
-2. Learn a predictor.
-3. Evaluate the predictor.
-4. Use the predictor.
+Differentiating gives $2\sum_i(d_i+\alpha)=0$, so $\alpha=-\bar d$. Plug the optimum back into $J$ to get the centered loss. Taking logs alone would still charge for the common offset.
 
-#### Learning to Predict Volumetric 3D
+:::
 
-- 2D encoder: Image $\to$ latent code.
-- 3D decoder: Latent code $\to$ $D^3$ volume.
-- Loss: Compare the predicted and ground-truth 3D volumes.
-- Training data: Renderings of CAD models on random backgrounds, helping transfer to real images.
+<!-- ACG Lecture 4, slides 121–134 -->
+## Predicting 3D Objects {#learning-workflow}
 
-#### Implicit Volumetric Representation
+### Object Supervision
 
-- Instead of explicitly predicting a 3D voxel grid, learn a continuous occupancy function.
-- Given a latent code $c$ and an arbitrary 3D query point $p = (x,y,z)$, predict the probability that the point lies inside the object.
+An image encoder summarizes appearance. A decoder must predict a complete shape, including parts hidden from the camera. Rendering CAD models supplies paired images, camera poses and exact geometry. Randomizing backgrounds discourages shortcuts. Test on previously unseen objects as well as unseen views of known ones. Clean synthetic images can still omit the clutter, reflections and noise of real scenes.
 
-#### Learning to Predict Point Clouds
+### Volumes and Implicit Fields {#learning-to-predict-volumetric-3d}
 
-Latent vector $\to$ fixed-size point cloud. Compare two point sets with the Chamfer distance.
+| Output | What the network predicts | Where detail can be lost |
+|---|---|---|
+| Dense volume | Occupancy probability for every voxel | A coarse cell can swallow a cable |
+| Octree | Empty, full or mixed for each cell | An incorrect coarse decision can prevent refinement |
+| Implicit field | Occupancy probability at a queried point | A sparse set of extraction queries can miss a thin surface |
+
+An [**occupancy network**]{#implicit-volumetric-representation} takes a shape code and a 3D query point. Training compares its output against inside and outside labels at sampled locations. A probability threshold defines the surface as a level set. Sampling more densely improves extraction resolution at the cost of more network evaluations.
+
+### Point Clouds and Chamfer Distance
+
+A predicted point cloud has no canonical row order. Comparing row $i$ in the output to row $i$ in the reference could penalize a perfect reconstruction stored in a different order.
 
 ::: {#def-acg-3-3 name="Chamfer Distance"}
 
-The **Chamfer distance** between two point sets $S_1$ and $S_2$ is
+For predicted and reference sets $S_1,S_2$, the squared Chamfer distance accumulates nearest-neighbor distances in both directions.
 
 $$
 \begin{aligned}
-d_{\mathrm{CD}}(S_1, S_2)
-&= \sum_{x \in S_1} \min_{y \in S_2} \|x-y\|_2^2 \\
-&\quad + \sum_{y \in S_2} \min_{x \in S_1} \|x-y\|_2^2.
+d_{\mathrm{CD}}(S_1,S_2)
+&=\sum_{x\in S_1}\min_{y\in S_2}\|x-y\|_2^2\\
+&\quad+\sum_{y\in S_2}\min_{x\in S_1}\|x-y\|_2^2.
 \end{aligned}
 $$
 
 :::
 
-#### Learning to Predict Parametric Point Clouds
+The first sum penalizes stray predictions. The second penalizes missing surfaces. Predict only points on the base and the first term can vanish while the missing shade makes the second large. Many points may share one nearest neighbor, so uneven density can escape the loss. When counts vary, average each directional sum separately.
 
-Latent vector + planar point $\to$ generated 3D point.
+### Parametric Patches
 
-#### Learning to Predict and Deform Meshes
+**AtlasNet** maps a shape code and a planar parameter $(u,v)$ to a 3D point on a learned [surface patch](1.qmd#def-acg-1-3). Sampling more parameter locations increases the point count without changing the network. Multiple patches can cover complicated geometry, though seams and overlaps can remain.
 
-Advantages of using meshes:
+<!-- ACG Lecture 4, slides 135–144 -->
+### Mesh Prediction and Deformation
 
-- Smoothness objectives respect connectivity: Laplacian smoothness and normal consistency.
-- Can sample a varying number of points.
+A mesh adds connectivity. Start from a template with vertices $V$ and faces $F$. Predicting edited vertices $V'$ while keeping $F$ preserves the mesh's combinatorial topology. A regular deformation of a sphere cannot open a genuine tunnel through the lamp base.
 
-<!-- ## Supplementary Notes {.supplementary-notes}
+**Data term.** Sample points on the predicted and reference surfaces by area and compare them with Chamfer distance. With fixed barycentric weights, each sample is a weighted sum of its triangle vertices. Its error can therefore propagate back to those positions. Silhouettes rendered from calibrated extra views provide another source of supervision.
 
-### Key Results -->
+**Regularization.** Two meshes can have similar surface samples while one contains spikes or folds. A Laplacian term discourages a vertex from straying far from its neighbors. A normal term discourages neighboring faces from pointing in very different directions.
 
+![The left construction compares a vertex with its neighborhood average. The right compares adjacent face orientations. Both discourage artifacts that point samples may miss.](images/acg03-regularization.webp){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="A vertex displaced from the average of its neighbors beside two adjacent faces with different normals."}
 
+::: {.callout-note title="Two Ways to Penalize Spikes and Folds" collapse="true"}
+
+For vertex $v_i$ with $d_i$ neighbors in $N(i)$, the uniform Laplacian coordinate is
+
+$$
+\delta_i=v_i-\frac1{d_i}\sum_{j\in N(i)}v_j.
+$$
+
+Penalize $\sum_i\|\delta_i\|^2$ for smoothness, or deviations from the template's Laplacian coordinates to retain detail. For adjacent unit normals $n_f,n_g$ the term $1-n_f^\top n_g$ grows as their directions diverge. Excessive smoothing shrinks curved regions or erases sharp creases.
+
+:::
+
+**Which topology should we start from?** Pixel2Mesh projects template vertices onto image feature maps, combines those features over neighboring vertices with graph convolutions and refines the positions. Subdivision adds degrees of freedom while preserving topology. Voxel GCN first predicts a volume and extracts a mesh, so the initial connectivity can vary by object.
+
+### From a Text Prompt to a Shape
+
+**Instant3D** generates several views from a description and reconstructs a 3D object from them. The learned model can invent plausible details. Geometry still imposes a test across the views. A switch visible from two cameras should project from the same physical point.
+
+*Figures adapted from Li Yi, Advanced Computer Graphics, Lecture 4 (Learning + Geometry), slides 6, 24, 77, 105, 119 and 140.*

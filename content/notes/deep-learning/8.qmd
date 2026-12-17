@@ -1,263 +1,205 @@
 ---
-title: "Sequence Models"
-description: "Modeling ordered data: tokenization with byte-pair encoding and embeddings, autoregressive models such as WaveNet and PixelCNN, recurrent networks and backpropagation through time, exploding and vanishing gradients, LSTM and GRU gating, and scaled dot-product and multi-head attention, with a cost comparison of the architectures."
+title: "Sequence Modeling I"
+description: "Turn words, sound, motion and images into sequences. Trace which inputs reach a prediction through a causal filter, recurrent state or attention head."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [8]
 
 crossref:
   chapters: true
 ---
 
-A **sequence** $x_{1:T}=(x_1,\dots,x_T)$ is an ordered list in which position matters: reordering the elements usually changes the meaning. Some data is naturally sequential (language, audio, time series, robot actions); other data can be **made** sequential by fixing an order (image patches in raster order, DNA, proteins). Treating all of them as sequences lets one family of models handle every modality. This chapter covers how sequences are fed to a network and the three classic ways to model them: recurrence, gated memory, and attention.
+<!-- Deep Learning 8, slides 7–15 -->
+## Sequence Data
 
-## Representing Sequences
+A doorbell can detect whether anyone said “welcome” in a recording. It could also generate the next few milliseconds of speech. The detector may inspect the whole recording. The generator must predict a sound before hearing it. Both tasks use the same waveform.
 
-### Tokenization
+A **sequence** is an ordered collection $x_1,\ldots,x_T$. Decide what one step represents, how the model combines steps and what to output. A binary classifier produces one score for the recording. A speech generator outputs a distribution at every step. The **objective** specifies which mistakes count. The training recipe specifies the data, optimizer and schedule used to reduce them.
 
-To process text, first choose the **units** the model reads.
+<!-- Deep Learning 8, slides 16–29 -->
+### Language, Tokenization and Embeddings
 
-- **Characters** (stored via Unicode) are easy to define but carry little meaning each: "c", "a", "t" mean nothing until combined.
-- **Words** are meaningful but ill-defined ("don't", "New York") and too numerous: a vocabulary can never contain every word.
-- **Subwords** are the practical compromise: "lower" becomes "low" + "er". Frequent words stay whole, rare words split into known pieces, and nothing is ever out of vocabulary.
-
-A subword tokenizer has two parts: a **learner** that induces a vocabulary from a training corpus, and an **encoder** that splits new text using that vocabulary. The two most common are byte-pair encoding (Sennrich et al., 2016) and unigram language-model tokenization (Kudo, 2018, in the SentencePiece library).
+Characters give a small alphabet but long sequences. Whole words shorten the sequence at the cost of a large vocabulary and an unknown-word problem. Even the boundary of a word is ambiguous in “don't” and “New York.” **Subwords** give frequent words short encodings while retaining pieces for unfamiliar ones.
 
 ::: {#def-dl-8-1 name="Byte-Pair Encoding"}
 
-**Learner.** Start with a vocabulary of single symbols (characters or bytes), with a marker $\_$ for the start of each word. Repeat $k$ times: find the most frequent pair of adjacent symbols $(A,B)$ in the corpus, add the merged symbol $AB$ to the vocabulary, and replace every adjacent $A\,B$ in the corpus by $AB$.
-
-**Encoder.** Split new text into single symbols, then apply the learned merges **in the order they were learned**. Finally replace each token by its integer ID.
+**Byte-pair encoding** (BPE) learns a vocabulary by repeatedly merging a most frequent adjacent pair of symbols into one new symbol. Store the ordered merges. To encode new text, apply this learned priority to its basic symbols, then look up token IDs.
 
 :::
 
-::: {.callout-note title="Example: Learning and Applying BPE" collapse="true"}
+In “set new new renew reset renew,” the pair *n e* occurs four times. Merge it into *ne*, then merge *ne w* into *new*. One symbol now serves both *new* and the last part of *renew*. A **unigram tokenizer** instead assigns probabilities to candidate pieces and scores segmentations by the product of their piece probabilities.
 
-Corpus: `set new new renew reset renew`, i.e. the words $\_set$, $\_new$, $\_new$, $\_renew$, $\_reset$, $\_renew$.
+For a vocabulary of $V$ tokens, learn an **embedding matrix** $E\in\mathbb R^{V\times d}$. The vector for token ID $x_t$ is row $E[x_t,:]$. This equals multiplication by a one-hot row. The ID is an address. Similarity arises from the learned vectors.
 
-| step | merge | count | where |
-|:-:|:--|:-:|:--|
-| 1 | n e → ne | 4 | new ×2, renew ×2 (tied with e w) |
-| 2 | ne w → new | 4 | same words |
-| 3 | \_ r → \_r | 3 | renew ×2, reset |
-| 4 | \_r e → \_re | 3 | same words |
+<!-- Deep Learning 8, slides 30–34 -->
+### Audio, Actions and Image Patches
 
-After four merges the learner has discovered the prefix **re-**. Continuing adds \_new, \_renew, se, set, \_set.
+- **Audio.** A step can be a waveform sample or a window. A short-time Fourier transform gives frequency content within each window. Pooling spectral energy into Mel bands and taking logs gives log-Mel features.
+- **Motion.** A joint configuration $q_t$ records the robot's pose. A command $a_t$ changes the state. The same motion can be encoded by absolute positions or increments, which require an initial position for reconstruction.
+- **Images.** Divide an $H\times W$ image into nonoverlapping $P\times P$ patches. If $P$ divides both dimensions, flattening and projecting each patch gives $HW/P^2$ vectors. The reading order is a modeling choice.
 
-To encode `renew set`: start from $\_\,r\,e\,n\,e\,w\;\_\,s\,e\,t$, apply the merges in order to get $\_re\;new\;\_\,s\,e\,t$, and so on until $[\_renew,\ \_set]$; then look up their IDs, e.g. $[12,15]$.
-
-:::
-
-### Embeddings and Other Modalities
-
-- **Embeddings.** Each token ID indexes a row of a learned **embedding matrix** $E\in\mathbb R^{|V|\times d}$. A sequence of $T$ tokens becomes a matrix $X\in\mathbb R^{T\times d}$, one row per position: the standard input to RNNs and transformers. Word2Vec showed that such vectors acquire semantic structure, with similar words nearby; modern models learn $E$ end-to-end with the rest of the network.
-- **Audio** is a sequence of amplitudes in time, usually converted to the frequency domain with a short-time Fourier transform: a **spectrogram** (often on a log-Mel scale) or compact MFCC features per frame.
-- **Actions.** A robot's state at time $t$ is a joint-position vector $q_t\in\mathbb R^d$, a motion is $q_{1:T}$, and an action $a_t$ is a target position or a delta $q_{t+1}-q_t$.
-- **Images** $I\in\mathbb R^{H\times W\times C}$ are cut into $N$ patches $x_1,\dots,x_N$ in a fixed but artificial order (raster scan). Each token stays aligned with a grid position, and the generated tokens are reshaped back into an image.
-
-## Autoregressive Models
+<!-- Deep Learning 8, slides 35–45 -->
+## Autoregression and Causal Convolutions
 
 ::: {#def-dl-8-2 name="Autoregressive Model"}
 
-An **autoregressive model** factorizes a joint distribution by the chain rule of probability, in a fixed order:
+An **autoregressive model** factors a sequence probability into predictions from earlier elements,
 
 $$
-p(x_1,\dots,x_L)=\prod_{i=1}^Lp\bigl(x_i\mid x_1,\dots,x_{i-1}\bigr),
+p(x_{1:T})=\prod_{t=1}^T p(x_t\mid x_{<t}).
 $$
 
-with each conditional given by a network that sees only the previous elements. For example, a Gaussian autoregressive model uses $p(x_i\mid x_{<i})=\mathcal N\bigl(\mu_\theta(x_{<i}),\sigma_\theta^2(x_{<i})\bigr)$.
+The first prediction has an empty prefix or a fixed start marker. Each factor may be a categorical law or a continuous conditional density.
 
 :::
 
-- The likelihood is **exact and tractable** for any length $L$, and training is plain maximum likelihood: predict each element from its prefix. A Gaussian autoregressive model is exactly an autoregressive flow ([Def. 6.3](6.qmd#def-dl-6-3)).
-- **Generation is sequential**: sample $x_1$, then $x_2$ given $x_1$, and so on, $O(L)$ network calls. The question is how to design networks that respect the ordering.
+Taking the negative logarithm gives a sum of next-step losses. In **teacher forcing**, the recorded prefix is available at every training position. A parallel network can score all positions together if it blocks access to the answers. During ordinary sampling, each new token becomes part of the next prefix.
 
-### Causal Convolutions
+### WaveNet
 
-**WaveNet** (DeepMind, 2016), for speech synthesis, computes $p(x_i\mid x_{<i})$ with **causal** temporal convolutions, which only look at past samples.
+A causal filter at time $t$ can read the sample at $t$ if it predicts $x_{t+1}$. Predicting $x_t$ from raw inputs requires shifting them first. **WaveNet** expands context with dilated convolutions. A width-two filter of dilation $d$ reads positions $t$ and $t-d$. Stacking dilations $1,2,4$ covers all eight positions from $t-7$ to $t$. In general, $L$ such layers reach $1+\sum_{j=0}^{L-1}2^j=2^L$ steps.
 
-- With kernel size $k$, each layer extends the receptive field by $k-1$, so covering $L$ past samples needs about $L/k$ layers. **Dilated** convolutions double the gap between taps at each layer, so the receptive field grows **exponentially** and $\log_2L$ layers suffice.
-- Evaluating the likelihood is **fully parallel** (one convolutional pass over the known sequence); sampling is sequential.
-- Other ingredients: outputs quantized to 256 levels with a softmax, residual connections, and conditioning $p(x\mid h)$ on text or speaker. It was the first deep generative model of raw audio waveforms.
+::: {.callout-note title="When Can WaveNet Generate in Parallel?" collapse="true"}
 
-**PixelCNN** (DeepMind, 2016) does the same for images in raster order. A **masked convolution** zeroes the kernel weights at and after the current pixel, so each output depends only on pixels above it and to its left. The likelihood of a whole image is again one parallel pass.
-
-::: {.callout-note title="Example: The Blind Spot of PixelCNN" collapse="true"}
-
-A $3\times3$ masked kernel sees the row above (left, center, right) and the pixel to the left. Stack such layers: going up one row moves the visible region one column right, but going left along the current row never reaches upward again. The receptive field grows as a **sawtooth**, and a wedge of pixels above and to the right of the current pixel is never seen, though it is all valid context. This is the **blind spot**.
-
-**Fix (Gated PixelCNN, 2016).** Use two stacks per layer $\ell$:
-
-- a **vertical stack** $v^\ell$ with a mask that sees only rows strictly above, so its receptive field is a growing rectangle above the pixel;
-- a **horizontal stack** $h^\ell$ with a mask that sees only pixels to the left in the current row, which also receives the vertical stack:
+Use independent standard normal inputs $z_i$ and produce samples $x_i$ by a shift $\mu_i$ and positive scale $e^{\alpha_i}$,
 
 $$
-v^\ell=\phi\bigl(\mathrm{conv}(m_v\odot w_v,\;v^{\ell-1})\bigr),
-\qquad
-h^\ell=\phi\bigl(\mathrm{conv}(m_h\odot w_h,\;h^{\ell-1})+\mathrm{conv}(w_{vh},\;v^\ell)\bigr).
+x_i=\mu_i+e^{\alpha_i}z_i.
 $$
 
-The output uses $h^L$. Information flows only from the vertical stack into the horizontal one, never back, so causality is preserved and the blind spot disappears. Gated PixelCNN also replaces ReLU by an LSTM-style **gated activation** $\tanh(W_f*x)\odot\sigma(W_g*x)$.
+If a causal network predicts the two parameters from $x_{<i}$, density evaluation can use all observed prefixes at once. Generation waits for earlier outputs. **Parallel WaveNet** predicts the parameters from $z_{<i}$, making all prefixes available before generation. Inversion now recovers the $z_i$ in order.
+
+In both cases the Jacobian from $z$ to $x$ is triangular. Its diagonal entries are $e^{\alpha_i}$ because neither shift nor scale reads the current $z_i$. This connects autoregression to the [change of variables in a flow](6.qmd).
 
 :::
 
-## Recurrent Neural Networks
+### PixelCNN
 
-A convolution has a fixed receptive field. To handle arbitrarily long sequences with a fixed-size model, **compress any prefix into a fixed-dimensional state**.
+Read pixels row by row, and colors in red, green, blue order. A pixel may depend on every earlier row and the current row to its left. Green may also read red at the same location. A **masked convolution** fixes forbidden weights at zero.
+
+![Green entries in the spatial mask admit earlier pixels. The matrices on the right restrict which colors can reach a given prediction.](images/dl08-pixel-mask.webp){.notes-slide-fig width="72%" fig-align="center" loading="lazy" fig-alt="A five-by-five kernel has ones above and left of its center. Channel connections pass earlier colors into later ones."}
+
+The first mask excludes the target color itself. Later layers may read its hidden feature if that feature already depends only on the prefix. Even a legal mask may leave **blind spots**. With a $3\times3$ mask, a backward step to the right must also go up. A pixel only one row up but two columns right is unreachable. A vertical stream can aggregate earlier rows and supply them to a horizontal stream.
+
+<!-- Deep Learning 8, slides 46–67 -->
+## State-Space Models and Recurrent Networks
+
+To detect a keyword in a stream of unknown length, carry a fixed-size summary. A **state-space model** updates a state $h_t$ from the previous state and current input vector $X_t$, then reads an output from the new state.
 
 ::: {#def-dl-8-3 name="Recurrent Neural Network"}
 
-A **recurrent neural network** (RNN) keeps a hidden state $h_t$ and applies the same weights at every step:
-
-$$
-h_t=f_1\bigl(W_{xh}x_t+W_{hh}h_{t-1}+b_h\bigr),
-\qquad
-y_t=f_2\bigl(W_{hy}h_t+b_y\bigr),
-$$
-
-with initial state $h_{0}$ (usually zero), a $\tanh$ or similar activation $f_1$, and an output activation $f_2$ (e.g. softmax). $W_{hh}$ are the **recurrent weights**.
-
-:::
-
-- $h_t$ is a running summary ("memory") of $x_1,\dots,x_t$; each output $y_t$ depends on all inputs up to $t$, and each input affects all later states and outputs. Unrolled in time, an RNN is a very deep MLP whose layers share weights.
-- **Multi-layer RNNs** stack recurrences: layer $k$ takes $h_t^{(k-1)}$ as its input. **Bidirectional RNNs** run one RNN forward and one backward and combine them, $y_t=f_2\bigl(h_t^{\text f},h_t^{\text b}\bigr)$, when the output may depend on the whole input.
-- **Uses.** Sequence classification (does this audio contain "welcome"?): pool the outputs, $Y=\max_tY_t$, or use the last state. Language modeling: predict $x_{t+1}$ from $h_t$ with a cross-entropy loss.
-- **Backpropagation through time** (BPTT): unroll the network over the sequence and run ordinary backpropagation ([Ch. 1](1.qmd)), summing the gradients of the shared weights over all time steps.
-
-::: {#prp-dl-8-1 name="Exploding and Vanishing Gradients"}
-
-For a linear RNN $h_t=W_hh_{t-1}+W_xx_t$, unrolling gives
-
-$$
-h_k=W_h^{k}h_0+\sum_{i=1}^kW_h^{k-i}W_xx_i,
-$$
-
-so the influence of input $i$ scales like $W_h^{k-i}$. With an activation, $h_t=f(z_t)$, $z_t=W_hh_{t-1}+W_xx_t+b$, the gradient through $k$ steps is
-
-$$
-\frac{\partial h_k}{\partial h_0}=\prod_{t=1}^k\mathrm{diag}\bigl(f'(z_t)\bigr)W_h.
-$$
-
-If the largest eigenvalue magnitude $\lambda_{\max}$ of $W_h$ exceeds $1$, signals and gradients can **explode** exponentially; if it is below $1$ (and $|f'|\le1$, as for $\tanh$ and sigmoid), they **vanish** exponentially, and the network cannot learn long-range dependencies.
-
-:::
-
-- **Explosion is easy to fix:** gradient clipping ([Ch. 3](3.qmd)), initializing $W_h$ to the identity so that $\lambda_{\max}=1$, and **truncated BPTT**, which backpropagates only through the last few steps.
-- **Vanishing is the real problem.** $\tanh$ is preferred over sigmoid but still saturates, and the hidden state is overwritten at every step, so a plain RNN effectively remembers only a handful of steps (about 7 in practice).
-
-## Gated Memory
-
-::: {#def-dl-8-4 name="Long Short-Term Memory"}
-
-An **LSTM** (Hochreiter and Schmidhuber, 1997) keeps a separate **cell** $c_t$ for long-term memory, updated only through **gates**, sigmoid layers whose entries in $(0,1)$ say how much of each coordinate to let through:
+A recurrent neural network (RNN) reuses a transition at each time. Index the inputs from $t=0$, with initial state $h_{-1}$. Combine the previous hidden state $h_{t-1}$ and input $X_t$ using shared matrices and bias,
 
 $$
 \begin{aligned}
-f_t&=\sigma\bigl(W_{xf}x_t+W_{hf}h_{t-1}+b_f\bigr)&&\text{forget gate}\\
-i_t&=\sigma\bigl(W_{xi}x_t+W_{hi}h_{t-1}+b_i\bigr)&&\text{input gate}\\
-\tilde c_t&=\tanh\bigl(W_{xc}x_t+W_{hc}h_{t-1}+b_c\bigr)&&\text{candidate memory}\\
-o_t&=\sigma\bigl(W_{xo}x_t+W_{ho}h_{t-1}+b_o\bigr)&&\text{output gate}\\
-c_t&=f_t\odot c_{t-1}+i_t\odot\tilde c_t\\
+z_t&=W_h h_{t-1}+W_x X_t+b,\\
+h_t&=f(z_t).
+\end{aligned}
+$$
+
+The readout $Y_t=g(h_t)$ maps the hidden state to output scores. Here $W_x$ projects the input and $W_h$ carries information between steps.
+
+:::
+
+![Follow the green state horizontally. The drawing starts at index zero. Each column is a new use of the same transition.](images/dl08-unrolled.webp){.notes-slide-fig width="88%" fig-align="center" loading="lazy" fig-alt="Unrolled RNN with an input below and an output above each hidden state. Horizontal arrows carry the state forward."}
+
+Stacking RNNs passes each layer's states to the next. A **bidirectional RNN** combines forward and backward states at each step. It can label a word using later speech, which requires access to those later frames.
+
+### Backpropagation Through Time
+
+For the linear recurrence $f(z)=z$ with $b=0$, repeated substitution gives
+$$
+h_k=W_h^{k+1}h_{-1}+\sum_{i=0}^{k}W_h^{k-i} W_x X_i .
+$$
+The contribution of $X_0$ passes through $k$ copies of $W_h$. The same repeated multiplication affects gradients.
+
+::: {#prp-dl-8-1 name="Exploding and Vanishing Gradients"}
+
+For $s<t$ and elementwise $f$, define a one-step state Jacobian $J_t=\partial h_t/\partial h_{t-1}$. Then
+
+$$
+\begin{aligned}
+J_t&=\mathrm{diag}(f'(z_t))W_h,\\
+\frac{\partial h_t}{\partial h_s}
+&=J_t J_{t-1}\cdots J_{s+1}.
+\end{aligned}
+$$
+
+Persistent contraction causes vanishing gradients. Repeated amplification in aligned directions can produce exploding gradients.
+
+:::
+
+**Backpropagation through time** (BPTT) unrolls the recurrence and adds gradient contributions from every use of a shared weight. If $\|J_t\|\le \rho<1$ at every step, the state derivative above has norm at most $\rho^{t-s}$. Clipping caps large gradients. Truncated BPTT detaches earlier states to save memory, cutting the learning signal across the boundary even when their values persist.
+
+<!-- Deep Learning 8, slides 68–82 -->
+## Gated Memory
+
+If “welcome” occurs near the beginning, later speech should leave the detection intact. A gated cell can preserve a value through many updates while hiding it from the current output.
+
+::: {#def-dl-8-4 name="Long Short-Term Memory"}
+
+A long short-term memory network (LSTM) keeps a cell $c_t$ and exposed state $h_t$. A forget gate $f_t$ controls retention, an input gate $i_t$ controls writing a candidate $\tilde c_t$, and an output gate $o_t$ controls reading. Products are elementwise.
+
+$$
+\begin{aligned}
+c_t&=f_t\odot c_{t-1}+i_t\odot\tilde c_t,\\
 h_t&=o_t\odot\tanh(c_t).
 \end{aligned}
 $$
 
 :::
 
-- $f_t\odot c_{t-1}$ drops useless old memory ($f_t^{(j)}\to0$ forgets coordinate $j$, $\to1$ keeps it); $i_t\odot\tilde c_t$ writes selected new information from $x_t$; $o_t$ chooses which parts of the memory to report in the next hidden state.
-- **Uninterrupted gradient flow.** Along the cell path, $\partial c_t/\partial c_{t-1}=\mathrm{diag}(f_t)$: an elementwise product, with no repeated multiplication by a weight matrix. When the forget gate stays near $1$, gradients pass through many steps nearly unchanged, much like a residual connection ([Ch. 3](3.qmd)) in time. In practice memory extends from about 7 steps to about 100.
-- This is not a guarantee against vanishing or exploding, just an architecture that makes long-term dependencies much easier to learn. LSTMs dominated sequence modeling from about 2013 to 2016. Remember gradient clipping.
+Each gate applies a separate affine map to $[h_{t-1},X_t]$ followed by a sigmoid. The candidate uses $\tanh$ in place of the sigmoid. When $f_t$ is near one and $i_t$ near zero, the cell copies its memory. Along this direct path the derivative is a product of forget gates. Gradients also travel through the gates themselves.
 
-**Variants.**
+![Follow the upper path through the middle cell. The first multiplication retains memory and the addition writes a correction. The lower output can hide stored information.](images/dl08-cell.webp){.notes-slide-fig width="80%" fig-align="center" loading="lazy" fig-alt="Three LSTM cells connected in time. The expanded middle cell shows three sigmoid gates and a candidate computed with tanh."}
 
-- **Peephole connections** let the gates also read the cell $c_{t-1}$.
-- **Coupled gates** set $i_t=1-f_t$: whatever is forgotten is replaced, so only two gates are needed.
-- The **gated recurrent unit** (GRU, Cho et al., 2014) merges cell and hidden state into one, with an update gate $z_t$ and a reset gate $r_t$:
-  $$
-  \tilde h_t=\tanh\bigl(W_xx_t+W_h(r_t\odot h_{t-1})\bigr),
-  \qquad
-  h_t=(1-z_t)\odot h_{t-1}+z_t\odot\tilde h_t.
-  $$
-  It has fewer parameters and often performs comparably.
+**Peephole** connections expose cell values to gates. Coupling $i_t=1-f_t$ turns each update into interpolation. A **GRU** combines memory and exposed state, with a reset gate controlling candidate construction and an update gate controlling retention.
 
-In applications LSTMs are stacked into several layers with skip connections, often bidirectional, with outputs max-pooled over time or read from the final states. As language models, they generate text one token at a time.
+For keyword detection, classify the final state or pool frame scores. For frame labeling, classify each state. For text generation, use the state to predict a distribution over the next token, then feed the sampled token back.
 
+<!-- Deep Learning 8, slides 83–91 -->
 ## Attention
 
-An RNN squeezes the entire past through one fixed-size state, so distant information fades. **Attention** lets each position look up any other position directly and combine whatever is relevant.
+Suppose the last word refers to a name near the start of a passage. **Attention** lets that word ask for a matching earlier representation directly.
 
 ::: {#def-dl-8-5 name="Scaled Dot-Product Attention"}
 
-Given a query $q\in\mathbb R^{d_k}$, keys $k_1,\dots,k_n\in\mathbb R^{d_k}$, and values $v_1,\dots,v_n\in\mathbb R^{d_v}$, attention returns a weighted average of the values, weighted by query–key similarity:
+A **query** describes what a position needs. Each candidate provides a **key** for matching and a **value** to return. Stack these as rows of $Q,K,V$ with query and key width $d_k$. For an additive mask $M$,
 
 $$
-\mathrm{Attention}(q,K,V)=\sum_{j=1}^n\alpha_jv_j,
-\qquad
-\alpha_j=\frac{\exp\bigl(q^\top k_j/\sqrt{d_k}\bigr)}{\sum_{\ell=1}^n\exp\bigl(q^\top k_\ell/\sqrt{d_k}\bigr)}.
+\begin{aligned}
+A&=\mathrm{softmax}\left(
+\frac{QK^\top}{\sqrt{d_k}}+M\right),\\
+Y&=AV .
+\end{aligned}
 $$
 
-For all queries at once, with $Q\in\mathbb R^{m\times d_k}$, $K\in\mathbb R^{n\times d_k}$, $V\in\mathbb R^{n\times d_v}$,
-
-$$
-\mathrm{Attention}(Q,K,V)=\mathrm{softmax}\Bigl(\frac{QK^\top}{\sqrt{d_k}}+M\Bigr)V,
-$$
-
-where the mask $M$ has entries $0$ (allowed) or $-\infty$ (blocked), e.g. a **causal mask** that blocks $j>i$, or a padding mask.
+Each row of softmax normalizes over candidate keys. Set permitted entries of $M$ to zero and forbidden ones to $-\infty$.
 
 :::
 
-In **self-attention**, all three come from the same sequence: $Q=XW_Q$, $K=XW_K$, $V=XW_V$.
+For next-token prediction at row $t$, allow only columns $j\le t$. For full-sentence classification, every non-padding word can participate. This single mask change alters which evidence reaches the answer.
 
-::: {#prp-dl-8-2 name="Why Divide by the Square Root of the Key Dimension"}
+::: {#prp-dl-8-2 name="Scaling the Attention Logits"}
 
-If the entries of $q$ and $k$ are independent with mean $0$ and variance $1$, then $q^\top k=\sum_{i=1}^{d_k}q_ik_i$ has mean $0$ and variance $d_k$. Dividing by $\sqrt{d_k}$ restores unit variance.
+For independent, centered, unit-variance query and key coordinates, the $d_k$ products in a dot product have variance one and are uncorrelated. Their sum has variance $d_k$. Division by $\sqrt{d_k}$ returns the variance to one and helps avoid prematurely saturated softmax weights.
 
 :::
-
-- Without the scaling, logits grow like $\sqrt{d_k}$, the softmax saturates to nearly one-hot, and its gradients vanish, the same saturation problem as with sigmoids ([Ch. 1](1.qmd)).
 
 ::: {#def-dl-8-6 name="Multi-Head Attention"}
 
-Run $h$ attention **heads** in parallel, each with its own projections, and combine them:
+**Multi-head attention** gives each head $j$ its own query, key and value projections. If $H_j$ denotes its attention output, the layer returns
 
 $$
-\mathrm{head}_r=\mathrm{softmax}\Bigl(\frac{Q_rK_r^\top}{\sqrt{d_k}}+M\Bigr)V_r,\quad
-Q_r=XW_Q^{(r)},\ K_r=XW_K^{(r)},\ V_r=XW_V^{(r)},
+Y=[H_1,\ldots,H_h]W_O .
 $$
-
-$$
-\mathrm{MultiHead}(X)=\mathrm{Concat}(\mathrm{head}_1,\dots,\mathrm{head}_h)\,W_O,
-\qquad W_O\in\mathbb R^{hd_v\times d_{\text{model}}},
-$$
-
-usually with $d_k=d_v=d_{\text{model}}/h$, so the total cost matches a single full-width head.
 
 :::
 
-- Different heads can attend to different things (a previous word, the subject of the sentence, a matching bracket) at the same time.
-- **Three ways to carry information.** An RNN repeatedly compresses past and present into one hidden state; an LSTM keeps a dedicated memory and learns what to keep, update, or forget; attention looks up any position **directly**, so the path between two tokens has length $1$ regardless of their distance. [Ch. 9](9.qmd) builds the transformer from this operation.
+![Follow one head upward through its projections. Concatenation preserves each head's result until the final learned mixing layer.](images/dl08-heads.webp){.notes-slide-fig width="38%" fig-align="center" loading="lazy" fig-alt="Parallel scaled dot-product attention heads with linear projections, concatenation and a final output projection."}
 
-::: {.callout-tip title="Cost of Sequence Models (Length T, Width d)"}
+In **self-attention**, all three inputs come from the same sequence. In **cross-attention**, queries come from one sequence and keys and values from another. A decoder can thus consult its own prefix and the source sentence separately.
 
-| model | cost per layer | parallel over time | memory | in practice |
-|:--|:--|:--|:--|:--|
-| RNN | $O(Td^2)$ | poor | low–moderate | cheap per step, slow on long sequences |
-| LSTM | $O(Td^2)$, larger constant | poor | higher than RNN | slower than RNN: gates add matrix products |
-| Transformer | $O(T^2d)$ attention + $O(Td^2)$ MLP | excellent | $O(T^2)$ attention matrix | very fast on GPUs at moderate $T$; long $T$ is expensive |
-| CNN (kernel $k$) | $O(Tkd^2)$ | excellent | low–moderate | efficient for local patterns |
-
-Attention dominates once $T$ exceeds roughly $d$. Two responses: **FlashAttention** keeps the same model but executes it better, computing attention in tiles that stay in fast on-chip memory without ever storing the $T\times T$ matrix; **Mamba** changes the model, a selective state-space recurrence that is linear in $T$ yet trains in parallel.
-
-:::
-
-## Supplementary Notes {.supplementary-notes}
-
-### Key Results
-
-- @def-dl-8-1: BPE merges the most frequent adjacent pair, $k$ times; encoding replays the merges in order.
-- @def-dl-8-2: $p(x)=\prod_ip(x_i\mid x_{<i})$; parallel likelihood, sequential sampling.
-- @def-dl-8-3: $h_t=f(W_{xh}x_t+W_{hh}h_{t-1}+b)$, trained by BPTT.
-- @prp-dl-8-1: $\partial h_k/\partial h_0=\prod_t\mathrm{diag}(f'(z_t))W_h$ explodes or vanishes with $\lambda_{\max}(W_h)$.
-- @def-dl-8-4: $c_t=f_t\odot c_{t-1}+i_t\odot\tilde c_t$, $h_t=o_t\odot\tanh c_t$.
-- @def-dl-8-5: $\mathrm{softmax}(QK^\top/\sqrt{d_k}+M)V$; @prp-dl-8-2: the scale keeps logits at unit variance.
-- @def-dl-8-6: multi-head attention, $d_k=d_{\text{model}}/h$.
+*Figures from Xueyan Zou, Deep Learning, Lecture 8, PDF pages 42, 50, 69 and 88.*

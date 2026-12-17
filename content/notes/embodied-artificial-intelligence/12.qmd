@@ -1,0 +1,302 @@
+---
+title: "Exploration and Generalization"
+description: "Choose an exploration signal, explain the noisy-TV failure and design a test that separates recall from transfer."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [12]
+
+crossref:
+  chapters: true
+---
+
+<!-- File 12, pp. 3–10 -->
+## Exploration and Exploitation
+
+A robot earns a point for delivering a mug. It has found one mug in a distant cupboard. A nearby drawer might contain another. Should the robot take the long familiar route or learn what is in the drawer?
+
+**Exploitation** uses the best option under current estimates. **Exploration** collects evidence that may improve future decisions. Trying the drawer is easier to justify early in a long training run than on a final timed delivery.
+
+::: {#def-eai-12-1 name="Intrinsic Reward"}
+
+An **extrinsic reward** $r_t^{\mathrm{task}}$ evaluates progress on the task. An **intrinsic reward** $b_t$ is computed by the agent to shape its own experience. A typical training signal is
+
+$$
+r_t^{\mathrm{train}}=r_t^{\mathrm{task}}+\beta b_t,
+\qquad \beta\ge0 .
+$$
+
+:::
+
+Three approaches differ in the signal they use. **Optimism** raises the estimated value of poorly explored actions. **Curiosity** rewards unfamiliar observations or surprising transitions. **Value uncertainty** can motivate an entire exploratory route. In every case, evaluate delivery success using the original task reward.
+
+<!-- File 12, pp. 11–15 -->
+## Count-Based Exploration
+
+### Counts and Optimism
+
+In a small state space let $N_t(s)$ count earlier visits to $s$. A bonus $1/\sqrt{N_t(s)+1}$ shrinks with familiarity. For a one-step decision, count trials of each action instead. After trying every action, an upper confidence bound (UCB) policy maximizes
+
+$$
+\hat Q_t(a)+c\sqrt{\frac{2\log t}{N_t(a)}} ,
+$$
+
+where $\hat Q_t(a)$ is the sample mean reward, $t$ the round and $c>0$ controls optimism. A seldom tried action can beat one with a larger estimated mean.
+
+**MBIE-EB** plans in an estimated Markov decision process with an inverse-square-root bonus on state–action counts. Planning propagates the value of an untried cupboard back to the decision to enter its corridor.
+
+### Density Models and Pseudo-Counts
+
+If every camera image differs by a pixel, a table of exact observations rarely records a second visit. A density model shares information across similar images. Ask how strongly its belief about an image changes after seeing that image once more.
+
+::: {#def-eai-12-2 name="Density-Model Pseudo-Count"}
+
+For an observation $s_i$, let $p_\theta(s_i)$ be its probability before learning from it and $p_{\theta'}(s_i)$ its probability afterward. The **pseudo-count** $\hat N(s_i)$ and effective total $\hat n$ mimic adding one ordinary visit,
+
+$$
+p_\theta(s_i)=\frac{\hat N(s_i)}{\hat n},\qquad
+p_{\theta'}(s_i)=\frac{\hat N(s_i)+1}{\hat n+1}.
+$$
+
+:::
+
+::: {#prp-eai-12-1 name="Pseudo-Count from a Probability Update"}
+
+When $0<p_\theta(s_i)<p_{\theta'}(s_i)<1$, the implied count is
+
+$$
+\hat N(s_i)=\frac{p_\theta(s_i)\,[1-p_{\theta'}(s_i)]}
+{p_{\theta'}(s_i)-p_\theta(s_i)}.
+$$
+
+:::
+
+::: {.callout-note title="Recover the Count and Check Its Domain" collapse="true"}
+
+Substitute $\hat N(s_i)=p_\theta(s_i)\hat n$ in the second equation. Rearranging gives
+$$
+[p_{\theta'}(s_i)-p_\theta(s_i)]\hat n=1-p_{\theta'}(s_i).
+$$
+Solve for $\hat n$ and multiply by $p_\theta(s_i)$.
+
+At fixed $p_\theta(s_i)$ a larger probability increase yields a smaller effective count. Counts can be fractional because evidence generalizes across observations. If probability decreases after the update, the expression becomes negative and no longer behaves like a count.
+
+:::
+
+### Deep Hashing
+
+An alternative is to encode observation $o$ into a discrete key $h(o)$ and count visits to that key. A coarse hash merges open and closed drawers. A fine hash counts their shadows separately. The right test is whether two observations assigned the same key require the same exploratory decision.
+
+<!-- File 12, pp. 16–26 -->
+## Curiosity and Prediction Error {#curiosity-and-prediction}
+
+### Forward Prediction and Inverse Dynamics
+
+A [world model](8.qmd#def-eai-8-1) predicts what follows an action. Encode observation $o_t$ as $z_t=\phi(o_t)$. After applying $a_t$ and observing $z_{t+1}$, a forward predictor $F$ can supply a curiosity bonus before updating its weights,
+
+$$
+b_t=\|F(z_t,a_t)-z_{t+1}\|^2.
+$$
+
+A surprise might reveal that the cupboard slides instead of swinging. A constant encoder would make prediction trivial, so an **inverse dynamics** head also tries to infer $a_t$ from $(z_t,z_{t+1})$. This encourages features that reveal consequences of the robot's own actions. It may suppress irrelevant visual changes, but the objective alone cannot guarantee that.
+
+### The Noisy TV Problem
+
+A screen showing independent random pixels remains surprising forever. A newly discovered drawer becomes predictable once the agent understands it. A bonus based on raw prediction error can therefore keep the agent watching the screen.
+
+::: {#prp-eai-12-2 name="Irreducible Prediction Error"}
+
+For one feature of the forward model, take $X=(z_t,a_t)$ and let $Y$ be the corresponding coordinate of $z_{t+1}$. More generally, for available information $X$ and scalar target $Y$ with finite second moment, define $\mu=\mathbb E[Y\mid X]$ and $\sigma^2=\mathrm{Var}(Y\mid X)$. Every predictor $g$ satisfies
+
+$$
+\begin{aligned}
+&\mathbb E[(Y-g(X))^2\mid X]\\
+&\qquad=\sigma^2+(\mu-g(X))^2 .
+\end{aligned}
+$$
+
+:::
+
+To see why, write the error as $(Y-\mu)+(\mu-g(X))$. Given $X$, the second term is fixed and the first has mean zero. The expected cross term vanishes.
+
+The robot can eliminate the second squared term by learning the conditional mean. An independently flickering pixel keeps the first term large even then. This is the difference between [randomness and uncertainty about a model](8.qmd#def-eai-8-3).
+
+**Learning progress** measures the reduction in error on comparable examples. **Information gain** measures how much the transition changes the agent's beliefs about its model. Once the robot understands the static is random, another frame need teach it very little.
+
+### Random Network Distillation {#random-network-distillation}
+
+Random network distillation (RND) uses a frozen random network $f$ and a trainable predictor $g_\theta$. Both receive the newly observed image. Reward disagreement,
+
+$$
+b_t=\|g_\theta(o_{t+1})-f(o_{t+1})\|^2.
+$$
+
+Train only $g_\theta$ on this error. Each exact input has a fixed target. The robot no longer has to forecast a random future pixel. A stream of entirely new images can nevertheless keep prediction error high.
+
+![Check which information the predictor receives. On the left the new observation must be anticipated. On the right the RND predictor and target both receive it.](images/12-rnd-targets.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="Next-state prediction uses the previous observation and action, while RND sends the same next observation to the predictor and frozen target."}
+
+### Never Give Up
+
+A cupboard seen on many previous days may still need checking today. **Never Give Up** (NGU) combines two time scales.
+
+1. Learn an embedding using inverse dynamics. Retrieve nearest neighbors in the current episode's memory. Many close matches reduce the episodic novelty score.
+2. Add the current embedding to memory. Multiply the episodic score by a bounded factor derived from normalized RND error.
+3. Clear the episode memory at reset. Keep the RND predictor so familiarity across episodes survives.
+
+![The lower path asks whether the robot has already visited this state today. The upper branch adjusts the answer using experience from earlier searches.](images/12-episodic-memory.webp){.notes-slide-fig width="94%" fig-align="center" loading="lazy" fig-alt="An inverse model trains features for nearest-neighbor search. Its episodic score is multiplied by a lifelong novelty factor from RND."}
+
+<!-- File 12, pp. 27–30 -->
+## Exploration with Uncertain Action Values
+
+### Posterior Sampling
+
+At a corridor junction a new room might be several consecutive turns away. Independent random actions can interrupt progress. An action value $Q(s,a)$ estimates return from taking $a$ in $s$ and following a continuation policy. **Posterior sampling** chooses a plausible value function given the data and acts greedily under that hypothesis for an episode.
+
+::: {.callout-note title="Extension — Same Turn Frequencies, Different Destinations" collapse="true"}
+
+Consider $H$ junctions where only all-left and all-right routes reach unexplored rooms. Independent fair turns give $2^H$ routes. The success probability is $2/2^H$.
+
+Instead flip one fair coin at the start to select “always left” or “always right.” Each junction still sees a 50% marginal chance of either decision, but every episode reaches a new room. Dependence between decisions changed the outcome.
+
+:::
+
+### Ensembles and Bootstrapped DQN
+
+**Bootstrapped DQN** approximates a collection of plausible value functions using several output heads. Pick one head for a rollout and let it guide successive decisions. Different training subsets encourage disagreement. Shared features or systematic errors can make all heads confidently wrong.
+
+::: {.callout-note title="Extension — How a Head Learns" collapse="true"}
+
+Assign each replay transition a random mask selecting which heads train on it. Head $j$ has a slowly updated target network $Q_j^-$. Let $d=1$ at termination and zero otherwise, $\gamma$ the discount and $s'$ the successor. Fit $Q_j(s,a)$ to
+
+$$
+y_j=r+\gamma(1-d)\max_{a'} Q_j^-(s',a').
+$$
+
+The head that generated an action need not be one of the heads trained on the resulting transition.
+
+:::
+
+<!-- File 12, pp. 31–40 -->
+## Other Intrinsic Objectives
+
+A robot with no delivery instructions can still practice controlling doors, acquiring distinct skills or interacting with a partner. **Mutual information** $I(X;Y)$ measures how much observing one variable reduces uncertainty about the other. Which variables should the agent connect?
+
+### Empowerment
+
+**Empowerment** asks how many future states the robot can reliably select. Starting in $s$, let $U$ be an action sequence of length $H$. Choose a distribution over sequences to maximize
+
+$$
+I(U;S_{t+H}\mid S_t=s).
+$$
+
+If the robot can reliably select any of exactly $m$ possible outcomes, choosing them uniformly achieves $\log m$. Independent television noise reveals nothing about the chosen action. An easy sliding door, however, can offer many controllable positions without advancing a later delivery task.
+
+### Skill Diversity and DIAYN
+
+**Diversity Is All You Need** (DIAYN) draws a skill label $Z$ and rewards states $S$ from which the skill can be recognized. One skill might open doors and another slide drawers. A limitation is that easily distinguished short behaviors may displace difficult long ones.
+
+::: {.callout-note title="Extension — Why Action Entropy Remains" collapse="true"}
+
+Let $A$ denote the action and $H$ entropy. Substitute the entropy difference for conditional mutual information in the objective,
+
+$$
+\begin{aligned}
+J&=I(S;Z)+H(A\mid S)\\
+&\quad-I(A;Z\mid S)\\
+&=I(S;Z)+H(A\mid S,Z).
+\end{aligned}
+$$
+
+States should reveal the skill, while different actions can still realize that skill. Given prior $p(z)$, train a classifier $q(z\mid s)$ and use the lower bound
+
+$$
+I(S;Z)\ge\mathbb E\log\frac{q(Z\mid S)}{p(Z)}.
+$$
+
+The gap is the expected KL divergence from the true skill posterior to the classifier. The log ratio supplies a practical intrinsic reward.
+
+:::
+
+### Social Influence
+
+**Social influence** asks how another agent would respond to a different choice. For fixed history, let $p_a$ be the predicted distribution of the partner's next action given our choice $a$. Average these predictions under our policy $\pi$ and compare,
+
+$$
+\begin{aligned}
+\bar p&=\sum_a\pi(a)p_a,\\
+b(a)&=\mathrm{KL}(p_a\|\bar p).
+\end{aligned}
+$$
+
+If all choices predict the same response, influence is zero. Influence can be one-way. Disrupting a partner can change its behavior substantially, so a large bonus by itself is weak evidence of cooperation.
+
+The distinction is easiest to see at a door. A count bonus favors a rarely visited door. Curiosity favors a door that moves unexpectedly. Empowerment favors one that can be moved reliably to many positions. A diversity objective favors door behavior that is easy to distinguish from the agent's other skills.
+
+<!-- File 12, pp. 41–45 -->
+## Generalization in Reinforcement Learning {#evaluating-generalization}
+
+A policy can memorize which cupboard contains the mug in every training kitchen. It may achieve high return even under new random action noise without ever learning to search. Separate the **environment instance** from the random events in a rollout.
+
+::: {#def-eai-12-3 name="Generalization Across Environments"}
+
+For a fixed policy $\pi$, let $J_\xi(\pi)$ be expected **task** return in environment $\xi$. Generalization compares performance on unseen instances with performance in training. For training and test distributions,
+
+$$
+\begin{aligned}
+J_{\mathrm{train}}&=\mathbb E_{\xi\sim p_{\mathrm{train}}}J_\xi(\pi),\\
+J_{\mathrm{test}}&=\mathbb E_{\xi\sim p_{\mathrm{test}}}J_\xi(\pi).
+\end{aligned}
+$$
+
+New draws under the same law test in-distribution generalization. Changing the law tests out-of-distribution transfer.
+
+:::
+
+### Distribution Shifts
+
+Train on red and blue mugs behind hinged doors and red mugs in drawers. Freeze the policy. Keep separate scores for each of the following changes.
+
+- **Repeatability.** Use new starts with familiar color–container pairings.
+- **Composition.** Put a blue mug in a drawer. Each attribute is familiar but the pair is new.
+- **Appearance.** Change lighting or camera viewpoint with physical geometry fixed.
+- **Dynamics.** Change hinge damping. For a structural or action-space change, introduce a sliding panel or a different gripper interface.
+- **Scale.** Increase the number of cupboards to search.
+
+Measuring how many cupboards the robot visited assesses exploration. Measuring which mugs it delivers after each change assesses transfer.
+
+Hold the evaluation budget and success criteria fixed. When adaptation is allowed, measure performance before the first update and again after a stated number of target interactions. Combining the two hides how much new experience the policy needed.
+
+<!-- File 12, pp. 46–50 -->
+## Improving Generalization
+
+![Read the three columns as distinct interventions. Change the diversity of training cases, the representation of a case or the learning procedure itself.](images/12-generalization-methods.webp){.notes-slide-fig width="85%" fig-align="center" loading="lazy" fig-alt="Kirk and colleagues group generalization methods into increasing similarity, handling differences and addressing problems specific to reinforcement learning."}
+
+### Data Augmentation and Pretraining
+
+Broaden the range of training observations with new textures, plausible camera poses or [simulation settings](10.qmd#def-eai-10-4). A reflected image may require reflecting the steering command as well. Pretrained encoders can reduce the number of demonstrations needed. Compare frozen and fine-tuned features under the same training budget, including how normalization statistics are handled.
+
+### Task-Relevant Invariance
+
+A robot should ignore the wallpaper but follow a moving handle. **TLDA** protects task-relevant regions during augmentation. **VAI** learns where to attend. A useful check is to change the background alone and then move the handle alone. Only the second change should alter the grasp.
+
+### RL-Specific Methods
+
+A visual perturbation can affect both the predicted value and the target used to train it. **DrQ** uses augmented views to regularize value learning. **Phasic Policy Gradient** separates policy updates from auxiliary training so that learning useful features need not disrupt the current policy at every step.
+
+::: {.callout-note title="Averaging Value Targets" collapse="true"}
+
+For reward $r$, discount $\gamma$ and termination indicator $d$, draw $K$ valid views $o'_i$ of the same next image. Sample action $a'_i$ from the policy at each view. A target critic $Q^-$ gives
+
+$$
+\begin{aligned}
+\bar V&=\frac1K\sum_{i=1}^K Q^-(o'_i,a'_i),\\
+y&=r+\gamma(1-d)\bar V .
+\end{aligned}
+$$
+
+Fit several views of the current image to this target. Averaging can reduce variance across valid crops. A crop that hides the handle has changed what the agent can know, introducing a separate bias.
+
+:::
+
+*Figures from Huazhe Xu, Embodied Artificial Intelligence, Exploration & Generalization for Embodied AI, PDF pages 23, 25 and 46.*

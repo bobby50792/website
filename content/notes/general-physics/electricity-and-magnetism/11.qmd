@@ -1,7 +1,9 @@
 ---
-title: "Quantum Information Processing"
-description: "Qubits and the Bloch sphere with photon polarization as an example, quantum gates and Rabi oscillations, entanglement and the no-cloning theorem, quantum key distribution and teleportation, Deutsch's algorithm and what quantum computers speed up, and superconducting qubits built from resonators and transmission lines."
+title: "AC Circuits and Transmission Lines"
+description: "Decide when a circuit needs a transmission line, derive its wave speed and calculate how much signal returns from a load."
 page-layout: article
+lightbox: true
+toc-depth: 3
 search: true
 number-offset: [11]
 
@@ -9,333 +11,347 @@ crossref:
   chapters: true
 ---
 
-Classical information is stored in bits, each 0 or 1, and every device in the previous chapters stores and moves bits: charge on a capacitor, current in a loop, a pulse on a line. When the energy of one quantum of the field, $\hbar\omega$, is large compared with the thermal energy $kT$, the same hardware shows its quantum nature: a resonator holds a definite number of photons, and a circuit can be in a superposition of two states. A **qubit** uses that. This chapter introduces the minimum of quantum mechanics needed (states, measurement, unitary gates), shows what entanglement adds, and then looks at what qubits can do that bits cannot: share a secret key in a way that exposes eavesdroppers, teleport a state, and answer some questions with fewer steps. It ends where the earlier chapters lead: a qubit built from an LC circuit, read out through a resonator and controlled through transmission lines.
+<!-- Week 13, slides 2–9 -->
+## When Does a Wire Have Two Different Voltages?
 
-::: {.callout-note title="Notation Used in This Chapter" collapse="true"}
+Send a pulse down a long cable. Just after launch, the source end has changed voltage while the far end still has the old value. Yet in many circuit diagrams one wire carries the same voltage everywhere. When can we trust that simplification?
 
-- A state is a column vector, written as a **ket** $|\psi\rangle$. Its conjugate transpose is the **bra** $\langle\psi|$, and $\langle\varphi|\psi\rangle$ is the inner product.
-- The **computational basis** is $|0\rangle=\binom10$, $|1\rangle=\binom01$.
-- $|a\rangle\otimes|b\rangle$, also written $|a\rangle|b\rangle$ or $|ab\rangle$, is the joint state of two systems (the tensor product).
-- $U^\dagger$ is the conjugate transpose of a matrix $U$; $U$ is **unitary** if $U^\dagger U=I$.
+The magnetic field stores $B^2/(2\mu_0)$ joules per cubic meter. Changing it produces a circulating electric field, and changing the electric field contributes displacement current. Together the [Maxwell equations](10.qmd#thm-pe-10-1) give a wave equation $\nabla^2\psi=c^{-2}\partial_t^2\psi$ for each field component in empty space. A source at distance $r$ contributes to the vacuum potentials at the earlier time $t-r/c$. Circuit theory has to account for this delay when it becomes appreciable.
 
-:::
+<!-- Week 13, slides 11–17 -->
+## A Circuit Small Compared with a Wavelength {#ideal-circuit-elements}
 
-## Qubits
+A signal crosses length $\ell$ in time $\ell/v$ at speed $v$. At frequency $f$, the phase change is $\omega\ell/v$ with $\omega=2\pi f$. If this is much less than one radian, or if transit is fast compared with a pulse rise time, we can concentrate the relevant properties into individual elements.
 
-::: {#def-pe-11-1 name="Qubit"}
+This is the **lumped-element approximation**. In terms of wavelength $\lambda=v/f$ the phase change is $2\pi\ell/\lambda$. For example, at $v=2\times10^8\,\mathrm{m/s}$, a one-meter cable delays the signal by $5\,\mathrm{ns}$. That is half a cycle at $100\,\mathrm{MHz}$ and just $0.005$ of a cycle at $1\,\mathrm{MHz}$.
 
-A **qubit** is a quantum system with two orthonormal basis states $|0\rangle$ and $|1\rangle$. Its state is a unit vector
+::: {#def-pe-11-1 name="Ideal Circuit Elements"}
 
-$$
-|\psi\rangle=\alpha|0\rangle+\beta|1\rangle,
-\qquad
-\alpha,\beta\in\mathbb C,
-\qquad
-|\alpha|^2+|\beta|^2=1.
-$$
+Take current $I$ entering the positive end of a voltage drop $V$, so absorbed power is $VI$. Resistance $R$ is in ohms, capacitance $C$ in farads and inductance $L$ in henries.
 
-**Measuring** it in the basis $\{|0\rangle,|1\rangle\}$ gives $0$ with probability $|\alpha|^2$ and $1$ with probability $|\beta|^2$ (the **Born rule**), and leaves the qubit in the state found. More generally, a measurement in any orthonormal basis $\{|\varphi_k\rangle\}$ gives outcome $k$ with probability $|\langle\varphi_k|\psi\rangle|^2$. An overall phase, $e^{i\gamma}|\psi\rangle$, changes no probability and is unobservable.
+- A resistor obeys $V=RI$ and heats at rate $RI^2$.
+- A capacitor stores charge $q=CV$. Its current $I=C\dot V$ gives stored energy $CV^2/2$ by integrating $VI$.
+- An inductor links flux $\lambda=LI$. The terminal drop $V=L\dot I$ balances the [induced emf](9.qmd#thm-pe-9-4) and gives stored energy $LI^2/2$.
+
+An ideal voltage source prescribes its voltage regardless of current. An ideal current source does the converse.
 
 :::
 
-- **Not "0 or 1, we don't know which".** The relative phase of $\alpha$ and $\beta$ is physical. The states $\frac{1}{\sqrt2}(|0\rangle+|1\rangle)$ and $\frac{1}{\sqrt2}(|0\rangle-|1\rangle)$ give the same statistics in the basis $\{|0\rangle,|1\rangle\}$, but a measurement in another basis tells them apart with certainty.
-- **Measurement disturbs.** After a measurement the superposition is gone; one measurement of an unknown state reveals at most one bit about it.
+A wire of conductivity $\sigma$ and area $A$ gives $I=\sigma EA$ and $V=E\ell$, hence $R=\ell/(\sigma A)$. A plate gap $d$ gives $q=\varepsilon EA$ and $V=Ed$, hence $C=\varepsilon A/d$. Inductance follows from the [magnetic energy](9.qmd#magnetic-energy).
 
-::: {#prp-pe-11-1 name="The Bloch Sphere"}
+### One Frequency at a Time {#phasors-and-impedance}
 
-Up to an overall phase, every qubit state can be written
+::: {#def-pe-11-2 name="Phasors and Complex Impedance"}
 
-$$
-|\psi\rangle=\cos\frac\theta2\,|0\rangle+e^{i\varphi}\sin\frac\theta2\,|1\rangle,
-\qquad
-0\le\theta\le\pi,
-\quad
-0\le\varphi<2\pi,
-$$
-
-a point on the unit sphere with polar angle $\theta$ and azimuth $\varphi$. $|0\rangle$ is the north pole and $|1\rangle$ the south pole; $|\pm\rangle=\frac{1}{\sqrt2}(|0\rangle\pm|1\rangle)$ lie on the $\pm x$-axis and $\frac{1}{\sqrt2}(|0\rangle\pm i|1\rangle)$ on the $\pm y$-axis. Orthogonal states are antipodal.
-
-:::
-
-- The Bloch vector $(\sin\theta\cos\varphi,\sin\theta\sin\varphi,\cos\theta)$ collects the averages of three measurements: for instance $\cos\theta=|\alpha|^2-|\beta|^2$ is the average of $+1$ for outcome $0$ and $-1$ for outcome $1$.
-- Angles on the sphere are **twice** the angles between state vectors: $|0\rangle$ and $|1\rangle$ are orthogonal ($90^\circ$ apart as vectors) but $180^\circ$ apart on the sphere.
-
-::: {.callout-note title="Example: Photon Polarization" collapse="true"}
-
-The two polarizations of a plane wave ([Prop. 7.2](7.qmd#prp-pe-7-2)) become, for a single photon, a qubit: $|H\rangle=|0\rangle$ (horizontal) and $|V\rangle=|1\rangle$ (vertical).
-
-- Linear polarization at angle $\vartheta$ is $\cos\vartheta\,|H\rangle+\sin\vartheta\,|V\rangle$. A horizontal polarizer passes it with probability $\cos^2\vartheta$. For a beam of many photons this probability is Malus's law, $I=I_0\cos^2\vartheta$.
-- The diagonal states $|D\rangle,|A\rangle=\frac{1}{\sqrt2}(|H\rangle\pm|V\rangle)$ are $|\pm\rangle$; the circular polarizations $\frac{1}{\sqrt2}(|H\rangle\pm i|V\rangle)$ are the $\pm y$ points.
-- On the Bloch sphere, $\theta=2\vartheta$: polarizations $90^\circ$ apart in space ($H$ and $V$) are antipodal.
-
-A wave plate rotates the Bloch vector, so it is a single-qubit gate, and a polarizing beam splitter is a measurement in the $\{|H\rangle,|V\rangle\}$ basis.
-
-:::
-
-## Quantum Gates
-
-::: {#def-pe-11-2 name="Quantum Gates"}
-
-Between measurements an isolated system evolves linearly and preserves total probability, so its state changes as $|\psi\rangle\to U|\psi\rangle$ with $U$ unitary. A Hamiltonian $\mathcal H$ applied for a time $t$ gives $U=e^{-i\mathcal Ht/\hbar}$. The standard single-qubit gates, as matrices in the basis $\{|0\rangle,|1\rangle\}$:
+After decaying transients, use complex **peak phasors** $\hat V,\hat I$ to record amplitude and phase. Their ratio defines impedance with resistance $R$ and reactance $X$.
 
 $$
-X=\begin{pmatrix}0&1\\1&0\end{pmatrix},
-\quad
-Y=\begin{pmatrix}0&-i\\i&0\end{pmatrix},
-\quad
-Z=\begin{pmatrix}1&0\\0&-1\end{pmatrix},
-\quad
-H=\frac{1}{\sqrt2}\begin{pmatrix}1&1\\1&-1\end{pmatrix},
-\quad
-T=\begin{pmatrix}1&0\\0&e^{i\pi/4}\end{pmatrix}.
-$$
-
-$X$ is the quantum NOT, $Z$ flips the relative phase, and the **Hadamard** gate $H$ maps $|0\rangle\to|+\rangle$ and $|1\rangle\to|-\rangle$.
-
-:::
-
-- **Every single-qubit gate is a rotation** of the Bloch sphere (up to an overall phase). $X$, $Y$, $Z$ are half-turns about the three axes; $H$ is a half-turn about the axis halfway between $x$ and $z$; $T$ is an eighth-turn about $z$.
-- $H^2=I$ and $HZH=X$: the Hadamard swaps the $z$ and $x$ bases, which is how a measurement in the $x$ basis is done in practice: apply $H$, then measure in the $z$ basis.
-- **Free evolution.** A qubit whose states differ in energy by $\hbar\omega_{01}$ has, up to a constant, the Hamiltonian $\mathcal H=-\frac{\hbar\omega_{01}}{2}Z$. Its Bloch vector precesses about the $z$-axis at $\omega_{01}$, like a magnetic moment in a field ([Prop. 5.2](5.qmd#prp-pe-5-2)). A spin-½ in a magnetic field, whose two states the Stern–Gerlach experiment separates, is exactly such a qubit.
-
-::: {#prp-pe-11-2 name="Rabi Oscillations"}
-
-Drive a qubit with an oscillating field of frequency $\omega$, detuned by $\Delta=\omega-\omega_{01}$, with a strength measured by the **Rabi frequency** $\Omega$ (proportional to the drive amplitude). Starting from $|0\rangle$, the probability of finding $|1\rangle$ after a time $t$ is
-
-$$
-P_1(t)=\frac{\Omega^2}{\Omega^2+\Delta^2}\,\sin^2\!\left(\frac{\sqrt{\Omega^2+\Delta^2}\,t}{2}\right).
-$$
-
-On resonance $P_1=\sin^2(\Omega t/2)$: the Bloch vector rotates steadily from pole to pole about an axis in the equatorial plane, whose direction is set by the phase of the drive.
-
-:::
-
-- **Pulses are gates.** A resonant pulse of duration $t=\pi/\Omega$ (a **$\pi$-pulse**) turns $|0\rangle$ into $|1\rangle$: an $X$ gate up to phase. A $\pi/2$-pulse makes an equal superposition. Superconducting qubits are driven by microwave pulses of tens of nanoseconds, trapped ions by laser pulses, nuclear spins (NMR) by radio-frequency pulses.
-- **Resonance once more.** Only a drive within about $\Omega$ of $\omega_{01}$ moves the qubit appreciably. Unlike the driven RLC circuit ([Prop. 8.6](8.qmd#prp-pe-8-6)), a two-level system cannot absorb energy indefinitely: it is driven back down after reaching $|1\rangle$.
-
-## Entanglement
-
-::: {#def-pe-11-3 name="Multi-Qubit States and Entanglement"}
-
-$n$ qubits have $2^n$ basis states $|x_1x_2\cdots x_n\rangle$ ($x_i\in\{0,1\}$), and their state is a superposition $\sum_xc_x|x\rangle$ with $\sum_x|c_x|^2=1$. A state of two qubits is a **product state** if it can be written $|a\rangle\otimes|b\rangle$, and **entangled** otherwise. For
-
-$$
-|\psi\rangle=c_{00}|00\rangle+c_{01}|01\rangle+c_{10}|10\rangle+c_{11}|11\rangle,
-$$
-
-it is a product state if and only if $c_{00}c_{11}=c_{01}c_{10}$.
-
-:::
-
-- **The Bell states**
-  $$
-  |\Phi^\pm\rangle=\frac{|00\rangle\pm|11\rangle}{\sqrt2},
-  \qquad
-  |\Psi^\pm\rangle=\frac{|01\rangle\pm|10\rangle}{\sqrt2}
-  $$
-  form an orthonormal basis of two-qubit states, and each is maximally entangled: neither qubit has a state of its own.
-- **Correlation without signaling.** Measure both qubits of $|\Phi^+\rangle$: each result is random, but the two always agree, however far apart the qubits are. The agreement holds in every basis; for example $|\Phi^+\rangle=\frac{1}{\sqrt2}(|{+}{+}\rangle+|{-}{-}\rangle)$. Yet whatever is done to one qubit, the other alone still gives 50/50 results, so no message can be sent this way.
-- **Bell's theorem.** No model in which each qubit carries predetermined answers, and in which neither qubit is influenced by the measurement choice on the other, reproduces these correlations: in the CHSH form such models give at most 2, quantum mechanics up to $2\sqrt2$. Experiments agree with quantum mechanics (loophole-free tests in 2015; Nobel Prize 2022).
-- **Exponentially many amplitudes.** 300 qubits are described by $2^{300}\approx10^{90}$ complex numbers, more than the number of atoms in the observable universe. A measurement returns only 300 bits, though, so a quantum speedup must come from arranging interference, not from reading out all the amplitudes.
-
-::: {#prp-pe-11-3 name="Preparing a Bell State"}
-
-The **controlled-NOT** gate flips the second (target) qubit when the first (control) qubit is $|1\rangle$:
-
-$$
-\mathrm{CNOT}\,|a,b\rangle=|a,\,b\oplus a\rangle.
-$$
-
-Applying $H$ to the first qubit and then CNOT turns the product state $|00\rangle$ into an entangled one:
-
-$$
-|00\rangle\ \xrightarrow{\ H\otimes I\ }\ \frac{|00\rangle+|10\rangle}{\sqrt2}\ \xrightarrow{\ \mathrm{CNOT}\ }\ \frac{|00\rangle+|11\rangle}{\sqrt2}=|\Phi^+\rangle.
+\begin{aligned}
+V(t)&=\operatorname{Re}(\hat V e^{i\omega t}),\\
+I(t)&=\operatorname{Re}(\hat I e^{i\omega t}),\\
+Z&=\hat V/\hat I=R+iX.
+\end{aligned}
 $$
 
 :::
 
-- Starting from $|01\rangle$, $|10\rangle$, $|11\rangle$ instead gives $|\Psi^+\rangle$, $|\Phi^-\rangle$, $|\Psi^-\rangle$. Run backward (CNOT, then $H$, then measure both qubits), the circuit is a measurement in the Bell basis.
-- Single-qubit gates alone can never create entanglement; a gate acting on two qubits at once is needed.
+Differentiation multiplies by $i\omega$, so $Z_R=R$, $Z_L=i\omega L$ and $Z_C=1/(i\omega C)$. Current leads capacitor voltage by a quarter cycle and lags inductor voltage by the same fraction.
 
-::: {#thm-pe-11-1 name="Universal Gate Sets"}
+<!-- Week 13, slides 18–22 -->
+## Voltages, Currents and Power
 
-Every unitary on $n$ qubits is a product of single-qubit gates and CNOT gates. The finite set $\{H,T,\mathrm{CNOT}\}$ approximates any unitary to any desired accuracy.
+::: {#thm-pe-11-1 name="Kirchhoff's Rules"}
+
+With negligible charge accumulation at a node and all significant induction represented in circuit elements, the signed branch currents and oriented voltage drops obey
+
+$$
+\sum_{\mathrm{node}} I_k=0,\qquad
+\sum_{\mathrm{loop}} V_k=0.
+$$
 
 :::
 
-- So a quantum computer needs only a few kinds of physical operation: arbitrary rotations of each qubit and one entangling two-qubit gate.
-- A generic unitary on $n$ qubits needs exponentially many gates. Useful quantum algorithms are the rare ones that need only polynomially many.
+The first is charge balance. The second sums changes in terminal potential around a closed route. Include any additional linked time-varying flux as an induced source.
 
-::: {#thm-pe-11-2 name="No-Cloning Theorem"}
+::: {#prp-pe-11-1 name="Impedances Combine like Resistances"}
 
-No physical process copies an unknown quantum state: there is no unitary $U$ with $U\bigl(|\psi\rangle\otimes|0\rangle\bigr)=|\psi\rangle\otimes|\psi\rangle$ for every $|\psi\rangle$.
+Series elements share current and parallel elements share voltage. With admittance $Y=1/Z$ this gives
+
+$$
+\begin{aligned}
+Z_{\mathrm{series}}&=\sum_k Z_k,\\
+Y_{\mathrm{parallel}}&=\sum_k\frac1{Z_k}.
+\end{aligned}
+$$
 
 :::
 
-- **Proof.** Unitaries preserve inner products. If $U$ copied both $|\psi\rangle$ and $|\varphi\rangle$, the inner product before, $\langle\varphi|\psi\rangle$, would equal the inner product after, $\langle\varphi|\psi\rangle^2$. So $\langle\varphi|\psi\rangle$ is $0$ or $1$: only states that are identical or orthogonal can be copied by the same device.
-- CNOT does copy $|0\rangle$ and $|1\rangle$ onto a blank $|0\rangle$, but that is just copying classical bits. On $|+\rangle$ it produces the entangled $|\Phi^+\rangle$, not $|{+}{+}\rangle$.
-- **Consequences.** Quantum signals cannot be amplified and resent the way a classical repeater amplifies a pulse on a cable, and an eavesdropper cannot keep a copy of a qubit she passes on. The second fact is what makes quantum cryptography work.
+For example, five connected nodes give only four independent current balances because summing all five counts every internal branch twice with opposite signs. In a connected network with eight branches, the remaining four independent equations can come from loops.
 
-## Quantum Communication
+### What Does the Load See?
 
-::: {#prp-pe-11-4 name="BB84 Quantum Key Distribution"}
+::: {#thm-pe-11-2 name="Thévenin's and Norton's Theorems"}
 
-Alice and Bob want a shared secret random key.
+At a fixed frequency let $\hat I$ leave a linear source network for the load. A finite nonzero port impedance $Z_T$ and the open-circuit voltage $\hat V_T$ or short-circuit current $\hat I_N=\hat V_T/Z_T$ determine the terminal response.
 
-1. Alice sends single photons, each polarized at random in one of two bases, rectilinear $\{|H\rangle,|V\rangle\}$ or diagonal $\{|D\rangle,|A\rangle\}$, and records which state she sent (bit 0 for $H$ or $D$, 1 for $V$ or $A$).
-2. Bob measures each photon in a randomly chosen basis.
-3. Over a public channel they announce the **bases** (never the bits) and keep only the photons for which the bases agreed, about half. Those bits match: they form the key.
-4. They publicly compare a random sample of the kept bits and discard it. Errors in the sample reveal an eavesdropper.
-
-An eavesdropper who measures each photon in a random basis and resends what she found causes errors in $25\%$ of the kept bits.
+$$
+\begin{aligned}
+\text{Thévenin}\quad \hat V&=\hat V_T-Z_T\hat I,\\
+\text{Norton}\quad \hat I&=\hat I_N-\hat V/Z_T.
+\end{aligned}
+$$
 
 :::
 
-- **Why 25%.** Eve picks the wrong basis half the time. She then resends a state of the wrong basis, and Bob, measuring in Alice's basis, gets a random result, wrong half the time: $\frac12\cdot\frac12=\frac14$.
-- The security rests on physics, not on a hard math problem: Eve can neither copy the photon (@thm-pe-11-2) nor measure it without disturbing it, because she does not know the basis.
-- QKD runs over optical fiber for distances of order 100 km and has been demonstrated from a satellite over more than 1000 km.
+Linearity makes the voltage-current relation affine. Find its slope with independent sources deactivated (short voltage sources and open current sources) and dependent sources retained, using a test source if needed.
 
-::: {#prp-pe-11-5 name="Quantum Teleportation"}
+![The voltage source uses a series impedance and the current source uses a parallel impedance. Compare their open and short readings to see why every load sees the same relation.](images/08-equivalents.svg){.notes-slide-fig width="90%" fig-align="center" loading="lazy" fig-alt="Thévenin puts the voltage source in series with the port impedance. Norton puts an upward current source in parallel with that same impedance."}
 
-Alice and Bob share the pair $|\Phi^+\rangle$. Alice also holds a qubit in an unknown state $|\psi\rangle=\alpha|0\rangle+\beta|1\rangle$.
+A real voltmeter shunts the lower arm of a divider. Equal meter and lower-arm resistances halve that arm's effective resistance. For a reliable open-circuit reading use a meter impedance large compared with $Z_T$.
 
-1. Alice measures her two qubits in the Bell basis and sends the result, two classical bits, to Bob.
-2. Bob applies $I$, $Z$, $X$ or $ZX$ to his qubit for the outcomes $\Phi^+$, $\Phi^-$, $\Psi^+$, $\Psi^-$.
+### Separating Power Transfer from Energy Exchange
 
-Bob's qubit is then exactly $|\psi\rangle$.
+::: {#prp-pe-11-2 name="Average Power"}
+
+Let $\varphi=\arg Z$ and divide each peak magnitude by $\sqrt2$ to obtain its root-mean-square value. The mean absorbed power uses a complex conjugate.
+
+$$
+\begin{aligned}
+P&=\tfrac12\operatorname{Re}(\hat V\hat I^*)\\
+ &=\tfrac12|\hat I|^2\operatorname{Re}Z\\
+ &=V_{\mathrm{rms}}I_{\mathrm{rms}}\cos\varphi.
+\end{aligned}
+$$
 
 :::
 
-::: {.callout-note title="Derivation" collapse="true"}
-
-Rewrite the three-qubit state with Alice's two qubits in the Bell basis (using $|00\rangle=\frac{\Phi^++\Phi^-}{\sqrt2}$, $|11\rangle=\frac{\Phi^+-\Phi^-}{\sqrt2}$, $|01\rangle=\frac{\Psi^++\Psi^-}{\sqrt2}$, $|10\rangle=\frac{\Psi^+-\Psi^-}{\sqrt2}$):
+With $I=I_0\cos\omega t$, expand the real voltage and average.
 
 $$
-|\psi\rangle|\Phi^+\rangle=\frac12\Bigl[|\Phi^+\rangle(\alpha|0\rangle+\beta|1\rangle)+|\Phi^-\rangle(\alpha|0\rangle-\beta|1\rangle)+|\Psi^+\rangle(\beta|0\rangle+\alpha|1\rangle)+|\Psi^-\rangle(-\beta|0\rangle+\alpha|1\rangle)\Bigr].
+\begin{aligned}
+V(t)&=I_0(R\cos\omega t-X\sin\omega t),\\
+P/I_0^2&=R\langle\cos^2\omega t\rangle\\
+&\quad-X\langle\sin\omega t\cos\omega t\rangle.
+\end{aligned}
 $$
 
-Each of Alice's four outcomes is equally likely and leaves Bob's qubit in a known rotation of $|\psi\rangle$, which the listed gate undoes: $Z$ fixes the sign, $X$ swaps $\alpha$ and $\beta$, and $ZX$ (first $X$, then $Z$) does both.
+The mixed sine and cosine average vanishes. Reactance can carry large alternating current while returning all the energy each cycle.
+
+<!-- Week 13, slides 23–26 -->
+## What Passes Through an Infinite Ladder?
+
+An ideal inductor or capacitor absorbs no average power. Can an infinitely long chain of them still draw real power from a source? The answer depends on whether a wave can carry that power down the chain.
+
+::: {#prp-pe-11-3 name="The Infinite Ladder"}
+
+Each cell has series impedance $z_1$ followed by shunt impedance $z_2$. Removing one entire cell leaves the same input impedance $z_0$. Therefore
+
+$$
+\begin{aligned}
+z_0&=z_1+\frac{z_2z_0}{z_2+z_0},\\
+z_0^2&=z_1z_0+z_1z_2,\\
+z_0&=\frac{z_1}{2}\pm\sqrt{\frac{z_1^2}{4}+z_1z_2}.
+\end{aligned}
+$$
+
+The voltage drop across the first series impedance fixes the ratio $\alpha$ between successive node phasors.
+
+$$
+\begin{aligned}
+\alpha&=\frac{\hat V_{n+1}}{\hat V_n}
+=1-\frac{z_1}{z_0},\\
+\hat V_n&=\hat V_1\alpha^{n-1}.
+\end{aligned}
+$$
 
 :::
 
-- **Nothing travels faster than light.** Until Alice's two bits arrive, Bob's qubit is equally likely to be in any of four states, and on average it is completely random.
-- **The original is destroyed.** Alice's measurement leaves her with no trace of $\alpha$ and $\beta$, as no-cloning requires.
-- Two classical bits and one shared Bell pair transfer a state described by two continuous complex numbers. Teleportation is used to move qubits between distant processors and in quantum repeaters.
+Select the passive outgoing solution by adding a tiny positive loss and taking it to zero. A growing voltage toward infinity would violate this choice.
 
-## Quantum Algorithms
+::: {#prp-pe-11-4 name="The LC Ladder as a Low-Pass Filter"}
 
-::: {#prp-pe-11-6 name="Deutsch's Algorithm"}
+For $z_1=i\omega L$, $z_2=1/(i\omega C)$, define $Z_*=\sqrt{L/C}$ and $u=\omega/\omega_c$ with cutoff $\omega_c=2/\sqrt{LC}$. Choose the root
 
-A function $f:\{0,1\}\to\{0,1\}$ is available only as a black box, $U_f|x,y\rangle=|x,\,y\oplus f(x)\rangle$. Classically, deciding whether $f$ is **constant** ($f(0)=f(1)$) or **balanced** ($f(0)\ne f(1)$) takes two calls. One quantum call suffices:
+$$
+s=\begin{cases}
+\sqrt{1-u^2},&u\le1,\\
+i\sqrt{u^2-1},&u>1.
+\end{cases}
+$$
 
-1. prepare $|0\rangle|1\rangle$ and apply $H$ to both qubits;
-2. apply $U_f$ once;
-3. apply $H$ to the first qubit and measure it.
+Then substitution gives
 
-The result is $0$ if $f$ is constant and $1$ if it is balanced.
+$$
+z_0=Z_*(iu+s),\qquad
+\alpha=\frac{s-iu}{s+iu}.
+$$
 
 :::
 
-- **Phase kickback.** With the second qubit in $|-\rangle$, $U_f|x\rangle|-\rangle=(-1)^{f(x)}|x\rangle|-\rangle$: the function value appears as a sign. The first qubit becomes $\frac{1}{\sqrt2}\bigl[(-1)^{f(0)}|0\rangle+(-1)^{f(1)}|1\rangle\bigr]$, which is $\pm|+\rangle$ if $f$ is constant and $\pm|-\rangle$ if balanced, and the final $H$ maps these to $|0\rangle$ and $|1\rangle$.
-- The algorithm learns the global property $f(0)\oplus f(1)$ without learning either value. Both values enter the calculation in superposition and **interfere**.
-
-| Problem | Best known classical | Quantum |
-|---|---|---|
-| Constant or balanced, $n$-bit input (Deutsch–Jozsa), with certainty | $2^{n-1}+1$ calls | 1 call |
-| Search $N$ unsorted items (Grover, 1996) | about $N$ calls | about $\sqrt N$ calls |
-| Factor an $n$-bit integer (Shor, 1994) | $\exp\bigl(O(n^{1/3}(\log n)^{2/3})\bigr)$ steps | polynomial, about $n^3$ gates |
-| Simulate a quantum system of $n$ particles | exponential in $n$ in general | polynomial (Feynman's original proposal, 1982) |
-
-- Shor's algorithm would break RSA and elliptic-curve cryptography, which is why "post-quantum" cryptosystems are being deployed now. Grover's speedup is only quadratic: doubling the key length of a symmetric cipher restores its security.
-- Most problems have no known quantum speedup. A quantum computer is not a faster classical computer.
-
-## Building Qubits
-
-A good physical qubit needs (**DiVincenzo's criteria**) well-defined two-level systems that can be scaled up in number, a way to reset them, coherence times much longer than gate times, a universal set of gates, and a measurement of each qubit. Electromagnetic circuits meet these remarkably well.
-
-::: {#prp-pe-11-7 name="The Quantum LC Circuit"}
-
-An LC circuit is a harmonic oscillator with the flux $\Phi$ in the inductor as coordinate and the charge $Q$ on the capacitor as momentum:
+Below cutoff $|\alpha|=1$ and each cell adds phase $-2\arcsin u$. Above it write $d=\sqrt{u^2-1}$, giving $\alpha=(d-u)/(d+u)=-1/(u+d)^2$. The sign alternates and magnitude decays. For fixed input peak $|\hat V_1|$, normalize by $P_0=|\hat V_1|^2/(2Z_*)$.
 
 $$
-\mathcal H=\frac{Q^2}{2C}+\frac{\Phi^2}{2L},
-\qquad
-\omega=\frac{1}{\sqrt{LC}}.
+\begin{aligned}
+P_{\mathrm{in}}&=\tfrac12|\hat V_1|^2\operatorname{Re}(1/z_0)\\
+&=P_0\begin{cases}
+\sqrt{1-u^2},&0<u<1,\\
+0,&u\ge1.
+\end{cases}
+\end{aligned}
 $$
 
-Quantum mechanically its energies are restricted to
+![A cell feeds an identical continuation. At 1.25 times cutoff the voltage falls to a quarter per cell. The power curve has already reached zero.](images/08-lc-ladder.svg){.notes-slide-fig width="95%" fig-align="center" loading="lazy" fig-alt="A repeating series inductor and shunt capacitor feed an identical continuation. The normalized power falls to zero at cutoff. Above cutoff the voltage ratio falls to one quarter at 1.25 times cutoff."}
+
+In the passband power travels away even though ideal cells dissipate none. For a fixed input voltage and $\omega=1.25\,\omega_c$, $u=1.25$ and $d=0.75$, so $\alpha=-1/4$. The voltage changes sign and falls to one quarter of its previous magnitude at each step.
+
+### High-Pass and Band-Pass Networks
+
+Swap the elements for series capacitors and shunt inductors. The radicand becomes $L/C-1/(4\omega^2C^2)$, passing frequencies above $1/(2\sqrt{LC})$. For a band-pass ladder tune a series LC arm and parallel LC shunt to the same frequency. Near that point both series impedance and shunt admittance are small.
+
+### A Resonant Filter {#resonance}
+
+In a single series circuit, record the output across the resistor. Its voltage peaks where the current peaks.
+
+::: {#prp-pe-11-5 name="The Driven Series RLC Circuit"}
+
+For series $R,L,C$ driven by peak phasor $\hat{\mathcal E}$, add the impedances and divide source voltage by the result.
 
 $$
-E_n=\hbar\omega\left(n+\frac12\right),
-\qquad
-n=0,1,2,\ldots,
+\begin{aligned}
+X&=\omega L-\frac1{\omega C},\\
+Z&=R+iX,\\
+|\hat I|&=\frac{|\hat{\mathcal E}|}{\sqrt{R^2+X^2}},\\
+\arg(\hat I/\hat{\mathcal E})&=-\arctan(X/R).
+\end{aligned}
 $$
-
-and $n$ is the number of photons stored in the resonator.
 
 :::
 
-- The table of [Prop. 8.2](8.qmd#prp-pe-8-2) still applies: $C$ plays the mass and $1/L$ the spring constant. Each resonator mode of [Ch. 9](9.qmd) is such an oscillator.
-- **Cold enough.** At $\omega/2\pi=5$ GHz, $\hbar\omega/k=0.24$ K. In a dilution refrigerator at 10 mK the mean thermal photon number is $1/(e^{24}-1)\approx4\times10^{-11}$, so the circuit sits in its ground state. The wires are superconducting, so $R=0$ and the resonator's $Q$ is high.
-- **Zero-point fluctuations.** Even in the ground state the voltage fluctuates: $\frac12C\langle V^2\rangle=\frac14\hbar\omega$, a few microvolts for $C=100$ fF.
-- **Not yet a qubit.** The levels are equally spaced, so a drive resonant with $0\to1$ is also resonant with $1\to2$, $2\to3$, …, and the state climbs the ladder. A qubit needs an **anharmonic** oscillator.
+At $\omega_0=1/\sqrt{LC}$ the reactances cancel and current peaks. Below resonance current leads, above it current lags. A parallel ideal LC pair has $Y=i(\omega C-1/(\omega L))$, so its branch currents cancel at the same frequency.
 
-::: {#prp-pe-11-8 name="The Josephson Junction and the Transmon"}
+For a series circuit with $R>0$ the ratio $Q=\omega_0 L/R$ is the **quality factor**. The power fraction relative to resonance is $1/[1+(X/R)^2]$. Half power occurs at $X=\pm R$. Subtracting the two positive frequency solutions gives $\Delta\omega=R/L=\omega_0/Q$. Narrower bandwidth means greater frequency selectivity.
 
-A **Josephson junction** (two superconductors separated by a nanometer-thin insulator) carries a supercurrent
+<!-- Week 13, slides 27–29 -->
+## A Short Section of Transmission Line {#the-transmission-line}
 
-$$
-I=I_c\sin\varphi,
-\qquad
-\varphi=\frac{2\pi\Phi}{\Phi_0},
-\qquad
-\Phi_0=\frac{h}{2e}\approx2.07\times10^{-15}\ \mathrm{Wb},
-$$
+A cable stores magnetic energy all along its conductors and electric energy in the gap between them. Let $L_0$ be its inductance per meter and $C_0$ its capacitance per meter. A short length $\Delta x$ contributes series inductance $L_0\Delta x$ and shunt capacitance $C_0\Delta x$.
 
-with $V=\mathrm d\Phi/\mathrm dt$. It is a lossless **nonlinear inductor**, with energy $-E_J\cos\varphi$, $E_J=I_c\Phi_0/2\pi$. Shunted by a capacitor it forms a **transmon**:
+![Follow current toward increasing x. The series inductor accounts for the voltage drop between the ends. The change in through-current charges the shunt capacitor.](images/11-line.webp){.notes-slide-fig width="66%" fig-align="center" loading="lazy" fig-alt="Voltage is measured between wires 1 and 2 at x and x + Δx. The two current arrows on wire 1 point toward increasing x."}
+
+The voltage difference is the negative of the inductive drop. The current leaving is less than the current entering by the charging current. With $\Delta V=V(x+\Delta x,t)-V(x,t)$ and similarly for $I$,
 
 $$
-\mathcal H=\frac{Q^2}{2C}-E_J\cos\frac{2\pi\Phi}{\Phi_0}.
+\begin{aligned}
+\Delta V&\simeq -L_0\Delta x\,\partial_t I,\\
+\Delta I&\simeq -C_0\Delta x\,\partial_t V.
+\end{aligned}
 $$
 
-Expanding the cosine gives an LC oscillator with $L_J=\Phi_0/2\pi I_c$, plus a negative quartic term that lowers each higher level a little more. The $1\to2$ transition is then lower than $0\to1$ by about $E_C/\hbar$, with $E_C=e^2/2C$.
+::: {#prp-pe-11-6 name="Telegrapher's Equations"}
+
+Divide by length and take the limit to get the lossless line equations.
+
+$$
+\begin{aligned}
+\partial_x V&=-L_0\partial_t I,\\
+\partial_x I&=-C_0\partial_t V.
+\end{aligned}
+$$
+
+Both variables satisfy $\partial_x^2\psi=L_0C_0\partial_t^2\psi$. The propagation speed and characteristic impedance are
+
+$$
+v=\frac1{\sqrt{L_0C_0}},\qquad
+Z_0=\sqrt{L_0/C_0}.
+$$
 
 :::
 
-- **Typical numbers.** $\omega_{01}/2\pi\approx4$–$6$ GHz and an anharmonicity of $-200$ to $-300$ MHz, so a pulse of a few tens of nanoseconds, narrower in frequency than the anharmonicity, drives $0\leftrightarrow1$ without touching level 2. The two lowest levels are the qubit.
-- $\Phi_0=h/2e$ contains $2e$ because the charge carriers in a superconductor are Cooper pairs of electrons.
+To eliminate $I$, differentiate the first equation in space and use the second,
 
-### Circuit QED: The Previous Chapters on a Chip
+$$
+\partial_x^2V=-L_0\partial_t(\partial_x I)
+=L_0C_0\partial_t^2 V.
+$$
 
-- **The qubit** is the anharmonic LC circuit above: a capacitor of about 100 fF and a junction, a fraction of a millimeter across.
-- **Readout.** Each qubit is coupled to a superconducting resonator, a section of on-chip transmission line a quarter or half wavelength long ([Prop. 10.1](10.qmd#prp-pe-10-1)), with resonance near 7 GHz. The resonator's frequency shifts by $\pm\chi$ depending on whether the qubit is in $|0\rangle$ or $|1\rangle$. A weak microwave tone sent through the resonator comes out with a phase that reveals the qubit state, a measurement taking a few hundred nanoseconds.
-- **Control.** Microwave pulses at $\omega_{01}$ arrive through coaxial lines and on-chip waveguides and perform Rabi rotations (@prp-pe-11-2). Two-qubit gates use a capacitor or a shared resonator that couples neighboring qubits.
-- **Decoherence.** Coupling to any lossy environment acts like a small resistor. Energy decays in a time $T_1$, and the qubit's quality factor is $Q=\omega_{01}T_1$ ([Def. 9.1](9.qmd#def-pe-9-1)): with $T_1=100\ \mu$s at 5 GHz, $Q\approx3\times10^6$. The phase of a superposition survives for a time $T_2\le2T_1$. With gates of 20–100 ns, thousands of operations fit in one coherence time.
-- **Error correction.** Since errors per gate are around $10^{-3}$, long computations encode each logical qubit redundantly in many physical qubits and correct errors continually without measuring the encoded state. Operation below the error-correction threshold, where adding physical qubits makes the logical qubit exponentially more reliable, was demonstrated in 2024.
+For a forward wave $V=F(t-x/v)$, the first equation gives $I=F/(vL_0)=F/Z_0$. A backward wave $G(t+x/v)$ carries the opposite current sign. Thus
 
-::: {.callout-note title="Other Platforms" collapse="true"}
+$$
+V=F+G,\qquad I=(F-G)/Z_0 .
+$$
 
-- **Trapped ions.** Earnshaw's theorem ([Thm. 2.2](2.qmd#thm-pe-2-2)) forbids trapping a charge with static fields alone, so a **Paul trap** uses a radio-frequency field whose time-averaged effect confines the ion. Two internal levels of each ion form the qubit, laser pulses are the gates, and the ions' shared vibration couples them. Gates are slower than in superconducting circuits but very accurate, and every ion is identical.
-- **Photons.** Polarization or arrival-time qubits travel through fiber with little decoherence, which makes them the natural carriers for quantum communication. Their weakness is that photons hardly interact, so two-qubit gates are hard.
-- **Neutral atoms** held in arrays of optical tweezers, with entangling gates from strong interactions in highly excited (Rydberg) states.
-- **Spins** of electrons or nuclei in silicon or diamond, controlled by microwave and radio-frequency fields as in NMR.
+This $Z_0$ is the line's voltage-to-current ratio for a single traveling wave. It depends on cable geometry and materials. Unlike the infinite discrete ladder, the ideal continuous line has no finite upper cutoff since $2/(\Delta x\sqrt{L_0C_0})\to\infty$.
+
+### Where Real Lines Lose Power
+
+Conductor resistance $R_0$ in ohms per meter adds $-R_0I$ to $\partial_xV$. Leakage conductance $G_0$ in siemens per meter adds $-G_0V$ to $\partial_x I$. Together they dissipate $R_0 I^2+G_0 V^2$ per unit length. At high frequencies a real coil also has capacitance between turns, and a real resistor has inductive leads. The three ideal impedances apply over a limited frequency range.
+
+<!-- Load reflections and impedance matching -->
+## Why Does a Load Reflect a Signal? {#reflections-on-a-line}
+
+A cable of length $\ell$ first delivers a pulse after $\ell/v$. Until the echo returns at $2\ell/v$, the source sees $Z_0$. At the load, a forward wave by itself can satisfy the boundary condition only if the load also demands $V/I=Z_0$.
+
+Consider the lossless line with speed $v$, real impedance $Z_0$ and $k=\omega/v$. Set $x=0$ at the load, so the source lies at negative $x$. Call incident and reflected peak voltage phasors at the load $\hat V_+,\hat V_-$. Current is positive toward the load.
+
+$$
+\begin{aligned}
+\hat V(x)&=\hat V_+e^{-ikx}+\hat V_-e^{ikx},\\
+\hat I(x)&=\frac{\hat V_+e^{-ikx}-\hat V_-e^{ikx}}{Z_0}.
+\end{aligned}
+$$
+
+::: {#prp-pe-11-7 name="Reflection at a Load"}
+
+Impose $\hat V(0)=Z_L\hat I(0)$ for load impedance $Z_L$. The voltage reflection coefficient and input impedance seen at $x=-\ell$ are
+
+$$
+\begin{aligned}
+\Gamma_L&=\frac{\hat V_-}{\hat V_+}=\frac{Z_L-Z_0}{Z_L+Z_0},\\
+Z_{\mathrm{in}}(\ell)&=Z_0
+ \frac{Z_L+iZ_0\tan(k\ell)}{Z_0+iZ_L\tan(k\ell)}.
+\end{aligned}
+$$
 
 :::
 
-## Supplementary Notes {.supplementary-notes}
+To obtain the second result, divide the voltage and current there by the forward wave's phase factor. The return accumulates an extra round-trip phase.
 
-### Key Results
+$$
+Z_{\mathrm{in}}=Z_0\frac{1+\Gamma_L e^{-2ik\ell}}
+                  {1-\Gamma_L e^{-2ik\ell}},
+$$
 
-- @def-pe-11-1: $|\psi\rangle=\alpha|0\rangle+\beta|1\rangle$; Born rule $P(k)=|\langle\varphi_k|\psi\rangle|^2$.
-- @prp-pe-11-1: Bloch sphere, $|\psi\rangle=\cos\frac\theta2|0\rangle+e^{i\varphi}\sin\frac\theta2|1\rangle$.
-- @def-pe-11-2: gates are unitaries; $X$, $Y$, $Z$, $H$, $T$; single-qubit gates are rotations.
-- @prp-pe-11-2: Rabi oscillations, $P_1=\sin^2(\Omega t/2)$ on resonance; a $\pi$-pulse flips the qubit.
-- @def-pe-11-3: entangled means not a product state; Bell states.
-- @prp-pe-11-3: $H$ then CNOT turns $|00\rangle$ into $|\Phi^+\rangle$.
-- @thm-pe-11-1: single-qubit gates plus CNOT are universal.
-- @thm-pe-11-2: an unknown state cannot be copied.
-- @prp-pe-11-4: BB84; intercept-and-resend causes 25% errors.
-- @prp-pe-11-5: teleportation with one Bell pair and two classical bits.
-- @prp-pe-11-6: Deutsch's algorithm decides constant versus balanced in one call.
-- @prp-pe-11-7: quantum LC circuit, $E_n=\hbar\omega(n+\frac12)$.
-- @prp-pe-11-8: Josephson junction $I=I_c\sin(2\pi\Phi/\Phi_0)$; the transmon is an anharmonic oscillator.
+Writing the exponentials as sine and cosine recovers the tangent expression. A matched $Z_L=Z_0$ returns nothing. A short reflects with $\Gamma_L=-1$, canceling voltage. An open reflects with $\Gamma_L=1$, canceling current. A purely reactive termination reflects all incident power.
+
+### Two Measurements of Mismatch
+
+Subtract the reflected mean power from the forward mean power to obtain
+
+$$
+P_L=\frac{|\hat V_+|^2}{2Z_0}(1-|\Gamma_L|^2).
+$$
+
+The voltage [standing wave](../mechanics-and-thermal-physics/9.qmd) has maximum and minimum magnitudes $|\hat V_+|(1\pm|\Gamma_L|)$ for a passive load. Their ratio is the voltage standing-wave ratio
+
+$$
+\mathrm{VSWR}=\frac{1+|\Gamma_L|}{1-|\Gamma_L|}.
+$$
+
+A $3\,\mathrm V$ incident pulse on a $50\,\Omega$ line meets $100\,\Omega$. The coefficient $1/3$ gives a positive $1\,\mathrm V$ echo. The load sees $4\,\mathrm V$ and $(3-1)/50=40\,\mathrm{mA}$. For a sinusoid the standing-wave ratio is two, yet only one ninth of incident power returns. An echo delay $\Delta t$ locates a discontinuity at $v\Delta t/2$ because the pulse travels twice that distance.
+
+### Designing a Matching Section {#a-length-of-line-as-a-circuit-element}
+
+End a line segment with a short or an open to make a reactive **stub**.
+
+$$
+\begin{aligned}
+Z_{\mathrm{short}}&=i Z_0\tan(k\ell),\\
+Z_{\mathrm{open}}&=-i Z_0\cot(k\ell).
+\end{aligned}
+$$
+
+For $k\ell\ll1$ and inductance and capacitance per length $L_0,C_0$, these become $i\omega L_0\ell$ and $1/(i\omega C_0\ell)$. At a quarter wavelength the round trip reverses phase, exchanging open and short. A finite nonzero load becomes $Z_{\mathrm{in}}=Z_0^2/Z_L$. To match real positive impedances $Z_1,Z_2$ choose a section of impedance $\sqrt{Z_1Z_2}$ one quarter of its own wavelength long at the target frequency.
+
+The cancellation is frequency dependent because the electrical length $k\ell$ changes with frequency. The matching section works at the design frequency and, for an ideal nondispersive line, its odd harmonics.
+
+*General Physics II, Week 13, pp. 2–29. Line section from p. 27. The port equivalents and ladder response were drawn for these notes.*

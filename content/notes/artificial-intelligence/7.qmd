@@ -1,7 +1,8 @@
 ---
-title: "Deep Learning II"
-description: "CNNs and ResNet, RNNs and LSTM, self-attention and Transformers, adaptive learning rates, and dropout."
+title: "Deep Learning I"
+description: "Trace a misclassified digit from input to loss and back, then separate expressiveness, optimization and generalization."
 page-layout: article
+lightbox: true
 search: true
 toc-depth: 3
 number-offset: [7]
@@ -10,148 +11,294 @@ crossref:
   chapters: true
 ---
 
-## Convolutional Neural Networks (CNNs)
+<!-- Artificial Intelligence 7, slides 1–11 -->
+## From Handcrafted Features to Deep Learning
 
-### Core Layers and Backpropagation
+A classifier mistakes a handwritten seven for a nine. The labels tell us the final answer is wrong. They say nothing about which pixels should count as a loop or which strokes belong together. How can the system improve those intermediate decisions?
 
-Fully connected nets fail on images due to shift/scale/rotation variations and massive parameter counts. A CNN stacks four layer types:
+With a [fixed feature map](../machine-learning/3.qmd#def-kernel) $\phi$, a linear classifier learns weights on $\phi(x)$. **Deep learning** also learns the successive maps that turn the input $x$ into useful features. A single training objective can adjust both the representation and the prediction.
 
-- Convolution: Slides shared local filters across patches (elementwise multiply + sum) to output **feature maps** with far fewer weights.
-- ReLU ($z_i = \max(0, z_{i-1})$): Fast, sparse, avoids cancellation, and mitigates **vanishing gradients** (unit slope $1$ on active units).
-- Max pooling ($2\times 2$ or $3\times 3$, stride $2$): Keeps window maxima to cut spatial size, compute, and overfitting (over-pooling limits depth).
-- Fully connected: Flattens final features into class logits.
+Large labeled datasets such as ImageNet made it possible to compare image classifiers on the same task. The 2012 AlexNet result showed what a deep convolutional network trained on GPUs could achieve at that scale. A useful distinction across applications is **what an output means**. An image classifier scores labels. A translation model predicts the next token. A model assisting [proof search](3.qmd) can rank candidate steps, leaving verification to a proof checker.
 
-![LeNet-5 architecture: alternating convolution and pooling layers followed by fully connected layers.](images/cnn-lenet5.png){.notes-slide-fig width="92%" fig-align="center"}
+<!-- Artificial Intelligence 7, slides 12–27 -->
+## Neural Networks
 
-Backpropagation through CNN layers (only conv filters and FC weights are learned):
+### Composition and Nonlinearity
 
-- Convolution: Linear sparse-matrix operator $\implies$ backward pass applies the transposed operation.
-- ReLU (Leaky ReLU $\max(0.1 z_{i-1}, z_{i-1})$ fixes zero-gradient "dying ReLUs"):
-
-  $$
-  \frac{\partial L}{\partial z_{i-1}} =
-  \begin{cases}
-  \dfrac{\partial L}{\partial z_i}, & z_{i-1} > 0, \\[4pt]
-  0, & z_{i-1} < 0.
-  \end{cases}
-  $$
-
-- Max pooling ($k \times k$ window): Forward takes $z_i(x, y) = \max_{0 \le p, q < k} z_{i-1}(x + p, y + q)$; backward routes $\frac{\partial L}{\partial z_i(x,y)}$ solely to the winning entry $(x+p^*, y+q^*)$ ($0$ elsewhere).
-
-### Residual Networks (ResNet) and Scope
-
-- Degradation problem: Plain 34-layer CNNs have *higher training error* than 18-layer ones—an optimization failure, not overfitting.
-
-::: {#def-ai-7-1 name="Residual Block"}
-
-Learn the residual change $F(x) = H(x) - x$ (e.g., two $3\times 3$ convs) around an identity shortcut:
+Suppose two layers apply $x\mapsto W_1x+b_1$ and then $z\mapsto W_2z+b_2$. Their composition is
 
 $$
-H(x) = x + F(x), \qquad \frac{\partial H(x)}{\partial x} = I + J_F(x).
+W_2W_1x+(W_2b_1+b_2).
+$$
+
+This is still one affine map. Stacking more of these layers cannot solve XOR. Insert a nonlinear **activation** between them and the effective slope can change from one input to the next.
+
+Three common choices are the sigmoid $\sigma(u)=1/(1+e^{-u})$, the zero-centered $\tanh(u)$ and the rectified linear unit $\mathrm{ReLU}(u)=\max(0,u)$. Their slopes determine how strongly a hidden unit can respond to a correction.
+
+```{python}
+#| echo: false
+#| warning: false
+#| fig-class: notes-slide-fig
+#| fig-alt: "Tanh ranges from negative one to one, sigmoid from zero to one and ReLU follows a line for positive inputs."
+#| fig-cap: "Look at the slopes. Tanh and sigmoid flatten at both ends. ReLU keeps its slope of one for every positive input."
+#| out-width: 100%
+#| fig-align: center
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+x = np.linspace(-5, 5, 400)
+specs = [
+    (r"Tanh $\tanh(x)$", np.tanh(x), (-1.28, 1.28), [-1, 0, 1], ["-1", "0", "1"], [-1, 1], (0, 0)),
+    (r"Sigmoid $\sigma(x)$", 1 / (1 + np.exp(-x)), (-0.22, 1.22), [0, 0.5, 1], ["0", "0.5", "1"], [0, 1], (0, 0.5)),
+    (r"ReLU $\max(x, 0)$", np.maximum(0, x), (-0.6, 5.2), [0, 2, 4], ["0", "2", "4"], [], (0, 0)),
+]
+
+fig, axes = plt.subplots(1, 3, figsize=(7.6, 2.35))
+fig.patch.set_alpha(0.0)
+ink, muted, grid_c, accent = "#5c6670", "#85909b", "#9aa5b1", "#3b78b0"
+
+for ax, (title, y, ylim, yticks, ylabels, asym, pt) in zip(axes, specs):
+    ax.set_facecolor("none")
+    ax.grid(True, color=grid_c, lw=0.6, alpha=0.22)
+    ax.set_axisbelow(True)
+    for a in asym:
+        ax.axhline(a, color=muted, ls="--", lw=0.85, alpha=0.55)
+    ax.axhline(0, color=muted, lw=0.85, alpha=0.45)
+    ax.axvline(0, color=muted, lw=0.85, alpha=0.45)
+    ax.fill_between(x, 0, y, color=accent, alpha=0.07)
+    ax.plot(x, y, color=accent, lw=2.2, solid_capstyle="round")
+    ax.scatter([pt[0]], [pt[1]], color=accent, s=22, zorder=4)
+    ax.set_title(title, fontsize=10.5, fontweight="bold", color=ink, pad=9)
+    ax.set_xlim(-5, 5)
+    ax.set_ylim(*ylim)
+    ax.set_xticks([-4, 0, 4])
+    ax.set_yticks(yticks)
+    ax.set_yticklabels(ylabels)
+    ax.tick_params(colors=muted, labelsize=8.5, length=3, width=0.7)
+    for spine in ("top", "right"):
+        ax.spines[spine].set_visible(False)
+    for spine in ("left", "bottom"):
+        ax.spines[spine].set_color(muted)
+        ax.spines[spine].set_alpha(0.35)
+        ax.spines[spine].set_linewidth(0.8)
+
+plt.tight_layout(w_pad=2.0)
+plt.show()
+```
+
+### Forward Propagation
+
+::: {#def-ai-7-mlp name="Feedforward Neural Network"}
+
+Let the input $z_1=x$ be a column vector. For layer $i=1,\ldots,k-1$, use weight matrix $W_i$, bias $b_i$ and activation $f_i$. A **forward pass** computes
+
+$$
+u_i=W_i z_i+b_i,\qquad z_{i+1}=f_i(u_i).
+$$
+
+The forward diagrams call the first activation $a_1$. In the backpropagation notation used here it is $z_2$, since $z_1=x$. Row $r$ of $W_i$ determines which inputs affect neuron $r$. The intermediate vector $u_i$ contains its pre-activation scores. The final activation can be the identity when $z_k$ supplies raw class scores.
+
+:::
+
+::: {.callout-note title="Reading One Layer of the Lecture Example" collapse="true"}
+
+Slide 23 supplies the input $x$, weights $W$ and bias $b$ for two sigmoid neurons,
+
+$$
+\begin{gathered}
+x=\begin{bmatrix}1\\-1\end{bmatrix},\qquad
+b=\begin{bmatrix}1\\0\end{bmatrix},\\
+W=\begin{bmatrix}1&-2\\-1&1\end{bmatrix}.
+\end{gathered}
+$$
+
+The first row computes $1\cdot1+(-2)(-1)+1=4$. The second gives $-1-1+0=-2$. Applying the sigmoid to each entry gives
+
+$$
+\sigma(Wx+b)=
+\begin{bmatrix}\sigma(4)\\\sigma(-2)\end{bmatrix}
+\approx\begin{bmatrix}0.98\\0.12\end{bmatrix}.
+$$
+
+These are two hidden activations. They need not sum to one. The next layer uses them as its inputs.
+
+:::
+
+### Universal Approximation
+
+::: {#thm-ai-6-1 name="Universal Approximation Theorem"}
+
+Let $f$ be a continuous real-valued function on a compact set $K\subset\mathbb R^n$. For any tolerance $\epsilon>0$, a sufficiently wide network with one hidden layer, biases, a suitable activation such as ReLU and a linear output can achieve
+
+$$
+\sup_{x\in K}|h_\theta(x)-f(x)|<\epsilon.
 $$
 
 :::
 
-- Why shortcuts work: $F(x) \to 0$ easily represents identity, and $I + J_F(x)$ provides an unimpeded gradient highway (using projection shortcuts when spatial/channel shapes change).
-- Scope & column-swap rule: Works on locally correlated 2D/3D grids (images, video, audio spectrograms, multimodal vision encoders); unsuitable if permuting feature columns preserves meaning (tabular data).
+The theorem says that suitable parameters exist. It leaves open the required width, whether training finds those parameters, and whether the fitted function works on new inputs.
 
-![Plain convolutional layers vs. a residual block with identity shortcut $H(x) = x + F(x)$.](images/resnet-block.png){.notes-slide-fig width="82%" fig-align="center"}
+::: {.callout-note title="How Can One Hidden Layer Approximate a Curve?" collapse="true"}
 
-## Recurrent Neural Networks and LSTM
+On a closed interval, approximate the target curve by connecting nearby points with line segments. At a breakpoint $t_j$, the function $\mathrm{ReLU}(x-t_j)$ changes slope from zero to one. Give that unit coefficient $c_j$ equal to the desired change of slope.
 
-### Vanilla RNN and BPTT
-
-- Sequence topologies: One-to-many (captioning), many-to-one (sentiment), and many-to-many (translation).
-- Shared-weight recurrence: $h_t = \tanh(W_{hh} h_{t-1} + W_{xh} x_t)$, with $y_t = W_{hy} h_t$ depending on $x_1, \dots, x_t$.
-- **BPTT**: Unrolls across $t = 1,\dots,T$ and backpropagates total loss $\sum_{t=1}^T L_t$; repeated $W_{hh}^\top$ products cause vanishing gradients on long-range dependencies (e.g., matching distant brackets).
-
-![Sequence input–output topologies enabled by recurrent networks.](images/rnn-topologies.png){.notes-slide-fig width="88%" fig-align="center"}
-
-![Vanilla RNN cell updating $h_t$ from $h_{t-1}$ and $x_t$ with shared weights.](images/rnn-cell.png){.notes-slide-fig width="44%" fig-align="center"}
-
-### Long Short-Term Memory (LSTM)
-
-::: {#def-ai-7-2 name="LSTM Gated Memory Cell"}
-
-Four affine projections $(z, z_i, z_f, z_o)$ of $[x_t;\, h_{t-1}]$ form candidate $\tilde{c}_t = g(z) = \tanh(z)$ and sigmoid gates in $(0,1)$:
+With initial slope $b$ and intercept $a$, the resulting piecewise linear function is
 
 $$
-i_t = \sigma(z_i) \;\text{(write)}, \qquad f_t = \sigma(z_f) \;\text{(keep)}, \qquad o_t = \sigma(z_o) \;\text{(expose)},
+a+bx+\sum_j c_j\,\mathrm{ReLU}(x-t_j).
 $$
 
-$$
-c_t = f_t \odot c_{t-1} + i_t \odot \tilde{c}_t, \qquad h_t = o_t \odot \tanh(c_t).
-$$
+The two units $\mathrm{ReLU}(x)$ and $\mathrm{ReLU}(-x)$ can also represent the linear term by subtraction and scaling. Continuity on the compact interval lets us make the approximation error arbitrarily small by refining the intervals. This construction explains the one-dimensional case.
 
 :::
 
-- Trade-off: Additive cell updates preserve long-horizon gradients when $f_t \approx 1$, but step $t$ remains sequential in $t-1$.
+<!-- Artificial Intelligence 7, slides 28–43 -->
+## Depth and Learned Representations
 
-![LSTM block annotated with inputs $(z, z_i, z_f, z_o)$, candidate $\tilde{c}_t$, and gated cell update.](images/lstm-cell.png){.notes-slide-fig width="54%" fig-align="center"}
+### Modularity
 
-## Attention and Transformers
+A long handwritten number contains digits, each digit contains strokes and many digits share the same strokes. A deep network can compute a stroke response once and pass it to several more specialized detectors. Each level solves a smaller problem and exposes a representation that later layers can reuse.
 
-### Scaled Dot-Product Self-Attention
+![Follow the blue point into feature space. A plane on the right separates the classes that require a curved boundary on the left.](images/dl1-feature-space.png){.notes-slide-fig width="76%" fig-align="center" loading="lazy" fig-alt="A nonlinear feature map lifts two groups of red and blue points from a plane into three dimensions, where a green plane separates them."}
 
-::: {#def-ai-7-3 name="Scaled Dot-Product Self-Attention"}
+### Depth Versus Width
 
-Project tokens $X \in \mathbb{R}^{n \times d}$ to queries (*look for*), keys (*match*), and values (*pass on*):
+One hidden layer can be universal and still require many units. Depth can reduce the number of separate cases the network must represent when the target has a compositional structure.
 
-$$
-Q = X W_Q, \qquad K = X W_K, \qquad V = X W_V,
-$$
+::: {.callout-note title="Why Is Parity a Useful Example of Depth?" collapse="true"}
 
-$$
-S = Q K^\top \;(S_{ij} = q_i \cdot k_j), \qquad E = \frac{S}{\sqrt{d_k}}, \qquad A = \operatorname{softmax}(E), \qquad Y = A V \;\Bigl(y_i = \sum_{j=1}^n A_{ij} v_j\Bigr).
-$$
+The parity of $n$ bits is one if an odd number of bits are one. A direct Boolean construction detects each odd input pattern with an AND gate on the appropriate bits or their negations, then takes the OR. It has $2^{n-1}$ such patterns because flipping the first bit pairs every odd pattern with an even one.
+
+A balanced tree combines pairs by exclusive OR (XOR) and repeats on the partial parities. It uses $n-1$ two-input XOR operations in $\lceil\log_2 n\rceil$ stages for $n\ge 2$.
+
+This comparison depends on the allowed operations. The exponential count is for the explicit pattern detector. For real-valued neurons, one can first sum the bits and fit a piecewise linear curve that alternates between zero and one at successive integer sums.
 
 :::
 
-- Why $1/\sqrt{d_k}$: Dot products sum $d_k$ coordinate terms and grow with $d_k$; scaling keeps $E_{ij}$ from pushing $\operatorname{softmax}$ into peaked, tiny-gradient saturation.
+The speech-recognition study in the lecture compares *word error rate*, the number of insertions, deletions and substitutions divided by the reference word count. With about 2,000 units per hidden layer, increasing depth from one to seven layers reduced the rate from 24.2% to 17.1%. Widening the single layer to roughly 16,000 units reached 22.1%. This comparison concerns one dataset and training procedure.
 
-![Scaled dot-product self-attention flow from $X_i$ to weighted outputs $Y_i$.](images/self-attention.png){.notes-slide-fig width="36%" fig-align="center"}
+Data supplies supervision for shared features. Parallel hardware makes the matrix products practical. Better activations, initialization and optimization help those layers train together.
 
-### Position Encodings, Multi-Head, and Masking
+<!-- Artificial Intelligence 7, slides 44–48 -->
+## Outputs, Losses and Minibatch SGD
 
-- Positional cues (pure attention is permutation-equivariant):
-  - Additive ($z_i = x_i + p_i$ before $Q,K,V$): Fixed sinusoidal $(p_i)_{2r} = \sin(i\omega_r),\, (p_i)_{2r+1} = \cos(i\omega_r)$ or learned $p_i = P[i]$.
-  - **RoPE**: Rotates 2D coordinate pairs of $Q, K$ by angle $i\theta_r$ ($V$ unchanged); shift invariance $(j+t)-(i+t)=j-i$ makes scores depend on relative offset $j - i$:
+### Matching the Output to the Target
 
-    $$
-    \bigl(R(i)q_i\bigr)^\top \bigl(R(j)k_j\bigr) = q_i^\top R(j - i) k_j.
-    $$
+Let $h_\theta(x)$ be the network output for input $x$, with $\theta$ collecting all weights and biases. Training on $m$ labeled examples $(x^{(i)},y^{(i)})$ seeks
 
-![RoPE rotates 2D pairs of query/key vectors by position-proportional angles $m\theta_r$.](images/rope.png){.notes-slide-fig width="80%" fig-align="center"}
+$$
+\min_\theta\sum_{i=1}^m \ell\big(h_\theta(x^{(i)}),y^{(i)}\big).
+$$
 
-- Multi-head attention: Run $H$ parallel heads of width $d_h = d/H$ ($\operatorname{head}_h = \operatorname{softmax}(Q_h K_h^\top / \sqrt{d_h})V_h$), concatenate ($H d_h = d$), and project via $O = \operatorname{Concat}(\operatorname{head}_1,\dots,\operatorname{head}_H) W^O$.
-- **Causal masking** for $P(x_{i+1} \mid x_1,\dots,x_i)$: Set $E_{ij} = -\infty$ for $j > i$ before $\operatorname{softmax}$ ($A_{ij} = 0$). Training computes all target shifts in parallel (e.g., input `[Attention, is, very]` $\to$ target `[is, very, cool]`); generation appends tokens sequentially.
+- **Regression.** The squared loss $(h_\theta(x)-y)^2$ sends back the derivative $2(h_\theta(x)-y)$.
+- **Binary classification.** For $y\in\{-1,1\}$, the margin $y\,h_\theta(x)$ is positive on a correct prediction. Logistic, [hinge](../machine-learning/3.qmd#def-svm-soft-margin) and exponential losses give training signals even where the zero–one error is locally constant.
+- **Multiclass classification.** We can train one binary classifier per class or predict a single vector of scores. For the digit problem, $s=h_\theta(x)=z_k$ contains one logit per class and $y$ indexes the correct digit.
 
-### Transformer Block and Variants
+With softmax probabilities $p_j=e^{s_j}/\sum_r e^{s_r}$, the negative log probability of class $y$ gives
 
-- Sublayers per block ($N\times$): Multi-head attention + position-wise $\operatorname{FFN}(x) = W_2\operatorname{ReLU}(W_1 x + b_1) + b_2$, each wrapped in Add & Norm ($y = x + F(x)$ and per-token feature **LayerNorm**):
+$$
+\begin{aligned}
+\ell&=-s_y+\log\sum_r e^{s_r},\\
+\frac{\partial\ell}{\partial s_j}
+&=p_j-\mathbf 1\{j=y\}.
+\end{aligned}
+$$
 
-  $$
-  \mu = \operatorname{mean}(x), \qquad \sigma^2 = \operatorname{mean}\bigl((x - \mu)^2\bigr), \qquad \operatorname{LN}(x) = \gamma \odot \frac{x - \mu}{\sqrt{\sigma^2 + \varepsilon}} + \beta.
-  $$
+The log-sum term contributes $p_j$ to every coordinate. Only the true class receives the subtraction. A gradient step on the logits therefore raises the score for seven and lowers a high-scoring wrong class such as nine.
 
-| Variant | Attention Pattern | Typical Use |
-| :--- | :--- | :--- |
-| Decoder-only | Causal self-attention + FFN $\to$ linear + softmax | Autoregressive LLMs |
-| Encoder-only | Bidirectional (unmasked) self-attention + FFN | Classification, embeddings |
-| Encoder–Decoder | Bidirectional encoder + causal decoder + cross-attention ($Q$: dec, $K,V$: enc) | Translation / seq2seq |
+### Stochastic Gradient Descent
 
-![Transformer Encoder–Decoder architecture.](images/transformer-encoder-decoder.png){.notes-slide-fig width="60%" fig-align="center"}
+Full gradient descent visits all $m$ examples before changing the weights. For a uniformly sampled minibatch $B$, let $\ell_r$ be the loss on example $r$. Use learning rate $\alpha>0$ to step along the negative average gradient,
 
-## Training Tips: Adaptive Rates and Dropout
+$$
+\begin{aligned}
+g_B&=\frac1{|B|}\sum_{r\in B}\nabla_\theta\ell_r,\\
+\theta&\leftarrow\theta-\alpha g_B.
+\end{aligned}
+$$
 
-- Adagrad: Per-parameter step scaled inversely by cumulative squared gradients ($g_i = \frac{\partial C(\theta^i)}{\partial w}$):
+With $|B|=1$ this is the single-example SGD update. The minibatch gradient estimates the gradient of the mean training loss. A larger batch usually lowers the sampling noise per update, while each update processes more examples. The next question is how to obtain all those derivatives in one pass through the network.
 
-  $$
-  w^{t+1} \leftarrow w^t - \frac{\eta}{\sqrt{\sum_{i=0}^t g_i^2}}\, g_t.
-  $$
+<!-- Artificial Intelligence 7, slides 49–60 -->
+## Backpropagation
 
-  Shrinks steps over time and gives larger steps to flat/infrequent coordinates (extended via moving averages and momentum in RMSprop, Adam, AdamW, Muon).
-- Dropout:
-  - Train: Drop each neuron with probability $p$ per minibatch (resampling thinner subnetworks).
-  - Test: Keep all neurons active and multiply weights by keep probability $(1 - p)$—at $p = 0.5$, unscaled test pre-activations would double ($z' \approx 2z$), whereas $\times 0.5$ matches training expectation ($z' \approx z$).
-  - Effect: Prevents co-adaptation and approximates averaging $2^M$ weight-sharing subnetworks (variants: Maxout, DropConnect, annealed dropout, Standout).
+### Local Derivatives and the Chain Rule
+
+A hidden value can influence several class scores. **Backpropagation** adds the contributions from every outgoing path and passes the resulting derivative to the preceding layer. Cache the layer inputs and pre-activations from the forward pass.
+
+::: {#def-ai-6-1 name="Jacobian Rules"}
+
+For $f:\mathbb R^n\to\mathbb R^m$, the **Jacobian** $J_f$ has one row per output and one column per input. Its entry $(i,j)$ is $\partial f_i/\partial x_j$. For a scalar output, the column gradient is $J_f^\top$.
+
+The **chain rule** for $g$ followed by $f$ is
+
+$$
+J_{f\circ g}(x)=J_f(g(x))J_g(x).
+$$
+
+An affine map $x\mapsto Ax+b$ has Jacobian $A$. An elementwise activation has a diagonal Jacobian whose entries are the slopes at the individual inputs.
+
+:::
+
+### Reversing One Layer
+
+Write $g_i=\nabla_{z_i}\ell$ for the column gradient at layer input $z_i$. Start at $g_k=p-e_y$, where $e_y$ is the one-hot target. For elementwise activations, convert the incoming gradient $g_{i+1}$ to a pre-activation gradient $\delta_i$. Between vectors, $\circ$ multiplies corresponding entries.
+
+$$
+\begin{aligned}
+\delta_i&=g_{i+1}\circ f_i'(u_i),\\
+\nabla_{b_i}\ell&=\delta_i,\\
+\nabla_{W_i}\ell&=\delta_i z_i^\top,\\
+g_i&=W_i^\top\delta_i.
+\end{aligned}
+$$
+
+For $m$ input features and $n$ output units, the outer product has shape $n\times m$, just like $W_i$. The last line returns $m$ numbers to the previous layer. Use the weights from the forward pass throughout the backward pass.
+
+A single weight $(W_i)_{rc}$ affects pre-activation $r$ by $(z_i)_c$ per unit change. That gives the outer-product entry $(\delta_i)_r(z_i)_c$. A shared bias receives a contribution from every example. For the minibatch mean loss, average these contributions.
+
+### Cost and Matrix Vectorization
+
+Let $D_i=\operatorname{diag}(f_i'(u_i))$. The local Jacobian is $D_iW_i$. Multiplying its transpose by $g_{i+1}$ first scales each coordinate by its activation slope and then applies $W_i^\top$.
+
+For dense layers of width $n$, this costs $O(n^2)$ per layer. Forming the complete product of the Jacobian matrices first would require ordinary $O(n^3)$ matrix products. Reusing each $g_i$ gives all gradients in $O(kn^2)$ time for one example.
+
+::: {.callout-note title="Matrix Gradient via Vectorization" collapse="true"}
+
+The lecture stacks the columns of a matrix with $\operatorname{vec}$. Use $\operatorname{vec}(ABC)=(C^\top\otimes A)\operatorname{vec}(B)$ for compatible matrices $A,B,C$. With $I$ the identity and $\otimes$ the Kronecker product,
+
+$$
+\begin{aligned}
+W_i z_i&=(z_i^\top\otimes I)\operatorname{vec}(W_i),\\
+\nabla_{\operatorname{vec}(W_i)}\ell
+&=(z_i\otimes I)\delta_i\\
+&=\operatorname{vec}(\delta_i z_i^\top).
+\end{aligned}
+$$
+
+Reshaping the last vector recovers the same weight gradient.
+
+:::
+
+<!-- Artificial Intelligence 7, slides 61–64 -->
+## Optimization in Deep Networks
+
+### Local Minima, Plateaus and Saddles
+
+![Imagine starting on opposite sides of a ridge. Following the downhill direction can lead to different valleys.](images/dl1-loss-landscape.png){.notes-slide-fig width="48%" fig-align="center" loading="lazy" fig-alt="An illustrative loss surface above contour lines, with several peaks, valleys and saddles along two parameter directions."}
+
+A small gradient occurs near several kinds of points. At a local minimum, no sufficiently small move improves the loss. On a plateau the surface changes slowly. At a saddle the gradient can vanish even though some nearby directions lower the loss and others raise it. A small gradient by itself cannot identify which case holds.
+
+### Momentum
+
+A narrow valley can make steepest descent alternate across its walls while advancing slowly along its length. Let $v_0=0$, choose $0\le\beta<1$ and reuse the minibatch gradient $g_B$.
+
+$$
+v_{t+1}=\beta v_t-\alpha g_B,\qquad
+\theta_{t+1}=\theta_t+v_{t+1}.
+$$
+
+Persistent gradient components accumulate. Alternating components tend to cancel. Momentum carries the iterate through shallow regions, but a large step can still overshoot. Backpropagation provides $g_B$ and the optimizer decides how to use it.
+
+*Figures adapted from Yang Gao, Artificial Intelligence, Lecture 7 (Deep Learning I), slides 36 and 61. The activation curves are plotted from their formulas.*

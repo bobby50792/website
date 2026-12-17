@@ -1,7 +1,9 @@
 ---
 title: "Central Limit Theorem"
-description: "Convergence in distribution and its criteria, the weak law of large numbers, the central limit theorem, confidence intervals for experiments, and Bernstein's inequality, which puts the variance back into concentration bounds."
+description: "What sample averages converge to, how their fluctuations produce confidence intervals and how Bernstein bounds rare events."
 page-layout: article
+lightbox: true
+toc-depth: 3
 search: true
 number-offset: [5]
 
@@ -9,428 +11,271 @@ crossref:
   chapters: true
 ---
 
-The first look at the central limit theorem in [Ch. 3](3.qmd) said that the sample average of $n$ i.i.d. variables, rescaled at the $1/\sqrt n$ scale, approaches a Gaussian. At that point Gaussians had not even been defined. This short chapter states the theorem precisely. It first defines what "convergence" means for random variables, then states the law of large numbers and the CLT, and uses the CLT to put error bars on experimental results. Since the CLT shows that the variance sets the fluctuation scale, the chapter ends with Bernstein's inequality, which builds the variance into finite-sample tail bounds.
-
+<!-- Lyu, Chapter 6, PDF pp. 317–323 -->
 ## Limiting Behavior of Sample Averages
+
+A classifier answers $80\%$ of a random test set correctly. On a second test set its score will differ. If we quadruple the test size, how much variation should remain? To answer that question we need to specify what it means for random quantities to approach a limit.
 
 ### Convergence in Distribution
 
-[Ch. 4](4.qmd) compared distributions by testing them on sets or functions. The same idea defines convergence. Write $\delta_a(A)=\mathbf 1[a\in A]$ for the point mass at $a$.
+Consider a sensor that always reports $1/n$ instead of zero. Its error tends to zero. Yet the event “exactly zero” separates its output from the target perfectly at every $n$.
 
 ::: {#def-mc-5-1 name="Convergence in Total Variation"}
 
-A sequence of distributions $\mathcal D_n$ on $\mathbb R^d$ **converges in total variation** to $\mathcal D$ if $d_{\mathrm{TV}}(\mathcal D_n,\mathcal D)=\sup_A|\mathcal D_n(A)-\mathcal D(A)|\to0$.
+Laws $P_n$ converge in total variation to $P$ when $\sup_A|P_n(A)-P(A)|\to0$, with $A$ ranging over measurable events.
 
 :::
 
-This is too strong. A deterministic value is a special random variable, so the ordinary limit $\frac1n\to0$ should become $\delta_{1/n}\to\delta_0$. But total variation ignores geometry, and $d_{\mathrm{TV}}(\delta_{1/n},\delta_0)=1$ for every $n$. The ordinary limit means that $\frac1n$ eventually enters and stays in every open neighborhood $A$ of $0$, so $\delta_{1/n}(A)\to\delta_0(A)$ for each fixed $A$, without a supremum over sets.
-
-::: {#def-mc-5-2 name="Setwise Convergence"}
-
-$\mathcal D_n$ **converges setwise** to $\mathcal D$ if $\mathcal D_n(A)\to\mathcal D(A)$ for every set $A\subseteq\mathbb R^d$.
-
-:::
-
-This is weaker, and many sets behave as hoped: $\delta_{1/n}((0.1,1))\to0$ and $\delta_{1/n}((-1,0.1))\to1$. It is still too strong. For $A=\{0\}$, $\delta_{1/n}(A)=0$ but $\delta_0(A)=1$; for $A=(0,2)$, $\delta_{1/n}(A)=1$ but $\delta_0(A)=0$. The trouble occurs exactly when $0$ lies on the **boundary** of $A$: every neighborhood of $0$ meets both $A$ and its complement, so the ordinary limit cannot decide on which side the points $\frac1n$ end up.
+For the sensor, $d_{\mathrm{TV}}(\delta_{1/n},\delta_0)=1$, where $\delta_a$ places all mass at $a$. Even demanding convergence for each fixed event separately, called **setwise convergence**, fails for $A=\{0\}$. The problem is that the limiting point lies on the boundary of this event.
 
 ::: {#def-mc-5-3 name="Continuity Set"}
 
-The **boundary** $\partial A$ of $A\subseteq\mathbb R^d$ is the set of points $\mathbf x$ such that every open set containing $\mathbf x$ meets both $A$ and $\bar A$. A set $A$ is a **$\mathcal D$-continuity set** if $\mathcal D(\partial A)=0$.
+A measurable set $A$ is a continuity set of $P$ if $P(\partial A)=0$. The boundary $\partial A$ consists of points whose every neighborhood meets both $A$ and its complement.
 
 :::
-
-On the line, $\partial(a,b)=\partial[a,b]=\{a,b\}$ and $\partial\{a\}=\{a\}$. So $(0.1,1)$ and $(-1,0.1)$ are $\delta_0$-continuity sets, while $\{0\}$ and $(0,2)$ are not.
 
 ::: {#def-mc-5-4 name="Convergence in Distribution"}
 
-$\mathcal D_n$ **converges in distribution** to $\mathcal D$, written $\mathcal D_n\xrightarrow d\mathcal D$, if $\mathcal D_n(A)\to\mathcal D(A)$ for every $\mathcal D$-continuity set $A$. For random variables or vectors, $X_n\xrightarrow dX$ means $P_{X_n}\xrightarrow dP_X$.
+Write $X_n\xrightarrow{d}X$ if $\Pr[X_n\in A]\to\Pr[X\in A]$ for every continuity set of the law of $X$.
 
 :::
-
-If $a_n\to a$ in the ordinary sense, then $a_n\xrightarrow da$: the $\delta_a$-continuity sets are those with $a$ in their interior or exterior, and eventually $a_n$ is on the same side as $a$. Convergence in Wasserstein distance is slightly stronger: $W_1(\mathcal D_n,\mathcal D)\to0$ if and only if $\mathcal D_n\xrightarrow d\mathcal D$ and $\mathbb E_{\mathcal D_n}\|\mathbf x\|_2\to\mathbb E_{\mathcal D}\|\mathbf x\|_2$. The idea is that once the expected norms converge, each Lipschitz test function can be truncated to a bounded one with small error.
-
-Checking all continuity sets is inconvenient, so several equivalent criteria are used in practice. We state them without proof.
 
 ::: {#thm-mc-5-1 name="CDF Criterion"}
 
-For distributions on $\mathbb R$ with CDFs $F_n$ and $F$, $\mathcal D_n\xrightarrow d\mathcal D$ if and only if $F_n(x)\to F(x)$ at every **continuity point** $x$ of $F$.
+For real variables, $X_n\xrightarrow{d}X$ exactly when $F_n(x)\to F(x)$ at every continuity point of the limiting CDF $F$, where $F_n(x)=\Pr[X_n\le x]$.
 
 :::
 
-$F$ is continuous at $x$ exactly when $\mathcal D(\{x\})=0$, that is, when $(-\infty,x]$ is a continuity set. Half-lines determine the distribution ([Thm. 4.2](4.qmd#thm-mc-4-2)): they give probabilities of intervals, and unions of intervals approximate continuity sets.
+For $X_n\sim\mathcal N(0,1/n)$, $F_n(x)=\Phi(x\sqrt n)$. This tends to zero for $x<0$ and one for $x>0$. At $x=0$ it stays at $1/2$, but the limiting CDF jumps there. Thus $X_n\xrightarrow{d}0$, even though the probability of observing exactly zero is always zero.
 
-::: {#thm-mc-5-2 name="Test Function Characterization"}
+### Other Ways to Check a Limit
 
-$\mathcal D_n\xrightarrow d\mathcal D$ if and only if $\mathcal D_n(\phi)\to\mathcal D(\phi)$ for every **bounded continuous** $\phi:\mathbb R^d\to\mathbb R$.
+::: {#thm-mc-5-2 name="Bounded Continuous Test Functions"}
 
-:::
-
-Compared with total variation, which allows every bounded test function, the test functions must now be continuous. Indicators of continuity sets can be sandwiched between bounded continuous functions. Conversely, a bounded continuous function can be discretized into indicators of level sets whose thresholds are chosen to give continuity sets.
-
-::: {#thm-mc-5-3 name="Mass Function Criterion"}
-
-For discrete distributions on a countable set $\mathcal X$ with mass functions $p_n$ and $p$, $\mathcal D_n\xrightarrow d\mathcal D$ if and only if $p_n(x)\to p(x)$ for all $x\in\mathcal X$.
+In Euclidean space, $X_n\xrightarrow{d}X$ exactly when $\mathbb E[f(X_n)]\to\mathbb E[f(X)]$ for every bounded continuous $f$.
 
 :::
 
-::: {#thm-mc-5-4 name="Density Criterion"}
+Boundedness matters. Let $X_n=n$ with probability $1/n$ and zero otherwise. Then $X_n\xrightarrow{d}0$ but $\mathbb E[X_n]=1$. A rare large value can dominate an unbounded test.
 
-For continuous distributions on $\mathbb R^d$ with densities $f_n$ and $f$, if $f_n(\mathbf x)\to f(\mathbf x)$ for all $\mathbf x$, then $\mathcal D_n\xrightarrow d\mathcal D$.
-
-:::
+When masses on a common countable support, or densities relative to a common measure, converge pointwise to a probability mass function or density of total mass one, even total variation tends to zero. Indeed, $\min(p_n,p)\to p$ and is bounded by the integrable $p$, so $d_{\mathrm{TV}}=1-\int\min(p_n,p)\to0$.
 
 ::: {#thm-mc-5-5 name="MGF Criterion"}
 
-If the MGFs $M_{X_n}$ and $M_X$ are all finite on a common interval $(-\epsilon,\epsilon)$ and $M_{X_n}(t)\to M_X(t)$ for every $t\in(-\epsilon,\epsilon)$, then $X_n\xrightarrow dX$.
+If all $M_{X_n}$ and $M_X$ are finite on the same open interval containing zero and $M_{X_n}(t)\to M_X(t)$ throughout that interval, then $X_n\xrightarrow{d}X$.
 
 :::
 
-The idea is to recover CDFs from MGFs with the inversion formula ([Thm. 3.17](3.qmd#thm-mc-3-17)), pass to the limit, and apply the CDF criterion. The MGF criterion is especially useful when the limit has a different nature from the sequence, such as continuous distributions converging to a discrete one or the reverse.
-
-::: {.callout-note title="Example: Shrinking Gaussians" collapse="true"}
-
-Let $X_n\sim\mathcal N(0,\frac1n)$ and $X=0$, with CDF $F(x)=\mathbf 1[x\ge0]$.
-
-- **CDF criterion.** $F_n(x)=\Pr[Z\le x\sqrt n]$ with $Z\sim\mathcal N(0,1)$, which tends to $1$ for $x>0$ and to $0$ for $x<0$. Only $x=0$ is not a continuity point of $F$, and there $F_n(0)=\frac12\not\to F(0)=1$, which is allowed.
-- **MGF criterion.** $M_{X_n}(t)=e^{t^2/(2n)}\to1=M_X(t)$.
-
-Either way, $X_n\xrightarrow d0$.
-
-:::
-
-::: {.callout-note title="Example: The Poisson Limit of Binomials" collapse="true"}
-
-Let $X_n\sim\mathrm{Binomial}(n,\lambda/n)$, the number of successes in $n$ trials, each rare. Then
+**A rare-event limit.** Suppose $n$ independent trials each succeed with probability $\lambda/n$ for fixed $\lambda>0$ and sufficiently large $n$. The count $S_n$ has MGF
 
 $$
-M_{X_n}(t)=\Bigl(1+\frac{\lambda(e^t-1)}n\Bigr)^n\to e^{\lambda(e^t-1)},
+M_{S_n}(t)=\left(1+\frac{\lambda(e^t-1)}n\right)^n
+\longrightarrow e^{\lambda(e^t-1)}
+=\sum_{k\ge0}e^{-\lambda}\frac{\lambda^k}{k!}e^{tk}.
 $$
 
-the MGF of $\mathrm{Poisson}(\lambda)$, so $X_n\xrightarrow d\mathrm{Poisson}(\lambda)$. This is why counts of rare events, such as typos per page or requests per millisecond, are modeled as Poisson.
-
-:::
+These are the masses of a Poisson distribution with mean $\lambda$. Increasing the number of trials while keeping the expected count fixed leads to a discrete limit.
 
 ### The Law of Large Numbers
 
-From the generating function viewpoint of [Ch. 3](3.qmd), $K_{\bar X^{(n)}}(t)=nK(t/n)\to\mu t$, the CGF of $\delta_\mu$. By the MGF criterion, $\bar X^{(n)}\xrightarrow d\mu$. But the MGF need not exist near $0$, and Chebyshev's inequality gives a more direct proof.
-
-::: {#thm-mc-5-6 name="Weak Law of Large Numbers"}
-
-Let $X_1,X_2,\dots$ be i.i.d. with mean $\mu$ and variance $\sigma^2<\infty$, and let $\bar X^{(n)}=\frac1n\sum_{i=1}^nX_i$. Then for every $\epsilon>0$,
-
-$$
-\Pr\bigl[|\bar X^{(n)}-\mu|\ge\epsilon\bigr]\to0,\qquad\text{equivalently}\qquad\bar X^{(n)}\xrightarrow d\mu.
-$$
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-$\mathrm{Var}(\bar X^{(n)})=\sigma^2/n$ ([Lem. 2.1](2.qmd#lem-mc-2-1)), so Chebyshev's inequality gives $\Pr[|\bar X^{(n)}-\mu|\ge\epsilon]\le\frac{\sigma^2}{n\epsilon^2}\to0$. The CDF of $\delta_\mu$ is $\mathbf 1[x\ge\mu]$, which is continuous except at $\mu$. The tail bound gives $\Pr[\bar X^{(n)}\le\mu+\epsilon]\to1$ and $\Pr[\bar X^{(n)}\le\mu-\epsilon]\to0$, so the CDF criterion applies.
-
-:::
+Return to the classifier. With a fixed model and independent test cases drawn from the same population, let $X_i$ indicate correctness. The accuracy $\bar X^{(n)}=n^{-1}\sum_i X_i$ estimates the population success probability $p$.
 
 ::: {#def-mc-5-5 name="Convergence in Probability"}
 
-Random variables $X_n$ and $X$ on the same probability space satisfy $X_n\xrightarrow PX$, **convergence in probability**, if $\Pr[|X_n-X|\ge\epsilon]\to0$ for every $\epsilon>0$.
+On a common probability space, $X_n\xrightarrow{P}X$ means $\Pr[|X_n-X|\ge\epsilon]\to0$ for every fixed $\epsilon>0$.
 
 :::
 
-Convergence in probability implies convergence in distribution, but not conversely. The two are equivalent when the limit is a constant, as in the weak law.
+Convergence in probability implies convergence in distribution. The converse holds for a constant limit. For a random limit, variables can have the same law while differing on every trial. For instance, a fair sign $S$ and $-S$ have identical laws but always differ by two.
 
-The **strong law of large numbers** says more: if $\mathbb E|X_i|<\infty$, then $\Pr[\lim_n\bar X^{(n)}=\mu]=1$. Convergence in distribution is a statement about many repetitions of the experiment, describing the distribution of $\bar X^{(n)}$ for each $n$. The strong law is about a single infinite experiment: as we keep sampling, the running averages themselves converge to $\mu$ with probability $1$.
+::: {#thm-mc-5-6 name="Weak Law of Large Numbers"}
 
+For i.i.d. samples with mean $\mu$ and finite variance $\sigma^2$, $\bar X^{(n)}\xrightarrow{P}\mu$. Indeed, Chebyshev gives
+
+$$
+\Pr[|\bar X^{(n)}-\mu|\ge\epsilon]\le\frac{\sigma^2}{n\epsilon^2}\to0.
+$$
+
+:::
+
+This answers where the accuracy settles. To see the shape of the remaining variation, magnify it as the sample grows.
+
+<!-- Lyu, Chapter 6, PDF pp. 324–329 -->
 ### The Central Limit Theorem
 
-The average collapses to its mean, but the deviation $\sqrt n(\bar X^{(n)}-\mu)$, magnified at the $1/\sqrt n$ scale, has a non-trivial limit.
+The standard deviation of $\bar X^{(n)}$ is $\sigma/\sqrt n$. Subtracting the mean and dividing by this standard error keeps the variance at one. Quadrupling the sample size halves the typical error.
 
 ::: {#thm-mc-5-7 name="Central Limit Theorem"}
 
-Let $X_1,X_2,\dots$ be i.i.d. with mean $\mu$ and variance $\sigma^2<\infty$. Then
+For i.i.d. samples with mean $\mu$ and $0<\sigma^2<\infty$,
 
 $$
-\sqrt n\bigl(\bar X^{(n)}-\mu\bigr)\xrightarrow d\mathcal N(0,\sigma^2).
+Z_n=\frac{\sqrt n(\bar X^{(n)}-\mu)}{\sigma}
+=\frac{\sum_{i=1}^n(X_i-\mu)}{\sigma\sqrt n}
+\xrightarrow{d}\mathcal N(0,1).
 $$
 
 :::
 
-::: {.callout-note title="Proof When the MGF Exists near Zero" collapse="true"}
-
-Assume the CGF $K$ of $X_1$ is finite and analytic near $0$, so $K(s)=\mu s+\frac{\sigma^2}2s^2+O(s^3)$. With $Z^{(n)}=\sqrt n(\bar X^{(n)}-\mu)$, additivity of CGFs gives
+**Why does the Gaussian appear?** For $Y=(X-\mu)/\sigma$, the characteristic function $\varphi_Y(t)=\mathbb E[e^{itY}]$ has expansion $1-t^2/2+o(t^2)$ at zero. Finite second moment suffices to differentiate twice there. By independence,
 
 $$
-K_{Z^{(n)}}(t)=nK\Bigl(\frac t{\sqrt n}\Bigr)-\sqrt n\mu t=n\Bigl(\frac{\mu t}{\sqrt n}+\frac{\sigma^2t^2}{2n}+O(n^{-3/2})\Bigr)-\sqrt n\mu t=\frac{\sigma^2t^2}2+O\Bigl(\frac1{\sqrt n}\Bigr).
+\varphi_{Z_n}(t)=\varphi_Y(t/\sqrt n)^n
+=\left(1-\frac{t^2}{2n}+o(1/n)\right)^n\to e^{-t^2/2}.
 $$
 
-The limit is the CGF of $\mathcal N(0,\sigma^2)$ ([Thm. 4.8](4.qmd#thm-mc-4-8)), so the MGF criterion finishes the proof.
-
-:::
-
-In general the MGF may not exist on a real interval. The same argument then runs on the imaginary axis with the characteristic function $M_X(it)$, which always exists.
+The limit is the characteristic function of a standard Gaussian. The continuity theorem for characteristic functions gives distributional convergence. This argument also covers variables lacking a finite MGF near zero.
 
 ::: {#thm-mc-5-8 name="Multidimensional Central Limit Theorem"}
 
-If $\mathbf x_1,\mathbf x_2,\dots$ are i.i.d. random vectors in $\mathbb R^d$ with mean $\boldsymbol\mu$ and covariance $\Sigma$, then $\sqrt n(\bar{\mathbf x}^{(n)}-\boldsymbol\mu)\xrightarrow d\mathcal N(0,\Sigma)$.
+For i.i.d. vectors in fixed dimension with mean $\boldsymbol\mu$ and finite covariance $\boldsymbol\Sigma$,
+
+$$
+\sqrt n(\bar{\mathbf x}^{(n)}-\boldsymbol\mu)
+\xrightarrow{d}\mathcal N(\mathbf0,\boldsymbol\Sigma).
+$$
 
 :::
 
-::: {.callout-note title="Example: Coordinates of a Random Unit Vector" collapse="true"}
+Project onto any fixed vector $\mathbf u$. The scalar theorem gives a Gaussian with variance $\mathbf u^\top\boldsymbol\Sigma\mathbf u$, with zero variance giving a constant. These one-dimensional projections determine the joint limit.
 
-Let $\mathbf x\sim U_S$ on $\mathbb S^{d-1}$ and fix a unit vector $\mathbf u$. Then $\sqrt d\langle\mathbf u,\mathbf x\rangle\xrightarrow d\mathcal N(0,1)$ as $d\to\infty$.
+### Inner Products Under Random Projection
 
-Write $\mathbf x=\mathbf g/\|\mathbf g\|_2$ with $\mathbf g\sim\mathcal N(0,I_d)$, which is valid by isotropy. Then $\sqrt d\langle\mathbf u,\mathbf x\rangle=G/R_d$, where $G=\langle\mathbf u,\mathbf g\rangle\sim\mathcal N(0,1)$ exactly and $R_d=\|\mathbf g\|_2/\sqrt d$. By the law of large numbers applied to $R_d^2=\frac1d\sum g_i^2$, for every $\eta\in(0,1)$ we have $R_d\in(1-\eta,1+\eta)$ with probability $1-o(1)$. On that event, $G/R_d\le a$ is sandwiched between $G\le a(1-\eta)$ and $G\le a(1+\eta)$ (ordered according to the sign of $a$). Hence $\Pr[G/R_d\le a]$ is eventually within $o(1)$ of the interval between $\Phi(a(1-\eta))$ and $\Phi(a(1+\eta))$, where $\Phi$ is the standard Gaussian CDF. Letting $\eta\to0$ gives $\Pr[\sqrt d\langle\mathbf u,\mathbf x\rangle\le a]\to\Phi(a)$.
+The [projection lemma](4.qmd#lem-mc-4-4) controls many lengths at once. For a single fixed pair $\mathbf x,\mathbf y$, the CLT describes the actual distribution of the inner-product error.
 
-So each coordinate of a high-dimensional random unit vector is approximately $\mathcal N(0,\frac1d)$, consistent with concentration near every equator in [Ch. 4](4.qmd).
-
-:::
-
-::: {.callout-note title="Example: Inner Products Under Random Projection" collapse="true"}
-
-Let $A\in\mathbb R^{n\times d}$ have i.i.d. $\mathcal N(0,\frac1n)$ entries as in the Johnson–Lindenstrauss lemma, and fix $\mathbf x\ne0$ and $\mathbf y$. With rows $\mathbf a_i=\mathbf g_i/\sqrt n$, $\mathbf g_i\sim\mathcal N(0,I)$,
+Write the $i$th row of $\mathbf A$ as $\mathbf g_i^\top/\sqrt n$, with $\mathbf g_i$ independent standard Gaussian vectors. Set $U_i=\mathbf g_i^\top\mathbf x$ and $V_i=\mathbf g_i^\top\mathbf y$. Then
 
 $$
-\langle A\mathbf x,A\mathbf y\rangle=\frac1n\sum_{i=1}^nU_iV_i,\qquad U_i=\mathbf g_i^\top\mathbf x,\ V_i=\mathbf g_i^\top\mathbf y,
+\langle\mathbf A\mathbf x,\mathbf A\mathbf y\rangle
+=\frac1n\sum_{i=1}^n U_iV_i,\qquad
+\mathbb E[U_iV_i]=\langle\mathbf x,\mathbf y\rangle=:c.
 $$
 
-an average of i.i.d. terms with mean $\mathbb E[UV]=\langle\mathbf x,\mathbf y\rangle$. To find the variance, write $V=\beta U+R$ with $\beta=\langle\mathbf x,\mathbf y\rangle/\|\mathbf x\|_2^2$. Then $R$ is Gaussian and uncorrelated with $U$, hence independent of it. This gives $\mathbb E[U^2V^2]=3\beta^2\|\mathbf x\|_2^4+\|\mathbf x\|_2^2\,\mathrm{Var}(R)=\|\mathbf x\|_2^2\|\mathbf y\|_2^2+2\langle\mathbf x,\mathbf y\rangle^2$. By the CLT,
+The law of large numbers gives the limit $c$. For the variance, the centered jointly Gaussian pair $(U,V)$ has fourth moment given by Wick's formula. The four factors $U,U,V,V$ can be paired in three ways,
 
 $$
-\sqrt n\bigl(\langle A\mathbf x,A\mathbf y\rangle-\langle\mathbf x,\mathbf y\rangle\bigr)\xrightarrow d\mathcal N\bigl(0,\ \|\mathbf x\|_2^2\|\mathbf y\|_2^2+\langle\mathbf x,\mathbf y\rangle^2\bigr).
+\mathbb E[U^2V^2]=\mathbb E[U^2]\mathbb E[V^2]+2\mathbb E[UV]^2
+=\|\mathbf x\|_2^2\|\mathbf y\|_2^2+2c^2.
 $$
 
-Random projection preserves inner products up to fluctuations of order $\|\mathbf x\|_2\|\mathbf y\|_2/\sqrt n$. The law of large numbers applied to the same averages gives $(A^\top A\mathbf x)_j=\langle A\mathbf e_j,A\mathbf x\rangle\xrightarrow dx_j$ for each coordinate, so $A^\top A\mathbf x\xrightarrow d\mathbf x$.
+Subtract $c^2$ for the variance and apply the scalar CLT to the independent row contributions,
 
-:::
+$$
+\sqrt n\left(\langle\mathbf A\mathbf x,\mathbf A\mathbf y\rangle-c\right)
+\xrightarrow{d}
+\mathcal N\left(0,\|\mathbf x\|_2^2\|\mathbf y\|_2^2+c^2\right).
+$$
+
+For $\mathbf y=\mathbf x$ of unit length the limiting variance is $2$, consistent with the variance of a squared standard Gaussian.
 
 ### Confidence Intervals
 
-A classifier evaluated on $n$ test samples has empirical accuracy $\bar X=\frac1n\sum X_i$, where $X_i\sim\mathrm{Bernoulli}(p)$ indicates a correct prediction. If the accuracy is 80%, and a bag of tricks lifts it to 81%, is the new model really better? With a small test set, the observed accuracy may be several points from the true one. Test sets are small for good reasons:
-
-- **Evaluation is expensive**, especially for large language models. SWE-bench, which tests LLMs on fixing real GitHub issues, has only about 2K tasks, yet a full evaluation can take hundreds of GPU hours.
-- **Data is limited** and mostly goes to training. ImageNet has 1.3 million training images but only 50K for validation and 100K for testing.
-
-Hoeffding's inequality gives $\Pr\bigl[p\in(\bar X-\epsilon,\bar X+\epsilon)\bigr]\ge1-2e^{-2n\epsilon^2}$.
-
 ::: {#def-mc-5-6 name="Confidence Interval"}
 
-A **confidence interval** for a parameter $\theta$ is a random interval $(a,b)$, whose endpoints are functions of random samples related to $\theta$, such that $\Pr[\theta\in(a,b)]\ge1-\delta$. The number $1-\delta$ is its **confidence level**.
-
-:::
-
-Setting $2e^{-2n\epsilon^2}=1\%$ shows that $(\bar X-\frac{1.63}{\sqrt n},\bar X+\frac{1.63}{\sqrt n})$ is a 99% confidence interval for $p$. But $\mathrm{Var}(\bar X)=\frac{p(1-p)}n$ is much smaller when $p$ is near $0$ or $1$, and Chebyshev's inequality $\Pr[|\bar X-p|\ge\epsilon]\le\frac{p(1-p)}{n\epsilon^2}$ suggests correspondingly smaller fluctuations. Numerically, with $n=10{,}000$, both tails for $p=5\%$ or $0.5\%$ are far below the Hoeffding bound, which treats every distribution on $[0,1]$ alike. The CLT avoids loose bounds altogether by giving the tail probabilities exactly as $n\to\infty$.
-
-::: {#thm-mc-5-9 name="Gaussian Approximation of Deviations"}
-
-Let $X_1,\dots,X_n$ be i.i.d. with mean $\mu$ and variance $\sigma^2\in(0,\infty)$. For every $\alpha>0$, as $n\to\infty$,
-
-$$
-\Pr\Bigl[|\bar X^{(n)}-\mu|<\alpha\frac\sigma{\sqrt n}\Bigr]\to1-2\bar\Phi(\alpha)=\mathrm{erf}\Bigl(\frac\alpha{\sqrt2}\Bigr),
-$$
-
-where $\bar\Phi$ is the standard Gaussian tail and $\mathrm{erf}(x)=\frac2{\sqrt\pi}\int_0^xe^{-t^2}dt$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-By the CLT, $\sqrt n(\bar X^{(n)}-\mu)\xrightarrow d\sigma Z$ with $Z\sim\mathcal N(0,1)$. The interval $(-\alpha\sigma,\alpha\sigma)$ is a continuity set of $\sigma Z$, so the probability tends to $\Pr[-\alpha<Z<\alpha]=1-2\bar\Phi(\alpha)$. The erf form follows by substituting $u=\sqrt2t$.
+A confidence interval is a rule that maps a sample to an interval $C$. At confidence level $1-\delta$, the rule must satisfy $\Pr[\mu\in C]\ge1-\delta$ over repeated draws of the sample. The parameter $\mu$ stays fixed while the endpoints vary. For an asymptotic interval, coverage approaches the stated level as $n$ grows.
 
 :::
 
 ::: {#prp-mc-5-1 name="CLT Confidence Interval"}
 
-Under the assumptions of @thm-mc-5-9, let $\alpha(\delta)$ solve $2\bar\Phi(\alpha(\delta))=\delta$, the $(1-\frac\delta2)$-quantile of $\mathcal N(0,1)$. Then
+Let $\alpha(\delta)=\Phi^{-1}(1-\delta/2)$ be a standard Gaussian quantile. Under the scalar CLT assumptions, an asymptotic $(1-\delta)$ interval for $\mu$ is
 
 $$
-\Bigl(\bar X-\alpha(\delta)\frac\sigma{\sqrt n},\ \bar X+\alpha(\delta)\frac\sigma{\sqrt n}\Bigr)
+\bar X^{(n)}\ \pm\ \alpha(\delta)\frac{\sigma}{\sqrt n}.
 $$
-
-is a confidence interval for $\mu$ with confidence level $1-\delta+o(1)$ as $n\to\infty$.
 
 :::
 
-Whatever distribution the samples come from, this interval has approximately the right coverage. Common choices are listed below.
+The interval contains $\mu$ exactly when $|Z_n|\le\alpha(\delta)$. Both endpoints are continuity points of the limiting Gaussian, whose two excluded tails each have probability $\delta/2$. If $\sigma$ is unknown, the sample variance $s^2=\sum_i(X_i-\bar X^{(n)})^2/(n-1)$ converges in probability to $\sigma^2$, so replacing $\sigma$ by $s$ preserves the limit.
 
-| confidence level | $\alpha(\delta)$ |
-|---|---|
-| 90% | 1.645 |
-| 95% | 1.960 |
-| 99% | 2.576 |
+For $80\%$ accuracy on $n=2{,}000$ independent examples, the estimated standard deviation of a correctness indicator is about $\sqrt{0.8\cdot0.2}=0.4$. A $95\%$ interval has half-width $1.96(0.4)/\sqrt{2000}\approx0.018$, about $1.8$ percentage points. To compare two models tested on the same cases, compute an interval for the **paired differences** of their correctness indicators. That uses the dependence between their predictions.
 
-For Bernoulli samples, $\sigma^2=p(1-p)$, so the interval is narrower when $p$ is near $0$ or $1$. In practice $\sigma^2$ is unknown and is replaced by the **sample variance** $\hat\sigma^2=\frac1{n-1}\sum_i(X_i-\bar X)^2$, which satisfies $\mathbb E[\hat\sigma^2]=\sigma^2$ and converges to $\sigma^2$. This is not perfect, but it is convenient.
+| Question | Tool | Interpretation |
+|:---|:---|:---|
+| Where does the mean settle? | Weak law | Fixed error tolerance, $n\to\infty$ |
+| What does its typical error look like? | CLT | Distribution after multiplying by $\sqrt n$ |
+| How large can the risk be today? | Concentration inequality | Guaranteed upper bound for the given $n$ |
 
-::: {.callout-note title="Example: Is 81% Accuracy Better than 80%?" collapse="true"}
+A CLT approximation can be poor when expected successes or failures are few. It controls fixed standardized thresholds. A fixed absolute error corresponds to a standardized threshold growing with $\sqrt n$.
 
-With $p\approx0.8$, $\sigma\approx\sqrt{0.8\cdot0.2}=0.4$. The 95% half-width is $1.96\cdot0.4/\sqrt n$.
+::: {.callout-note title="Why Maxima Have a Different Limit" collapse="true"}
 
-- $n=10{,}000$: about $\pm0.8\%$. A one-point improvement is barely distinguishable from noise.
-- $n=2{,}000$, the size of SWE-bench: about $\pm1.8\%$. A one-point improvement is well within noise.
+For the maximum $M_n$ of $n$ independent standard Gaussians, choose $a_n=\Phi^{-1}(1-1/n)$ and $b_n=1/\sqrt{2\ln n}$ for $n\ge2$. By the [Gaussian tail estimate](4.qmd#lem-mc-4-1), $a_nb_n\to1$ and
 
-For comparison, Hoeffding's 95% half-width $\sqrt{\log40/(2n)}=1.36/\sqrt n$ gives $\pm1.4\%$ at $n=10{,}000$, almost twice as wide as needed. Before celebrating a good result, check that it is not just sampling noise.
+$$
+\frac{\bar\Phi(a_n+b_nx)}{\bar\Phi(a_n)}
+\sim\frac{a_n}{a_n+b_nx}
+e^{-a_nb_nx-b_n^2x^2/2}\to e^{-x}
+$$
+
+for fixed $x$. Since $n\bar\Phi(a_n)=1$, the probability that all samples stay below $a_n+b_nx$ tends to $\exp(-e^{-x})$. This is the Gumbel CDF. Centering at $\sqrt{2\ln n}$ alone would lose the correction from the tail's $1/x$ factor.
 
 :::
 
-## Variance Is Back: Bernstein's Inequality
+<!-- Lyu, Chapter 6, PDF pp. 330–335 -->
+## Bernstein's Inequality
 
-The CLT and confidence intervals teach the same lesson: the **variance** sets the natural fluctuation scale of a sample average. But the CLT is asymptotic, and we would like finite-sample bounds. Hoeffding's inequality holds for every distribution on a fixed interval $[\ell,u]$, which makes it wasteful when the variance is small.
+### Biased Bernoulli Samples
 
-### Case Study: Biased Bernoulli Variables
-
-Hoeffding's inequality is not wrong, but where does it lose the variance? In bounding the rate function, Hoeffding's lemma replaces the CGF by a generic quadratic. This makes the result distribution-free and erases the dependence on $p$. The exact rate function of a Bernoulli variable is a KL divergence.
-
-::: {#def-mc-5-7 name="KL Divergence"}
-
-The **Kullback–Leibler divergence** between mass functions $p$ and $q$ is
-
-$$
-\mathrm{KL}(p\|q):=\sum_xp(x)\log\frac{p(x)}{q(x)},
-$$
-
-with $0\log0=0$, and $\mathrm{KL}(p\|q)=+\infty$ if $p(x)>0=q(x)$ for some $x$. For numbers $a,p\in[0,1]$, $\mathrm{KL}(a\|p)$ denotes $\mathrm{KL}(\mathrm{Bernoulli}(a)\|\mathrm{Bernoulli}(p))$.
-
-:::
+A rare failure indicator and a fair bit both lie in $[0,1]$. Hoeffding assigns them the same error bound even though their variances differ. What information does the exact Chernoff calculation keep?
 
 ::: {#prp-mc-5-2 name="Rate Function of a Bernoulli Variable"}
 
-If $X\sim\mathrm{Bernoulli}(p)$ with $p\in(0,1)$, then for every $a\in[0,1]$,
+For $X\sim\mathrm{Bernoulli}(p)$ with $0<p<1$, the rate at $q\in(0,1)$ is the binary Kullback–Leibler divergence
 
 $$
-I_X(a)=\mathrm{KL}(a\|p)=a\log\frac ap+(1-a)\log\frac{1-a}{1-p}.
+I(q)=\mathrm{KL}(q\|p)=q\ln\frac qp+(1-q)\ln\frac{1-q}{1-p}.
 $$
+
+Use continuity for $q=0,1$.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-$K(t)=\log(1-p+pe^t)$. For $a\in(0,1)$, the maximizer of $ta-K(t)$ satisfies $\frac{pe^t}{1-p+pe^t}=a$, so $e^t=\frac{a(1-p)}{p(1-a)}$ and $1-p+pe^t=\frac{1-p}{1-a}$. Substituting,
-
-$$
-ta-K(t)=a\log\frac{a(1-p)}{p(1-a)}-\log\frac{1-p}{1-a}=a\log\frac ap+(1-a)\log\frac{1-a}{1-p}.
-$$
-
-The endpoints $a\in\{0,1\}$ follow by taking $t\to\mp\infty$.
-
-:::
-
-::: {#thm-mc-5-10 name="Chernoff Bounds for Bernoulli Variables"}
-
-If $\bar X$ is the average of $n$ i.i.d. $\mathrm{Bernoulli}(p)$ variables, then for $\epsilon\ge0$,
-
-$$
-\Pr[\bar X\ge p+\epsilon]\le e^{-n\,\mathrm{KL}(p+\epsilon\|p)}\quad(p+\epsilon\le1),\qquad\Pr[\bar X\le p-\epsilon]\le e^{-n\,\mathrm{KL}(p-\epsilon\|p)}\quad(p-\epsilon\ge0).
-$$
-
-:::
-
-Lower bounds on the KL divergence give more interpretable forms.
+The MGF is $1-p+pe^t$. Differentiate $tq-\ln(1-p+pe^t)$ and set the derivative to zero to get $e^t=q(1-p)/(p(1-q))$. Substitution gives the formula. For $q>p$, $\Pr[\bar X\ge q]\le e^{-nI(q)}$, and for $q<p$ the analogous lower-tail bound holds.
 
 ::: {#thm-mc-5-11 name="Multiplicative Chernoff Bounds"}
 
-In the setting of @thm-mc-5-10,
+For independent Bernoulli samples of mean $p$ and $0<r\le1$,
 
 $$
-\Pr[\bar X\ge(1+\delta)p]\le e^{-\delta^2pn/(2+\delta)}\ \ (\delta\ge0),\qquad\Pr[\bar X\le(1-\delta)p]\le e^{-\delta^2pn/2}\ \ (\delta\in[0,1]),
+\Pr[\bar X\ge(1+r)p]\le e^{-npr^2/(2+r)},\qquad
+\Pr[\bar X\le(1-r)p]\le e^{-npr^2/2}.
 $$
-
-and hence $\Pr[|\bar X-p|\ge\delta p]\le2e^{-\delta^2pn/3}$ for $\delta\in[0,1]$.
 
 :::
 
-::: {.callout-note title="Proof Sketch" collapse="true"}
+For the upper tail, use $\ln(1+p(e^t-1))\le p(e^t-1)$ and choose $t=\ln(1+r)$. The exponent contains $p((1+r)\ln(1+r)-r)\ge pr^2/(2+r)$. The lower tail follows with $t=\ln(1-r)$ and a limit at $r=1$. For fixed relative accuracy, the key quantity is the expected number of successes $np$.
 
-Using $\log x\ge1-\frac1x$ on the second term, $\mathrm{KL}(a\|p)\ge a\log\frac ap-(a-p)$. With $a=(1+\delta)p$ this is $p[(1+\delta)\log(1+\delta)-\delta]\ge\frac{p\delta^2}{2+\delta}$, by $\log(1+\delta)\ge\frac{2\delta}{2+\delta}$. With $a=(1-\delta)p$ it is $p[(1-\delta)\log(1-\delta)+\delta]\ge\frac{p\delta^2}2$, since the difference vanishes at $0$ and has non-negative derivative $-\log(1-\delta)-\delta$. For $\delta\le1$, both exponents are at least $\frac{\delta^2p}3$.
-
-:::
-
-For small $p$, the exact rate $\mathrm{KL}(p+\epsilon\|p)$ grows much faster in $\epsilon$ than Hoeffding's $2\epsilon^2$. Fixing a 1% tail and solving for the deviation, the exact rate allows only tiny deviations when $p$ is small, while Hoeffding's answer does not depend on $p$ at all.
-
-### Bernstein's Inequality
-
-The key is to keep the variance in the MGF bound.
+### Keeping the Variance in the Bound
 
 ::: {#lem-mc-5-1 name="Bernstein's MGF Bound"}
 
-Let $X$ have mean $0$ and take values in $[-u,u]$. For all $|t|<3/u$,
+If $Y=X-\mu$ satisfies $|Y|\le u$ with $u>0$ and $\mathbb E[Y^2]=\sigma^2$, then for $|t|<3/u$,
 
 $$
-\mathbb E[e^{tX}]\le e^{g(t)\,\mathbb E[X^2]},\qquad g(t):=\frac{t^2/2}{1-\frac13u|t|}.
-$$
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-Since $k!\ge2\cdot3^{k-2}$ for $k\ge2$, for $|z|<3$,
-
-$$
-e^z\le1+z+\sum_{k\ge2}\frac{|z|^2|z|^{k-2}}{2\cdot3^{k-2}}=1+z+\frac{z^2/2}{1-|z|/3}.
-$$
-
-With $z=tX$ and $|tX|\le u|t|$, we get $e^{tX}\le1+tX+g(t)X^2$. Taking expectations kills the linear term, and $1+g(t)\mathbb E[X^2]\le e^{g(t)\mathbb E[X^2]}$.
-
-:::
-
-Unlike Hoeffding's lemma, this bound uses both the range and the variance $\mathbb E[X^2]=\mathrm{Var}(X)$.
-
-::: {#lem-mc-5-2 name="Bernstein's Rate Function Bound"}
-
-Under the assumptions of @lem-mc-5-1, for every $\epsilon\ge0$,
-
-$$
-I_X(\epsilon)\ge\frac{\epsilon^2/2}{\mathbb E[X^2]+\frac13u\epsilon}.
+\ln\mathbb E[e^{tY}]\le\frac{\sigma^2t^2}{2(1-u|t|/3)}.
 $$
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-Let $\sigma^2=\mathbb E[X^2]$, $D=\sigma^2+\frac13u\epsilon$, and $t=\epsilon/D$, which satisfies $\frac13ut=\frac{u\epsilon}{3D}<1$. Then $1-\frac13ut=\frac{\sigma^2}D$, so $g(t)\sigma^2=\frac{\epsilon^2}{2D}$. Hence $I_X(\epsilon)\ge t\epsilon-g(t)\sigma^2=\frac{\epsilon^2}D-\frac{\epsilon^2}{2D}=\frac{\epsilon^2}{2D}$.
-
-:::
+The linear term vanishes. For $k\ge2$, use $|\mathbb E[Y^k]|\le u^{k-2}\sigma^2$ and $k!\ge2\cdot3^{k-2}$. Summing the resulting geometric series bounds the MGF by one plus the displayed fraction. Apply $\ln(1+x)\le x$.
 
 ::: {#thm-mc-5-12 name="Bernstein's Inequality"}
 
-Let $\bar X$ be the average of $n$ i.i.d. variables with mean $\mu$ and variance $\sigma^2$, taking values in $[\mu-u,\mu+u]$. For every $\epsilon\ge0$,
+For i.i.d. samples satisfying the preceding conditions and $\epsilon>0$,
 
 $$
-\Pr[\bar X\ge\mu+\epsilon]\le\exp\Bigl(-\frac{n\epsilon^2/2}{\sigma^2+\frac13u\epsilon}\Bigr),\qquad\Pr[\bar X\le\mu-\epsilon]\le\exp\Bigl(-\frac{n\epsilon^2/2}{\sigma^2+\frac13u\epsilon}\Bigr).
+\Pr[|\bar X-\mu|\ge\epsilon]
+\le2\exp\left(-\frac{n\epsilon^2}{2(\sigma^2+u\epsilon/3)}\right).
 $$
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+For $\sigma^2>0$, insert $t=\epsilon/(\sigma^2+u\epsilon/3)$ in the upper-tail Chernoff bound. It satisfies $t<3/u$ and gives the displayed exponent. Apply the same reasoning to $-Y$ for the lower tail. Zero variance means the samples are constant.
 
-Apply @lem-mc-5-2 to $Y_i=X_i-\mu$ and $-Y_i$, then the Chernoff bound for sample averages ([Thm. 2.6](2.qmd#thm-mc-2-6)).
+- When $u\epsilon/3\ll\sigma^2$, the exponent magnitude is about $n\epsilon^2/(2\sigma^2)$. This is the Gaussian fluctuation scale.
+- When $u\epsilon/3\gg\sigma^2$, the exponent magnitude is about $3n\epsilon/(2u)$. The bound on one observation now matters. Hoeffding can be tighter for some thresholds.
 
-:::
+For a rare Bernoulli event, take $\sigma^2=p(1-p)$ and $u=1$. Compare the upper-tail exponents per observation, $\mathrm{KL}(p+\epsilon\|p)$, $\epsilon^2/[2(p(1-p)+\epsilon/3)]$ and $2\epsilon^2$. A larger exponent gives a smaller probability bound. Bernstein captures the rapid rise near the mean when $p$ is small.
 
-For variables in $[\mu-u,\mu+u]$, Hoeffding gives the exponent $\frac{n\epsilon^2}{2u^2}$, and Bernstein gives $\frac{n\epsilon^2/2}{\sigma^2+u\epsilon/3}$. The two are useful in complementary regimes.
-
-- **Small deviations** ($\epsilon\ll\sigma^2/u$, such as $\epsilon=O(1/\sqrt n)$). Bernstein's exponent is about $\frac{n\epsilon^2}{2\sigma^2}$, far better than Hoeffding's when $\sigma^2\ll u^2$.
-- **Large deviations** ($\epsilon\gg\sigma^2/u$). Bernstein's exponent is about $\frac{3n\epsilon}{2u}$, only linear in $\epsilon$, so Hoeffding's quadratic exponent wins.
-
-::: {.callout-note title="Example: Bernstein for Bernoulli Variables" collapse="true"}
-
-For $\mathrm{Bernoulli}(p)$, $\mu=p$, $\sigma^2=p(1-p)\le p$, and $u=1$, so
-
-$$
-\Pr[|\bar X-p|\ge\epsilon]\le2\exp\Bigl(-\frac{n\epsilon^2/2}{p+\epsilon/3}\Bigr).
-$$
-
-If $\epsilon\le\frac32p$, then $p+\frac\epsilon3\le\frac32p$ and the bound becomes $2e^{-n\epsilon^2/(3p)}$. Setting $\epsilon=\delta p$ with $\delta\in[0,1]$ recovers the multiplicative bound $2e^{-\delta^2pn/3}$.
-
-:::
-
-Is Bernstein tight for small deviations? The rate function of a single variable satisfies $I''(\mu)=1/\sigma^2$ ([Ch. 2](2.qmd)), so $I(\mu+\epsilon)\approx\frac{\epsilon^2}{2\sigma^2}$, exactly Bernstein's exponent for small $\epsilon$. This also matches the Gaussian tail $e^{-n\epsilon^2/(2\sigma^2)}$ predicted by the CLT ([Thm. 4.10](4.qmd#thm-mc-4-10)). So in the small-deviation regime, Bernstein's inequality has the correct exponent.
-
-## Supplementary Notes {.supplementary-notes}
-
-### Key Results
-
-- Convergence in distribution tests only continuity sets, those whose boundary has probability zero under the limit. Total variation and setwise convergence are too strong to give $\frac1n\to0$ (@def-mc-5-1, @def-mc-5-2, @def-mc-5-4).
-- Equivalent criteria are CDFs at continuity points, bounded continuous test functions, and mass functions. Sufficient criteria are pointwise convergence of densities and of MGFs near $0$ (@thm-mc-5-1, @thm-mc-5-2, @thm-mc-5-3, @thm-mc-5-4, @thm-mc-5-5).
-- Weak law: $\Pr[|\bar X^{(n)}-\mu|\ge\epsilon]\le\frac{\sigma^2}{n\epsilon^2}\to0$. Convergence in probability implies convergence in distribution, and they are equivalent for constant limits (@thm-mc-5-6, @def-mc-5-5).
-- CLT: $\sqrt n(\bar X^{(n)}-\mu)\xrightarrow d\mathcal N(0,\sigma^2)$, proved by $nK(t/\sqrt n)-\sqrt n\mu t\to\frac12\sigma^2t^2$; in $\mathbb R^d$ the limit is $\mathcal N(0,\Sigma)$ (@thm-mc-5-7, @thm-mc-5-8).
-- Confidence interval: $\bar X\pm\alpha(\delta)\sigma/\sqrt n$ with $\alpha=1.645$, $1.960$, and $2.576$ for 90%, 95%, and 99% (@thm-mc-5-9, @prp-mc-5-1).
-- The Bernoulli rate function is $\mathrm{KL}(a\|p)$. Multiplicative Chernoff gives $\Pr[|\bar X-p|\ge\delta p]\le2e^{-\delta^2pn/3}$ (@prp-mc-5-2, @thm-mc-5-11).
-- Bernstein: $\Pr[\bar X\ge\mu+\epsilon]\le\exp\bigl(-\frac{n\epsilon^2/2}{\sigma^2+u\epsilon/3}\bigr)$. It beats Hoeffding for small deviations and has the CLT exponent $\frac{n\epsilon^2}{2\sigma^2}$ there (@lem-mc-5-1, @thm-mc-5-12).
+![Read a vertical slice at the same deviation $\epsilon$. The Bernstein curve stays much closer to the exact Bernoulli rate when successes are rare. All three curves use $p=0.05$. Adapted from Lyu, Fig. 6.2.](images/05-bernstein.svg){.notes-slide-fig width="82%" fig-align="center" loading="lazy" fig-alt="Bernoulli upper-tail exponents at success probability 0.05. The Bernstein curve is between the exact rate and Hoeffding's lower exponent."}

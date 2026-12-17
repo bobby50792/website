@@ -6,6 +6,7 @@ const dirOf = (item) => item.path.slice(0, item.path.lastIndexOf("/"));
 const isIndex = (item) => item.filename === "0.qmd";
 // results.qmd is the generated index of definitions and theorems, not a chapter.
 const isResults = (item) => item.filename === "results.qmd";
+const appendixOf = (item) => item["course-appendix"] || "";
 const numberOf = (item) => {
   const n = parseInt(item.filename, 10);
   return Number.isNaN(n) ? Infinity : n;
@@ -28,7 +29,13 @@ const orderOf = (group) => (group.index && group.index["home-order"] != null ? N
 const list = [...groups.values()]
   .filter((group) => group.chapters.length)
   .sort((a, b) => orderOf(a) - orderOf(b) || a.dir.localeCompare(b.dir));
-list.forEach((group) => group.chapters.sort((a, b) => numberOf(a) - numberOf(b)));
+// Lettered extensions follow the core chapters and precede the practice page.
+list.forEach((group) => group.chapters.sort((a, b) => {
+  if (numberOf(a) !== numberOf(b)) return numberOf(a) - numberOf(b);
+  const left = appendixOf(a), right = appendixOf(b);
+  if (left && right) return left.localeCompare(right);
+  return Number(Boolean(right)) - Number(Boolean(left));
+}));
 const countOf = (group) => {
   const planned = group.chapters.filter(isPlanned).length;
   const written = group.chapters.length - planned;
@@ -48,7 +55,7 @@ const countOf = (group) => {
 <% for (const item of group.chapters) { %>
 <% const planned = isPlanned(item); const n = numberOf(item); const summary = summaryOf(item); %>
       <div class="chapter-row<%= planned ? " is-planned" : "" %>" role="listitem" <%= metadataAttrs(item) %>>
-        <span class="chapter-num"><%= Number.isFinite(n) ? n : "" %></span>
+        <span class="chapter-num"><%= Number.isFinite(n) ? n : appendixOf(item) %></span>
         <span class="chapter-main">
 <% if (planned) { %>
           <span class="chapter-title listing-title"><%= item.title %></span>

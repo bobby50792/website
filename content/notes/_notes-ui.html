@@ -1,214 +1,23 @@
 <script>
 (function () {
-  // Review mode shows only headings and block titles; search narrows them.
-  function setupReview(content) {
-    const blocks = [...content.querySelectorAll(".theorem")];
-
-    // A heading with text of its own is a topic: the text up to the next block or subsection.
-    const topics = [];
-    content.querySelectorAll("section").forEach((section) => {
-      // Key Results only repeat blocks above; the other supplementary parts are original content.
-      if (section.closest(".theorem, .callout, #key-results")) return;
-      const head = section.firstElementChild;
-      if (!head || !/^H[2-6]$/.test(head.tagName)) return;
-      const body = [];
-      for (let el = head.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        body.push(el);
-      }
-      if (!body.length) return;
-      section.classList.add("notes-topic");
-      head.classList.add("notes-topic-head");
-      body.forEach((el) => el.classList.add("notes-topic-body"));
-      topics.push(section);
-    });
-
-    const items = [...blocks, ...topics];
-    if (items.length < 3) return;
-
-    // Side notes and text after a block belong to it, up to the next block or subsection.
-    const extras = new Map();
-    blocks.forEach((block) => {
-      const list = [];
-      for (let el = block.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        list.push(el);
-      }
-      extras.set(block, list);
-    });
-    const syncExtras = () => {
-      const review = document.body.classList.contains("notes-review");
-      const searching = document.body.classList.contains("notes-search");
-      extras.forEach((list, block) => {
-        const open = !block.classList.contains("notes-filtered")
-          && (review ? block.classList.contains("is-revealed") : searching);
-        list.forEach((el) => el.classList.toggle("notes-block-extra", open));
-      });
-    };
-
-    // A block's text shares a paragraph with its title, so wrap it to hide it separately.
-    blocks.forEach((block) => {
-      const title = block.querySelector(".theorem-title");
-      if (!title) return;
-      // A block that opens with a list or equation has no text beside its title.
-      let rest = title.nextSibling;
-      while (rest && !rest.textContent.trim()) rest = rest.nextSibling;
-      if (!rest) {
-        while (title.nextSibling) title.nextSibling.remove();
-        title.parentElement.classList.add("notes-title-only");
-        return;
-      }
-      const lead = document.createElement("span");
-      lead.className = "notes-block-lead";
-      while (title.nextSibling) lead.append(title.nextSibling);
-      title.after(lead);
-    });
-
-    const tools = document.createElement("div");
-    tools.className = "notes-review-tools";
-    tools.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Search this page"
-          aria-label="Search this page">
-      </label>
-      <p class="notes-review-status" aria-live="polite"></p>
-      <button type="button" class="notes-review-toggle" role="switch" aria-checked="false">
-        <span>Review mode</span>
-        <span class="notes-switch" aria-hidden="true"></span>
-      </button>`;
-    const toggle = tools.querySelector("button");
-    const search = tools.querySelector("input");
-    const status = tools.querySelector("p");
-
-    const margin = document.getElementById("quarto-margin-sidebar");
-    const header = content.querySelector("#title-block-header");
-    const place = () => {
-      const inMargin = margin && getComputedStyle(margin).display !== "none" && margin.offsetWidth > 0;
-      if (inMargin) margin.prepend(tools);
-      else if (header) header.after(tools);
-    };
-    place();
-    window.addEventListener("resize", place);
-
-    const searchText = new Map();
-    const textOf = (item) => {
-      if (!searchText.has(item)) {
-        const parts = item.matches(".theorem")
-          ? [item, ...extras.get(item)]
-          : [...item.children].filter((el) => el.matches(".notes-topic-head, .notes-topic-body"));
-        const text = parts.map((part) => {
-          const copy = part.cloneNode(true);
-          copy.querySelectorAll("mjx-container, .header-section-number").forEach((el) => el.remove());
-          return copy.textContent;
-        });
-        searchText.set(item, text.join(" ").toLowerCase());
-      }
-      return searchText.get(item);
-    };
-
-    const titleOf = (item) => (item.matches(".theorem") ? item.querySelector(".theorem-title") : item.firstElementChild);
-    const titles = items.map(titleOf).filter(Boolean);
-    const setRevealed = (item, on) => {
-      item.classList.toggle("is-revealed", on);
-      const title = titleOf(item);
-      if (title && document.body.classList.contains("notes-review")) {
-        title.setAttribute("aria-expanded", String(on));
-      }
-      syncExtras();
-    };
-
-    const setReview = (on) => {
-      document.body.classList.toggle("notes-review", on);
-      toggle.setAttribute("aria-checked", String(on));
-      items.forEach((item) => item.classList.remove("is-revealed"));
-      titles.forEach((title) => {
-        if (on) {
-          title.setAttribute("role", "button");
-          title.setAttribute("tabindex", "0");
-          title.setAttribute("aria-expanded", "false");
-        } else {
-          title.removeAttribute("role");
-          title.removeAttribute("tabindex");
-          title.removeAttribute("aria-expanded");
-        }
-      });
-      syncExtras();
-    };
-
-    // Searching shows matching items in full, and clearing it returns to the reading position.
-    let readingPosition = null;
-    const applySearch = () => {
-      const query = search.value.trim().toLowerCase();
-      const wasSearching = document.body.classList.contains("notes-search");
-      document.body.classList.toggle("notes-search", Boolean(query));
-      if (query && !wasSearching) {
-        readingPosition = window.scrollY;
-        content.scrollIntoView();
-      }
-      if (!query && wasSearching && readingPosition !== null) {
-        const position = readingPosition;
-        readingPosition = null;
-        requestAnimationFrame(() => window.scrollTo(0, position));
-      }
-      let shown = 0;
-      items.forEach((item) => {
-        const match = !query || textOf(item).includes(query);
-        item.classList.toggle("notes-filtered", !match);
-        if (match) shown += 1;
-      });
-      syncExtras();
-      status.textContent = query
-        ? shown ? `${shown} of ${items.length} match` : "No matches"
-        : "";
-    };
-
-    toggle.addEventListener("click", () => {
-      const on = !document.body.classList.contains("notes-review");
-      setReview(on);
-      if (on) content.scrollIntoView();
-    });
-
-    search.addEventListener("input", applySearch);
-
-    search.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        search.value = "";
-        applySearch();
-      }
-    });
-
-    blocks.forEach((block) => {
-      block.addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        const onTitle = event.target.closest(".theorem-title");
-        if (onTitle) setRevealed(block, !block.classList.contains("is-revealed"));
-        else if (!block.classList.contains("is-revealed")) setRevealed(block, true);
-      });
-    });
-
-    topics.forEach((topic) => {
-      titleOf(topic).addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        setRevealed(topic, !topic.classList.contains("is-revealed"));
-      });
-    });
-
-    items.forEach((item) => {
-      const title = titleOf(item);
-      if (!title) return;
-      title.addEventListener("keydown", (event) => {
-        if (document.body.classList.contains("notes-review") && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          setRevealed(item, !item.classList.contains("is-revealed"));
-        }
-      });
-    });
-  }
-
   const content = document.getElementById("quarto-document-content");
   if (!content) return;
+
+  // The sidebar can use a short label. The current breadcrumb uses the full page title.
+  const pageTitle = content.querySelector("#title-block-header h1.title")?.textContent.trim();
+  document.querySelectorAll(".quarto-page-breadcrumbs .breadcrumb-item:last-child a").forEach((link) => {
+    if (pageTitle) link.textContent = pageTitle;
+    link.setAttribute("aria-current", "page");
+  });
 
   // Separate a block's type and number from its name so each can be styled.
   const formatTheoremLabels = (root) => {
     root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      // A list or display equation can start in a new paragraph after the title.
+      const title = label.closest(".theorem-title");
+      if (title.parentElement.textContent.trim() === title.textContent.trim()) {
+        title.parentElement.classList.add("notes-title-only");
+      }
       const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
       if (!match) return;
       label.textContent = "";
@@ -222,7 +31,7 @@
         const name = document.createElement("span");
         name.className = "notes-name";
         name.textContent = match[2];
-        label.append(name);
+        label.append(" ", name);
       }
     });
   };
@@ -240,7 +49,8 @@
     }
     const tag = document.createElement("span");
     tag.className = "notes-tag";
-    tag.textContent = type;
+    tag.textContent = type + " ";
+    title.querySelector(".screen-reader-only")?.setAttribute("aria-hidden", "true");
     title.insertBefore(tag, text);
     const callout = title.closest(".callout");
     callout.dataset.noteType = type.toLowerCase();
@@ -257,7 +67,7 @@
 
   // A list with nothing but links reads as a reference list, with each title split at its colon.
   content.querySelectorAll("section ul").forEach((list) => {
-    if (list.closest(".theorem, .callout, .supplementary-notes")) return;
+    if (list.closest(".theorem, .callout, .supplementary-notes, .results-list")) return;
     const rows = [...list.children];
     const onlyLinks = rows.length > 0 && rows.every((row) => {
       const copy = row.cloneNode(true);
@@ -295,7 +105,7 @@
     next.nodeValue = next.nodeValue.slice(match[1].length);
   });
 
-  // The generated Definitions & Theorems page gets a filter instead of review mode.
+  // Filter the generated Definitions & Theorems index.
   function setupResultsFilter(slot) {
     // Only the index rows: hover previews add their own lists inside a row.
     const rows = [...content.querySelectorAll(".results-list > ul > li")];
@@ -310,11 +120,11 @@
       return texts.get(row);
     };
     slot.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Filter, e.g. Fubini or lemma"
+      <label>
+        <input type="search" placeholder="Filter, e.g. Fubini or lemma"
           aria-label="Filter definitions and theorems">
       </label>
-      <p class="notes-review-status" aria-live="polite"></p>`;
+      <p aria-live="polite"></p>`;
     const input = slot.querySelector("input");
     const status = slot.querySelector("p");
     input.addEventListener("input", () => {
@@ -339,7 +149,7 @@
 
   const resultsSlot = content.querySelector("#results-filter");
   if (resultsSlot) setupResultsFilter(resultsSlot);
-  else setupReview(content);
+
 
   // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
   if (window.tippy) {
@@ -357,6 +167,29 @@
       return pageCache.get(url);
     };
 
+    // Quarto omits MathJax on text-only pages, including many results indexes.
+    // Share one load across hovers and wait for startup before typesetting a clone.
+    let mathReady;
+    const loadMath = async () => {
+      if (!window.MathJax?.startup && !window.MathJax?.typesetPromise) {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="mathjax"][src$="/tex-chtml.js"]');
+          const script = existing || document.createElement("script");
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", () => {
+            script.remove();
+            reject(new Error("MathJax failed to load"));
+          }, { once: true });
+          if (!existing) {
+            script.src = "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js";
+            document.head.append(script);
+          }
+        });
+      }
+      await window.MathJax.startup?.promise;
+      return window.MathJax;
+    };
+
     const previewCache = new Map();
     const loadPreview = async (pageUrl, id) => {
       const key = `${pageUrl}#${id}`;
@@ -372,16 +205,26 @@
       formatTheoremLabels(clone);
       const wrapper = document.createElement("div");
       while (clone.firstChild) wrapper.append(clone.firstChild);
-      if (window.MathJax?.typesetPromise) {
-        await window.MathJax.typesetPromise([wrapper]);
-      } else if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(wrapper);
+      if (wrapper.querySelector(".math")) {
+        if (window.katex && window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(wrapper);
+        } else {
+          mathReady ??= loadMath().catch((error) => {
+            mathReady = null;
+            throw error;
+          });
+          const math = await mathReady;
+          await math.typesetPromise([wrapper]);
+        }
       }
       previewCache.set(key, wrapper);
       return wrapper;
     };
 
-    content.querySelectorAll('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)').forEach((link) => {
+    // Set up a preview only when a reader hovers over or focuses a link.
+    const prepare = (event) => {
+      const link = event.target.closest('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)');
+      if (!link || link._tippy) return;
       let parsed;
       try {
         parsed = new URL(link.getAttribute("href"), window.location.href);
@@ -409,13 +252,17 @@
             instance.setContent(previewCache.get(key));
             return;
           }
-          loadPreview(pageUrl, id).then((node) => {
-            if (node) instance.setContent(node);
-            else instance.hide();
-          });
+          loadPreview(pageUrl, id)
+            .then((node) => {
+              if (node) instance.setContent(node);
+              else instance.hide();
+            })
+            .catch(() => instance.hide());
         },
       });
-    });
+    };
+    content.addEventListener("mouseenter", prepare, true);
+    content.addEventListener("focus", prepare, true);
   }
 
   // Mark each pseudocode function signature.
@@ -431,26 +278,5 @@
       if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
     });
   });
-
-  // Reading progress along the top of the window.
-  const bar = document.createElement("div");
-  bar.className = "notes-progress";
-  bar.setAttribute("aria-hidden", "true");
-  document.body.append(bar);
-  let pending = false;
-  const update = () => {
-    pending = false;
-    const range = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
-  };
-  const schedule = () => {
-    if (!pending) {
-      pending = true;
-      requestAnimationFrame(update);
-    }
-  };
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  update();
 })();
 </script>

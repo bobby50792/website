@@ -1,0 +1,615 @@
+---
+title: "Animation II"
+description: "How characters follow a path, recover their balance and learn new motions from recordings, text or demonstrations."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [12]
+
+crossref:
+  chapters: true
+---
+
+<!-- ACG Lecture 13, slides 3–10 -->
+## Character Pose and Dynamics
+
+A character is walking straight ahead. The player asks for a left turn just as the right foot lands. Halfway through the turn, someone pushes the character.
+
+**Motion capture** records how a person takes a step. **Motion synthesis** adapts those steps to the player's path. **Feedback control** helps the character recover balance after the push.
+
+### From a Pose to a Motion {#from-a-pose-to-a-motion}
+
+Lift your foot, then lower it along the same path. A photograph halfway up can look identical to one halfway down. Which way will the foot move next?
+
+- A **pose** $\mathbf q$ specifies the root position, root orientation and joint configuration at one instant.
+- A **motion** $\mathbf q(t)$ describes how the pose changes over time $t$. A dot over a variable denotes its time derivative.
+- In local joint coordinates, the **mechanical state** $(\mathbf q,\dot{\mathbf q})$ includes velocity. The sign of the foot's vertical velocity distinguishes lifting from lowering.
+
+### Two Ways to Describe a Skeleton
+
+::: {#def-acg-12-1 name="Maximal and Generalized Coordinates"}
+
+**Maximal coordinates** give each rigid body its own world position and orientation. Constraints connect the bodies at their joints.
+
+**Generalized (reduced) coordinates** describe a skeleton by its root pose and the independent motions allowed at each joint. [Forward kinematics](11.qmd#def-acg-11-5) reconstructs the body positions and orientations.
+
+:::
+
+**How many degrees of freedom does one leg have?** Each free rigid body has three translations and three rotations. This model connects four bodies with a ball joint at the hip and hinges at the knee and ankle.
+
+![The four free bodies have 24 degrees of freedom (4 × 6). The connected leg has 11 (6 + 3 + 1 + 1). The joints impose 13 independent constraints.](images/animation2-coordinates.svg){.notes-slide-fig width="92%" fig-align="center" loading="lazy" fig-alt="Four independent body frames compared with a floating pelvis, three hip rotations, one knee rotation and one ankle rotation."}
+
+Maximal coordinates reuse familiar rigid-body equations, but numerical errors can let joints drift apart. Reduced coordinates make joint angles, limits and torques easy to specify. Deriving the coupled dynamics takes more work.
+
+### Kinematics and Dynamics
+
+Put a foot at a particular spot on the floor. Which joint angles reach it? Can the body support its weight there?
+
+| Problem | Given | Find |
+|:---|:---|:---|
+| Forward kinematics | Joint configuration | Hand or foot position |
+| Inverse kinematics | Desired hand or foot position | A compatible joint configuration |
+| Forward dynamics | Pose, velocity and forces | Acceleration, then motion by integration |
+| Inverse dynamics | Pose, velocity and desired acceleration | Required total generalized force |
+
+A point mass obeys $\mathbf F=m\mathbf a$, where force $\mathbf F$ accelerates mass $m$ at rate $\mathbf a$. A rigid body can also rotate. In a skeleton, turning one link moves the links attached to it. We therefore solve for the joint accelerations together.
+
+::: {#def-acg-12-5 name="Articulated Equations of Motion"}
+
+In local generalized coordinates $\mathbf q$, the acceleration $\ddot{\mathbf q}$ and the total generalized force $\mathbf Q$ satisfy
+
+$$
+M(\mathbf q)\ddot{\mathbf q}+C(\mathbf q,\dot{\mathbf q})=\mathbf Q.
+$$
+
+The **mass matrix** $M$ encodes inertia and coupling between coordinates. $C$ collects Coriolis and centrifugal terms. We count gravity on the right. Each component of $\mathbf Q$ does work through its corresponding coordinate, such as force through distance or torque through angle.
+
+:::
+
+**Forward dynamics** solves the linear system $M\ddot{\mathbf q}=\mathbf Q-C$. **Inverse dynamics** evaluates the left side at a desired acceleration. Even if we know the required total load, several combinations of contact forces and motor torques might produce it. Some motions require loads that the body cannot produce at all.
+
+<!-- ACG Lecture 13, slides 11–28 -->
+## Motion Capture
+
+### What the Sensors Measure
+
+**Motion capture (mocap)** estimates poses from a recorded performance. How does an optical system recover joint angles from spots in camera images?
+
+1. **Detect markers.** Synchronized cameras track passive markers that reflect infrared light or active markers that emit light.
+2. **Triangulate positions.** Each camera gives a viewing ray. Two calibrated views can locate a marker in 3D. Extra views help when a limb hides a marker or measurements are noisy.
+3. **Fit the skeleton.** Track marker identities over time, fill gaps and use [inverse kinematics](11.qmd#def-acg-11-6) to find joint angles consistent with the marker positions.
+
+Mocap quickly preserves subtle timing and coordination. Studio setup and cleanup can be expensive, and the performance may still need editing.
+
+::: {.callout-note title="What Can Other Sensors Recover?" collapse="true"}
+
+- **Magnetic sensors** estimate position and orientation in a field. **Mechanical suits** measure joint angles directly. Tethers or linkages can restrict movement.
+- **Optical-fiber tapes** sense bending and twisting. They need another signal for root translation.
+- **Video** estimates pose from images. One view leaves depth and hidden limbs ambiguous.
+- **Inertial units** measure angular velocity and specific force. Integrating their estimates accumulates drift. Some systems add distance measurements between sensors.
+- **Wearable cameras** track movement against the surroundings. **Pressure insoles** locate foot contact and load. **X-ray imaging** can reveal internal bone motion.
+
+:::
+
+::: {.callout-note title="Face and Hand Capture" collapse="true"}
+
+Facial capture can drive [blend-shape weights](11.qmd#def-acg-11-11) for a smile or a blink. In hand capture, an object can hide the fingers exactly when contact matters. ARCTIC and TACO record two-handed interactions. HDI4D also tracks how the object deforms.
+
+:::
+
+### From Recordings to a Database
+
+A **motion database** standardizes the skeleton, joint order and coordinate conventions so frames from different clips can be compared.
+
+For a turn, align the facing direction, resample at a common frame rate and estimate joint velocities from neighboring frames. Mark the time intervals when each foot should stay planted. Otherwise two clips that use different axes or frame rates can look dissimilar even when the actor takes the same step.
+
+The CMU database contains many activities. AMASS fits recordings to a shared body model. HumanML3D pairs motion with text. Motion-X includes the face and hands, where small movements carry much of the expression.
+
+<!-- ACG Lecture 13, slides 29–54 -->
+## Data-Driven Motion Synthesis
+
+Which turn starts with the right foot planted? We can **retrieve** a compatible clip or **predict** the next pose from a learned model.
+
+### Motion Graphs
+
+::: {#def-acg-12-2 name="Motion Graph"}
+
+A [motion graph](https://graphics.cs.wisc.edu/Papers/2002/KGP02/) is a directed graph. Each **edge** represents a motion clip. Each **node** is a choice point where clips meet. Following a path joins the clips into a new motion.
+
+:::
+
+**How do we connect a walk to a turn?**
+
+1. **Find transitions.** Align the clips on the ground plane by position and heading. Compare poses and velocities over a short window. Give important joints more weight. A small hip rotation moves the whole leg, and a rising foot is a poor match for a falling one.
+2. **Blend the transition.** Overlap the clips. Gradually transfer weight from the walk to the turn. Use linear interpolation for root translation and [SLERP](11.qmd#def-acg-11-3) for joint rotations.
+3. **Repair contacts.** If the two clips plant the foot at different locations, blending makes it slide. This is **foot skating**. Pin the foot to one world position with IK during stance and release it at toe-off.
+4. **Check connectivity.** Label clips by activity to avoid implausible switches. For continuous playback, keep a sufficiently large **strongly connected component** in which every node can reach every other. Prune dead ends and check for repetitive short loops.
+
+<!-- Slide 38 -->
+![The arrows show playable clips. The cycle 1 → 7 → 8 → 3 → 1 can repeat. Taking 4 → 5 ends playback because node 5 has no outgoing edge.](images/animation2-graph.webp){.notes-slide-fig width="63%" fig-align="center" loading="lazy" fig-alt="A directed motion graph with a cycle through nodes 1, 7, 8 and 3, and a dead end at node 5."}
+
+::: {.callout-note title="Why Use a Cosine Blend?" collapse="true"}
+
+Let $A$ be the walk and $B$ the aligned turn. For an overlap of duration $L>0$, give $A$ the following weight at time $0\le t\le L$,
+
+$$
+w(t)=\frac{1+\cos(\pi t/L)}{2}.
+$$
+
+The weight falls from one to zero with zero slope at both ends. Write $w=w(t)$. For root positions $\mathbf p_A,\mathbf p_B$ and unit joint quaternions $r_A,r_B$ at that time, blend them as follows.
+
+$$
+\begin{aligned}
+\mathbf p(t)&=w\mathbf p_A+(1-w)\mathbf p_B,\\
+r(t)&=\operatorname{SLERP}(r_A,r_B,1-w).
+\end{aligned}
+$$
+
+The zero endpoint slopes avoid introducing a sudden change of velocity as the blend starts and ends.
+
+:::
+
+### Motion Matching
+
+**Motion matching** searches for a continuation at runtime. A motion graph precomputes the available transitions.
+
+::: {#def-acg-12-3 name="Motion Matching Query"}
+
+A query combines **what the character is doing** with **what the player wants next**. Express both in the character's local frame, aligned with its heading.
+
+| Feature | Query | Candidate frame |
+|:---|:---|:---|
+| Present | Current foot positions and velocities, root velocity | The same quantities in the recording |
+| Future | Desired positions and facing directions | Recorded positions and directions at the same future times |
+
+:::
+
+A straight walk can match the feet but miss the turn. A sharp turn can follow the path but start on the wrong foot. The search weights both errors.
+
+- **Every few frames**, search the feature database for a better match. If switching clips, align and blend the new segment.
+- **Every frame**, advance the selected frame index and look up the full pose in the animation database.
+
+::: {.callout-note title="How Is the Nearest Frame Chosen?" collapse="true"}
+
+Let $f_{ij}$ be feature $j$ of recorded frame $i$ and $f_j^*$ the corresponding query feature. Give each feature a positive scale $s_j$ and a nonnegative weight $w_j$. A weighted search returns a frame index
+
+$$
+i^*\in\arg\min_i \sum_j w_j
+\left(\frac{f_{ij}-f_j^*}{s_j}\right)^2.
+$$
+
+Scaling by typical variation makes positions and velocities comparable. Increasing the trajectory weights makes the character respond more promptly to steering, at the risk of a rougher transition.
+
+:::
+
+### Learned Motion Matching
+
+[Learned motion matching](https://static-wordpress.ubisoft.com/montreal.ubisoft.com/wp-content/uploads/2020/07/09154101/Learned_Motion_Matching.pdf#page=4) replaces both runtime databases with three networks trained on the clips.
+
+**Why do we need extra features?** Two walkers can have identical footsteps and paths while one swings an arm and the other carries a bag. The matching features $\mathbf f$ alone cannot recover the arms. During training, an encoder learns extra features $\mathbf z$ from the full pose. Together they form the **combined state** $\mathbf h=(\mathbf f,\mathbf z)$.
+
+| Network | Input → output | Replaces |
+|:---|:---|:---|
+| **Projector** | Query → combined state of a likely match | Nearest-neighbor search |
+| **Stepper** | Current state → next combined state | Advancing the frame index |
+| **Decompressor** | Combined state → full pose | Pose lookup |
+
+<!-- Slide 53 -->
+![A new query can redirect the motion every few frames. Between queries the stepper advances the state and the decompressor produces each pose.](images/animation2-matching.webp){.notes-slide-fig width="75%" fig-align="center" loading="lazy" fig-alt="The projector runs every few frames. The stepper and decompressor run every frame."}
+
+<!-- ACG Lecture 13, slides 55–61 -->
+### Motion Manifolds and Dynamics
+
+During walking, the arms and legs swing together in a coordinated pattern. The resulting poses lie near a low-dimensional **motion manifold** within the space of all joint configurations. **Dynamics** describes how a motion travels through that space.
+
+[Principal component analysis](../machine-learning/4.qmd#def-pca) (PCA) fits a linear subspace to the poses. Shuffle the frames and the covariance stays the same. PCA alone cannot tell which pose comes next.
+
+<!-- Slide 57 -->
+![For the same mean squared joint-angle error (vertical axis, degrees squared), a single jump needs fewer PCA components (horizontal axis) than a mix of behaviors.](images/animation2-pca.webp){.notes-slide-fig width="59%" fig-align="center" loading="lazy" fig-alt="Reconstruction error falls as the number of retained dimensions increases. The curves compare recordings of jumps, runs and mixed behaviors."}
+
+::: {#def-acg-12-4 name="Linear Motion Dynamics"}
+
+At frame $n$, let $\mathbf x_n$ be a low-dimensional **latent state**, $\mathbf u_n$ a control input and $\mathbf y_n$ the **full pose vector**. An order-$m$ linear dynamical system (LDS) uses $m$ previous states.
+
+$$
+\begin{aligned}
+\mathbf x_n&=\sum_{i=1}^{m} A_i\mathbf x_{n-i}+B\mathbf u_n,\\
+\mathbf y_n&=C\mathbf x_n+D.
+\end{aligned}
+$$
+
+Each $A_i$ weights the state from $i$ frames ago. $B$ maps the control into the latent space. $C$ decodes the state into pose coordinates and $D$ is a constant offset, often the mean pose.
+
+:::
+
+Learn the dynamics from ordered clips. Given a starting history, choose controls that bring the motion close to the desired keyframes. The model supplies the intervening poses.
+
+::: {.callout-note title="How Does PCA Supply the Pose Coordinates?" collapse="true"}
+
+Let $\mathbf y$ be a recorded pose, $D$ the mean training pose and the columns of $C$ the leading orthonormal principal directions. Projection gives coordinates $\mathbf x$ and decoding gives an approximation $\hat{\mathbf y}$,
+
+$$
+\mathbf x=C^\top(\mathbf y-D),\qquad
+\hat{\mathbf y}=C\mathbf x+D.
+$$
+
+Keeping fewer directions compresses the pose. A single linear subspace can miss the curved structure of a diverse motion collection.
+
+:::
+
+### Neural Motion Synthesis
+
+An LDS predicts motion with a linear update. A **neural motion synthesizer** learns a nonlinear update that can depend on the scene. Consider walking toward a chair and sitting down.
+
+- **Input.** Encoders describe the character's motion history and current state ($F$), its goal and path ($G$), how it interacts with the chair ($I$) and the surrounding geometry ($E$).
+- **Prediction.** A gating network uses the action and its phase, such as the point reached in a stride, to blend the parameters of several expert networks into one predictor.
+- **Output.** $\mathbf y_{n+1}$ is the next frame's full pose, including the root transform and joint rotations. The network also updates the plan and phase. Feed the result back as part of the next input. The subscript $n+1$ identifies a time step, while a subscript on a joint would identify a body part.
+
+<!-- Slide 60 -->
+![The diagram uses $i$ for the current frame $n$. The upper path sets the predictor's weights. The lower path supplies its inputs. The output is the next frame, $i+1$.](images/animation2-synthesizer.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="The gating network blends expert weights. A predictor uses these weights and the encoded character and scene to generate the next pose beside a chair."}
+
+### Choosing a Synthesis Method
+
+<!-- Slide 61 -->
+The lecture compares four implementations. Memory and speed are relative to these examples. **Cleanup** means post-processing a transition, such as smoothing a switch between clips.
+
+| Method | Memory | Cleanup | Runtime | Training |
+|:---|:---|:---|:---|:---|
+| Motion graph | Large | Yes | Slow | No |
+| Motion matching | Large | Yes | Slow | No |
+| Learned motion matching | Small | Yes | Fast | Yes |
+| Neural motion synthesizer | Small | No | Fast | Yes |
+
+**Why do the last two rows differ?** The projector in learned matching can jump to a different state. The neural synthesizer predicts the next pose directly, so there is no splice to smooth. Foot contact still needs checking.
+
+<!-- ACG Lecture 13, slides 62–78 -->
+## Physics-Based Motion Synthesis
+
+What happens if someone pushes the character mid-turn? **Physics-based synthesis** applies forces and torques and simulates the response. A **hybrid** system uses a recording as the target and physics to determine the actual motion.
+
+**Naturalness and generality.** Replaying a recorded turn preserves the performer's timing. Giving a controller the goal *turn left and stay upright* lets it take an extra recovery step after a push.
+
+### Passive Motion and Joint Torque
+
+Release a bent arm. Even with the motors off, gravity moves it. The ground also pushes back when the character lands. In a **passive** simulation these loads already drive the [equations of motion](#def-acg-12-5). To make the character actively reach for something we need a way to control the joints.
+
+**Why torque?** A muscle pulls on the forearm at a distance from the elbow. The turning effect of that force about the hinge is a **torque**. The torque $\tau$ does work $\tau\,d\theta$ during a small rotation $d\theta$. Even holding the forearm still may require torque to balance gravity.
+
+Separate the loads by their physical source. With gravity, contact and actuators, the total is
+
+$$
+\mathbf Q=\mathbf Q_{\rm gravity}+\mathbf Q_{\rm contact}
++\underbrace{B\boldsymbol\tau}_{\mathbf Q_{\rm control}}.
+$$
+
+Here $\boldsymbol\tau$ contains the commanded torques and $B$ maps them into the full set of coordinates. The last term **is** the control contribution. For passive motion, set it to zero.
+
+::: {.callout-note title="Where Do Joint Torques and External Pushes Enter?" collapse="true"}
+
+Consider a floating root with six unactuated coordinates followed by $n$ directly driven hinges. The actuator map has a zero block for the root and an $n$-dimensional identity matrix $I_n$ for the hinges.
+
+$$
+B\boldsymbol\tau=
+\begin{bmatrix}\mathbf 0_{6\times n}\\ I_n\end{bmatrix}
+\boldsymbol\tau=
+\begin{bmatrix}\mathbf 0_6\\ \boldsymbol\tau\end{bmatrix}.
+$$
+
+A push can be included in the contact solver. If the simulator models the push separately, the same balance reads
+
+$$
+\mathbf Q=\mathbf Q_{\rm gravity}+\mathbf Q_{\rm contact}
++\mathbf Q_{\rm external}+B\boldsymbol\tau .
+$$
+
+Here $\mathbf Q_{\rm contact}$ excludes the push. Counting the same push in both terms would double it.
+
+:::
+
+### Simulation and Feedback {#simulation-and-feedback}
+
+An **open-loop controller** replays a fixed sequence of commands. A **feedback controller** reads the current state before choosing a command. After a push, it can change the torque even if the target pose stays the same.
+
+<!-- Slide 69 -->
+![The controller computes joint torques. The contact solver supplies contact forces. The simulator combines them with gravity and feeds the new state back to both.](images/animation2-control.webp){.notes-slide-fig width="68%" fig-align="center" loading="lazy" fig-alt="The simulated state returns to the controller and collision handler after each step."}
+
+At step $n$, use the forces in @def-acg-12-5 to solve for acceleration. For a step of duration $h$, **semi-implicit Euler** uses the new velocity to advance the pose in local coordinates.
+
+$$
+\begin{aligned}
+\dot{\mathbf q}_{n+1}&=\dot{\mathbf q}_n+h\ddot{\mathbf q}_n,\\
+\mathbf q_{n+1}&=\mathbf q_n+h\dot{\mathbf q}_{n+1}.
+\end{aligned}
+$$
+
+[Forward Euler](9.qmd#explicit-forward-euler-method) uses the old velocity in the second line. Rotations stored as quaternions require a rotation update that preserves unit length.
+
+### Joint Tracking and Whole-Body Balance {#joint-tracking-and-whole-body-balance}
+
+::: {#def-acg-12-6 name="Proportional–Derivative Control"}
+
+A **PD controller** takes angle and velocity errors as input and produces a **joint torque** $\tau$. For a hinge, write $\theta,\dot\theta$ for the current angle and angular velocity, and $\theta_d,\omega_d$ for their targets.
+
+$$
+\tau=\underbrace{k_p(\theta_d-\theta)}_{\text{restoring torque}}
++\underbrace{k_d(\omega_d-\dot\theta)}_{\text{damping torque}}.
+$$
+
+- **Stiffness** $k_p$ sets how strongly the joint pulls toward the desired angle.
+- **Damping** $k_d$ sets how strongly it corrects velocity error. For a stationary target, $\omega_d=0$.
+
+:::
+
+**The controller is a rule. The joint torque is its output.** At the target angle and velocity, both error terms vanish. If gravity still pulls the arm down, the controller needs a small steady error or a separate gravity compensation term to hold it up.
+
+**Tracking a trajectory.** Vary $\theta_d$ over time. The lecture sets $\omega_d=0$ to resist all motion. Setting $\omega_d=\dot\theta_d$ damps deviations from the target velocity. Large $k_p$ risks overshoot or numerical instability. Excessive $k_d$ slows the response.
+
+::: {.callout-note title="Why Does PD Control Resemble a Spring?" collapse="true"}
+
+Take a hinge with constant inertia $I$, a fixed target and no external torque. Define the angular error $e=\theta-\theta_d$. Substituting the PD law into the rotational equation gives
+
+$$
+\begin{aligned}
+I\ddot\theta&=-k_p e-k_d\dot e,\\
+I\ddot e+k_d\dot e+k_p e&=0.
+\end{aligned}
+$$
+
+This is the [damped spring equation](9.qmd#spring-and-damping-forces). Increasing stiffness at fixed damping makes oscillations more likely.
+
+:::
+
+**Why can a character match every joint angle and still fall?** The body is **underactuated**. Motors bend the knees and hips but cannot directly translate the floating root. Recovery may require changing the ground reaction or taking a step.
+
+A hand-built **state machine** picks target poses for loading, push-off, flight and landing. Contact events can trigger a change of phase. PD controllers track the current target. The designer must tune transitions and gains for each body and task.
+
+<!-- ACG Lecture 13, slides 79–91 -->
+## Optimal Control and Reinforcement Learning
+
+A PD controller can track a target. **Which target should it track?** After a push, stepping away from the planned path may prevent a fall. Optimal control weighs the immediate error against the consequences of that step.
+
+### From a Trajectory to a Policy
+
+At step $k$, let $\mathbf x_k$ be the physical state (pose and velocity), $\mathbf u_k$ the control and $\mathbf f$ the dynamics. The stage cost $l(\mathbf x_k,\mathbf u_k)$ measures quantities such as effort and tracking error.
+
+Starting at $\mathbf x_0$, choose $T$ controls to reach the required destination $\mathbf x_T$ while minimizing total cost $J$,
+
+$$
+\begin{aligned}
+J&=\sum_{k=0}^{T-1}l(\mathbf x_k,\mathbf u_k),\\
+\mathbf x_{k+1}&=\mathbf f(\mathbf x_k,\mathbf u_k).
+\end{aligned}
+$$
+
+A **trajectory** records one sequence of states. A **policy** $\pi$ maps the actual state to a control $\mathbf u=\pi(\mathbf x)$.
+
+**Shortest path.** Each node is a state, each arrow an action and each number its immediate cost. Reaching the goal ends the task with zero remaining cost.
+
+<!-- Slide 85 -->
+![From the lower node beside the goal, going directly costs 3. Going up costs 1 and finishing costs another 1.](images/animation2-bellman.webp){.notes-slide-fig width="80%" fig-align="center" loading="lazy" fig-alt="In the directed graph, a path of two edges costing one each beats the direct edge costing three."}
+
+### Bellman Optimality
+
+::: {#prp-acg-12-1 name="Bellman Optimality Recursion"}
+
+$V(\mathbf x)$ is the minimum remaining cost from state $\mathbf x$. The scalar $Q(\mathbf x,\mathbf u)$ measures the cost of choosing $\mathbf u$ now and acting optimally afterward. It has different units from the force vector $\mathbf Q$ in dynamics. The optimal policy $\pi$ chooses a minimizing action.
+
+$$
+\begin{aligned}
+Q(\mathbf x,\mathbf u)
+ &=l(\mathbf x,\mathbf u)+V(\mathbf f(\mathbf x,\mathbf u)),\\
+V(\mathbf x)&=\min_{\mathbf u} Q(\mathbf x,\mathbf u),\\
+\pi(\mathbf x)&\in\arg\min_{\mathbf u} Q(\mathbf x,\mathbf u).
+\end{aligned}
+$$
+
+:::
+
+**Why does this work?** The first action fixes the next state $\mathbf f(\mathbf x,\mathbf u)$. Any suboptimal continuation can be replaced by a cheaper one. The best continuation therefore costs exactly $V(\mathbf f(\mathbf x,\mathbf u))$. On an acyclic graph, set $V(\mathbf x_{\mathrm{goal}})=0$ and work backward in one pass.
+
+**What if the deadline matters?** Include the step number in the state or write the value explicitly as $V_k(\mathbf x)$. With a terminal cost $g$ the boundary is $V_T=g$ and the continuation at step $k$ uses $V_{k+1}$. A required destination amounts to zero terminal cost there and infinite cost elsewhere.
+
+In the graph, $\min(3,1+1)=2$ gives the **cost**. The $\arg\min$ identifies the **action** to take next, which is to go up.
+
+### Continuous-Time Control
+
+A simulator can use continuous states and actions while taking discrete steps. What happens as the time step shrinks to zero?
+
+Write $T$ for the final time, $t$ for the current time and $s$ for a running time variable. The state is $\mathbf x\in\mathbb R^N$ and the control is $\mathbf u\in\mathbb R^M$. In continuous time $\mathbf f$ gives a **velocity**, $\dot{\mathbf x}=\mathbf f(\mathbf x,\mathbf u)$. Starting at $\mathbf x(t)=\mathbf x$, minimize
+
+$$
+J=\int_t^T l(\mathbf x(s),\mathbf u(s),s)\,ds
+  +g(\mathbf x(T)).
+$$
+
+The stage cost $l$ is now a rate. The terminal cost $g$ is still charged once.
+
+::: {#prp-acg-12-2 name="Hamilton–Jacobi–Bellman Equation"}
+
+Let $V(\mathbf x,t)$ be the minimum remaining cost. Here $V_t=\partial V/\partial t$ denotes the time derivative and $V_{\mathbf x}=\nabla_{\mathbf x}V$ the column gradient with respect to the state. For deterministic dynamics, wherever $V$ is smooth,
+
+$$
+\begin{aligned}
+-V_t(\mathbf x,t)
+&=\min_{\mathbf u}\bigl(l(\mathbf x,\mathbf u,t)\\
+&\qquad +V_{\mathbf x}^T(\mathbf x,t)\mathbf f(\mathbf x,\mathbf u)\bigr),\\
+V(\mathbf x,T)&=g(\mathbf x).
+\end{aligned}
+$$
+
+:::
+
+The first term is the **current cost rate**. The second measures how motion with velocity $\mathbf f$ changes **future cost**. A minimizing control gives the optimal feedback action $\pi(\mathbf x,t)$.
+
+::: {.callout-note title="Deriving HJB from the Bellman Equation" collapse="true"}
+
+**1. Split off a short interval.** As in @prp-acg-12-1, choose the first control and follow the optimal policy afterward. Over time $h$, the cost is $hl$ and the state change is $h\mathbf f$ to first order. Write $V=V(\mathbf x,t)$ and $V^+=V(\mathbf x+h\mathbf f,t+h)$. The remainder $o(h)$ vanishes after division by $h$ as $h\to0$.
+
+$$
+V=\min_{\mathbf u}\{hl+V^+\}+o(h).
+$$
+
+**2. Expand in both state and time.** Evaluate the derivatives at $(\mathbf x,t)$.
+
+$$
+V^+=V+hV_{\mathbf x}^T\mathbf f+hV_t+o(h).
+$$
+
+**3. Cancel and take the limit.** At fixed state and time, $V$ and $V_t$ are independent of the first action. Move them outside the minimum, cancel $V$, divide by $h$ and let $h\to0$.
+
+$$
+0=V_t+\min_{\mathbf u}\{l+V_{\mathbf x}^T\mathbf f\}.
+$$
+
+Moving the time derivative to the left gives the HJB equation.
+
+:::
+
+### Learning a Controller
+
+[Model-based dynamic programming](https://underactuated.mit.edu/dp.html) evaluates actions using a transition model. **Model-free reinforcement learning (RL)** learns from sampled transitions and rewards. A simulator can supply the samples.
+
+| RL concept | In a simulated character |
+|:---|:---|
+| State | Joint positions, velocities, contacts, motion phase and goal |
+| Policy | Chooses an action from the observed state |
+| Action | Direct torques or target angles for PD controllers |
+| Transition | The simulator advances the body under gravity, contact and control |
+| Reward | Credit for imitating a reference, staying upright and reaching the goal |
+
+With the same horizon and weighting, maximizing cumulative reward is equivalent to minimizing cumulative cost when each reward is the negative of the corresponding cost.
+
+**[DeepMimic](https://xbpeng.github.io/projects/DeepMimic/DeepMimic_2018.pdf#page=4)** combines an imitation reward for moving like a recorded character with a task reward, such as turning toward a goal. The learned policy chooses **joint targets**, the PD controllers compute **torques**, and the simulator produces the **next state**. [PPO](../artificial-intelligence/11.qmd#def-ai-10-3) uses the resulting experience to improve the policy.
+
+<!-- ACG Lecture 13, slides 92–104 -->
+## Humanoid Tracking
+
+### From Characters to Humanoid Robots
+
+**Humanoid tracking** controls a robot to follow a reference motion over time. An animator may exaggerate a step for dramatic effect. A robot must land it with the motors and sensors it has.
+
+| | Animated character | Physical humanoid |
+|:---|:---|:---|
+| Goal | Timing, expression and visual quality | Task success, balance, precision and energy efficiency |
+| Available information | Often the full virtual scene | Partial, noisy measurements |
+| Constraints | An artist can edit poses or render offline | Real-time control, contact and hardware limits |
+
+### Retargeting and Tracking {#retargeting-and-tracking}
+
+Suppose a robot has shorter legs than the performer. Copying the human joint angles can leave a foot above the floor.
+
+- **Retargeting** converts the recording into a reference for the robot. Match corresponding body landmarks, adapt the proportions and preserve important contacts.
+- **Tracking** converts that reference and the measured robot state into commands. Test whether the robot can execute the step without slipping or falling.
+
+OmniH2O first fits a human body model to the robot's proportions. This brings corresponding landmarks such as the knees and ankles closer together before the motion is transferred.
+
+### OmniH2O and Sim-to-Real Transfer
+
+**How can three points control a whole body?** In [OmniH2O](https://arxiv.org/pdf/2406.08858), a VR headset and two controllers track the operator's **head and hands**. Several leg motions fit these targets. A policy must choose how to step and balance.
+
+1. **Prepare references.** Retarget AMASS clips and filter infeasible motions. This also changes which behaviors the training set represents.
+2. **Train a teacher with RL.** The simulator gives the teacher **privileged information**, including full body state and reference motion. Reward accurate tracking and penalize slipping, abrupt commands and joint-limit violations.
+3. **Train a student by imitation.** Predict the teacher's actions from recent onboard measurements and the three tracked targets. On the robot, the student sets joint targets and PD controllers drive the motors.
+
+<!-- Slide 101 -->
+![The teacher (red) supplies example actions for the student (blue). Each policy sets joint targets 50 times per second (50 Hz). The PD controller updates torques at 200 Hz, four times per target.](images/animation2-omnih2o.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="OmniH2O trains a teacher with full simulation data, then a student with sensor history and sparse motion goals. The student learns to imitate the teacher's actions."}
+
+**Reading the inputs.** *Proprioception* describes the robot's own body. *Dim* counts scalar inputs. The teacher gets 361 body-state values and 552 goal values. The student gets 26 time steps of 63 onboard readings each and a 27-value goal describing the head and hands.
+
+**Sim-to-real transfer** puts the trained policy on hardware. Differences in friction, mass and delay create a **reality gap**. **Domain randomization** varies these properties, controller gains and terrain during training to improve robustness.
+
+[Any2Track](https://arxiv.org/abs/2509.13833) studies recovery under disturbances. [Humanoid-GPT](https://openaccess.thecvf.com/content/CVPR2026/supplemental/Qi_Humanoid_Generative_Pre-Training_CVPR_2026_supplemental.pdf) tests **zero-shot tracking**, following new reference motions without retraining.
+
+<!-- ACG Lecture 13, slides 105–117 -->
+## Generative Animation {#learning-for-character-animation}
+
+An animator asks for a character to *walk in a circle, then sit down*. Many performances fit this description. What should the model generate so the animator can still edit the movement?
+
+### Rotation and Body Representations
+
+**What does one predicted frame contain?** A network can predict local joint rotations, heading-relative root velocity and foot contacts. Integrate the root motion, use forward kinematics to recover world positions and correct skating during contact.
+
+[Rotation representations](2.qmd#rotation) affect learning. Euler angles wrap at their boundaries. Quaternions $q$ and $-q$ describe the same rotation. A small physical change can therefore cause a large jump in the training targets.
+
+::: {#def-acg-12-7 name="6D Rotation Representation"}
+
+The [6D representation](https://arxiv.org/abs/1812.07035) stores the first two columns of a rotation matrix. Each column has three numbers. Orthogonalize the two predicted directions and take their cross product to recover the third. The six stored numbers still describe only **three rotational degrees of freedom**.
+
+:::
+
+::: {.callout-note title="Recovering a Rotation Matrix from Six Numbers" collapse="true"}
+
+Split the network output into two noncollinear vectors $\mathbf a,\mathbf b\in\mathbb R^3$. Gram–Schmidt removes the component of $\mathbf b$ parallel to the first axis,
+
+$$
+\begin{aligned}
+\mathbf r_1&=\mathbf a/\|\mathbf a\|,\\
+\mathbf b_\perp&=\mathbf b-(\mathbf r_1^\top\mathbf b)\mathbf r_1,\\
+\mathbf r_2&=\mathbf b_\perp/\|\mathbf b_\perp\|,\\
+\mathbf r_3&=\mathbf r_1\times\mathbf r_2.
+\end{aligned}
+$$
+
+The columns of $R=[\mathbf r_1\ \mathbf r_2\ \mathbf r_3]$ are orthonormal and right-handed.
+
+:::
+
+### Skinning Weights and Learned Body Models {#skinning-weights-and-learned-body-models}
+
+A **skinning weight** $w_{ij}$ specifies how strongly bone $i$ influences mesh vertex $j$. In [linear blend skinning](11.qmd#def-acg-11-8), the weights are nonnegative and sum to one per vertex. Bend an elbow and a vertex with equal weights on the upper arm and forearm moves halfway between the positions predicted by those two bones.
+
+- **[SMPL](https://smpl.is.tue.mpg.de/)** maps body shape $\boldsymbol\beta$ and joint pose $\boldsymbol\theta$ to a mesh. Shape sets the rest body and joint locations. Learned [corrective shapes](11.qmd#def-acg-11-11) adjust the surface before skinning. MANO models hands, FLAME models faces and SMPL-X combines body, hands and face.
+- **Automatic rigging** learns how to connect a mesh to a skeleton. [RigNet](https://doi.org/10.1145/3386569.3392379) predicts joints, connectivity and skinning weights from a mesh. [MoRig](https://zhan-xu.github.io/motion-rig/) also observes moving point clouds. Points that move together help identify a body part.
+
+### Generating and Editing Motion
+
+A diffusion model can refine a whole walk at once. A language model needs a sequence of symbols. How can the same recording serve both purposes?
+
+| | [Human Motion Diffusion Model (MDM)](https://arxiv.org/abs/2209.14916) | [MotionGPT](https://arxiv.org/abs/2306.14795) |
+|:---|:---|:---|
+| Representation | Continuous motion sequence | Discrete motion tokens |
+| Generation | Start from noise and repeatedly refine the motion using the text | Predict motion tokens from text, then decode them into poses |
+| Trade-off | Denoising takes multiple passes | Quantization can lose fine detail |
+
+**How does motion become a token?** MotionGPT uses a [vector-quantized variational autoencoder (VQ-VAE)](https://arxiv.org/pdf/2306.14795#page=4). Its **codebook** is a learned list of feature vectors. The encoder extracts a feature. The quantizer assigns the integer token.
+
+1. **Encode.** The encoder maps a short window of frames to a continuous feature vector $\mathbf z$.
+2. **Quantize.** Let $\mathbf e_i$ be codebook entry $i$. Find the closest entry. Its integer index $k$ is the **motion token**.
+
+   $$
+   k\in\arg\min_i\|\mathbf z-\mathbf e_i\|_2^2.
+   $$
+
+3. **Decode.** Look up the selected vectors for the token sequence. The decoder reconstructs a sequence of poses from those vectors.
+
+A token identifies a learned motion pattern. It need not correspond to a word such as *walk*. A language model can learn to complete motion sequences, generate them from descriptions or caption them.
+
+::: {.callout-note title="How Does This Relate to a Gaussian VAE?" collapse="true"}
+
+A [Gaussian VAE](../deep-learning/6.qmd#def-dl-6-5) learns a distribution over data. Its encoder predicts a mean and variance, and the decoder receives a sampled continuous vector. Training maximizes a lower bound on log-likelihood, balancing reconstruction with a penalty for departing from the prior.
+
+A [VQ-VAE](https://arxiv.org/abs/1711.00937) uses a discrete codebook. The encoder still produces continuous features. The **nearest-entry lookup** creates the token. See the [ELBO derivation](../deep-learning/6.qmd#thm-dl-6-2) for the continuous model's objective.
+
+:::
+
+### Controllable Generation
+
+**Which parts should the model keep fixed?** An animator can control the same walk in several ways.
+
+- **In-betweening** fixes keyframes and generates the missing intervals.
+- **Trajectory conditioning** specifies the circle to follow or a hand position to reach at a chosen time.
+- **Motion editing** keeps the walk and adds a wave by changing the upper body.
+- **Style transfer** keeps the action while changing its manner, such as making the walk look tired.
+
+### Video, Audio and Production
+
+**Video to motion.** A single-camera pose estimator recovers a body model and its motion. The skeleton can drive a skinned mesh or a neural avatar built from moving 3D Gaussians.
+
+**Audio to motion.** Speech can drive facial blend-shape weights for lip sync or prompt hand gestures. Music can guide dance, as in [EDGE](https://arxiv.org/abs/2211.10658). One sentence admits many valid gestures, so measuring error against a single recorded gesture can be misleading.
+
+**What stays editable?** A generated video supplies pixels. **Structured animation** retains joint rotations, keyframes, skinning weights and curves. To land the right foot earlier, move its keyframe, pin the foot with IK and render again from any camera.
+
+**Production.** Storyboards establish timing. Modeling and rigging give animators a controllable character. For the original turn, a captured clip supplies the stride, motion matching selects a start on the right foot and feedback control handles the push. The animator can still adjust the landing before lighting, rendering and compositing turn the performance into a shot.
+
+*Figures and comparison table adapted from Li Yi, Advanced Computer Graphics, Lecture 13 (Animation II), slides 5, 38, 53, 57, 60, 61, 69, 85 and 101.*

@@ -1,197 +1,272 @@
 ---
-title: "Optimization"
-description: "Smoothness and the descent lemma, convergence of gradient descent, strong convexity, line search, Newton's method, momentum and Nesterov acceleration, stochastic and mini-batch gradient descent, and the adaptive optimizers AdaGrad, RMSProp, and Adam."
+title: "Supervised Learning I"
+description: "Derive the classification gradient, pass it through hidden layers and turn a detector for one patch into a convolutional network."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [2]
 
 crossref:
   chapters: true
 ---
 
-Training a network means minimizing a loss $L(\theta)$ over millions or billions of parameters, with gradients from backpropagation ([Ch. 1](1.qmd)). The loss is not convex, so there are no global guarantees. Still, the convex theory explains the practical rules: why the learning rate has a ceiling, why some directions converge slowly, and what momentum and adaptive methods fix. The second half turns to what is actually used: stochastic mini-batch gradients and the Adam family of optimizers.
+<!-- Deep Learning, Lecture 2, slides 3–13 -->
+## Binary Classification
 
-## Gradient Descent on Smooth Functions
+An envelope scanner must decide whether a patch contains the digit 3. It fires on a 7 with confidence $0.99$. Another version makes the same mistake with confidence $0.51$. A count of mistakes treats them equally. How can a training objective distinguish them?
 
-::: {#def-dl-2-1 name="Convexity, Smoothness, and Strong Convexity"}
+::: {#def-dl-2-1 name="Logistic Regression"}
 
-Let $f:\mathbb R^d\to\mathbb R$ be differentiable.
+For input features $x$, weights $w$ and bias $b$, **logistic regression** maps a linear score (logit) $z=w^\top x+b$ to a probability $p=f(x;\theta)=\sigma(z)=1/(1+e^{-z})$, where $\theta=(w,b)$.
 
-- $f$ is **convex** if $f(y)\ge f(x)+\nabla f(x)^\top(y-x)$ for all $x,y$ (it lies above its tangent planes); for twice-differentiable $f$, $\nabla^2f\succeq0$.
-- $f$ is **$L$-smooth** if its gradient is $L$-Lipschitz: $\|\nabla f(x)-\nabla f(y)\|\le L\|x-y\|$. For twice-differentiable $f$, $\nabla^2f\preceq LI$.
-- $f$ is **$\mu$-strongly convex** ($\mu>0$) if $f(y)\ge f(x)+\nabla f(x)^\top(y-x)+\frac\mu2\|y-x\|^2$, i.e. $\nabla^2f\succeq\mu I$.
-
-The ratio $\kappa=L/\mu\ge1$ is the **condition number**.
-
-:::
-
-- Smoothness says the gradient cannot change arbitrarily fast. It is a mild assumption that holds for most losses away from kinks. (ReLU networks are not smooth at the kinks, which is one argument for smooth variants such as ELU.)
-- $\kappa$ measures how elongated the level sets are: the ratio of the steepest to the flattest curvature.
-
-::: {#thm-dl-2-1 name="Descent Lemma"}
-
-If $f$ is $L$-smooth, then for all $x,y$,
+For a binary label $y$, the assigned probability is $p^y(1-p)^{1-y}$. Its negative logarithm gives **binary cross-entropy**
 
 $$
-f(y)\le f(x)+\nabla f(x)^\top(y-x)+\frac L2\|y-x\|^2.
+\ell=-y\log p-(1-y)\log(1-p).
 $$
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+For the 7, $y=0$ and the loss is $-\log(1-p)$. The confident error assigns only $0.01$ probability to the truth. It incurs the larger penalty.
 
-Write $f(y)-f(x)=\int_0^1\nabla f\bigl(x+t(y-x)\bigr)^\top(y-x)\,\mathrm dt$. Subtract $\nabla f(x)^\top(y-x)$ and use Cauchy–Schwarz with the Lipschitz bound:
+Thresholding $p$ at one half recovers the decision boundary $z=0$ of a [single perceptron](1.qmd#def-dl-1-2). Training can use the smooth probability before this final decision. For $N$ labeled pairs $(x^i,y^i)$, minimize their average loss $L=N^{-1}\sum_i\ell_i$.
+
+<!-- Deep Learning, Lecture 2, slides 14–25 -->
+## Gradient Descent
+
+### Slope and Curvature
+
+Let $\theta$ collect all trainable parameters. For a small displacement $s$ the first two terms of the loss change are
 
 $$
-f(y)-f(x)-\nabla f(x)^\top(y-x)
-=\int_0^1\bigl(\nabla f(x+t(y-x))-\nabla f(x)\bigr)^\top(y-x)\,\mathrm dt
-\le\int_0^1Lt\|y-x\|^2\,\mathrm dt=\frac L2\|y-x\|^2.
+L(\theta+s)-L(\theta)
+\approx g^\top s+\tfrac12s^\top Hs.
+$$
+
+The **gradient** $g=\nabla_\theta L$ gives the directional derivative $g^\top u$ along unit vector $u$. The **Hessian** $H=\nabla_\theta^2L$ gives directional curvature $u^\top Hu$. A zero gradient means the first-order test is inconclusive. A negative curvature direction rules out a local minimum.
+
+::: {#def-dl-2-2 name="Gradient Descent"}
+
+For a fixed step length, the negative gradient gives the steepest predicted decrease in Euclidean space. **Gradient descent** updates the parameters at iteration $k$ by
+
+$$
+\theta_{k+1}=\theta_k-\eta_k\nabla L(\theta_k)
+$$
+
+with learning rate $\eta_k>0$. The actual distance traveled is $\eta_k\|\nabla L(\theta_k)\|$.
+
+:::
+
+Take $f(u,v)=u^2+uv+4v^2$. At $(3,3)$ the gradient $(2u+v,u+8v)$ equals $(9,27)$. The larger vertical component makes it easy to overshoot across the valley.
+
+![The two plots start at the same point. Raising the step size from 0.1 to 0.2 makes the path alternate between sides of the valley.](images/dl01-steps.webp){.notes-slide-fig width="86%" fig-align="center" loading="lazy" fig-alt="Contour plots compare descent from the same starting point at learning rates 0.1 and 0.2."}
+
+### Learning a Single Unit
+
+For one example, the chain rule gives
+
+$$
+\begin{aligned}
+\frac{d\ell}{dz}
+&=\frac{p-y}{p(1-p)}\,p(1-p)=p-y,\\
+\nabla_w\ell&=(p-y)x,\qquad
+\partial_b\ell=p-y.
+\end{aligned}
+$$
+
+Average these gradients over the examples before updating. For a false positive, $p-y>0$. Gradient descent lowers the bias and the score on that example if it is trained alone.
+
+<!-- Deep Learning, Lecture 2, slides 26–30 -->
+## Multiclass Classification
+
+Recognition among ten digits needs ten competing scores. With one logit $z_j$ per digit, a high score for one class should reduce the probability available to the rest.
+
+::: {#def-dl-2-3 name="Softmax and Cross-Entropy"}
+
+For $C$ classes let $z=Wx$ contain the logits, with the bias absorbed into a constant input. The **softmax** probability of class $c$ is
+
+$$
+f_c(x;W)=\frac{e^{z_c}}{\sum_{j=1}^C e^{z_j}}.
+$$
+
+For target distribution $p$ and predicted distribution $q=f(x;W)$, the **cross-entropy** is $CE(p,q)=-\sum_c p_c\log q_c$. A one-hot label $y$ sets $p_c=\mathbf 1\{c=y\}$. The average negative log-likelihood over $N$ examples is
+
+$$
+L(W)=-\frac1N\sum_{i=1}^N\log f_{y^i}(x^i;W).
 $$
 
 :::
 
-::: {#cor-dl-2-1 name="Convergence of Gradient Descent"}
+Subtract the largest logit before exponentiating. The common factor cancels, preventing overflow. With two classes, $f_1(x;W)=\sigma(z_1-z_2)$.
 
-Let $f$ be $L$-smooth and bounded below by $f^*$. Gradient descent with $\eta=1/L$ satisfies
+::: {#prp-dl-2-1 name="Gradient of Softmax Cross-Entropy"}
 
-$$
-f\bigl(x^{(k+1)}\bigr)\le f\bigl(x^{(k)}\bigr)-\frac1{2L}\bigl\|\nabla f(x^{(k)})\bigr\|^2,
-\qquad
-\min_{0\le i\le k}\bigl\|\nabla f(x^{(i)})\bigr\|^2\le\frac{2L\bigl(f(x^{(0)})-f^*\bigr)}{k+1}.
-$$
-
-So $O(1/\epsilon)$ steps reach $\|\nabla f\|^2\le\epsilon$. If $f$ is also $\mu$-strongly convex, convergence is **linear**:
+For one example $(x,y)$, substitute the logarithm of softmax into the loss,
 
 $$
-f\bigl(x^{(k)}\bigr)-f^*\le\Bigl(1-\frac\mu L\Bigr)^k\bigl(f(x^{(0)})-f^*\bigr),
+\begin{aligned}
+\ell&=-\log f_y(x;W)=-z_y+\log\sum_j e^{z_j},\\
+\frac{\partial\ell}{\partial z_c}
+&=f_c(x;W)-\mathbf 1\{c=y\}.
+\end{aligned}
 $$
 
-so $O\bigl(\kappa\log(1/\epsilon)\bigr)$ steps reach accuracy $\epsilon$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-Put $y=x-\frac1L\nabla f(x)$ into @thm-dl-2-1: $f(y)\le f(x)-\frac1L\|\nabla f\|^2+\frac1{2L}\|\nabla f\|^2$. Summing this progress bound over $k+1$ steps telescopes to $\sum_i\|\nabla f(x^{(i)})\|^2\le2L(f(x^{(0)})-f^*)$, and the minimum is at most the average. Nothing here used convexity, so the first bound holds for non-convex $f$ too (it finds a stationary point, which may be a saddle or a local minimum).
-
-With strong convexity, minimizing both sides of the strong-convexity inequality over $y$ gives $f^*\ge f(x)-\frac1{2\mu}\|\nabla f(x)\|^2$ (the Polyak–Łojasiewicz inequality). Combining with the progress bound, $f(x^{(k+1)})-f^*\le\bigl(f(x^{(k)})-f^*\bigr)-\frac\mu L\bigl(f(x^{(k)})-f^*\bigr)$.
-
-:::
-
-- The descent lemma gives a **quadratic upper bound** on $f$ around $x$; the step $\eta=1/L$ minimizes that bound. Any $0<\eta<2/L$ still decreases $f$; larger steps can increase it.
-- **Strong convexity** adds a quadratic lower bound, guaranteeing that each step removes a fixed fraction of the remaining sub-optimality. Adding weight decay $\frac\alpha2\|\theta\|^2$ turns a convex loss into an $\alpha$-strongly convex one: regularizers often give better analytical properties.
-- **Choosing $\eta$ without knowing $L$.** Backtracking line search starts with a large $\eta$ and shrinks it ($\eta\leftarrow\alpha\eta$) until the **Armijo condition** $f(x-\eta\nabla f)\le f(x)-\gamma\eta\|\nabla f\|^2$ holds, with $\gamma\in(0,\frac12)$. In deep learning the practical version is: decay the learning rate when the validation loss stops improving.
-
-## Second-Order Methods and Momentum
-
-Gradient descent uses one learning rate for every direction. On $f=ax_1^2+bx_2^2$ with $a\gg b$, a step size safe for the steep $x_1$ direction is tiny for the flat $x_2$ direction: the iterates zigzag across the valley and crawl along it. This is the large-$\kappa$ problem.
-
-::: {#def-dl-2-2 name="Newton's Method"}
-
-**Newton's method** rescales the gradient by the inverse Hessian:
+Since $z_c=\sum_j w_{cj}x_j$, the weight gradient is
 
 $$
-x^{(k+1)}=x^{(k)}-\eta\bigl[\nabla^2f(x^{(k)})\bigr]^{-1}\nabla f\bigl(x^{(k)}\bigr).
+\frac{\partial\ell}{\partial w_{cj}}
+=\big(f_c(x;W)-\mathbf 1\{c=y\}\big)x_j.
 $$
 
 :::
 
-- **Why it works.** For a quadratic $f=\frac12x^\top Ax+b^\top x$, substituting $\hat x=A^{1/2}x$ makes the level sets round, and gradient descent in $\hat x$ is Newton's method in $x$. With $\eta=1$ it reaches the minimum of a quadratic in one step. In general it minimizes the second-order Taylor model at each step.
-- **Quadratic convergence.** If $f$ is strongly convex with Lipschitz Hessian, then near the optimum $\|x^{(k+1)}-x^*\|\le C\|x^{(k)}-x^*\|^2$: the number of correct digits doubles each step, and $O(\log\log(1/\epsilon))$ steps suffice.
-- **Why not for neural networks.** The Hessian has $d^2$ entries (for $d=10^9$ parameters, impossible to store), inverting it costs $O(d^3)$, and for non-convex losses negative eigenvalues make Newton steps move **toward** maxima and saddles. The lasting lesson is the idea of rescaling each direction separately, which adaptive optimizers approximate cheaply.
+The entries of $\nabla_z\ell=q-p$ sum to zero. This gives a useful test for an implementation because shifting every logit by the same amount cannot change the loss.
 
-::: {#def-dl-2-3 name="Momentum and Nesterov Acceleration"}
+<!-- Deep Learning, Lecture 2, slides 31–51 -->
+## Multilayer Perceptrons and Backpropagation
 
-The **heavy-ball (momentum)** method keeps a running combination of past steps:
+### Forward Pass
 
-$$
-x^{(k+1)}=x^{(k)}-\eta\nabla f\bigl(x^{(k)}\bigr)+\beta\bigl(x^{(k)}-x^{(k-1)}\bigr),
-\qquad\text{typically }\beta=0.9.
-$$
+::: {#def-dl-2-4 name="Multilayer Perceptron"}
 
-**Nesterov's accelerated gradient** evaluates the gradient at the look-ahead point instead:
+An **MLP** alternates affine maps with nonlinear activations. In the network diagrams $N$ now counts layers and the superscript $(k)$ denotes a layer. Start with the column vector $y^{(0)}=x$. At layer $k$, compute the preactivation $z^{(k)}$ and output $y^{(k)}$,
 
 $$
-x^{(k+1)}=x^{(k)}+\beta\bigl(x^{(k)}-x^{(k-1)}\bigr)-\eta\nabla f\Bigl(x^{(k)}+\beta\bigl(x^{(k)}-x^{(k-1)}\bigr)\Bigr).
+\begin{aligned}
+z^{(k)}&=W^{(k)}y^{(k-1)}+b^{(k)},\\
+y^{(k)}&=f_k(z^{(k)}).
+\end{aligned}
+$$
+
+Use the identity for $f_N$ so that $y^{(N)}$ contains logits. Apply softmax to get $q$ and evaluate the loss against target $p$.
+
+:::
+
+Without nonlinearities, two layers reduce to one since $V(Wx+b)+c=(VW)x+(Vb+c)$. Save the inputs and activation values during the forward pass. The backward pass needs them to compute local derivatives.
+
+### Backward Pass
+
+A hidden unit affects many output scores. If one downstream path increases the loss while another decreases it, the gradient must account for both.
+
+![The target enters at the right. Each outgoing weight of the highlighted unit scales one contribution to its error. Add those contributions before differentiating its activation.](images/dl01-backpropagation.webp){.notes-slide-fig width="89%" fig-align="center" loading="lazy" fig-alt="An MLP with a target entering the loss on the right, a leftward arrow and a highlighted set of hidden-layer weights."}
+
+::: {#thm-dl-2-1 name="Backpropagation"}
+
+For one example let $L=CE(p,q)$. With softmax cross-entropy and elementwise hidden activations, start with $\nabla_{z^{(N)}}L=q-p$. For $k=N-1,\ldots,1$, apply
+
+$$
+\begin{aligned}
+\frac{\partial L}{\partial y_i^{(k)}}
+&=\sum_j w_{ji}^{(k+1)}
+\frac{\partial L}{\partial z_j^{(k+1)}},\\
+\frac{\partial L}{\partial z_i^{(k)}}
+&=\frac{\partial L}{\partial y_i^{(k)}}f'_k(z_i^{(k)}).
+\end{aligned}
+$$
+
+At every layer $k$ the parameter gradients are
+
+$$
+\begin{aligned}
+\frac{\partial L}{\partial w_{ij}^{(k)}}
+&=y_j^{(k-1)}\frac{\partial L}{\partial z_i^{(k)}},\\
+\frac{\partial L}{\partial b_i^{(k)}}
+&=\frac{\partial L}{\partial z_i^{(k)}}.
+\end{aligned}
 $$
 
 :::
 
-- **Intuition:** in directions where the gradient keeps the same sign, steps accumulate and grow; where it flips sign (oscillation across a valley), they cancel. Momentum damps the zigzag and accelerates along the valley floor.
-- **Guarantees.** Nesterov's method provably improves the strongly convex rate from $O(\kappa\log\frac1\epsilon)$ to $O(\sqrt\kappa\log\frac1\epsilon)$, and the convex rate from $O(1/k)$ to $O(1/k^2)$; the gain is large when $\kappa\gg1$. Plain heavy-ball momentum has **no** such general guarantee: there are smooth strongly convex functions on which it cycles forever (one appears in the homework, with $\beta=\frac49$, $\eta=\frac19$).
+::: {.callout-note title="Deriving the Two Transposes" collapse="true"}
 
-## Stochastic Optimization
+At one layer write $z=Wy+b$ with input $y$ and $\delta=\nabla_z L$. Varying $y_j$ changes every $z_i$ with slope $w_{ij}$. Summing $\delta_iw_{ij}$ over $i$ gives entry $j$ of $W^\top\delta$.
 
-The training loss is an average, $L(\theta)=\frac1N\sum_{i=1}^NL_i(\theta)$. A full gradient costs a pass over all $N$ examples; with $N$ in the millions, one step per pass is far too slow.
+Varying $w_{ij}$ changes only $z_i$, with slope $y_j$. Its gradient is $\delta_i y_j$. Collecting these products produces the outer product $\delta y^\top$, with one row per output and one column per input.
 
-::: {#def-dl-2-4 name="Stochastic and Mini-Batch Gradient Descent"}
+:::
 
-**Stochastic gradient descent** (SGD) samples one example $j$ at random and steps along its gradient, $\theta\leftarrow\theta-\eta_k\nabla L_j(\theta)$. **Mini-batch** SGD averages over a random batch $I$ of size $b$:
+Finish computing the derivatives before updating any weights. An early in-place update can send the gradient backward through a different network from the one that produced the loss.
+
+<!-- Deep Learning, Lecture 2, slides 52–60 -->
+## Capacity, Activation and Regularization
+
+**Width** controls how many features one layer can detect in parallel. **Depth** allows later units to combine and reuse them. A large positive dot product signals alignment with a learned pattern, but the activation decides how much of that response to pass on.
+
+![Track slope across each curve. Sigmoid and tanh flatten at both extremes. ReLU keeps slope one for positive inputs. Leaky ReLU and ELU also respond on the negative side.](images/dl01-activations.webp){.notes-slide-fig width="69%" fig-align="center" loading="lazy" fig-alt="Five activation curves compare sigmoid, tanh, ReLU, Leaky ReLU and ELU near zero and in the tails."}
+
+Sigmoid and tanh can transmit very little gradient when saturated. The **rectified linear unit** $\operatorname{ReLU}(a)=\max(0,a)$ passes positive inputs unchanged. A unit with negative input on every training example receives no gradient through this activation.
+
+::: {#def-dl-2-5 name="Subgradient"}
+
+A **subgradient** of a convex scalar function $f$ at $a$ is any slope $g$ with $f(u)\ge f(a)+g(u-a)$ for every $u$. ReLU has left and right slopes zero and one at the origin. Every $g\in[0,1]$ is valid there. Implementations commonly choose zero.
+
+:::
+
+Adding $\lambda\|W\|_F^2/2$ to the training loss adds $\lambda W$ to the gradient. This **regularization** discourages large weights. Tuning the learning rate controls how far an update moves, a separate decision.
+
+<!-- Deep Learning, Lecture 2, slides 62–111 -->
+## Scanning with Shared Weights
+
+Move a handwritten 3 across an envelope. A detector's response map should shift with the digit (**equivariance**). The answer to “Is there a 3 anywhere?” should remain unchanged (**invariance**).
+
+A scanner can reuse the same small MLP at every position. The lecture illustrates this with a flower. Each patch yields a score. Arrange the scores by position to recover a spatial map.
+
+![Each colored window calls the same local network. Its position determines where to write the answer.](images/dl03-patches.webp){.notes-slide-fig width="77%" fig-align="center" loading="lazy" fig-alt="Overlapping windows on a flower image feed copies of one small network. Their responses are collected for a final prediction."}
+
+For a parameter $w$ shared by positions $p$, let $s_p$ be the local score. Backpropagation accumulates every use,
 
 $$
-\theta^{(k+1)}=\theta^{(k)}-\eta_k\frac1b\sum_{i\in I}\nabla L_i\bigl(\theta^{(k)}\bigr).
+\frac{\partial L}{\partial w}
+=\sum_p\frac{\partial L}{\partial s_p}
+\frac{\partial s_p}{\partial w}.
 $$
 
-In practice the data are shuffled and split into batches; one pass through all batches is an **epoch**.
+Treating each copy as an independent parameter would let it specialize to its position. Overwriting the gradient at each position would train only on the last patch.
+
+<!-- Deep Learning, Lecture 2, slides 112–158 -->
+## Convolutional Neural Networks
+
+### Distributed Scanning
+
+Adjacent windows overlap. Compute small local features once, keep their maps, then scan the maps to detect larger patterns. This **distributed scan** avoids recomputing early features for every large window.
+
+::: {#def-dl-2-6 name="Convolutional Layer"}
+
+At position $p$, let $X_p$ be a patch spanning all $C$ input channels. Output channel $r$ applies one shared filter $W_r$ and bias $b_r$,
+
+$$
+Y_{p,r}=\langle W_r,X_p\rangle+b_r.
+$$
+
+A bank of $D$ square filters of width $K$ has $D(K^2C+1)$ parameters, independent of image area. Most libraries implement cross-correlation, applying each kernel without reversing it.
 
 :::
 
-- Both estimates are **unbiased**: $\mathbb E_j[\nabla L_j]=\nabla L$. The mini-batch reduces the variance by a factor $b$, at $b$ times the cost per step.
-- **A constant learning rate does not converge.** Even at the optimum the individual gradients $\nabla L_j$ are not zero, so the iterates keep bouncing. Convergence needs a decaying schedule with $\sum_k\eta_k=\infty$ (enough total movement) and $\sum_k\eta_k^2<\infty$ (noise dies out), e.g. $\eta_k\propto1/k$.
-- **Rates.** SGD reaches $\mathbb E[f]-f^*=O(1/\sqrt k)$ for convex and $O(1/k)$ for strongly convex functions: worse per step than full gradient descent, but each step is $N/b$ times cheaper.
-- **Why mini-batches for deep learning.** They balance computation and variance (full batches are too expensive, single examples too noisy and poorly parallelized). The noise may also help escape saddle points. A common hypothesis: in high-dimensional networks, saddle points vastly outnumber bad local minima, and most local minima have loss close to the global one. This is **not** true for small networks or for problems such as deep reinforcement learning.
+### Receptive Field and Map Size
 
-## Adaptive Optimizers
+A unit's **receptive field** is the part of the original input that can affect it. Two stride-one $3\times3$ layers see a $5\times5$ patch. At constant channel width $C$ they require $18C^2$ weights compared with $25C^2$ for a single $5\times5$ layer.
 
-Momentum still uses one learning rate for all parameters. Adaptive methods give each parameter its own step size, shrinking it in directions with large or oscillating gradients: a cheap, diagonal stand-in for Newton's rescaling. Below, $g^{(k)}=\nabla_\theta f(\theta^{(k)})$ and all operations are elementwise.
+![Start at one output cell. The windows feeding it overlap in the preceding maps and together cover a wider patch of the flower.](images/dl03-receptive-field.webp){.notes-slide-fig width="94%" fig-align="center" loading="lazy" fig-alt="A highlighted flower patch feeds multiple feature maps. Colored windows move across each map before the next layer combines them."}
 
-::: {#def-dl-2-5 name="AdaGrad, RMSProp, and Adam"}
+For input length $H$, add $P$ zeros at each end. A width-$K$ kernel can start at offsets from zero through $H+2P-K$. With stride $S$, the output length is
 
-- **AdaGrad** accumulates squared gradients: $G^{(k)}=G^{(k-1)}+\bigl(g^{(k)}\bigr)^2$, $\ \theta^{(k+1)}=\theta^{(k)}-\dfrac{\eta}{\sqrt{G^{(k)}+\epsilon}}\,g^{(k)}$.
-- **RMSProp** uses a moving average instead: $G^{(k)}=\gamma G^{(k-1)}+(1-\gamma)\bigl(g^{(k)}\bigr)^2$, with the same update.
-- **Adam** combines RMSProp with momentum and corrects the bias of both averages:
-  $$
-  M^{(k)}=\delta M^{(k-1)}+(1-\delta)g^{(k)},
-  \qquad
-  G^{(k)}=\gamma G^{(k-1)}+(1-\gamma)\bigl(g^{(k)}\bigr)^2,
-  $$
-  $$
-  \hat M^{(k)}=\frac{M^{(k)}}{1-\delta^k},
-  \qquad
-  \hat G^{(k)}=\frac{G^{(k)}}{1-\gamma^k},
-  \qquad
-  \theta^{(k+1)}=\theta^{(k)}-\eta\frac{\hat M^{(k)}}{\sqrt{\hat G^{(k)}}+\epsilon}.
-  $$
-  Typical values: $\delta=0.9$, $\gamma=0.999$, $\epsilon=10^{-8}$.
+$$
+H'=1+\left\lfloor\frac{H+2P-K}{S}\right\rfloor.
+$$
+
+To track receptive fields through several layers, let $r$ be the current field width and $j$ the spacing of its centers in original pixels. Start at $r=j=1$. A new layer spans $K-1$ old gaps and skips $S$ old gaps per step, giving $r'=r+(K-1)j$ and $j'=Sj$.
+
+### Pooling and Classification
+
+::: {#def-dl-2-7 name="Pooling"}
+
+**Pooling** summarizes nearby entries within each channel. Max pooling retains the strongest response and passes its gradient to a maximizing entry. Average pooling retains the mean and distributes the gradient evenly.
 
 :::
 
-- **AdaGrad** suits sparse features: rarely updated parameters (e.g. embeddings of rare words in GloVe) keep a large step size. Its weakness is that $G$ only grows, so the learning rate eventually decays to nothing.
-- **RMSProp** (Hinton, about 2012) forgets old gradients, fixing the decay; it works well for RNNs.
-- **Adam** (Kingma and Ba, 2014) is the default optimizer for Transformers, generative models and RL. The **bias correction** matters early: with $M^{(0)}=G^{(0)}=0$, the first average is $M^{(1)}=(1-\delta)g^{(1)}$, ten times too small; dividing by $1-\delta^1$ restores $g^{(1)}$.
-- The step $\hat M/\sqrt{\hat G}$ is roughly scale-free: multiplying the loss by a constant does not change it, and each parameter moves about $\eta$ per step at most. **AdamW** applies weight decay directly to $\theta$ rather than through the gradient, which interacts better with the adaptive scaling.
+A stride-one shared filter is translation equivariant away from image boundaries. Strided pooling reduces resolution and makes some shifts less important. A small shift across a pooling boundary can still change the output. Global pooling discards position when only presence matters.
 
-::: {.callout-tip title="Optimizers at a Glance"}
+LeNet-5 alternated convolutions and subsampling before classifying handwritten characters. AlexNet used a deeper convolutional hierarchy for color photographs. Its training illustrates why [optimization, data preparation and regularization](3.qmd) matter alongside the architecture.
 
-| Method | Idea | Fixes |
-|---|---|---|
-| GD | step along $-\nabla f$ | — |
-| Newton | rescale by $(\nabla^2f)^{-1}$ | ill-conditioning (too costly for networks) |
-| Momentum / Nesterov | average past steps | zigzag across valleys |
-| SGD / mini-batch | cheap unbiased gradient | cost of full passes |
-| AdaGrad / RMSProp | per-parameter step $\propto1/\sqrt{\text{gradient}^2}$ | different scales per parameter |
-| Adam | RMSProp + momentum + bias correction | both of the above |
-
-:::
-
-## Supplementary Notes {.supplementary-notes}
-
-### Key Results
-
-- @def-dl-2-1: $L$-smooth $\nabla^2f\preceq LI$; $\mu$-strongly convex $\nabla^2f\succeq\mu I$; $\kappa=L/\mu$.
-- @thm-dl-2-1: $f(y)\le f(x)+\nabla f(x)^\top(y-x)+\frac L2\|y-x\|^2$.
-- @cor-dl-2-1: $\eta=1/L$ gives $\min\|\nabla f\|^2\le2L(f_0-f^*)/(k+1)$; linear rate $(1-\mu/L)^k$ if strongly convex.
-- @def-dl-2-2: Newton $x\leftarrow x-(\nabla^2f)^{-1}\nabla f$; quadratic convergence.
-- @def-dl-2-3: momentum $x\leftarrow x-\eta\nabla f+\beta(x-x_{\text{prev}})$; Nesterov gets $O(\sqrt\kappa\log\frac1\epsilon)$.
-- @def-dl-2-4: SGD needs $\sum\eta_k=\infty$, $\sum\eta_k^2<\infty$.
-- @def-dl-2-5: Adam $\theta\leftarrow\theta-\eta\hat M/(\sqrt{\hat G}+\epsilon)$.
+*Figures from Yi Wu, Deep Learning, Lecture 2, PDF pages 23, 49, 56, 81 and 142.*

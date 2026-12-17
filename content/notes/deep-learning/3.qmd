@@ -1,206 +1,369 @@
 ---
-title: "Convolutional Networks and Training Techniques"
-description: "Convolution as scanning with a shared network, stride, padding, pooling and receptive fields, classic CNNs, and the techniques that make deep networks trainable: data augmentation, dropout, initialization, gradient clipping, batch and layer normalization, residual connections, and fully convolutional networks."
+title: "Supervised Learning II"
+description: "How curvature and gradient noise affect optimization, how to stabilize deep networks and how a classifier can predict a mask."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [3]
 
 crossref:
   chapters: true
 ---
 
-An MLP treats every input position separately, so a pattern learned in one corner of an image must be relearned in every other corner. Convolutional networks build in the fact that the same pattern can appear anywhere: one small network is **scanned** across the input, and layers of such scans build a hierarchy from edges to objects. The second half of the chapter collects the techniques that turned deep networks from hard to train into routine: regularization, careful initialization, normalization layers, and residual connections.
+<!-- Deep Learning, Lecture 3, slides 7–16 -->
+## Gradient Descent and Convergence
 
-## Convolution
+A classifier's loss falls steadily, then oscillates when the learning rate is doubled. Is the step too large or is the gradient noisy? Start with the full loss $f(x)$, where $x$ collects the parameters, so the gradient is exact.
 
-To decide whether the word "welcome" occurs anywhere in a recording, or whether a flower appears anywhere in a photo, an MLP on the whole input would need a separate detector for every position, and therefore huge amounts of data. The network should be **shift invariant**.
+### The Descent Lemma
 
-The simple fix is **scanning**: apply the same small MLP to every local patch, and combine its outputs by a max (a soft "OR" over locations). Training is ordinary backpropagation with **shared parameters**, whose gradient is the sum over all positions where they are used ([Ch. 1](1.qmd)).
+::: {#def-dl-3-6 name="Convexity, Smoothness, and Strong Convexity"}
 
-::: {#def-dl-3-1 name="Convolutional Layer"}
-
-A **convolutional layer** maps an input with $C_{\text{in}}$ channels to an output with $C_{\text{out}}$ channels. Output channel $j$ at position $(x,y)$ is
+At a point $x$, let $g=\nabla f(x)$ and consider displacement $s$. The tangent predicts $f(x)+g^\top s$. Define its error
 
 $$
-z_j(x,y)=b_j+\sum_{i=1}^{C_{\text{in}}}\sum_{a=0}^{K-1}\sum_{c=0}^{K-1}w_{j,i,a,c}\;y_i(Sx+a,\,Sy+c),
+r_x(s)=f(x+s)-f(x)-g^\top s.
 $$
 
-followed by an activation. The $K\times K\times C_{\text{in}}$ weights $w_{j,\cdot}$ form a **filter** (kernel) that scans for one pattern; $S$ is the **stride**.
+- **Convexity** means $r_x(s)\ge0$ for differentiable $f$.
+- **Strong convexity** with parameter $\mu>0$ means $r_x(s)\ge\mu\|s\|_2^2/2$.
+- **Smoothness** with constant $L>0$ means the gradient changes by at most $L\|s\|_2$.
+
+Each condition is required at every point and displacement in the domain.
 
 :::
 
-- **Output size.** An $N\times N$ input with filter size $K$, stride $S$ and zero-**padding** $P$ on each side gives
-  $$
-  N_{\text{out}}=\Bigl\lfloor\frac{N+2P-K}{S}\Bigr\rfloor+1.
-  $$
-  With $S=1$ and $P=(K-1)/2$ the size is preserved, so layers can be stacked arbitrarily deep. A stride $S>1$ downsamples.
-- **Parameters.** $K^2C_{\text{in}}C_{\text{out}}+C_{\text{out}}$, independent of the image size.
-- **Receptive field.** The region of the input that affects one output unit. Each layer enlarges it: two stacked $3\times3$ convolutions see a $5\times5$ patch, three see $7\times7$. Deep layers detect large, complex patterns built from the small ones below ("distributed scanning").
-- In one dimension (audio, time series) the same idea is the **time-delay neural network**, or temporal convolution.
+::: {#thm-dl-3-1 name="Descent Lemma"}
 
-::: {.callout-note title="Example: Counting Sizes and Parameters" collapse="true"}
+For an $L$-smooth function, the **descent lemma** gives
 
-A $32\times32$ RGB image passes through a convolution with $16$ filters of size $5\times5$, stride $1$, padding $2$:
+$$
+f(y)\le f(x)+\nabla f(x)^\top(y-x)+\tfrac L2\|y-x\|^2.
+$$
 
-- Output: $\lfloor(32+4-5)/1\rfloor+1=32$, so $32\times32\times16$.
-- Parameters: $5\cdot5\cdot3\cdot16+16=1216$.
+For $s=y-x$ this bounds $r_x(s)$ above by $L\|s\|^2/2$. With $s=-\eta g$ it gives
 
-A fully connected layer producing the same $16{,}384$ outputs from the $3{,}072$ inputs would need about $5\times10^7$ weights. Sharing weights across positions and connecting only locally cuts this by a factor of $40{,}000$.
-
-Stacking is also cheaper than one big filter: two $3\times3$ layers (receptive field $5\times5$) use $2\cdot9C^2=18C^2$ weights for $C$ channels, against $25C^2$ for one $5\times5$ layer, and add an extra nonlinearity.
+$$
+f(x)-f(x-\eta g)
+\ge\eta(1-L\eta/2)\|g\|^2.
+$$
 
 :::
 
-::: {#def-dl-3-2 name="Pooling"}
+**Proof.** Integrate the slope from $x$ to $x+s$. By smoothness,
 
-A **pooling** layer replaces each (usually non-overlapping) block of a feature map by a summary: **max-pooling** keeps the maximum, **average-pooling** the mean. With block size and stride $s$, it divides the spatial size by $s$.
+$$
+\begin{aligned}
+r_x(s)
+&=\int_0^1[\nabla f(x+ts)-g]^\top s\,dt\\
+&\le \int_0^1 Lt\|s\|^2\,dt=\tfrac L2\|s\|^2.
+\end{aligned}
+$$
+
+Thus $0<\eta<2/L$ guarantees descent for a nonzero gradient. The lower bound on progress is largest at $\eta=1/L$. If $L$ is unknown, **backtracking** repeatedly shrinks a trial step until the measured decrease reaches $c\eta\|g\|^2$ for a chosen $0<c<1$.
+
+### Stationarity and Optimality
+
+For a twice continuously differentiable objective, smoothness and strong convexity together put Hessian eigenvalues in $[\mu,L]$. The **condition number** $\kappa=L/\mu$ describes the disparity between curvature scales.
+
+::: {#cor-dl-3-1 name="Convergence of Gradient Descent"}
+
+For an $L$-smooth loss with finite lower bound $f^*$, take steps $X^{k+1}=X^k-\nabla f(X^k)/L$. The superscript is an iteration index. Among the first $K$ iterates,
+
+$$
+K\min_{0\le k<K}\|\nabla f(X^k)\|^2
+\le 2L\big(f(X^0)-f^*\big).
+$$
+
+If $f$ is also $\mu$-strongly convex with minimum $f^*=f(X^*)$, the loss gap itself converges **geometrically**,
+
+$$
+f(X^K)-f^*\le(1-1/\kappa)^K\big(f(X^0)-f^*\big).
+$$
 
 :::
 
-- Max-pooling makes the network tolerant to small shifts (**jitter**): a pattern detected anywhere in the block is still detected. Its gradient goes only to the maximal input. Average-pooling passes gradient to all inputs, a softer version of max.
-- **Strided convolution** can replace pooling, acting as a learned downsampling; networks built only from convolutions are **fully convolutional**.
+::: {.callout-note title="Why the Guarantees Concern Different Quantities" collapse="true"}
 
-::: {.callout-note title="Classic CNNs" collapse="true"}
+Sum $\|\nabla f(X^k)\|^2/(2L)\le f(X^k)-f(X^{k+1})$ over $K$ steps. The right side telescopes. The smallest squared gradient is bounded by its average. Reaching squared gradient at most $\epsilon$ takes $O(1/\epsilon)$ steps with the other quantities fixed.
 
-A classic **CNN** alternates convolution + activation with pooling, shrinking the spatial size while increasing the number of channels, and ends with fully connected layers and a softmax.
-
-- **LeNet-5** (LeCun et al., 1998): digit recognition, the first commercial CNN, deployed to read cheques.
-- **AlexNet** (Krizhevsky, Sutskever and Hinton, 2012): five convolutional and three fully connected layers trained on two GPUs. It won ImageNet by a large margin with ReLU, overlapping pooling, data augmentation and dropout, and started the deep learning era.
+Under strong convexity, minimizing the quadratic lower model gives $f(X^k)-f^*\le\|\nabla f(X^k)\|^2/(2\mu)$. Each step removes at least a fraction $1/\kappa$ of the remaining gap, so reaching gap $\epsilon$ takes $O(\kappa\log(1/\epsilon))$ steps for fixed initial gap. For ordinary smooth convex objectives with a minimizer, the distance telescoping argument gives an $O(1/K)$ objective gap.
 
 :::
 
-## Fighting Overfitting
+A small gradient alone can also indicate a saddle point. In a deep network the first guarantee is often the relevant one. The second requires assumptions that need justification.
 
-Neural networks can fit almost any training set, including random labels. Large weights and co-adapted neurons let them memorize. The following techniques trade a little training accuracy for better generalization.
+<!-- Deep Learning, Lecture 3, slides 17–27 -->
+## Second-Order Optimization
 
-- **Weight decay** ($L_2$ penalty) keeps weights small ([Ch. 1](1.qmd)).
-- **Data augmentation** enlarges the training set with label-preserving transformations. AlexNet subtracted the mean image, trained on random $224\times224$ crops and their mirror images, averaged predictions over $10$ crops at test time, and jittered colors along the principal components of the RGB values. Rotations, scaling and color changes are standard.
-- **Early stopping**: monitor the loss on a held-out **validation** set and stop (or keep the best checkpoint) when it stops improving.
+### Newton's Method
+
+Near a minimum the loss can be steep in one direction and flat in another. A scalar learning rate has to accommodate both. What if each direction could take its own step?
+
+::: {#def-dl-3-7 name="Newton's Method"}
+
+**Newton's method** models the change in loss by $g^\top s+s^\top Hs/2$ with Hessian $H=\nabla^2f(x)$. Solve $Hs=-g$ and use $x+\eta s$. The full step has $\eta=1$.
+
+:::
+
+For positive definite $H$, the equation $g+Hs=0$ minimizes the local quadratic model. Along an eigenvector with curvature $\lambda$, the step divides the negative gradient component by $\lambda$. One full step solves a positive definite quadratic exactly.
+
+### Local Quadratic Convergence
+
+Suppose $x^*$ is a minimizer, $e=x-x^*$ and the Hessian is bounded below by $\mu I$ with Lipschitz constant $M$ in a neighborhood of $x^*$. A full Newton step $x^+$ satisfies
+
+$$
+\|x^+-x^*\|\le\frac{M}{2\mu}\|e\|^2.
+$$
+
+::: {.callout-note title="Why the Error Is Squared" collapse="true"}
+
+Write $H(x)$ for the current Hessian. Since $\nabla f(x^*)=0$, integrating the Hessian along the segment gives
+
+$$
+\begin{aligned}
+\nabla f(x)&=\int_0^1 H(x^*+te)e\,dt,\\
+x^+-x^*&=H(x)^{-1}[H(x)e-\nabla f(x)].
+\end{aligned}
+$$
+
+The bracket has norm at most $\int_0^1 M(1-t)\|e\|^2\,dt$. The inverse contributes at most $1/\mu$. If the initial error is sufficiently small, each step stays in the neighborhood. The number of further steps to error $\epsilon$ scales as $O(\log\log(1/\epsilon))$.
+
+:::
+
+For $d$ parameters a dense Hessian needs $O(d^2)$ storage and a dense solve costs $O(d^3)$ operations. Away from a minimum, an indefinite Hessian can even suggest an ascent direction. Damping or approximating curvature can help.
+
+<!-- Deep Learning, Lecture 3, slides 28–37 -->
+## Momentum and Acceleration
+
+On $f(u)=\lambda u^2/2$ with $\lambda>0$, gradient descent multiplies $u$ by $1-\eta\lambda$. Above $\eta\lambda=1$ the sign alternates. At $2$ the amplitude stays fixed, and above $2$ it grows.
+
+![Compare the length of successive crossings of the narrow valley. The left run diverges, the middle keeps crossing at the same amplitude and the right settles.](images/dl02-valley.webp){.notes-slide-fig width="93%" fig-align="center" loading="lazy" fig-alt="Three contour plots show descent paths with increasing, sustained and decreasing oscillations across elongated elliptical contours."}
+
+::: {#def-dl-3-8 name="Momentum and Nesterov Acceleration"}
+
+At iteration $k$, the previous step is $\Delta X^{k-1}=X^k-X^{k-1}$, initially zero. With $0\le\beta<1$, classical **heavy-ball momentum** uses
+
+$$
+\begin{aligned}
+\Delta X^k&=\beta\Delta X^{k-1}-\eta\nabla f(X^k),\\
+X^{k+1}&=X^k+\Delta X^k.
+\end{aligned}
+$$
+
+**Nesterov acceleration** evaluates the gradient at the anticipated position $X^k+\beta(X^k-X^{k-1})$ instead.
+
+:::
+
+Across a narrow valley, alternating gradient components partly cancel. Along the valley, consistent components accumulate. Looking ahead lets the gradient respond to an imminent overshoot.
+
+::: {.callout-note title="When Is Acceleration Guaranteed?" collapse="true"}
+
+For $L$-smooth, $\mu$-strongly convex losses, Nesterov's choice $\eta=1/L$ and
+
+$$
+\beta=\frac{\sqrt\kappa-1}{\sqrt\kappa+1}
+$$
+
+gives $O(\sqrt\kappa\log(1/\epsilon))$ iterations to reduce error to a small relative tolerance, compared with $O(\kappa\log(1/\epsilon))$ for gradient descent. For smooth convex losses with a minimizer, a time-varying momentum schedule gives $O(1/K^2)$. These guarantees depend on the look-ahead scheme and its parameters. A fixed heavy-ball update can behave differently.
+
+:::
+
+<!-- Deep Learning, Lecture 3, slides 38–54 -->
+## Stochastic and Adaptive Optimization
+
+### Batch Size and Work
+
+An exact gradient can be expensive. For training examples with individual losses $L_i$, write the network parameters as $\theta$ and the empirical loss as $L(\theta)=N^{-1}\sum_{i=1}^N L_i(\theta)$.
+
+::: {#def-dl-3-9 name="Stochastic and Mini-Batch Gradient Descent"}
+
+In **mini-batch stochastic gradient descent**, sample a set or list $B_k$ of $b$ examples at step $k$. Use the sample gradient and a positive learning rate $\eta_k$,
+
+$$
+\begin{aligned}
+g^k&=\frac1b\sum_{i\in B_k}\nabla L_i(\theta^k),\\
+\theta^{k+1}&=\theta^k-\eta_k g^k.
+\end{aligned}
+$$
+
+A single draw gives online SGD. Using all $N$ examples once gives full gradient descent.
+
+:::
+
+For independent uniform draws the gradient estimate is unbiased at fixed $\theta^k$, with covariance divided by $b$ relative to one draw. An epoch processes the equivalent of $N$ examples.
+
+Take two temperature readings of 18 and 22 degrees. Fit one prediction with half squared error. At the optimal prediction of 20 the two derivatives are $+2$ and $-2$. A single draw can move away from the optimum even though the full gradient vanishes.
+
+::: {.callout-note title="When Does a Shrinking Step Help?" collapse="true"}
+
+If gradients remain noisy, a constant step can keep bouncing around the solution. Two classical conditions on a decreasing step are
+
+$$
+\sum_k\eta_k=\infty,\qquad
+\sum_k\eta_k^2<\infty.
+$$
+
+The first leaves room to travel. The second controls accumulated variance under bounded noise. A step proportional to $1/(k+1)$ meets both. Stability and assumptions on the objective are also needed.
+
+For convex objectives with a bounded initial distance and unbiased gradients of bounded second moment, suitable schedules and averaging can give expected excess loss $O(1/\sqrt K)$ after $K$ steps. Strong convexity improves the achievable rate to $O(1/K)$. These estimates concern training, with constants depending on distance, noise and curvature.
+
+:::
+
+Two training runs can reverse their ranking when we count operations instead of updates. Here logistic regression uses 10,000 examples with 20 features. Compare runs at equal loss. Elapsed time also depends on hardware parallelism.
+
+![The horizontal axis changes from updates to floating-point operations. The full batch advances quickly per update. A batch of 100 reaches a low loss with less arithmetic here.](images/dl02-batch-size.webp){.notes-slide-fig width="89%" fig-align="center" loading="lazy" fig-alt="Loss plotted against iteration and floating-point operation count. A batch of 100 reaches a low loss with fewer operations than a full batch."}
+
+### Per-Coordinate Learning Rates
+
+::: {#def-dl-3-10 name="AdaGrad, RMSProp, and Adam"}
+
+Follow a coordinate $\theta_i^k$ with gradient $g_i^k$ at step $k$. Start the running statistics at zero. **AdaGrad** accumulates $G_i^k=G_i^{k-1}+(g_i^k)^2$. **RMSProp** uses a decay rate $0\le\gamma<1$,
+
+$$
+G_i^k=\gamma G_i^{k-1}+(1-\gamma)(g_i^k)^2.
+$$
+
+Both divide the gradient step by $\sqrt{G_i^k+\epsilon}$, where $\epsilon>0$ guards against division by zero. **Adam** combines this second moment with a signed average of decay $0\le\delta<1$. In the lecture's notation,
+
+$$
+\begin{aligned}
+M_i^k&=\delta M_i^{k-1}+(1-\delta)g_i^k,\\
+\widehat M_i^k&=M_i^k/(1-\delta^k),\\
+\widehat G_i^k&=G_i^k/(1-\gamma^k),\\
+\theta_i^{k+1}&=\theta_i^k-\eta
+ \frac{\widehat M_i^k}{\sqrt{\widehat G_i^k+\epsilon}}.
+\end{aligned}
+$$
+
+:::
+
+AdaGrad keeps relatively large steps for infrequently updated coordinates, but the denominator can grow indefinitely. RMSProp and Adam let old gradients fade. In Adam the usual $\beta_1,\beta_2$ correspond to $\delta,\gamma$. Typical values $\delta=0.9$ and $\gamma=0.999$ give the squared gradient a longer memory. Some implementations place $\epsilon$ outside the square root.
+
+::: {.callout-note title="Why Correct the Averages and Separate Decay?" collapse="true"}
+
+For any decay rate $\rho$, after $k$ steps the total exponential weight is $(1-\rho)\sum_{j=0}^{k-1}\rho^j=1-\rho^k$. Dividing by that sum removes the effect of starting at zero. At $k=1$ the corrected estimates are exactly $g_i^1$ and $(g_i^1)^2$.
+
+An $L_2$ penalty changes the gradients going into both moments. **AdamW** applies the shrinkage $-\eta\lambda\theta_i^k$ separately, so the adaptive denominator never rescales that penalty.
+
+:::
+
+<!-- Deep Learning, Lecture 3, slides 58–69 -->
+## Training AlexNet
+
+### Data Preparation and Augmentation
+
+AlexNet combined five convolutional and three dense layers with ReLU, overlapping pooling and GPU training. How can a large network avoid memorizing exact training images?
+
+Center inputs using the training mean. Random crops, reflections and color perturbations along principal directions provide related examples. A transformation must preserve the target. Mirroring a cat is usually fine, while flipping a written digit can destroy its identity. For a segmentation task, transform the mask together with the image.
+
+At test time, averaging predictions over the four corners, center and their reflections uses ten views per example. This trades extra inference work for less sensitivity to the crop.
+
+### Dropout and Early Stopping
 
 ::: {#def-dl-3-3 name="Dropout"}
 
-During training, **dropout** sets each neuron's output to zero independently with probability $1-\alpha$ (keeping it with probability $\alpha$), with a new random mask for every example and step. Gradients flow only through the kept neurons. At test time all neurons are kept and their outputs scaled by $\alpha$, so that each has the same expected value as during training: $\mathbb E[y]=\alpha\,\sigma(w^\top x+b)$.
+During training draw a fresh binary mask $m$ per activation, with keep probability $q>0$. **Inverted dropout** sends activation $a$ to $ma/q$. Its conditional mean remains $a$. At evaluation pass $a$ through directly.
 
 :::
 
-- Dropout prevents neurons from relying on particular other neurons, forcing redundant representations. It can be viewed as training an ensemble of exponentially many thinned networks with shared weights, and acts like an implicit $L_2$ regularizer.
-- Modern code uses **inverted dropout**: divide by $\alpha$ during training instead, so inference needs no change.
+Random masking discourages reliance on a particular combination of features. The original dropout convention used $ma$ during training and multiplied by $q$ at test time. With inverted dropout, multiplying by $q$ again at test time would incorrectly shrink the expected activation.
 
-## Making Deep Networks Trainable
+**Early stopping** saves the checkpoint with the best validation performance. Continued improvement in training loss can coincide with rising validation error. Keep the test set out of this choice.
 
-### Initialization
+<!-- Deep Learning, Lecture 3, slides 70–89 -->
+## Initialization and Normalization
 
-- **Not zero.** If all weights start equal, all neurons in a layer receive the same gradient and stay identical forever. Random initialization breaks the symmetry.
-- **Not too large or too small.** Signals pass through many layers, so a per-layer gain above $1$ makes activations and gradients explode, below $1$ makes them vanish.
-- **Design principle:** keep activations zero-mean and their variance the same from layer to layer, in both the forward and backward pass.
+### Controlling Signal Scale
+
+Identical initial features receive identical gradients if their outgoing connections are also symmetric. Random weights break this symmetry. Their variance determines whether repeated multiplication amplifies or attenuates the signal.
 
 ::: {#prp-dl-3-1 name="Xavier and Kaiming Initialization"}
 
-For a layer with $n_{\text{in}}$ inputs and $n_{\text{out}}$ outputs, zero biases, and weights drawn i.i.d. with mean zero:
+Let $n_k$ count incoming connections (fan-in) and $n_{k+1}$ outgoing connections (fan-out). Set $b^{(k)}=0$. For independent centered entries of $W^{(k)}$, the target variances are
 
-- **Xavier (Glorot)** initialization, for tanh-like activations: $\operatorname{Var}(W)=\dfrac{2}{n_{\text{in}}+n_{\text{out}}}$, e.g. $W\sim\mathrm{Unif}\Bigl[\pm\sqrt{\tfrac{6}{n_{\text{in}}+n_{\text{out}}}}\Bigr]$.
-- **Kaiming (He)** initialization, for ReLU: $\operatorname{Var}(W)=\dfrac2{n_{\text{in}}}$.
+$$
+\begin{aligned}
+\text{Xavier}\quad &\frac{2}{n_k+n_{k+1}},\\
+\text{Kaiming for ReLU}\quad &\frac{2}{n_k}.
+\end{aligned}
+$$
+
+Xavier balances forward and backward scale for nearly linear activations. Kaiming preserves forward second moments under the usual symmetry assumptions.
 
 :::
 
-::: {.callout-note title="Derivation of the Kaiming Rule" collapse="true"}
+::: {.callout-note title="Why ReLU Changes the Calculation" collapse="true"}
 
-Let $z^{(l)}_i=\sum_{j=1}^{n}W_{ij}x_j$ with $x_j=\mathrm{ReLU}\bigl(z^{(l-1)}_j\bigr)$, the $W_{ij}$ i.i.d. with mean $0$ and independent of $x$. Then
+Write $z=\sum_{i=1}^{n_k}w_i a_i$ with zero bias. Let the weights be independent of the inputs and have variance $v$. With common input second moment $q$, cross terms vanish in expectation and $\mathbb E[z^2]=n_kvq$. Symmetry about zero gives
 
 $$
-\operatorname{Var}\bigl(z^{(l)}_i\bigr)=n\operatorname{Var}(W)\,\mathbb E\bigl[x_j^2\bigr].
+\mathbb E[\max(0,z)^2]=n_kvq/2 .
 $$
 
-If $z^{(l-1)}_j$ is symmetric around zero, ReLU keeps exactly half of its second moment: $\mathbb E[x_j^2]=\frac12\operatorname{Var}\bigl(z^{(l-1)}_j\bigr)$. So $\operatorname{Var}(z^{(l)})=\frac12n\operatorname{Var}(W)\operatorname{Var}(z^{(l-1)})$, which is preserved if and only if $\operatorname{Var}(W)=2/n$.
+Equating this to $q$ gives $v=2/n_k$. For a linear layer the forward and backward multipliers are $n_kv$ and $n_{k+1}v$. Equating their average to one gives Xavier.
 
-For a linear or tanh network near zero, the factor $\frac12$ is absent and the forward pass wants $\operatorname{Var}(W)=1/n_{\text{in}}$, the backward pass $1/n_{\text{out}}$; Xavier averages the two.
+**Converting variance to a uniform range.** For $w\sim U[-a,a]$, $\operatorname{Var}(w)=a^2/3$. Thus Xavier uses $a=\sqrt{6/(n_k+n_{k+1})}$. The Kaiming scale $\sqrt{2/n_k}$ shown on slide 77 is the target standard deviation. To obtain that standard deviation with uniform weights, take $a=\sqrt{6/n_k}$.
 
 :::
 
-- With Kaiming initialization a $30$-layer ReLU network trains from scratch where Xavier initialization stalls.
-- **Pretraining** gives an even better starting point: initialize from a network trained on a large dataset, then **fine-tune** some or all layers on the new task.
+**Pretraining** can supply reusable features before fine-tuning on a small dataset. **Gradient clipping** handles extreme updates. If $\|g\|>c>0$, replace $g$ by $cg/\|g\|$, preserving direction.
 
-### Gradient Clipping
+### Which Values Share Statistics?
 
-Occasionally the loss surface has a cliff, and a single huge gradient throws the parameters far away. **Gradient clipping** caps the step: clip each component to $[-c,c]$, or rescale the whole gradient,
-
-$$
-g\leftarrow g\cdot\min\Bigl(1,\frac{c}{\|g\|}\Bigr).
-$$
-
-It is standard for RNNs and Transformers.
-
-### Normalization Layers
-
-The distribution of each layer's inputs keeps changing during training as earlier layers update, and differs between mini-batches (**internal covariate shift**). Normalization layers re-center and re-scale activations so that each layer sees inputs on a stable scale.
+As earlier layers change, the scale of inputs reaching a later layer can drift. Normalization controls that scale. Its behavior depends on the axes used for estimating statistics.
 
 ::: {#def-dl-3-4 name="Batch Normalization"}
 
-For a mini-batch $B$ and each feature (channel), **batch normalization** computes
+For one convolutional channel, compute mean $\mu$ and variance $v$ over the current training batch and spatial positions. Normalize an entry $a$ and learn a scale $\gamma$ and offset $\beta$.
 
 $$
-\mu_B=\frac1{|B|}\sum_{i\in B}z_i,
-\qquad
-\sigma_B^2=\frac1{|B|}\sum_{i\in B}(z_i-\mu_B)^2,
-\qquad
-\hat z_i=\gamma\,\frac{z_i-\mu_B}{\sqrt{\sigma_B^2+\epsilon}}+\beta,
+y=\gamma\frac{a-\mu}{\sqrt{v+\epsilon}}+\beta .
 $$
 
-with learned scale $\gamma$ and shift $\beta$. At inference, $\mu_B$ and $\sigma_B^2$ are replaced by running averages collected during training.
+The positive constant $\epsilon$ stabilizes division. Training differentiates through the statistics. Evaluation usually uses running estimates accumulated during training.
 
 :::
 
-- $\gamma,\beta$ let the layer undo the normalization if that is optimal, so no expressive power is lost.
-- BatchNorm allows larger learning rates and faster training, and reduces the need for dropout (the two can still be used together). Backpropagation now runs through the batch statistics, coupling the examples in a batch.
-- It depends on the batch: with small batches the statistics are noisy, and train and test behavior differ.
+- **LayerNorm** normalizes selected features of one example, often the coordinates of one token.
+- **InstanceNorm** normalizes the spatial positions of each channel within one image.
+- **GroupNorm** pools spatial positions and groups of channels within one image. One channel per group recovers InstanceNorm statistics. One group over all channels normalizes the whole feature volume.
+- **WeightNorm** learns the length and direction of a weight vector separately.
 
-| Normalization | Statistics computed over | Typical use |
-|---|---|---|
-| BatchNorm | batch (and spatial positions), per channel | CNNs with large batches |
-| LayerNorm | all features of one example | RNNs, Transformers, MLPs |
-| InstanceNorm | spatial positions of one channel of one example | style transfer, generation |
-| GroupNorm | spatial positions and a group of channels of one example | small-batch vision |
+Tiny training batches can make BatchNorm statistics unreliable. Dropout before BatchNorm can also change the distribution seen by the running estimates because the mask disappears at evaluation.
 
-- LayerNorm, InstanceNorm and GroupNorm are **batch-independent**. GroupNorm with one group is LayerNorm and with one channel per group is InstanceNorm; BatchNorm is not a special case, since it averages across examples.
+<!-- Deep Learning, Lecture 3, slides 91–96 -->
+## Deep Convolutional Architectures
 
-### Residual Connections
+### Residual and Dense Connections
+
+A deeper classifier should at least be able to preserve a useful shallow solution. A residual branch can do this simply by predicting zero.
 
 ::: {#def-dl-3-5 name="Residual Block"}
 
-A **residual block** adds its input back to the output of a small stack of layers $F$:
+For input features $x$, learn a branch $F$ and add its output to a shortcut. With matching shapes the sum is
 
 $$
-z=\sigma\bigl(F(x)+x\bigr).
+y=x+F(x).
 $$
 
-The layers learn the **residual** $F(x)=H(x)-x$ rather than the full mapping $H$.
+A projection can align differing channel counts or resolutions. Some designs apply a nonlinearity after the sum.
 
 :::
 
-- **Why it helps.** Plain networks get **worse**, even on training data, when made very deep: the optimization fails, not the capacity, because learning the identity with nonlinear layers is hard. With a residual connection, the identity is just $F=0$, which is easy to learn. A deeper network then starts no worse than a shallower one.
-- The skip path also carries gradients backward unchanged, through any depth. ResNet (He et al., 2015) trained networks with over $100$ layers and won ImageNet 2015. Residual connections are now part of almost every architecture, including the Transformer ([Ch. 9](9.qmd)).
-- **DenseNet** connects each layer to **all** earlier layers by concatenation, reusing features (but memory grows with width). **ConvNeXt** (2022) modernizes the ResNet design with ideas from Transformers and matches their accuracy.
+![In this ResNet block the curved path carries the input to the plus sign. The final ReLU acts after the addition.](images/dl03-residual.webp){.notes-slide-fig width="74%" fig-align="center" loading="lazy" fig-alt="A residual block with a two-layer branch and identity shortcut beside a stack of repeated convolutional blocks."}
 
-### Fully Convolutional Networks
+The Jacobian $I+J_F$ gives gradients a direct path through the addition. **DenseNet** instead concatenates previous feature maps, preserving separate channels at a memory cost. **ConvNeXt** combines a residual design with larger depthwise filters, channel mixing and normalization choices inspired by Transformers.
 
-Classification maps a large input to a small output by repeated downsampling. Segmentation (a label per pixel) and image generation need the reverse: a small map back to a large one.
+### Transposed Convolution and Segmentation
 
-- **Transposed convolution** ("deconvolution") upsamples: each input value is multiplied by the filter and spread over a $K\times K$ output patch, with stride $S$ between patches. The output size is $(N-1)S-2P+K$.
-- A **fully convolutional network** (FCN) for semantic segmentation downsamples with convolutions and pooling, then upsamples with transposed convolutions back to the input resolution. The same encoder–decoder pattern appears in generative models ([Ch. 5](5.qmd), [Ch. 7](7.qmd)).
+A classifier can discard location after detecting a cat. **Semantic segmentation** needs a class for each pixel. A fully convolutional network keeps a grid of scores, often with a $1\times1$ classifier at each site. Upsampling and features from earlier layers restore spatial detail.
 
-::: {.callout-tip title="Tuning Advice"}
+For a convolution represented by matrix $A$, its transpose $A^\top$ spreads each input over a patch and adds overlapping contributions. This **transposed convolution** also computes the input gradient of the original linear layer. It need not invert $A$.
 
-First make the network **overfit** the training set, which proves the model and code can learn. Then **regularize** until validation performance is good. Decay the learning rate during training. Start from well-tuned published architectures and hyperparameters rather than from scratch.
+With input length $m$, stride $S$, kernel width $K$, padding $P$ and output padding $o$, the transposed layer has length $(m-1)S-2P+K+o$ for unit dilation. The extra $o$ resolves shape ambiguity from rounding in the forward stride.
 
-:::
+![Compare the coarse grid with the last panel. The colors label classes at individual pixels, including pixels on both cats.](images/dl03-segmentation.webp){.notes-slide-fig width="67%" fig-align="center" loading="lazy" fig-alt="Two cats in a photograph, shrinking feature maps, a coarse prediction and a pixelwise color mask outlining both cats."}
 
-## Supplementary Notes {.supplementary-notes}
-
-### Key Results
-
-- @def-dl-3-1: output size $\lfloor(N+2P-K)/S\rfloor+1$; parameters $K^2C_{\text{in}}C_{\text{out}}+C_{\text{out}}$.
-- @def-dl-3-2: max-pooling for small-shift invariance.
-- @def-dl-3-3: dropout keeps each unit with probability $\alpha$; scale by $\alpha$ at test time.
-- @prp-dl-3-1: Xavier $\operatorname{Var}(W)=2/(n_{\text{in}}+n_{\text{out}})$; Kaiming $2/n_{\text{in}}$.
-- @def-dl-3-4: BatchNorm $\gamma(z-\mu_B)/\sqrt{\sigma_B^2+\epsilon}+\beta$; LayerNorm normalizes per example.
-- @def-dl-3-5: residual block $\sigma(F(x)+x)$.
+*Figures from Yi Wu, Deep Learning, Lecture 3, PDF pages 28, 42, 91 and 96.*

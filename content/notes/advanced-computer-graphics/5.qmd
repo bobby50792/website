@@ -1,332 +1,382 @@
 ---
 title: "Shading"
-description: "Shading, the graphics pipeline, texturing, and shadow mapping."
+description: "Explain a moving highlight, keep a painted pattern fixed to the surface and determine which points lie in shadow."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [5]
 
 crossref:
   chapters: true
 ---
 
-## Shading
+<!-- ACG Lecture 6, slides 3–21 -->
+## Local Shading {#shading}
 
-Compute the light reflected toward the camera at a specific shading point.
+Move a camera around a glazed mug. The printed logo stays on the mug. A bright highlight moves across the glaze. The handle casts a shadow onto the table.
+
+A [depth test](4.qmd#z-buffering) tells us which surface the eye sees. **Shading** estimates the light leaving that surface toward the eye. Start with the material, normal, light and viewer at a single point. This local calculation assumes the light can reach the point. A separate visibility test explains the shadow.
 
 ### Diffuse Reflection
 
-- Light is scattered uniformly in all directions.
-- The light received per unit area is proportional to
+At a surface point let $\mathbf n$ be the outward unit normal, $\mathbf l$ the unit direction toward a point light and $\mathbf v$ the unit direction toward the eye. Express all three in one coordinate frame.
 
-  $$
-  \cos\theta = \mathbf{l}\cdot\mathbf{n}.
-  $$
+**Why is the side of the mug darker?** Tilt a patch of area $A$ by angle $\theta$ from facing the light. Its projected area perpendicular to the beam is $A\cos\theta$, with $\cos\theta=\mathbf n\cdot\mathbf l$. The patch intercepts less power as it turns away.
+
+Distance matters too. The same power in a fixed cone spreads over an area proportional to the squared distance $r^2$. Doubling $r$ therefore divides the incident power per unit area by four.
 
 ::: {#def-acg-5-1 name="Diffuse Shading (Lambertian)"}
 
+For point-light intensity $I$ and diffuse coefficient $k_d$, the diffuse contribution is
+
 $$
-L_d = k_d\frac{I}{r^2}\max(0,\mathbf{n}\cdot\mathbf{l}).
+L_d=k_d\frac{I}{r^2}\max(0,\mathbf n\cdot\mathbf l).
 $$
 
-- $L_d$: Diffusely reflected light at the shading point.
-- $k_d$: Diffuse reflection coefficient (surface color).
-- $I$: Point-light intensity.
-- $r$: Distance from the shading point to the light source.
-- $\mathbf{n}$: Unit surface normal at the shading point.
-- $\mathbf{l}$: Unit direction from the shading point toward the light source.
+The clamp discards light from behind an opaque patch. The viewing direction drops out, so moving the camera alone leaves this term unchanged.
 
 :::
+
+For RGB colors, multiply the light and material coefficients channel by channel. In a physically normalized [Lambertian model](8.qmd#def-acg-8-1), a diffuse reflectance $\rho$ gives $k_d=\rho/\pi$.
 
 ### Specular Reflection
 
+For a perfect mirror the normal bisects the directions to the source and the viewer. A glossy material also reflects some light into nearby directions. How close is the actual normal to that ideal bisector?
+
 ::: {#def-acg-5-2 name="Specular Term (Blinn–Phong)"}
 
-Intensity depends on view direction.
+For a front-facing viewer and light, normalize the sum of their directions to get the **halfway vector** $\mathbf h$. Let $k_s$ control highlight strength and $p>0$ control its concentration.
 
 $$
 \begin{aligned}
-\mathbf{h} &= \frac{\mathbf{v}+\mathbf{l}}{\|\mathbf{v}+\mathbf{l}\|}, \\
-L_s &= k_s\frac{I}{r^2}\max(0,\mathbf{n}\cdot\mathbf{h})^p.
+\mathbf h&=\frac{\mathbf l+\mathbf v}{\|\mathbf l+\mathbf v\|},\\
+L_s&=k_s\frac{I}{r^2}\max(0,\mathbf n\cdot\mathbf h)^p.
 \end{aligned}
 $$
 
-- $\mathbf{v}$: Unit direction toward the camera; $\mathbf{h}$: Halfway vector between $\mathbf{v}$ and $\mathbf{l}$.
-- $L_s$: Specularly reflected light; $k_s$: Specular reflection coefficient.
-- $p$: Shininess exponent; larger values produce narrower highlights.
-
 :::
 
-### Ambient Reflection
+At perfect alignment the cosine equals one for every $p$. Away from alignment, raising a value below one to a higher power makes it smaller. A larger $p$ narrows the highlight. Moving the camera changes $\mathbf h$, so a different part of the glaze becomes bright.
+
+### Ambient Light
 
 ::: {#def-acg-5-3 name="Ambient Term"}
 
-$$
-L_a = k_a I_a.
-$$
-
-- $L_a$: Reflected ambient light.
-- $k_a$: Ambient reflection coefficient; $I_a$: Ambient light intensity.
+The ambient contribution $L_a=k_a I_a$ multiplies a material factor $k_a$ by a constant estimate $I_a$ of surrounding illumination.
 
 :::
 
-#### Blinn–Phong Reflection Model
+This keeps the unlit side of the mug visible. A constant term cannot describe how a red tabletop casts a warm tint onto the mug's base.
+
+### Blinn–Phong Reflection Model {#blinnphong-reflection-model}
 
 ::: {#def-acg-5-4 name="Blinn–Phong Reflection Model"}
 
-Sum the ambient, diffuse, and specular terms:
+For one visible light on the front side, add ambient, diffuse and specular contributions.
 
 $$
 \begin{aligned}
-L &= L_a + L_d + L_s \\
-  &= k_a I_a + k_d\frac{I}{r^2}\max(0,\mathbf{n}\cdot\mathbf{l}) \\
-  &\quad + k_s\frac{I}{r^2}\max(0,\mathbf{n}\cdot\mathbf{h})^p.
+L&=L_a+L_d+L_s\\
+&=k_aI_a+\frac{I}{r^2}\big[
+k_d\max(0,\mathbf n\cdot\mathbf l)\\
+&\qquad\qquad + k_s\max(0,\mathbf n\cdot\mathbf h)^p\big].
 \end{aligned}
 $$
 
+For multiple lights include ambient once. Sum the direct terms separately for each visible front-side light.
+
 :::
 
-#### Shading Frequencies
+<!-- ACG Lecture 6, slides 22–40 -->
+## Shading Frequency and the Graphics Pipeline
 
-- Flat shading (Face): One color per polygon. Not good for smooth surfaces.
-- Gouraud shading (Vertex): Interpolate vertex colors across polygon.
-- Phong shading (Pixel): Interpolate normals across polygon and compute color per pixel. More expensive but better results.
+### Flat, Gouraud and Phong Shading
+
+A small highlight falls in the middle of a large triangle. All three vertices are dark. Can a renderer recover the highlight?
+
+| Method | Where lighting is evaluated | Consequence |
+|:---|:---|:---|
+| Flat | Once per face | One color across the triangle |
+| Gouraud | At vertices, then interpolate the colors | Three dark vertices give a dark interior |
+| Phong | At fragments, using interpolated normals | A bright interior can appear between dark vertices |
+
+<!-- Slide 26 -->
+![Read across the top row to compare shading methods at fixed geometry. Phong shading captures the narrow highlight. Read down a column to see how more vertices improve the silhouette. Image credit to Happyman.](images/acg05-normals.webp){.notes-slide-fig width="72%" fig-align="center" loading="lazy" fig-alt="Three columns show flat, Gouraud and Phong shading on spheres of increasing mesh resolution."}
+
+**Phong shading** specifies where to evaluate lighting. **Blinn–Phong** specifies the formula. A fragment shader can use both.
+
+### Vertex and Fragment Normals
 
 ::: {#def-acg-5-5 name="Per-Vertex Normals"}
 
-Use the underlying geometry when available (e.g., radial normals for a sphere). Otherwise, average adjacent unit face normals $\mathbf{N}_i$ and normalize:
+At a vertex on a smooth patch, let $\mathbf N_i$ be the consistently oriented unit normals of its incident faces. Normalize their sum to obtain a vertex normal,
 
 $$
-\mathbf{n}_v = \frac{\sum_i\mathbf{N}_i}{\left\|\sum_i\mathbf{N}_i\right\|}.
+\mathbf n_v=\frac{\sum_i\mathbf N_i}{\|\sum_i\mathbf N_i\|}.
 $$
 
 :::
+
+Weighting by face area or corner angle reduces sensitivity to uneven triangulation. Keep distinct normals across sharp creases. On an analytic sphere the radial direction gives the exact normal.
 
 ::: {#def-acg-5-6 name="Per-Pixel Normals"}
 
-Barycentrically interpolate the triangle's vertex normals, then normalize before shading:
+Let $\alpha,\beta,\gamma$ be the interpolation weights of the surface point relative to triangle vertices $A,B,C$. Interpolate the three vertex normals, then restore unit length.
 
 $$
 \begin{aligned}
-\tilde{\mathbf{n}} &= \alpha\mathbf{n}_1 + \beta\mathbf{n}_2 + \gamma\mathbf{n}_3, \\
-\mathbf{n} &= \frac{\tilde{\mathbf{n}}}{\|\tilde{\mathbf{n}}\|}.
+\tilde{\mathbf n}&=\alpha\mathbf n_A+\beta\mathbf n_B+\gamma\mathbf n_C,\\
+\mathbf n&=\tilde{\mathbf n}/\|\tilde{\mathbf n}\|.
 \end{aligned}
 $$
 
-Here $\alpha,\beta,\gamma$ are barycentric weights with $\alpha+\beta+\gamma=1$.
-
 :::
 
-## Graphics Pipeline
+Even the average of two unit vectors is shorter than one when they point in different directions. Skipping normalization would change the cosines in the lighting calculation.
 
-#### Real-Time Rendering Pipeline
+### Real-Time Rendering Pipeline
 
-- Convert 3D vertices into a pixel image.
+Follow one triangle on the mug.
 
-1. Vertex processing: Transform and project 3D vertices.
-2. Triangle processing: Assemble vertices into triangles and clip them to the view volume.
-3. Rasterization: Determine covered samples and generate fragments with interpolated attributes.
-4. Fragment processing: Compute fragment colors using shading and textures.
-5. Framebuffer operations: Apply depth/stencil tests and blending, then write the final image for display.
+1. **Application and vertex processing.** Supply the mesh, camera, lights and material. A vertex shader transforms positions and outputs attributes such as normals and texture coordinates.
+2. **Triangle processing.** Assemble vertices, clip the triangle, divide by the homogeneous coordinate and map to the viewport.
+3. **Rasterization.** Find covered samples and interpolate the attributes needed by each fragment.
+4. **Fragment processing.** A fragment shader looks up the paint color and evaluates lighting.
+5. **Frame buffer operations.** Apply depth and stencil tests, blend where appropriate and write the result. Eligible depth tests can run early to avoid shading hidden fragments.
 
-- Data flow: Vertices → triangles → fragments → shaded fragments → pixels.
+A **shader** specifies work for a processing stage. A GPU runs many invocations in parallel and provides specialized hardware for operations such as triangle coverage and texture filtering.
 
-## Texturing
+<!-- ACG Lecture 6, slides 41–61 -->
+## Texture Mapping
 
-### Texture Mapping
+### Surface Parameterization
 
-- Assign 2D $(u,v)$ coordinates to mesh vertices to flatten the surface with minimal distortion.
-- Preserve surface distances and/or triangle angles as closely as possible.
-- Cuts (seams) are usually required to unfold the surface into UV charts.
+**Why does the logo stay put?** Assign each triangle corner an address $(u,v)$ in a two-dimensional texture. At a fragment, interpolate these **UV coordinates** and look up the diffuse coefficient $k_d$. The stored samples are **texels**. Moving the mug changes its screen position while preserving the texture address at each material point.
+
+A UV parameterization flattens patches of the surface into a **texture atlas**. Distortion can stretch lengths or change angles. A cut introduces a **seam**, where a shared vertex can have different UVs on its two sides. Repeating an address pattern lets one tile cover a large surface.
+
+::: {.callout-note title="How Can a Mesh Patch Be Flattened?" collapse="true"}
+
+For a triangulated disk, place the boundary vertices in order around a convex polygon in the UV plane. A simple **barycentric parameterization** places each interior vertex at its neighbors' average. Let $\mathbf t_i=(u_i,v_i)$ and let $N(i)$ contain the neighbors of vertex $i$.
+
+$$
+\mathbf t_i=\frac{1}{|N(i)|}\sum_{j\in N(i)}\mathbf t_j.
+$$
+
+With boundary values fixed, solve this linear system for each coordinate. This gives UVs at the vertices. We still need the UVs inside each triangle.
+
+:::
 
 ### Barycentric Coordinates
 
 ::: {#def-acg-5-7 name="Barycentric Coordinates"}
 
-For a point $P$ inside a nondegenerate triangle $ABC$, write $P=\alpha A+\beta B+\gamma C$.
-
-Let $A_A,A_B,A_C$ be the areas of the opposite subtriangles $PBC,PCA,PAB$, respectively.
+For a nondegenerate triangle $ABC$ and a point $P$ in its plane, written $P=(x,y)$ in screen coordinates, barycentric weights are the unique solution of
 
 $$
 \begin{aligned}
-\alpha &= \frac{A_A}{A_A+A_B+A_C}, \\
-\beta &= \frac{A_B}{A_A+A_B+A_C}, \\
-\gamma &= \frac{A_C}{A_A+A_B+A_C}.
+P&=\alpha A+\beta B+\gamma C,\\
+1&=\alpha+\beta+\gamma.
 \end{aligned}
 $$
 
-The weights are nonnegative and satisfy $\alpha+\beta+\gamma=1$.
+Nonnegative weights place $P$ in or on the triangle.
 
 :::
+
+Label the opposite subtriangle areas $A_A=\operatorname{area}(PBC)$, $A_B=\operatorname{area}(PCA)$ and $A_C=\operatorname{area}(PAB)$. For an interior point,
+
+$$
+(\alpha,\beta,\gamma)=\frac{(A_A,A_B,A_C)}{A_A+A_B+A_C}.
+$$
+
+<!-- Slide 58 -->
+![The interior dot is $P$. Move it toward $BC$ and the area labeled $A_A$ shrinks to zero, so $A$ loses influence. At the centroid all three areas agree.](images/acg05-barycentric.webp){.notes-slide-fig width="44%" fig-align="center" loading="lazy" fig-alt="An interior point divides triangle ABC into three subtriangles labeled by their opposite vertices."}
+
+A rasterizer already computes signed double areas in its [edge tests](4.qmd#prp-acg-4-1). Write $E_{BC}$ for the edge function directed from $B=(x_B,y_B)$ to $C=(x_C,y_C)$. Divide its value at the sample by its value at the opposite vertex. With $A=(x_A,y_A)$ this gives the slide's coordinate formula,
+
+$$
+\alpha=\frac{E_{BC}(P)}{E_{BC}(A)}
+=\frac{-(x-x_B)(y_C-y_B)+(y-y_B)(x_C-x_B)}
+{-(x_A-x_B)(y_C-y_B)+(y_A-y_B)(x_C-x_B)}.
+$$
+
+The minus sign common to both edge functions cancels. Similarly $\beta=E_{CA}(P)/E_{CA}(B)$, then $\gamma=1-\alpha-\beta$. In 3D an alternative uses only dot products.
 
 ::: {#prp-acg-5-2 name="Barycentric Coordinates via Dot Products"}
 
-Set $\mathbf{v}_0 = B - A$, $\mathbf{v}_1 = C - A$, and $\mathbf{v}_2 = P - A$, so $\beta\mathbf{v}_0 + \gamma\mathbf{v}_1 = \mathbf{v}_2$ (using $\alpha = 1 - \beta - \gamma$). Dotting both sides with $\mathbf{v}_0$ and $\mathbf{v}_1$ gives a $2\times 2$ system in the five dot products $d_{ij} = \mathbf{v}_i\cdot\mathbf{v}_j$:
-
-$$
-\begin{bmatrix}
-d_{00} & d_{01} \\
-d_{01} & d_{11}
-\end{bmatrix}
-\begin{bmatrix}
-\beta \\
-\gamma
-\end{bmatrix}
-=
-\begin{bmatrix}
-d_{20} \\
-d_{21}
-\end{bmatrix}.
-$$
-
-With $\Delta = d_{00}d_{11} - d_{01}^2 > 0$, Cramer's rule gives
-
-$$
-\beta = \frac{d_{11}d_{20} - d_{01}d_{21}}{\Delta},
-\qquad
-\gamma = \frac{d_{00}d_{21} - d_{01}d_{20}}{\Delta},
-\qquad
-\alpha = 1 - \beta - \gamma.
-$$
-
-- Works in any dimension without cross products; $d_{00}, d_{01}, d_{11}, \Delta$ depend only on $ABC$, leaving two dot products ($d_{20}, d_{21}$) per query $P$.
-- If $P$ lies off the triangle's plane, this returns the barycentric coordinates of its orthogonal projection onto that plane.
-
-:::
-
-::: {#def-acg-5-8 name="Attribute Interpolation"}
-
-Linearly interpolate vertex values using the same weights:
-
-$$
-V = \alpha V_A + \beta V_B + \gamma V_C.
-$$
-
-The values can be positions, UV coordinates, colors, normals, depth, or material attributes.
-
-:::
-
-::: {.callout-note collapse="true"}
-
-## Why Perspective Needs Correction
-
-Barycentric coordinates are generally not preserved under perspective projection; attributes such as UV coordinates require perspective-correct interpolation.
-
-:::
-
-### Texture Queries
-
-#### Texture Magnification (Easy Case)
-
-Interpolate texels bilinearly or bicubically.
-
-#### Texture Minification (Hard Case)
-
-A screen pixel's footprint in the texture can cover many texels, so the texture must be filtered over that footprint.
-
-#### Mipmap
-
-- Precompute a hierarchy of downsampled textures.
-- Use the level that best matches the screen pixel's footprint in the texture.
-
-::: {#def-acg-5-9 name="Mipmap Level Selection"}
-
-Each level halves the texture width and height. Estimate the footprint size from neighboring screen samples:
+Set $\mathbf v_0=B-A$, $\mathbf v_1=C-A$ and $\mathbf v_2=P-A$. Let $d_{ij}=\mathbf v_i\cdot\mathbf v_j$ and $\Delta=d_{00}d_{11}-d_{01}^2$. For $\Delta\ne0$,
 
 $$
 \begin{aligned}
-L_x &= \sqrt{\left(\frac{\partial u}{\partial x}\right)^2
-            +\left(\frac{\partial v}{\partial x}\right)^2}, \\
-L_y &= \sqrt{\left(\frac{\partial u}{\partial y}\right)^2
-            +\left(\frac{\partial v}{\partial y}\right)^2}, \\
-L &= \max(L_x,L_y), \\
-D &= \log_2 L.
+\beta&=\frac{d_{11}d_{20}-d_{01}d_{21}}{\Delta},\\
+\gamma&=\frac{d_{00}d_{21}-d_{01}d_{20}}{\Delta},\\
+\alpha&=1-\beta-\gamma.
 \end{aligned}
 $$
 
-- Use base-level texels for $(u,v)$ and screen pixels for $(x,y)$; scale normalized UVs by texture width and height first.
-- Clamp $D$ to the available levels, and blend adjacent levels when $D$ is fractional (trilinear filtering).
-- Limitation: Overblur (anisotropic footprints are poorly matched).
+:::
+
+::: {.callout-note title="Deriving the Two Independent Weights" collapse="true"}
+
+Subtract $A$ to obtain $\mathbf v_2=\beta\mathbf v_0+\gamma\mathbf v_1$. Project onto each of the two edge vectors.
+
+$$
+\begin{bmatrix}d_{00}&d_{01}\\d_{01}&d_{11}\end{bmatrix}
+\begin{bmatrix}\beta\\\gamma\end{bmatrix}
+=\begin{bmatrix}d_{20}\\d_{21}\end{bmatrix}.
+$$
+
+The determinant is $\Delta$. The left matrix stays fixed while $P$ moves. Even for an off-plane query the same system returns weights of its orthogonal projection.
 
 :::
 
-#### Ripmaps and Summed-Area Tables (Anisotropic Filtering)
+### Attribute Interpolation and Perspective
 
-- Support filtering over axis-aligned rectangular regions.
-- Limitation: Diagonal footprints are poorly matched and may cause overblurring.
+::: {#def-acg-5-8 name="Attribute Interpolation"}
 
-#### EWA Filtering (Elliptical Weighted Average)
+An attribute $V$ varying linearly over the **surface** triangle is interpolated from its vertex values by
 
-- Approximate tilted or irregular footprints with elliptical filters.
-- Use multiple texture lookups and compute a weighted average.
-- A mipmap hierarchy helps reduce sampling cost.
+$$
+V(P)=\alpha V_A+\beta V_B+\gamma V_C.
+$$
 
-### Applications of Textures
+:::
 
-In modern GPUs, texture = memory + range query (filtering).
+**Why can a screen midpoint miss the center of a logo?** [Perspective projection](3.qmd#def-acg-2-10) makes distant geometry smaller. A point halfway along a projected edge need not lie halfway along the original edge.
 
-#### Environment Mapping
+For each vertex $i$ let $\lambda_i$ be its screen-space weight and $w_i$ its nonzero clip-space homogeneous coordinate. To recover a surface attribute $V$, interpolate $V_i/w_i$ and $1/w_i$ in screen space, then divide.
 
-- Use a texture to represent the surrounding environment for reflections.
-- Prone to distortion (top and bottom parts).
+$$
+V(P)=\frac{\sum_i\lambda_i V_i/w_i}{\sum_i\lambda_i/w_i}.
+$$
 
-#### Cube Map
+At a screen midpoint the two $\lambda_i$ are equal. If the far endpoint's $w$ is twice the near endpoint's $w$, the near endpoint gets twice the surface weight, or $2/3$ of the total. This correction applies to UVs, colors and unnormalized normals. Projected depth $z_i/w_i$ is already linear over the screen triangle.
 
-- A vector maps to the cube point along that direction. The cube is textured with 6 square textures, one for each face.
-- Much less distortion.
+::: {.callout-note title="Deriving Perspective-Correct Interpolation" collapse="true"}
 
-#### Bump Mapping
+Let $b_i$ be the original surface weights and $\mathbf p_i$ the clip-space vertices before division. The homogeneous point is $\sum_i b_i\mathbf p_i$. Divide by its last coordinate $\sum_j b_jw_j$ and collect coefficients of the projected vertices $\mathbf p_i/w_i$.
 
-- Perturb the surface normal per pixel (for shading computations only).
-- "Height shift" per texel defined by a texture.
+$$
+\lambda_i=\frac{b_i w_i}{\sum_j b_j w_j}.
+$$
+
+Undo the factor $w_i$ and normalize to make the surface weights sum to one. Substituting $b_i$ into $\sum_i b_i V_i$ gives the ratio above.
+
+:::
+
+<!-- ACG Lecture 6, slides 62–79 -->
+## Texture Queries and Filtering
+
+### Magnification {#texture-magnification-easy-case}
+
+Zoom in until several screen pixels lie between adjacent texel centers. Nearest-neighbor lookup gives visible blocks. **Bilinear interpolation** blends the four surrounding texels.
+
+Let $s,t$ be the fractional horizontal and vertical offsets between texel centers. The lower row has values $T_{00},T_{10}$ and the upper row $T_{01},T_{11}$. Blend each row horizontally, then blend the two results vertically.
+
+$$
+\begin{aligned}
+T_0&=(1-s)T_{00}+sT_{10},\\
+T_1&=(1-s)T_{01}+sT_{11},\\
+T&=(1-t)T_0+tT_1.
+\end{aligned}
+$$
+
+This produces continuous color across texels. Bicubic interpolation uses a larger neighborhood.
+
+### Minification {#texture-minification-hard-case}
+
+Move away until one screen pixel covers an entire letter of the logo. The corresponding patch in texture space is the pixel's **footprint**. A bilinear lookup still reads only four texels. The letter can shimmer, and a repeated pattern can produce [moiré](4.qmd#aliasing).
+
+The desired answer is an average over the footprint. Supersampling estimates it with many point queries. Precomputing averages at several scales makes a large footprint cheaper to evaluate.
+
+<!-- ACG Lecture 6, slides 80–95 -->
+### Mipmaps and Trilinear Interpolation
+
+A **mipmap** stores the original texture at level zero. Each successive level filters and halves both dimensions. A square power-of-two texture needs about $1+1/4+1/16+\cdots=4/3$ times its original storage for the whole pyramid.
+
+::: {#def-acg-5-9 name="Mipmap Level Selection"}
+
+Measure the texture position $\mathbf t$ in base-level texels by multiplying normalized UVs by texture width and height. Let $x,y$ be screen coordinates in pixels. Estimate how far one screen step moves in texture space.
+
+$$
+\begin{aligned}
+L_x&=\|\partial_x\mathbf t\|,\quad L_y=\|\partial_y\mathbf t\|,\\
+L&=\max(L_x,L_y).
+\end{aligned}
+$$
+
+Use level zero for $L\le1$. Otherwise choose $D=\log_2 L$, clamped to the available levels.
+
+:::
+
+Each texel at integer level $D$ spans $2^D$ base texels along one axis. Matching this width to $L$ explains the logarithm. For fractional $D$, **trilinear filtering** takes one bilinear sample from each adjacent level and blends them by the fractional part of $D$.
+
+### Anisotropic Filtering {#ripmaps-and-summed-area-tables-anisotropic-filtering}
+
+On a receding floor, a single pixel can cover a long, narrow strip. A square filter sized for the longest direction blurs across the short one.
+
+<!-- Slide 94 -->
+![Follow the arrows from the equal-sized screen pixels on the left to their footprints on the right. Near the horizon the thin, tilted footprint calls for different filtering scales in different directions.](images/acg05-footprint.webp){.notes-slide-fig width="91%" fig-align="center" loading="lazy" fig-alt="A receding grid maps square screen pixels to texture regions of different sizes and orientations."}
+
+- **Ripmaps** store separately downsampled widths and heights.
+- A **summed-area table** stores two-dimensional prefix sums. Four corner values recover an axis-aligned rectangular sum by inclusion and exclusion.
+- [**Elliptical weighted average (EWA)**]{#ewa-filtering-elliptical-weighted-average} filtering fits a tilted ellipse to the footprint and combines weighted samples. It can follow a diagonal strip more closely than an axis-aligned rectangle.
+
+<!-- ACG Lecture 6, slides 96–110 -->
+## Applications of Textures
+
+### Environment Mapping
+
+A reflective sphere can capture the light arriving from many directions. A shader can look up the reflected viewing direction to approximate the room seen in the glaze. A single environment map works best for distant surroundings because it ignores changes of viewpoint across the object.
+
+A spherical map uses angles and distorts the poles. A [**cube map**]{#cube-map} stores six square faces. The largest absolute direction component selects an axis, its sign picks the face and ratios with the other components locate the lookup on that face.
+
+### Bump and Displacement Mapping
+
+Small grooves in the glaze change the local slope. A **bump map** uses a height texture to perturb the shading normal. Choose a local orthonormal frame with its first two axes tangent to the surface and its third along the original normal.
 
 ::: {#prp-acg-5-1 name="Normal Perturbation (Local Coordinates)"}
 
-- In 2D, estimate the slope $s \approx c[h(p+1)-h(p)]$. The tangent is $(1,s)$, so the unit normal is $\mathbf{n}=\operatorname{normalize}(-s,1)$.
-- In 3D, estimate slopes in both texture directions:
+Let $h(u,v)$ be the height texture at texel coordinates $(u,v)$. Write $dp/du$ and $dp/dv$ for the two local displacement slopes. Constants $c_1,c_2$ absorb spacing conversion and strength. With one-texel steps,
 
-  $$
-  \begin{aligned}
-  d_u &\approx c_1[h(u+\Delta u,v)-h(u,v)], \\
-  d_v &\approx c_2[h(u,v+\Delta v)-h(u,v)], \\
-  \mathbf{n}_{\text{local}} &= \operatorname{normalize}(-d_u,-d_v,1).
-  \end{aligned}
-  $$
-
-:::
-
-::: {.callout-note collapse="true"}
-
-## Why the Normal Has This Form
-
-The normal is perpendicular to both tangents $(1,0,d_u)$ and $(0,1,d_v)$. Steps $\Delta u,\Delta v$ span one texel; the coefficients include spacing conversion and bump strength. Transform the local normal into the lighting coordinate system before shading.
+$$
+\begin{aligned}
+dp/du&\approx c_1[h(u+1,v)-h(u,v)],\\
+dp/dv&\approx c_2[h(u,v+1)-h(u,v)],\\
+\mathbf n&=\operatorname{normalize}(-dp/du,-dp/dv,1).
+\end{aligned}
+$$
 
 :::
 
-#### Displacement Mapping
+The local tangents $(1,0,dp/du)$ and $(0,1,dp/dv)$ have cross product $(-dp/du,-dp/dv,1)$, explaining both signs. Rotate the normalized result from tangent space to the shading frame. A normal map stores that direction more directly.
 
-- Uses the same texture as in bump mapping.
-- Actually moves the vertices.
+Bump mapping preserves the silhouette. [Displacement mapping]{#displacement-mapping} moves the actual surface and can change the outline and cast new shadows given sufficient tessellation.
 
+### Procedural and Volume Textures
+
+A procedural solid texture evaluates a function such as Perlin noise at a 3D position. Cutting a wood model can reveal a pattern consistent with its exterior. A volume texture can store density throughout a 3D grid. A renderer can [sample this field along a ray](8.qmd#neural-radiance-fields-nerf) to accumulate color and opacity.
+
+<!-- ACG Lecture 6, slides 111–129 -->
 ## Shadow Mapping
 
-#### Shadow Mapping Algorithm
+The table faces the lamp, yet a patch under the handle is dark. Local shading knows how much light the table would reflect **if the light arrived**. A shadow map checks whether the handle blocks the path.
 
-A camera-visible point is unshadowed if it is also visible from the light.
+### Two Depth Tests
 
-::: {.callout-note collapse="true"}
+1. **Light pass.** Render from the light and store the nearest projected depth $D$ at every shadow-map location.
+2. **Eye pass.** Find a point visible to the camera. Project it into the same light coordinates to obtain map address $(s,t)$ and light-space depth $z_L$.
+3. **Comparison.** With smaller depth nearer and a small bias $\varepsilon$, the point lies in shadow when $z_L>D(s,t)+\varepsilon$. Omit this light's direct contribution there.
 
-## Limitations of Shadow Mapping
+<!-- Slide 117 -->
+![Start at the black point on the ground at the end of the red line. The eye sees it. The light reaches the floating object first, so the map records a nearer depth.](images/acg05-shadow.webp){.notes-slide-fig width="48%" fig-align="center" loading="lazy" fig-alt="The eye sees a ground point that an object hides from the light."}
 
-- Hard shadows (point lights only).
-- Quality depends on shadow-map resolution; finite sampling can cause aliasing.
-- Involves equality comparison of floating point depth values, which means issues of scale, bias, and tolerance.
-- Rasterization cannot handle global effects well.
+### Shadow Artifacts and Ray Tracing
 
-Use ray tracing for more general shadows.
+A low-resolution map gives jagged boundaries. Rounding and a mismatch between sample positions can make a surface falsely shadow itself (**shadow acne**). A small bias helps. Too much bias makes a shadow detach from its caster.
 
-:::
+For a point light a single visibility decision produces a hard boundary. An area light can be partly hidden, producing a soft **penumbra**. To recover a reflection in the mug or light transmitted through glass, the renderer also needs information from directions outside the camera view. [Ray tracing](6.qmd#ray-casting) follows those paths through the scene.
 
-<!-- ## Supplementary Notes {.supplementary-notes}
-
-### Key Results -->
-
+*Figures adapted from Li Yi, Advanced Computer Graphics, Lecture 6 (Shading), slides 26, 58, 94 and 117.*

@@ -1,743 +1,435 @@
 ---
 title: "Optimization"
-description: "Gradient descent, stochastic gradient descent, mirror descent, matrix completion, and nonconvex optimization."
+description: "How curvature, sampling noise and geometry determine the progress of gradient methods, and what can go wrong in matrix completion."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [1]
 
 crossref:
   chapters: true
-
 ---
-
-#### Optimization = Gradient Descent
-
-(almost) just one algorithm
 
 ## Gradient Descent
 
+Suppose a sensor reads $x$ and we predict its true value $y$ by $wx$. Each labeled pair $(x_i,y_i)$ contributes a loss $\ell_i(w)=\tfrac12(wx_i-y_i)^2$. Training asks which setting of $w$ minimizes the **objective**
+$$
+f(w)=\frac1N\sum_{i=1}^N \ell_i(w).
+$$
+Here $N$ is the number of labeled pairs. The same problem arises with millions of parameters $w\in\mathbb R^d$. The choice of algorithm depends on what a query at $w$ returns.
+
+- A **zeroth-order** method compares function values. Testing nearby coordinates estimates slopes at the cost of extra queries.
+- A **first-order** method uses the gradient $g=\nabla f(w)$. The linear prediction for a displacement $s$ is $f(w)+g^\top s$.
+- A **second-order** method also uses the Hessian $H=\nabla^2 f(w)$. When $H$ is positive definite, Newton's step solves $Hs=-g$, minimizing the local quadratic model.
+
+### Direction and Step Size
+
+Among displacements of Euclidean length $a$, Cauchy–Schwarz gives $g^\top s\ge -a\|g\|$. For $g\ne0$ the lower bound is attained by moving opposite the gradient.
+
 ::: {#def-gradient-descent name="Gradient Descent"}
 
-Gradient descent minimizes a differentiable function $f$ by stepping along the negative gradient with step size $\eta$.
-
+Starting from $w_0$, take steps
 $$
-x_{t+1}=x_t-\eta\nabla f(x_t).
+w_{t+1}=w_t-\eta_t\nabla f(w_t).
 $$
+The **learning rate** $\eta_t>0$ scales the step. Its length is $\eta_t\|\nabla f(w_t)\|$.
 
 :::
 
-### Smoothness Assumption
+For $f(w)=\tfrac12 cw^2$ with $c>0$, each step multiplies $w$ by $1-\eta c$. A step of $1/c$ reaches zero, a step of $2/c$ bounces between opposite points, and larger steps grow in magnitude away from zero.
+
+![Height is loss and the two horizontal axes are parameters. The path descends into one basin. The slope alone gives no comparison with distant basins.](images/01-descent.png){.notes-slide-fig width="74%" fig-align="center" loading="lazy" fig-alt="Black update marks move from a red ridge into a blue basin on a surface with several valleys."}
+
+A **local minimum** is best within some neighborhood. A **global minimum** is best over the whole domain. A function is $K$-**Lipschitz** if $|f(u)-f(w)|\le K\|u-w\|$. This bounds how far the height can change. To trust the downhill direction, we also need control of how quickly the slope changes.
+
+### Smoothness and the Descent Guarantee
 
 ::: {#def-smoothness name="Smoothness"}
 
-A differentiable function $f$ is $L$-smooth if its gradient is $L$-Lipschitz.
-
+A differentiable function is **$L$-smooth** if
 $$
-\|\nabla f(w)-\nabla f(w')\|\le L\|w-w'\|,
-\qquad \forall\, w,w'.
+\|\nabla f(u)-\nabla f(w)\|\le L\|u-w\|
 $$
+for all $u,w$. We use Euclidean norms unless specified otherwise.
 
 :::
 
-- Equivalent to:
-
-  $$
-  \left|
-  f(w')-f(w)
-  -
-  \left\langle
-  \nabla f(w),\, w'-w
-  \right\rangle
-  \right|
-  \leq
-  \frac{L}{2}\|w-w'\|^2.
-  $$
-
-- Equivalent to:
-
-  $$
-  \|\nabla^2 f(x)\|
-  \leq L.
-  $$
-
-If $w' = w - \eta \nabla f(w)$, we have
-
+Integrate the slope along the step $s=u-w$. Subtract the initial linear prediction to isolate its error,
 $$
-f(w') - f(w)
-\leq
-\left\langle \nabla f(w),\, w' - w \right\rangle
-+
-\frac{L}{2}\|w' - w\|^2
+\begin{aligned}
+f(w+s)-f(w)-g^\top s
+&=\int_0^1 [\nabla f(w+as)-g]^\top s\,da,\\
+\big|f(w+s)-f(w)-g^\top s\big|
+&\le\int_0^1 La\|s\|^2\,da
+=\tfrac L2\|s\|^2 .
+\end{aligned}
 $$
+The upper quadratic gives the **descent lemma**. Substituting $s=-\eta g$ yields
+$$
+f(w-\eta g)\le f(w)-\eta(1-L\eta/2)\|g\|^2 .
+$$
+For $g\ne0$ every $0<\eta<2/L$ guarantees a decrease. The guaranteed decrease is largest at $\eta=1/L$, where it is $\|g\|^2/(2L)$. So far the objective can have several valleys.
 
-$$
-=
-\left\langle \nabla f(w),\, -\eta \nabla f(w) \right\rangle
-+
-\frac{L\eta^2}{2}\|\nabla f(w)\|^2
-=
--\eta
-\left(
-1-\frac{L\eta}{2}
-\right)
-\|\nabla f(w)\|^2.
-$$
+### Convexity and the Objective Gap
 
-So we should set
-
+A convex function lies below each chord,
 $$
-\eta < \frac{2}{L}
+f((1-a)w+au)\le(1-a)f(w)+af(u),\qquad 0\le a\le1 .
 $$
-
-to make sure
-
-$$
-f(w') - f(w) < 0.
-$$
-
-$$
-\eta=O\left(\frac{1}{L}\right).
-$$
-
-### $\mu$-Strongly Convex Function
+For differentiable $f$, this is equivalent to every tangent being a global lower bound. Indeed, take the slope as $a\downarrow0$. Conversely, apply the tangent bound at the mixture to both endpoints and take their weighted average.
 
 ::: {#def-strong-convexity name="Strong Convexity"}
 
-A differentiable function $f$ is $\mu$-strongly convex for $\mu>0$ if for all $w,w'$,
-
+For $\mu>0$, **$\mu$-strong convexity** means
 $$
-f(w')\ge f(w)+\langle\nabla f(w),w'-w\rangle+\frac{\mu}{2}\|w'-w\|^2.
+f(u)\ge f(w)+\nabla f(w)^\top(u-w)+\tfrac\mu2\|u-w\|^2 .
 $$
+Setting $\mu=0$ recovers the convex tangent bound. Positive $\mu$ makes the minimizer unique whenever it exists.
 
 :::
 
-- Equivalently, if $f$ is twice differentiable,
-
-  $$
-  \lambda_{\min}\left(\nabla^2 f(w)\right)
-  \ge
-  \mu
-  >
-  0,
-  $$
-
-- Equivalently
-
-  $$
-  f(ax + (1 - a)y) \le af(x) + (1 - a)f(y) - \frac{\mu}{2}a(1 - a)\|x - y\|^2, \quad \forall  a \in [0, 1].
-  $$
-
-  i.e., the Hessian is positive definite.
-
-- Strong convexity is a stronger notion than convexity.
-
-- The gradient is strongly monotone:
-
-  $$
-  \left\langle
-  \nabla f(w')-\nabla f(w),\,
-  w'-w
-  \right\rangle
-  \ge
-  \mu \|w'-w\|^2.
-  $$
+Let $w^*$ minimize $f$ over $\mathbb R^d$, let $f^*=f(w^*)$, and write $\Delta(w)=f(w)-f^*$ for the **suboptimality**. At step $t$ abbreviate it to $\Delta_t$.
 
 ::: {#thm-gradient-suboptimality name="Gradient Bounds on Suboptimality"}
 
-If $f$ is $L$-smooth and $\mu$-strongly convex with minimizer $x^*=\arg\min_x f(x)$, then for all $x$,
-
+For an $L$-smooth, $\mu$-strongly convex function with $0<\mu\le L$,
 $$
-\frac{1}{2L}\|\nabla f(x)\|^2
-\le f(x)-f(x^*)
-\le \frac{1}{2\mu}\|\nabla f(x)\|^2.
+\frac{\|\nabla f(w)\|^2}{2L}\le \Delta(w)
+\le\frac{\|\nabla f(w)\|^2}{2\mu}.
 $$
 
 :::
 
-- Proof sketch:
-  - **Lower bound ($L$-smoothness):** $f(x^*)\le f\bigl(x-\tfrac{1}{L}\nabla f(x)\bigr)\le f(x)-\tfrac{1}{2L}\|\nabla f(x)\|^2$.
-  - **Upper bound ($\mu$-strong convexity / PL inequality):** Minimizing $f(x)+\langle\nabla f(x),y-x\rangle+\tfrac{\mu}{2}\|y-x\|^2$ over $y$ (at $y=x-\tfrac{1}{\mu}\nabla f(x)$) gives $f(x^*)\ge f(x)-\tfrac{1}{2\mu}\|\nabla f(x)\|^2$.
+The left inequality follows from $f^*\le f(w-g/L)$ and the descent lemma. For the right, minimize the lower quadratic over $u$. Its minimum is $f(w)-\|g\|^2/(2\mu)$, a lower bound on $f^*$.
 
-### Convergence Guarantee
+### How Many Steps?
 
-- If $f$ is $L$-smooth and convex, and
-
-  $$
-  w^*=\arg\min_w f(w),
-  $$
-
-  then running gradient descent with step size
-
-  $$
-  \eta\leq \frac{1}{L}
-  $$
-
-  satisfies
-
-  $$
-  f(w_t)
-  \leq
-  f(w^*)
-  +
-  \frac{\|w_0-w^*\|^2}{2\eta t}.
-  $$
-
-- Therefore, if $\eta = \frac{1}{L}$, we only need
-
-  $$
-  T
-  =
-  \frac{L\|w_0-w^*\|^2}{2\epsilon}
-  $$
-
-  iterations to find a solution such that
-
-  $$
-  f(w_T)\leq f(w^*)+\epsilon.
-  $$
-
-- This is called a convergence rate of
-
-  $$
-  \frac{1}{T},
-  $$
-
-  or equivalently, gradient descent needs
-
-  $$
-  O\left(\frac{1}{\epsilon}\right)
-  $$
-
-  iterations to converge to an $\epsilon$-optimal solution.
-
-#### Step 1
-
+**Smooth and convex.** Put $R=\|w_0-w^*\|$. A constant $0<\eta\le1/L$ gives
 $$
-f(w_{i+1})
-\le
-f(w_i)
--
-\frac{\eta}{2}
-\|\nabla f(w_i)\|^2.
+f(w_T)\le f(w^*)+\frac{\|w_0-w^*\|^2}{2\eta T}.
 $$
+At $\eta=1/L$, reaching gap $\epsilon$ takes at most $\lceil LR^2/(2\epsilon)\rceil$ steps.
 
-#### Step 2
+::: {.callout-note title="Proof by Telescoping Distances" collapse="true"}
 
-By convexity, we have
-
+Write $g_t=\nabla f(w_t)$. The tangent bound at $w_t$ controls the current gap. Smoothness subtracts the progress in one step,
 $$
-f(w_i)
-\le
-f(w^*)
-+
-\left\langle
-\nabla f(w_i),\,
-w_i-w^*
-\right\rangle.
+\begin{aligned}
+\Delta_{t+1}
+&\le g_t^\top(w_t-w^*)-\tfrac\eta2\|g_t\|^2\\
+&=\frac{\|w_t-w^*\|^2-\|w_{t+1}-w^*\|^2}{2\eta}.
+\end{aligned}
 $$
+Summing over $t=0,\ldots,T-1$ leaves only the endpoint distances. Since $f(w_t)$ decreases, $T\Delta_T\le\sum_{t=1}^T\Delta_t\le R^2/(2\eta)$.
+
+:::
+
+**Smooth and strongly convex.** At $\eta=1/L$, the gradient bounds turn one step of progress into a fixed fraction of the remaining gap,
+$$
+\Delta_{t+1}\le\Delta_t-\frac{\|g_t\|^2}{2L}
+\le(1-\mu/L)\Delta_t.
+$$
+Thus $\Delta_T\le e^{-T/\kappa}\Delta_0$ with condition number $\kappa=L/\mu$. This geometric decrease is called **linear convergence**. Reaching gap $\epsilon<\Delta_0$ takes $O(\kappa\log(\Delta_0/\epsilon))$ steps.
 
 ## Stochastic Gradient Descent
 
+In the sensor example a single gradient costs one residual times $x_i$. A full gradient requires all $N$ readings before moving once. Sampling lets us start updating immediately.
+
 ::: {#def-stochastic-gradient-descent name="Stochastic Gradient Descent"}
 
-Stochastic gradient descent updates $w_t$ using a random gradient estimate $G_t$. In the unbiased setting,
-
+Choose a fresh uniform index $i_t$ and update $w_{t+1}=w_t-\eta G_t$ with $G_t=\nabla f_{i_t}(w_t)$. Denote expectation conditional on the history through $w_t$ by $\mathbb E_t$. Then
 $$
-w_{t+1}=w_t-\eta G_t,
-\qquad \mathbb E[G_t\mid w_t]=\nabla L(w_t).
+\mathbb E_tG_t=g_t,\qquad
+\mathbb E_t\|G_t\|^2=\|g_t\|^2+\mathbb E_t\|G_t-g_t\|^2.
 $$
 
 :::
 
-For a randomly selected mini-batch $S\subseteq[N]$,
+For a uniformly sampled minibatch $S$, use $G_t=|S|^{-1}\sum_{i\in S}\nabla\ell_i(w_t)$. Using all $N$ indices gives the full gradient. If the last term is bounded by $\sigma^2$, averaging $b$ independent samples in a **minibatch** reduces the variance bound to $\sigma^2/b$. The cross terms vanish because the errors are independent and centered.
 
+### What Does the Noise Cost?
+
+For smooth convex $f$ and $0<\eta\le1/L$, output the average $\bar w_T=T^{-1}\sum_{t=1}^T w_t$. Then
 $$
-G_t
-=
-\frac{1}{|S|}
-\sum_{i\in S}
-\nabla l(w_t,x_i,y_i).
+\mathbb E[f(\bar w_T)]
+\le f(w^*)+\underbrace{\frac{\|w_0-w^*\|^2}{2\eta T}}_{\text{initial distance}}
++\underbrace{\eta\sigma^2}_{\text{sampling noise}} .
 $$
+A larger step removes the influence of initialization sooner and increases the contribution of noise.
 
-### Analysis of SGD
+::: {.callout-note title="Where the Variance Term Enters" collapse="true"}
 
-If $f$ is an $L$-smooth convex function, and we run SGD with
-
+Smoothness and unbiasedness give
 $$
-\operatorname{Var}(G_t)\leq \sigma^2,
+\mathbb E_t f(w_{t+1})\le
+f(w_t)-\eta\|g_t\|^2+\frac{L\eta^2}2\mathbb E_t\|G_t\|^2 .
 $$
-
-and step size
-
+Use $L\eta\le1$ and $\|g_t\|^2\ge\mathbb E_t\|G_t\|^2-\sigma^2$. The convex tangent bound now gives
 $$
-\eta\leq \frac{1}{L},
-$$
-
-then
-
-$$
-\mathbb E\left[f(\bar w_t)\right]
-\leq
-f(w^*)
-+
-\frac{\|w_0-w^*\|^2}{2t\eta}
-+
-\eta\sigma^2,
-$$
-
-where
-
-$$
-\bar w_t
-=
-\frac{\sum_{i=1}^{t} w_i}{t}.
-$$
-
-#### Step 1
-
-$$
-\mathbb E\left[f(w_{i+1})\right]
-\le
-f(w_i)
--
-\frac{\eta}{2}
-\|\nabla f(w_i)\|^2
-+
-\frac{\eta}{2}\sigma^2.
-$$
-
-#### Step 2
-
-By convexity
-
-$$
-\mathbb E\left[f(\bar w_t)\right]
-\le
-f(w^*)
-+
-\frac{\|w_0-w^*\|^2}{2t\eta}
-+
-\eta\sigma^2.
-$$
-
-### Convergence Speed
-
-If we set
-
-$$
-T
-=
-\frac{2\|w_0-w^*\|^2\sigma^2}{\epsilon^2},
-\qquad
-\eta
-=
-\frac{\epsilon}{2\sigma^2},
-$$
-
-then the two error terms are bounded by $\epsilon$.
-
-Notice that
-
-$$
-\eta \le \frac{1}{L},
-$$
-
-Therefore, SGD converges at rate
-
-$$
-\frac{1}{\sqrt{T}}.
-$$
-
-### Convergence Comparison
-
-If the function is smooth and strongly convex:
-
-- GD achieves linear convergence, so the convergence is exponentially fast:
-
-  $$
-  T = O\left(\log \frac{1}{\epsilon}\right).
-  $$
-
-- SGD achieves a
-
-  $$
-  T = O\left(\frac{1}{\epsilon}\right).
-  $$
-
-### SVRG Algorithm
-
-For $s=1,2,\ldots$
-
-1. $\widetilde{w}=\widetilde{w}_{s-1}$
-
-   $$
-   \widetilde{u}
-   =
-   \frac{1}{N}\sum_{i=1}^{N}\nabla l_i(\widetilde{w})
-   =
-   \nabla f(\widetilde{w})
-   $$
-
-2. $$
-   w_0=\widetilde{w}
-   $$
-
-3. For $t=1,2,\ldots,m$
-
-   - Random pick $i\in[N]$
-
-     $$
-     w_t
-     =
-     w_{t-1}
-     -
-     \eta
-     \left(
-     \nabla l_i(w_{t-1})
-     -
-     \nabla l_i(\widetilde{w})
-     +
-     \widetilde{u}
-     \right)
-     $$
-
-- Option I:
-
-  $$
-  \widetilde{w}_s=w_m
-  $$
-
-- Option II:
-
-  $$
-  \widetilde{w}_s=w_t
-  \quad
-  \text{for randomly chosen }
-  t\in\{0,1,\ldots,m-1\}.
-  $$
-
-### SAG
-
-$$
-x_{t+1}=x_t-\eta\left[
-\bar g^t+\frac1n\left(\nabla f_{i_t}(x_t)-g_{i_t}^t\right)
-\right]
-$$
-
-### SAGA
-
-$$
-x_{t+1}=x_t-\eta\left[
-\bar g^t+\nabla f_{i_t}(x_t)-g_{i_t}^t
-\right]
-$$
-
-### Comparison of SGD, SAG, SAGA, and SVRG
-
-::: {.table-responsive}
-
-| Property | SGD | SAG | SAGA | SVRG |
-|---|---|---|---|---|
-| Gradient estimator | $\nabla f_{i_t}(x_t)$ | $\bar g^t+\frac1n(\nabla f_{i_t}(x_t)-g_{i_t}^t)$ | $\bar g^t+\nabla f_{i_t}(x_t)-g_{i_t}^t$ | $\mu_s+\nabla f_{i_t}(x_t)-\nabla f_{i_t}(\tilde x_s)$ |
-| Unbiased | Yes | No | Yes | Yes |
-| Variance reduction | No | Yes | Yes | Yes |
-| Variance vanishes asymptotically | Not generally | Yes, under convergence conditions | Yes, under convergence conditions | Yes, under convergence conditions |
-| New component gradients per inner iteration | 1 | 1 | 1 | Usually 2 |
-| Periodic full gradient | No | No | No | Yes |
-| Additional storage | $O(d)$ | $O(nd)$ | $O(nd)$ | $O(d)$ |
-| Strongly convex convergence | $O(1/T)$ (suitable averaging) | Linear | Linear | Linear |
-
-:::
-
-Here,
-
-$$
-\kappa=\frac{L}{\mu},
-$$
-
-where each $f_i$ is convex and $L$-smooth, and $f$ is $\mu$-strongly convex.
-
-The complexity bounds assume standard algorithm-specific conditions and parameter choices.
-
-The four gradient estimators can be summarized as
-
-$$
-\boxed{
 \begin{aligned}
-v_t^{\mathrm{SGD}}
-&=\nabla f_{i_t}(x_t),\\[6pt]
-v_t^{\mathrm{SAG}}
-&=\bar g^t+\frac1n\left(\nabla f_{i_t}(x_t)-g_{i_t}^t\right),\\[6pt]
-v_t^{\mathrm{SAGA}}
-&=\bar g^t+\nabla f_{i_t}(x_t)-g_{i_t}^t,\\[6pt]
-v_t^{\mathrm{SVRG}}
-&=\mu_s+\nabla f_{i_t}(x_t)-\nabla f_{i_t}(\tilde x_s).
+\mathbb E_t\Delta_{t+1}
+&\le g_t^\top(w_t-w^*)-\frac\eta2\mathbb E_t\|G_t\|^2+\eta\sigma^2\\
+&=\frac{\|w_t-w^*\|^2-\mathbb E_t\|w_{t+1}-w^*\|^2}{2\eta}
++\eta\sigma^2 .
 \end{aligned}
-}
 $$
+Take total expectations and sum. Jensen's inequality bounds the loss of the average by the average loss.
+
+:::
+
+To make both terms at most $\epsilon/2$, the lecture sets $\eta=\epsilon/(2\sigma^2)$ and $T\ge2R^2\sigma^2/\epsilon^2$ when $\sigma>0$ and this step is at most $1/L$. For a fixed budget and $R,\sigma>0$, choose $\eta=\min\{1/L,R/(\sigma\sqrt{2T})\}$. The bound is $O(LR^2/T+R\sigma/\sqrt T)$. With persistent noise, SGD can need $O(1/\epsilon^2)$ individual samples where GD needs $O(1/\epsilon)$ **full passes**. For strongly convex objectives, suitably decreasing steps and averaging give SGD an $O(1/T)$ expected gap, compared with geometric convergence of GD.
+
+### Why Reduce Variance?
+
+For population risk, a new example may be available at each step. For a fixed training set we can revisit the same examples. This matters when the target is a very small **training** loss gap. Even at $w^*$, individual readings can pull in opposite directions while the full gradient is zero.
+
+### Stochastic Variance Reduced Gradient
+
+**SVRG** periodically pays for a full gradient and reuses it over an epoch of $m$ fast steps.
+
+1. Choose an initial point $\tilde w_0$. At epoch $s\ge1$, freeze the snapshot $\tilde w=\tilde w_{s-1}$, compute $\tilde u=\nabla f(\tilde w)$ and start at $w_0=\tilde w$.
+2. For $t=1,\ldots,m$ draw a fresh index $i$. Evaluate the same example at both points and take
+   $$
+   v_t=\nabla \ell_i(w_{t-1})-\nabla \ell_i(\tilde w)+\tilde u,\qquad w_t=w_{t-1}-\eta v_t.
+   $$
+3. Set $\tilde w_s=w_m$ (Option I) or $\tilde w_s=w_j$ for a uniform $j\in\{0,\ldots,m-1\}$ (Option II). The bound below uses Option II.
+
+![$X_0$ denotes the snapshot $\tilde w$ and $X_t$ the current point $w_{t-1}$ before the update. Black uses the full reference average. Adding orange and subtracting red gives the corrected green direction.](images/01-svrg.png){.notes-slide-fig width="60%" fig-align="center" loading="lazy" fig-alt="On elliptical contours, the two sampled arrows are paired across the reference and current points to correct the stochastic direction."}
+
+The difference has mean $\nabla f(w_{t-1})-\tilde u$, so $\mathbb E_{t-1}v_t=\nabla f(w_{t-1})$. At $w_{t-1}=\tilde w$ the two random terms cancel exactly. Sampling two independent indices would lose this cancellation.
+
+::: {.callout-note title="Why One Epoch Can Halve the Expected Gap" collapse="true"}
+
+Assume every $\ell_i$ is convex and $L$-smooth and $f$ is $\mu$-strongly convex. For a uniform $i$ define $d_i(w)=\nabla \ell_i(w)-\nabla \ell_i(w^*)$. The function $h_i(w)=\ell_i(w)-\nabla \ell_i(w^*)^\top w$ has its minimum at $w^*$. The smooth lower bound on its gap gives
+$$
+\mathbb E_i\|d_i(w)\|^2\le2L\,\mathbb E_i[h_i(w)-h_i(w^*)]=2L\Delta(w).
+$$
+Write $v_t=d_i(w_{t-1})-(d_i(\tilde w)-\mathbb E_i d_i(\tilde w))$. Centering reduces the second moment, so
+$$
+\mathbb E_{t-1}\|v_t\|^2\le4L[\Delta_{t-1}+\Delta(\tilde w)].
+$$
+Expand the squared distance after a step, use $g_t^\top(w_t-w^*)\ge\Delta_t$, then sum the resulting inequalities,
+$$
+2\eta(1-2L\eta)\sum_{t=0}^{m-1}\mathbb E\Delta_t
+\le\|\tilde w-w^*\|^2+4L\eta^2m\Delta(\tilde w).
+$$
+With $A=1-2L\eta>0$ and $\|\tilde w-w^*\|^2\le2\Delta(\tilde w)/\mu$, the new snapshot $\tilde w_s$ satisfies
+$$
+\mathbb E\Delta(\tilde w_s)\le
+\left(\frac1{\mu\eta A m}+\frac{2L\eta}{A}\right)\Delta(\tilde w).
+$$
+Take $\eta=1/(10L)$ and $m=\lceil50\kappa\rceil$. Each term in parentheses is at most $1/4$.
+
+:::
+
+One epoch uses $N+2m$ example gradients without caching. Halving the expected gap each epoch costs $O((N+\kappa)\log(\Delta_0/\epsilon))$ example gradients in total.
+
+### What Survives Without Convexity?
+
+Suppose $f$ is smooth and bounded below by $f_{\inf}$. Summing the GD descent lemma at $\eta=1/L$ still gives
+$$
+\min_{0\le t<T}\|\nabla f(w_t)\|^2
+\le \frac{2L[f(w_0)-f_{\inf}]}{T}.
+$$
+At least one gradient is small. This leaves open whether the iterates converge and whether the point is near a minimum.
 
 ## Mirror Descent
 
-### Bregman Divergence
+A portfolio allocates nonnegative weights summing to one. An ordinary gradient step may make a small allocation negative. Can we choose a geometry that respects the feasible set and changes weights by **relative** amounts?
+
+For a norm $\|\cdot\|$, define its **dual norm** by $\|g\|_*=\sup_{\|s\|\le1}g^\top s$. Hölder's inequality gives $|g^\top s|\le\|g\|_*\|s\|$. The dual of $\ell_2$ is $\ell_2$, while the dual of $\ell_1$ is $\ell_\infty$. A vector with many small coordinates can be much smaller in the latter norm.
+
+### The Tangent Gap
 
 ::: {#def-bregman-divergence name="Bregman Divergence"}
 
-For a differentiable convex function $w$, its Bregman divergence is
-
+Here $x$ denotes the iterate and $w$ is a distance-generating function, following the mirror descent slides. Choose $w$ that is 1-strongly convex in the chosen norm. At a differentiable base point $x$, define
 $$
-V_x(y)=w(y)-w(x)-\langle\nabla w(x),y-x\rangle.
+V_x(y)=D_w(y,x)=
+w(y)-w(x)-\nabla w(x)^\top(y-x)
+\ge \tfrac12\|y-x\|^2 .
 $$
+This measures the error at $y$ of the tangent built at $x$. In general $V_x(y)\ne V_y(x)$.
 
 :::
 
-- If $w$ is $1$-strongly convex, then
+![The line touches the curve at x. Its error at y is the red vertical segment. Changing the base point changes the tangent.](images/01-bregman.png){.notes-slide-fig width="57%" fig-align="center" loading="lazy" fig-alt="The gap from a sloping tangent up to a convex curve is marked in red."}
 
-  $$
-  V_x(y) \ge \frac{1}{2}\|x-y\|^2
-  $$
-
-- Three-point identity of Bregman divergence:
-
-  $$
-  \langle \nabla w(x)-\nabla w(y), y-u \rangle
-  =
-  V_x(u)-V_y(u)-V_x(y)
-  $$
-
-### Mirror Descent Algorithm
+### A Step in Dual Coordinates
 
 ::: {#def-mirror-descent name="Mirror Descent"}
 
-Mirror descent uses the Bregman divergence to take a step of size $\alpha$.
-
+For step size $\alpha>0$ on a convex feasible set $K$, minimize a linear prediction of the loss plus a penalty for moving,
 $$
-x_{k+1} = \operatorname{Mirr}_{x_k}(\alpha \cdot \nabla f(x_k)),
-$$
-
-where
-
-$$
-\operatorname{Mirr}_x(g)
-=
-\arg\min_y
-\left\{
-V_x(y) + \langle g, y-x\rangle
-\right\}.
+x_{t+1}=\arg\min_{y\in K}
+\left\{\alpha g_t^\top(y-x_t)+V_{x_t}(y)\right\},
+\qquad g_t=\nabla f(x_t).
 $$
 
 :::
 
-equation:
+At an unconstrained interior solution, differentiation gives $\nabla w(x_{t+1})=\nabla w(x_t)-\alpha g_t$. Thus the step is additive in the **dual coordinates** $\nabla w(x)$. For $w(x)=\tfrac12\|x\|_2^2$, the divergence is half the squared Euclidean distance. Completing the square then gives GD followed by Euclidean projection onto $K$.
 
+### Three Points and a Convergence Bound
+
+Where GD used a difference of squared distances, mirror descent uses the **three-point identity**. Expanding the three divergences cancels all function values,
 $$
-\nabla w(y) = \nabla w(x) - \alpha \nabla f(x_k).
-$$
-
-### Convergence Analysis
-
-We have:
-
-$$
-\begin{aligned}
-\alpha(f(x_k)-f(u))
-&\le \alpha\langle\nabla f(x_k),x_k-u\rangle\\
-&\le \frac{\alpha^2}{2}\|\nabla f(x_k)\|^2
-+V_{x_k}(u)-V_{x_{k+1}}(u).
-\end{aligned}
+\langle\nabla w(x)-\nabla w(y),y-u\rangle
+= V_x(u)-V_y(u)-V_x(y).
 $$
 
-### Convergence Rate
+::: {.callout-note title="Proof of the Mirror Descent Inequality" collapse="true"}
 
-Assume $f$ is $\rho$-Lipschitz. Then
-
+Let $x=x_t$, $y=x_{t+1}$ and $u\in K$ be any fixed comparator. At the constrained minimum the directional derivative toward $u$ is nonnegative, so
 $$
-\|\nabla f(x_k)\|\le\rho.
+\alpha g_t^\top(y-u)\le\langle\nabla w(x)-\nabla w(y),y-u\rangle.
 $$
-
-Let
-
+Add $\alpha g_t^\top(x-y)$, apply the identity and bound the two movement terms,
 $$
-\bar{x}=\frac1T\sum_{k=0}^{T-1}x_k,
-\qquad
-\Theta=V_{x_0}(x^*).
+\alpha g_t^\top(x-y)-V_x(y)
+\le\alpha\|g_t\|_*\|x-y\|-\tfrac12\|x-y\|^2
+\le\tfrac{\alpha^2}2\|g_t\|_*^2.
 $$
-
-Summing over $k=0,\ldots,T-1$, we obtain
-
+Convexity finishes the step,
 $$
-f(\bar{x})-f(x^*)
-\le
-\frac{\alpha\rho^2}{2}
-+\frac{\Theta}{\alpha T}.
+\alpha[f(x_t)-f(u)]
+\le\alpha g_t^\top(x_t-u)
+\le V_{x_t}(u)-V_{x_{t+1}}(u)+\tfrac{\alpha^2}2\|g_t\|_*^2.
 $$
 
-Let
+:::
 
+Suppose $\|g_t\|_*\le\rho$ and $V_{x_0}(u)\le\Theta$. Summing and averaging the queried points $\bar x=T^{-1}\sum_{t=0}^{T-1}x_t$ gives
 $$
-\alpha=\frac{\sqrt{2\Theta}}{\rho\sqrt{T}}.
+f(\bar x)-f(u)\le\frac{\Theta}{\alpha T}+\frac{\alpha \rho^2}{2}.
 $$
-
-Then
-
-$$
-f(\bar{x})-f(x^*)
-\le
-\frac{\sqrt{2\Theta}\cdot\rho}{\sqrt{T}}.
-$$
-
-To guarantee $f(\bar{x})-f(x^*)\le\epsilon$, it suffices to take
-
-$$
-T=O\left(\frac{\Theta\rho^2}{\epsilon^2}\right).
-$$
+Choosing $\alpha=\sqrt{2\Theta/T}/\rho$ for positive $\Theta,\rho$ gives $\rho\sqrt{2\Theta/T}$. The geometry affects **both** the initial divergence and the gradient bound.
 
 ## Matrix Completion
 
-#### Matrix Completion Problem
+On Netflix a viewer may rate only a few films. A blank cell means the viewer supplied no rating. Treating it as zero would train the model to predict dislike for unseen films.
 
 ::: {#def-matrix-completion name="Matrix Completion"}
 
-Matrix completion estimates the missing entries of a partially observed matrix $A\in\mathbb R^{n\times m}$.
+Given entries of a matrix $A\in\mathbb R^{n\times m}$ at positions $\Omega$, infer the missing entries. The mask $P_\Omega$ preserves observed positions and sets all other positions to zero.
 
 :::
 
-For movie recommendations, the observed entries are user ratings in $\{1,2,3,4,5\}$.
+### Which Entries Carry Information?
 
-#### Assumptions
+Three assumptions do different jobs.
 
-- $A$ is low rank
-- Known entries are uniformly distributed
-- Incoherence. Formally, for $A = U\Sigma V^T$, $\forall i  \in [n], j \in [m]$,
-
+- **Low rank.** A small number $r$ of tastes and film attributes explain many ratings. A rank-$r$ matrix needs only $r(n+m-r)$ degrees of freedom.
+- **Sampling.** Sufficiently many uniformly sampled observations make it unlikely that a whole viewer or film is missing. An entirely unseen row could otherwise vary freely.
+- **Incoherence.** A rank-one matrix supported on a single cell is invisible unless that cell is sampled. For the compact singular value decomposition $A=U\Sigma V^\top$, require
   $$
-  \|e_i^T U\| \le \sqrt{\frac{ur}{n}},
-  \qquad
-  \|e_j^T V\| \le \sqrt{\frac{ur}{m}}
+  \max_i\|U_{i,:}\|_2^2\le\frac{ur}{n},\qquad
+  \max_j\|V_{j,:}\|_2^2\le\frac{ur}{m}.
   $$
+  Each of $U,V$ has $r$ orthonormal columns. Thus the row energies average $r/n,r/m$. A moderate $u\ge1$ prevents a few coordinates from carrying most of the signal.
 
-  for some constant $u$ (scan every row of $U,V$). Here $U \in \mathbb{R}^{n \times r}$, $V \in \mathbb{R}^{m \times r}$,
+### Recover the Matrix or Fit Its Factors?
 
-  $$
-  1 \le u \le \frac{\min\{n,m\}}{r}.
-  $$
-
-#### Minimizing the Nuclear Norm
+The minimum-rank matrix that agrees with the observations is hard to compute. Rank counts nonzero singular values. Replacing the count by their sum gives a convex problem.
 
 ::: {#def-nuclear-norm name="Nuclear Norm"}
 
-The nuclear norm $\|A\|_* = \sum_i \sigma_i(A)$ is the sum of the singular values of $A$.
+The **nuclear norm** of $X$ is $\|X\|_*=\sum_j \sigma_j(X)$. For exact entries solve
+$$
+\min_X \|X\|_* \quad\text{subject to}\quad P_\Omega(X)=P_\Omega(A).
+$$
 
 :::
 
-Nuclear norm minimization can be formulated as a semidefinite program.
-
-#### Alternating Least Square Minimization
-
-We solve the following problem:
-
+This admits a semidefinite formulation, which can become expensive for a large matrix. Instead choose $r$ in advance and fit free factors $U\in\mathbb R^{n\times r}$ and $V\in\mathbb R^{m\times r}$. The factorization reuses the SVD letters, now with no orthonormality constraint. With rows $u_i^\top,v_j^\top$, the loss is
 $$
-\min_{U,V\in\mathbb{R}^{n\times r}}
-\left\|P_{\Omega}(UV^T)-P_{\Omega}(A)\right\|_F^2.
+F(U,V)=\|P_\Omega(UV^\top-A)\|_F^2
+=\sum_{(i,j)\in\Omega}(u_i^\top v_j-A_{ij})^2 .
 $$
+**Alternating least squares** fixes $U$ and fits each $v_j$ using the viewers who rated film $j$. It then fixes $V$ and fits each $u_i$ using the films rated by viewer $i$. Each subproblem is convex. Exact updates cannot increase $F$.
 
-- For $t=0,1,\ldots,T-1$:
+The joint problem is **nonconvex**. If $(U,V)$ fits some nonzero observed ratings exactly, so does $(U/3,3V)$. The midpoint $(2U/3,2V)$ predicts $4UV^\top/3$ and has positive loss. A convex function would also be minimized at that midpoint.
 
-  $$
-  \begin{aligned}
-  V^{t+1}
-  &\leftarrow
-  \arg\min_V
-  \left\|P_\Omega\left(U^tV^T-A\right)\right\|_F^2,\\
-  U^{t+1}
-  &\leftarrow
-  \arg\min_U
-  \left\|P_\Omega\left(U(V^{t+1})^T-A\right)\right\|_F^2.
-  \end{aligned}
-  $$
+## Nonconvex Landscapes
 
-- Every subproblem is convex and can be solved efficiently.
+Two questions now matter. Are all local minima equally good? Can the algorithm avoid stationary points that fail to minimize the loss? A landscape with **no spurious local minima** answers the first question. This property needs a separate proof for each problem.
 
-- In practice, way faster than the convex relaxation
+### Second-Order Conditions
 
-## Nonconvex Optimization
-
-#### Important Property
-
-No-spurious-local-min (all the local min are equally good).
-
-- For stationary points, $\nabla L(w)=0$:
-  - If $\nabla^2L(w)\succ0$, it’s a local minimum.
-  - If $\nabla^2L(w)\prec0$, it’s a local maximum.
-  - If $\nabla^2L(w)$ has both positive and negative eigenvalues, it’s a strict saddle point.
-    - At least one direction to escape!
-  - If $\nabla^2L(w)\succeq0$, it’s a local minimum or a flat saddle point.
-    - No good direction to get out!
-
-- We call a function **strict saddle** if it does not contain any flat saddle points.
-
-#### Theorem
-
-If $L$ is smooth, bounded and strict saddle (actually a more general version applies to points with small gradients rather than zero gradients), and the Hessian is smooth, and if SGD noise has non-negligible variance in every direction with constant probability, then SGD will escape all saddle points and local maxima and converge to a local minimum after a polynomial number of steps.
-
-## Supplementary Notes {.supplementary-notes}
-
-### Key Results
-
-- [Important Property](#important-property): No spurious local minima means all local minima are equally good.
-- [Comparison of SGD, SAG, SAGA, and SVRG](#comparison-of-sgd-sag-saga-and-svrg): The variance-reduced methods are compared side by side.
-
-### Extensions
-
-#### Co-Coercivity of Smooth Convex Functions
-
-If $f$ is $L$-smooth and convex, then
-
+At an unconstrained stationary point $w$, $\nabla f(w)=0$. Along a unit Hessian eigenvector $v$ with eigenvalue $\lambda$,
 $$
-f(y) \ge f(x) + \langle \nabla f(x), y-x\rangle + \frac{1}{2L} \|\nabla f(x)-\nabla f(y)\|^2.
+f(w+av)=f(w)+\tfrac12 a^2\lambda+o(a^2).
 $$
 
-which implies
+- A positive definite Hessian implies a strict local minimum. A negative definite one implies a strict local maximum.
+- Eigenvalues of both signs indicate a **strict saddle**. A negative eigenvalue supplies an escape direction.
+- A local minimum requires positive semidefinite curvature. Zero eigenvalues can leave the test inconclusive. At zero, $x^4$, $-x^4$ and $x^3$ have identical first and second derivatives.
 
+![The gradient vanishes at the dot. Along the dashed arrow a displacement lowers the loss. In the transverse direction it raises the loss.](images/01-saddle.png){.notes-slide-fig width="61%" fig-align="center" loading="lazy" fig-alt="A dark arrow points down a negative-curvature direction on a saddle surface."}
+
+### Why Noise Can Help
+
+The lecture's **strict-saddle guarantee** is conditional. Under the quantitative assumptions below, suitable noisy gradient steps can reach a neighborhood of a local minimum with high probability in polynomially many steps. The proof separates three cases.
+
+1. **Large gradient.** For an unbiased gradient with variance bounded by $\sigma^2$, smoothness gives expected decrease at least $\eta\|g\|^2/2-L\eta^2\sigma^2/2$ when $\eta\le1/L$. A sufficiently small step makes this positive.
+2. **Near a well-conditioned minimum.** Positive curvature contracts displacements. If the conditional probability of leaving the neighborhood is at most $p$ per step, a union bound gives at most $Tp$ over $T$ steps.
+3. **Small gradient with negative curvature.** A perturbation supplies a component along an eigenvector with eigenvalue $-\gamma<0$. In the local quadratic model, GD multiplies this component by $1+\eta\gamma$ per step. A slowly varying Hessian keeps the model accurate long enough for the component to grow.
+
+## Extensions
+
+### Equivalent Curvature Tests
+
+For $f\in C^2(\mathbb R^d)$ the [smoothness condition](#def-smoothness), the absolute quadratic remainder bound and $\|\nabla^2 f(w)\|_{\mathrm{op}}\le L$ are equivalent. Divide the remainder along $s=av$ by $a^2/2$ and let $a\to0$ to obtain $|v^\top\nabla^2 f(w)v|\le L$ for every unit $v$. Integrating the Hessian along a segment then recovers gradient Lipschitzness. A one-sided upper bound alone allows arbitrarily negative curvature.
+
+For differentiable $f$, [strong convexity](#def-strong-convexity) is equivalent to each of the following.
+
+- $w\mapsto f(w)-\tfrac\mu2\|w\|^2$ is convex.
+- The chord inequality improves by subtracting $\tfrac\mu2 a(1-a)\|u-w\|^2$ from its right-hand side.
+- $\langle\nabla f(u)-\nabla f(w),u-w\rangle\ge\mu\|u-w\|^2$.
+
+Apply the tangent, chord and monotone-gradient tests to the shifted function to obtain these forms. For $C^2$ functions the shifted Hessian is positive semidefinite precisely when $\nabla^2 f(w)\succeq\mu I$.
+
+### Co-Coercivity
+
+For convex $L$-smooth $f$, subtract the tangent at $x$ to obtain a nonnegative function minimized at $x$. Apply the smooth descent bound to that function at $y$,
 $$
-\langle \nabla f(x)-\nabla f(y), x-y\rangle
-\ge \frac{1}{L} \|\nabla f(x)-\nabla f(y)\|^2.
+f(y)-f(x)-\nabla f(x)^\top(y-x)
+\ge\frac1{2L}\|\nabla f(y)-\nabla f(x)\|^2 .
 $$
+Adding the reversed inequality gives
+$\langle\nabla f(y)-\nabla f(x),y-x\rangle\ge L^{-1}\|\nabla f(y)-\nabla f(x)\|^2$.
+The first form is the component-wise estimate used in SVRG.
 
-#### Hölder's Inequality
+### SAG, SAGA and SVRG
 
-Hölder's inequality states:
+Suppose a table stores the last gradient $a_i$ for each example, with average $\bar a$. Draw $i$ uniformly and let $d_i=\nabla \ell_i(w)-a_i$.
 
+- **SAG** uses the refreshed average $\bar a+d_i/N$. Its conditional mean is $(1-1/N)\bar a+\nabla f(w)/N$, generally biased.
+- **SAGA** uses $\bar a+d_i$ with the old average, then updates the table. Its conditional mean is $\nabla f(w)$.
+- **SVRG** evaluates both gradients in the difference on demand. A single snapshot and its full gradient replace the table.
+
+For smooth convex components and a strongly convex average, all three admit linear convergence with suitable steps. SAG and SAGA typically store $O(Nd)$ numbers and evaluate one new gradient per update. SVRG needs $O(d)$ extra storage and periodically scans the entire dataset.
+
+### Divergence Direction and Multiplicative Weights
+
+On the probability simplex $\{p\in\mathbb R^d\colon p_i\ge0,\ \sum_i p_i=1\}$, choose negative entropy $w(p)=\sum_i p_i\log p_i$, with $p_i>0$ at the base point. Then
 $$
-\langle x, y \rangle \le \|x\|_{p} \cdot \|y\|_{q}
+V_p(q)=\sum_i q_i\log\frac{q_i}{p_i}
+=D_{\mathrm{KL}}(q\|p)\ge\tfrac12\|q-p\|_1^2.
 $$
-
-where $\frac{1}{p} + \frac{1}{q} = 1$. When $p = q = 2$, this becomes the Cauchy-Schwarz inequality.
-
-#### Negative Entropy and KL Divergence
-
-For a finite probability function $p(x)$, we define
-
+The last step is Pinsker's inequality for natural logarithms. The **candidate** $q$ weights the logarithms. Differentiating the mirror objective with a multiplier for $\sum_i q_i=1$ yields
 $$
-w(p) = \sum_x p(x) \log p(x) .
+q_i=\frac{p_i e^{-\alpha g_i}}{\sum_jp_j e^{-\alpha g_j}} .
 $$
+A costly action loses a fraction of its current weight and all weights remain positive.
 
-Then $w(p)$ is 1-strongly convex with respect to $\|\cdot\|_1$. The Bregman divergence is the KL divergence:
+The same one-step proof works for a different linear loss $g_t^\top p$ on each round. It bounds the average **regret** $T^{-1}\sum_t g_t^\top(p_t-u)$ against any fixed $u$. From uniform weights, $\Theta\le\log d$. If $|g_{t,i}|\le\rho$, then $\|g_t\|_\infty\le\rho$ and the bound is $\rho\sqrt{2\log d/T}$. Euclidean geometry would use $\|g_t\|_2\le\rho\sqrt d$ and give $O(\rho\sqrt{d/T})$.
 
-$$
-V_p(q) = \sum_x p(x) \log \frac{p(x)}
-{q(x)} = D_{\mathrm{KL}}(p \| q) \ge \frac{1}{2}\|p-q\|_1^2.
-$$
+For a closed convex set $K$, Euclidean projection $P_K$ is nonexpansive. Put $p=P_K(x)$ and $q=P_K(y)$. The two projection inequalities $(x-p)^\top(q-p)\le0$ and $(y-q)^\top(p-q)\le0$ give $\|p-q\|^2\le(x-y)^\top(p-q)$, hence $\|p-q\|\le\|x-y\|$.
 
-#### Euclidean Projection
+### Assumptions Behind Saddle Escape
 
-Let $C \subseteq \mathbb{R}^n$ be a nonempty closed convex set. The Euclidean projection onto $C$ is defined as
+The three-case argument needs uniform thresholds. At every point either $\|\nabla f\|\ge\epsilon_g$, or $\lambda_{\min}(\nabla^2 f)\le-\gamma$, or the point lies near a minimum with a strongly convex neighborhood. The lecture assumes a bounded smooth objective, Lipschitz Hessian and controlled unbiased noise with appreciable probability of exciting every direction. Step size, target radius and time horizon must also be chosen together. Noise confined to a stable subspace can leave a saddle untouched. Persistent noise can also prevent exact convergence at a minimum.
 
-$$
-\Pi_C(x) = \arg\min_{y \in C} \|x-y\|_2.
-$$
-
-For any $x,y \in \mathbb{R}^n$,
-
-$$
-\|\Pi_C(x)-\Pi_C(y)\|_2 \leq \|x-y\|_2.
-$$
+*Figures from Yang Yuan, Machine Learning, Lecture 2, slide 9, Lecture 3, slides 17 and 28, and Lecture 4, slide 25.*

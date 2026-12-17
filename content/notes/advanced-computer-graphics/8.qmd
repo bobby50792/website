@@ -1,244 +1,406 @@
 ---
-title: "Advanced Rendering Topics"
-description: "Materials and appearance modeling, neural radiance fields with volume rendering, and NeRF extensions."
+title: "Advanced Rendering Topics + Learning"
+description: "How material models explain reflections, how a neural radiance field learns a scene from photographs and how Gaussian splatting renders new views."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [8]
 
 crossref:
   chapters: true
 ---
 
+<!-- ACG Lecture 9, slides 3–22 -->
 ## Materials and Appearances
 
-In computer graphics, **Material = BRDF** (or BSDF when transmission is included).
+A cup sits in front of a bright window. Walk around it. The painted letters stay on the cup while a reflection of the window slides over the glaze. Now close the blinds. Both the letters and the highlight become dimmer.
 
-#### Diffuse / Lambertian Material
+These two edits change different parts of the [rendering equation](7.qmd#the-rendering-equation). Moving the camera changes the outgoing direction. Closing the blinds changes the incoming light. [Path tracing](7.qmd#path-tracing) estimates the integral. To evaluate it we need the material's response to each light and view direction.
 
-Light is scattered uniformly in all directions across the hemisphere (uniform colored or textured diffuse BRDF).
+### Diffuse Reflection {#diffuse-lambertian-material}
+
+At the same point on a matte letter, the reflected radiance stays constant as the camera moves. This is the **Lambertian** idealization. Take $\mathbf n$ as the unit normal. The directions $\omega_i$ toward the light and $\omega_o$ toward the viewer both point out of the surface.
 
 ::: {#def-acg-8-1 name="Lambertian BRDF"}
 
-For reflectance (albedo) $\rho \in [0, 1]$ under uniform incoming radiance, energy conservation gives
+The **albedo** $\rho\in[0,1]$ is the fraction of incident power reflected, taken separately for each color channel. For incident irradiance $E$, the Lambertian BRDF and reflected radiance $L_r$ are
 
 $$
-f_r(\omega_i \to \omega_o) = \frac{\rho}{\pi}.
+f_r=\frac{\rho}{\pi},
+\qquad
+L_r=\frac{\rho}{\pi}E.
 $$
+
+The albedo can vary across the surface, as it does in a printed texture. At each point the reflected radiance is independent of viewing direction.
 
 :::
 
-#### Glossy Material
+::: {.callout-note title="Where Does the Lambertian Scale Factor Come From?" collapse="true"}
 
-Reflects light preferentially in a lobe around the mirror reflection direction (e.g., copper, aluminum).
-
-#### Ideal Reflective / Refractive Material (BSDF)
-
-- **Perfect specular reflection**: $\omega_r = -\omega_i + 2(\omega_i \cdot \mathbf{n})\mathbf{n}$.
-- **Specular refraction (Snell's Law)**:
+The upper hemisphere $\Omega^+$ covers $2\pi$ steradians, but total reflected power weights each direction by its projected area. Let $\theta$ be the angle from the normal and $\phi$ the azimuth around it. The solid angle element is $d\omega=\sin\theta\,d\theta\,d\phi$.
 
 $$
-\eta_i \sin\theta_i = \eta_t \sin\theta_t,
+\begin{aligned}
+&\int_{\Omega^+}\cos\theta\,d\omega\\
+&\quad=\int_0^{2\pi}\int_0^{\pi/2}
+\cos\theta\sin\theta\,d\theta\,d\phi\\
+&\quad=\pi.
+\end{aligned}
 $$
 
-where $\eta_i, \eta_t$ are the indices of refraction (IOR) of the incident and exiting media (wavelength-dependent; typical averages: vacuum $1.0$, air $1.00029$, water $1.333$, glass $1.5\text{–}1.6$, diamond $2.42$).
-- **Total internal reflection (Snell's window)**: Occurs when light travels from a denser to a rarer medium ($\eta_i > \eta_t$) beyond the critical angle.
+A constant BRDF therefore reflects a fraction $\pi f_r$ of the incoming power. Requiring this to equal $\rho$ gives $f_r=\rho/\pi$.
 
-#### Fresnel Reflection / Term
+:::
 
-Reflectance depends on the incident angle (and polarization of light), increasing sharply at grazing angles.
+### Glossy Reflection {#glossy-material}
 
-- **Dielectrics** (e.g., glass, $\eta = 1.5$): Low reflectance at normal incidence, rising to $1$ at grazing angles.
-- **Conductors** (metals): High reflectance across angles, often colored due to wavelength dependence.
+On the glaze, only some viewing directions see the bright window. This concentration around the mirror direction is a **specular lobe**. A smooth finish produces a narrow lobe and a sharp reflection. Roughening the glaze broadens the lobe, blurring the edges of the reflected window.
+
+### Reflection and Refraction {#ideal-reflective-refractive-material-bsdf}
+
+Replace the cup with clear glass. Light can leave on either side of the interface. A **bidirectional scattering distribution function (BSDF)** accounts for reflection and transmission. At a perfectly smooth interface each branch follows a single direction.
+
+**Reflection.** The incident ray travels along $-\omega_i$. Reverse its normal component and leave its tangential component unchanged. The reflected direction is
+
+$$
+\omega_r=-\omega_i+2(\mathbf n\cdot\omega_i)\mathbf n.
+$$
+
+**Refraction.** The incident and transmitted media have refractive indices $\eta_i,\eta_t$. Measure $\theta_i$ and $\theta_t$ from the normal on their respective sides. Snell's law gives
+
+$$
+\eta_i\sin\theta_i=\eta_t\sin\theta_t.
+$$
+
+Air to glass increases the refractive index, so the ray bends toward the normal. The index can depend on wavelength, allowing a prism to separate colors.
+
+**Total internal reflection.** In the reverse direction, $\eta_i>\eta_t$. The transmitted ray becomes tangent when $\sin\theta_t=1$, which gives the critical incidence angle $\theta_c=\arcsin(\eta_t/\eta_i)$. Above this angle the equation has no transmitted solution. An underwater observer sees the sky through a cone called **Snell's window** and a reflection of the underwater scene outside it.
+
+### Fresnel Reflectance {#fresnel-reflection-term}
+
+**How much light follows each ray?** Look straight through a window and then along it. Glass reflects much more light at a grazing angle. This angle dependence is the **Fresnel effect**.
+
+- **Dielectrics**, such as glass and water, usually reflect a small fraction at normal incidence. Reflectance approaches one at grazing incidence.
+- **Conductors**, such as copper, can reflect strongly even at normal incidence. Wavelength-dependent reflectance gives the reflection its color.
 
 ::: {#def-acg-8-2 name="Schlick's Approximation"}
 
-A fast approximation to the exact (polarization-dependent) Fresnel term:
+Let $R_0$ be the reflectance at normal incidence. For light entering a higher-index dielectric, the reflected fraction at incidence angle $\theta_i$ can be approximated by
 
 $$
-R(\theta) = R_0 + (1 - R_0)(1 - \cos\theta)^5,
-\qquad
-R_0 = \left(\frac{\eta_1 - \eta_2}{\eta_1 + \eta_2}\right)^2.
+\begin{aligned}
+R(\theta_i)&\approx R_0+(1-R_0)(1-\cos\theta_i)^5,\\
+R_0&=\left(\frac{\eta_i-\eta_t}{\eta_i+\eta_t}\right)^2.
+\end{aligned}
 $$
+
+For air ($\eta_i\approx1$) and glass ($\eta_t\approx1.5$), $R_0\approx0.04$. About 4% of normally incident power reflects at this interface.
 
 :::
 
-#### Microfacet Material
+::: {.callout-note title="Exact Fresnel Reflectance for Unpolarized Light" collapse="true"}
 
-Rough surfaces look flat and rough at the **macroscale**, but bumpy and specular at the **microscale**—composed of tiny mirror-like **microfacets**, each with its own normal.
+For two nonabsorbing dielectrics, use Snell's law to find $\theta_t$. The electric field can be perpendicular ($s$) or parallel ($p$) to the plane containing the incoming ray and the normal. Write $c_i=\cos\theta_i$ and $c_t=\cos\theta_t$.
 
-- Concentrated normal distribution $\iff$ glossy; spread-out normal distribution $\iff$ diffuse.
+$$
+\begin{aligned}
+R_s&=\left(\frac{\eta_i c_i-\eta_t c_t}{\eta_i c_i+\eta_t c_t}\right)^2,\\
+R_p&=\left(\frac{\eta_t c_i-\eta_i c_t}{\eta_t c_i+\eta_i c_t}\right)^2.
+\end{aligned}
+$$
+
+Unpolarized light averages the two power reflectances, $R=(R_s+R_p)/2$. At normal incidence both give $R_0$. Check for total internal reflection first, in which case $R=1$.
+
+:::
+
+<!-- ACG Lecture 9, slides 23–39 -->
+## Microfacets and Measured BRDFs {#microfacet-material}
+
+Imagine the cup's glaze under a microscope. A patch that looks flat from a distance can consist of many tiny tilted mirrors. **Which ones send the window into the camera?** At a reflecting facet, the sum of the light and view vectors points along its normal. This follows by moving $\omega_i$ to the left side of the reflection equation.
 
 ::: {#def-acg-8-3 name="Microfacet BRDF"}
 
+For light and view directions above the surface, define the **half vector** $\mathbf h=(\omega_i+\omega_o)/\|\omega_i+\omega_o\|$. A common model for the specular part of the BRDF is
+
 $$
-f(\mathbf{i}, \mathbf{o})
-= \frac{F(\mathbf{i}, \mathbf{h})\,G(\mathbf{i}, \mathbf{o}, \mathbf{h})\,D(\mathbf{h})}
-       {4(\mathbf{n}\cdot\mathbf{i})(\mathbf{n}\cdot\mathbf{o})}.
+f_r=\frac{F(\omega_i,\mathbf h)\,G(\omega_i,\omega_o,\mathbf h)\,D(\mathbf h)}
+{4(\mathbf n\cdot\omega_i)(\mathbf n\cdot\omega_o)}.
 $$
 
-- $\mathbf{h} = \operatorname{normalize}(\mathbf{i} + \mathbf{o})$: Half vector (only microfacets with normal $\mathbf{h}$ reflect $\mathbf{i}$ to $\mathbf{o}$).
-- $F(\mathbf{i}, \mathbf{h})$: Fresnel term.
-- $G(\mathbf{i}, \mathbf{o}, \mathbf{h})$: Shadowing–masking term (accounts for microfacets occluding each other at grazing angles).
-- $D(\mathbf{h})$: Distribution of microfacet normals.
+- **Distribution $D$** describes how much microfacet area has the required orientation.
+- **Fresnel term $F$** gives the reflected fraction at the local angle to $\mathbf h$.
+- **Geometry term $G$** accounts for neighboring facets blocking the light (shadowing) or hiding the reflecting facet from the viewer (masking).
 
 :::
 
-#### Isotropic vs. Anisotropic Materials
+A tightly concentrated distribution of normals gives a sharp highlight. Increasing roughness spreads the specular lobe. A broad specular lobe can still depend on the viewing direction, unlike ideal Lambertian reflection.
 
-- **Isotropic**: Underlying surface has no preferred orientation; $f_r(\theta_i, \phi_i; \theta_r, \phi_r) = f_r(\theta_i, \theta_r, \phi_r - \phi_i)$.
-- **Anisotropic**: Reflection depends on absolute azimuthal angle $\phi$ due to oriented microstructure (e.g., brushed metal, nylon, velvet).
+### Isotropic vs. Anisotropic Materials
 
-#### Properties of BRDFs
+**Rotate a brushed metal pan about its normal.** If the highlight rotates with the grooves, the BRDF is **anisotropic**. For an **isotropic** surface, rotating both light and view about the normal by the same angle leaves the response unchanged.
 
-1. **Non-negativity**: $f_r(\omega_i \to \omega_r) \ge 0$.
-2. **Linearity**: Combined BRDFs sum linearly in the reflection equation.
-3. **Reciprocity principle**: $f_r(\omega_r \to \omega_i) = f_r(\omega_i \to \omega_r)$.
-4. **Energy conservation**: $\displaystyle\forall\,\omega_r,\;\int_{H^2} f_r(\omega_i \to \omega_r)\cos\theta_i\,d\omega_i \le 1$.
-5. **Bilateral symmetry** (isotropic): $f_r(\theta_i, \theta_r, \phi_r - \phi_i) = f_r(\theta_i, \theta_r, |\phi_r - \phi_i|)$.
+<!-- Slide 28 -->
+![The middle column shows the surface normals. The right column holds the light direction fixed and varies the viewing direction. Aligned grooves stretch the reflection across the grooves.](images/acg08-anisotropy.webp){.notes-slide-fig width="69%" fig-align="center" loading="lazy" fig-alt="Unoriented texture produces a round reflection. Vertical grooves produce a horizontal band of reflected light."}
 
-#### Measuring BRDFs
+Let $\phi_i,\phi_o$ be the incident and viewing azimuths. For an isotropic BRDF these angles enter only through their difference $\phi_o-\phi_i$. A material with **bilateral symmetry** also gives the same response for opposite signs of that difference. Oriented fibers in nylon and velvet can make the absolute angle relative to the fibers matter.
 
-- Avoids deriving analytical models and automatically captures all real-world scattering effects (useful for product design, VFX).
-- Measured using image-based BRDF acquisition (Marschner et al. 1999) or a **gonioreflectometer** (spherical gantry).
+### Properties of BRDFs
 
+Before using a BRDF in the [rendering equation](7.qmd#the-rendering-equation), check how it handles light from one or more sources. For ordinary passive, reciprocal materials, the following properties apply.
+
+- **Non-negativity.** The BRDF cannot contribute negative light.
+- **Linearity.** With a fixed BRDF, adding the lighting from two sources adds their reflected contributions.
+- **Reciprocity.** Swapping source and viewer preserves the BRDF, $f_r(\omega_i,\omega_o)=f_r(\omega_o,\omega_i)$.
+- **Energy conservation.** For each incoming direction, the reflected fraction summed over the outgoing hemisphere $\Omega^+$ cannot exceed one,
+
+  $$
+  \int_{\Omega^+}f_r(\omega_i,\omega_o)
+  (\mathbf n\cdot\omega_o)\,d\omega_o\le1.
+  $$
+
+A sharp BRDF peak can exceed one. The energy bound applies to the weighted integral.
+
+### Measuring BRDFs
+
+A formula may miss a material's distinctive highlights. An alternative is to illuminate a sample from known directions and measure the reflected light.
+
+- **Image-based measurement** uses a known shape, often a sphere. Different pixels provide different normals under the same light. One photograph samples many direction pairs.
+- A **gonioreflectometer** moves the source and detector around a sample. It controls the angle pair directly but collecting a dense table takes time.
+
+To shade a new view, interpolate between measured directions. Check reciprocity and energy conservation on the interpolated result.
+
+<!-- ACG Lecture 9, slides 40–64 -->
 ## Advanced Appearance Modeling
 
-#### Non-Surface Models
+A beam through fog is visible from the side. A spot of light on jade spreads beyond the illuminated point. A strand of hair can have several highlights. In each case we need to identify **where light changes direction**.
 
-- **Participating media** (clouds, fog, smoke): As light travels through a medium, it can be absorbed and scattered.
-  - A **phase function** describes the angular distribution of scattering at any point $x$.
-  - Rendering: randomly choose a bounce direction, randomly choose a straight-line travel distance, and connect to the light at each shading point.
-- **Hair**:
-  - *Kajiya–Kay model*: Simple diffuse + specular cylinder shading.
-  - *Marschner model* (Marschner et al. 2003): Models hair as a glass-like cylinder (cuticle + absorbing cortex) with three light interactions: $R$ (surface reflection), $TT$ (transmission), and $TRT$ (internal reflection).
+### Participating Media and Hair {#non-surface-models}
 
-#### Surface Models
+In a **participating medium**, absorption removes light and scattering redirects it. Out-scattering takes light out of a viewing ray. In-scattering brings it in from other directions. A **phase function** describes how likely different scattering directions are. It can favor the forward direction, the backward direction or all directions equally.
 
-- **Translucent materials (Subsurface Scattering / BSSRDF)**: Light exits at a different point than it enters (skin, jade, marble), violating a fundamental assumption of the BRDF.
-  - **BSSRDF** $S(x_i, \omega_i, x_o, \omega_o)$ generalizes the BRDF by integrating over both all surface points and all directions:
+A volume path tracer first samples a distance to an interaction. If a surface comes first, handle the surface. Otherwise estimate lighting at the interior point and sample a new direction. A streetlight makes fog bright from the side because the fog scatters some of its light toward the viewer.
+
+**Hair** has a preferred direction along each fiber. Kajiya–Kay approximates the strand as a cylinder with diffuse and specular shading. The Marschner model treats a strand as a glass-like cylinder with an outer cuticle and an absorbing interior. Read each letter as a reflection ($R$) or transmission ($T$).
+
+- **$R$** reflects from the outside.
+- **$TT$** enters the fiber and exits the other side.
+- **$TRT$** enters, reflects once inside and exits.
+
+### Subsurface Scattering and Cloth {#surface-models}
+
+Light entering jade or skin can scatter below the surface and emerge nearby. A **bidirectional surface scattering reflectance distribution function (BSSRDF)** describes the transfer between two surface points.
+
+<!-- Slide 55 -->
+![The BRDF scatters light at the entry point. The BSSRDF also accounts for light that travels inside the object and leaves elsewhere. Jensen et al. (2001).](images/acg08-subsurface.webp){.notes-slide-fig width="77%" fig-align="center" loading="lazy" fig-alt="Light leaves one point in the BRDF diagram. In the BSSRDF diagram it scatters below the surface and exits at several points."}
+
+::: {.callout-note title="How Does the Reflection Integral Change?" collapse="true"}
+
+Fix an exit point $x_o$ and direction $\omega_o$. For each entry point $x_i$ on the surface $A$, integrate incident radiance over its local hemisphere $\Omega_i^+$. Let $S=S(x_i,\omega_i,x_o,\omega_o)$ be the BSSRDF and $\theta_i$ the angle to the local normal. Let $G(x_i)$ be the contribution per unit entry area to the scattered radiance at the fixed exit point. Then
 
 $$
-L(x_o, \omega_o)
-= \int_A \int_{H^2} S(x_i, \omega_i, x_o, \omega_o)\,L_i(x_i, \omega_i)\cos\theta_i\,d\omega_i\,dA.
+\begin{gathered}
+G(x_i)=\int_{\Omega_i^+}S\,L_i(x_i,\omega_i)\cos\theta_i\,d\omega_i,\\
+L_r(x_o,\omega_o)=\int_A G(x_i)\,dA_i.
+\end{gathered}
 $$
 
-- **Cloth**: A collection of twisted fibers (two levels of twist, woven or knitted), rendered in three ways:
-  1. *As a surface*: Compute overall behavior from the weaving pattern and render with a BRDF.
-  2. *As participating media*: Map individual fiber properties and distribution to volumetric scattering parameters.
-  3. *As actual fibers*: Render every fiber explicitly.
+The outer area integral lets light entering neighboring points affect the same outgoing ray.
 
-#### Procedural Appearance
+:::
 
-Define details without storing textures by evaluating a **3D noise function** on the fly (e.g., thresholding noise into binary reflectance, or Worley noise). Because the noise is defined in 3D, cut or broken objects automatically reveal consistent internal structure.
+**Cloth** consists of fibers twisted into yarns and woven or knitted together. At a distance, an effective BRDF can represent the weave. A volume model describes a dense collection of scattering fibers. An extreme close-up may require individual fibers to reproduce the silhouette.
 
+### Procedural Appearance
+
+A cut through a block of stone reveals the continuation of its veins. Define the pattern by evaluating a 3D noise function at each point in object space. A threshold can select between two materials. Worley noise uses distances to nearby feature points to create cellular patterns. Newly exposed surfaces query the same field.
+
+<!-- ACG Lecture 9, slides 65–89 -->
 ## Neural Radiance Fields (NeRF)
 
-Traditional rendering maps a 3D scene (geometry, materials, lighting) and camera parameters (6 DoF extrinsics + intrinsics such as focal length and principal point) to an image. **Neural rendering** encodes the entire scene description inside a neural network for **novel view synthesis**.
+Return to the photographs of the cup. **Novel view synthesis** asks what a camera between two recorded views would see. The lighting stays fixed. A surface renderer would need the cup's geometry, materials and incident light. Here we can learn the outgoing appearance from the images.
 
-- Inspired by RGB-Alpha volume rendering (*Neural Volumes*, Lombardi et al. 2019), **NeRF** replaces an explicit voxel volume with a continuous **implicit function** (MLP) that tracks view-dependent light emission:
+### What the Network Represents
+
+Camera **intrinsics** such as focal length and principal point select a direction through each pixel. **Extrinsics** place this camera in the world. Together they give a [camera ray](../embodied-artificial-intelligence/4.qmd#def-eai-4-2). Write it as $\mathbf r(t)=\mathbf o+t\mathbf d$ with camera center $\mathbf o$, unit direction $\mathbf d$ into the scene and distance $t$ from the camera.
+
+A colored voxel grid stores a volume explicitly. A **neural radiance field** represents the scene by a function with learned parameters $\Theta$. A multilayer perceptron (MLP) evaluates this function at position $\mathbf x$ along the ray.
 
 $$
-F_\Theta : (x, y, z, \theta, \phi) \longmapsto \left(\alpha_i,\;\frac{c_i}{\sigma_i}\right)
-\quad\text{or}\quad
-\left(\sigma_i,\;\frac{c_i}{\sigma_i}\right).
+F_\Theta(\mathbf x,\mathbf d)
+=\bigl(\sigma(\mathbf x),\,\mathbf C(\mathbf x,\mathbf d)\bigr).
 $$
+
+- **Density** $\sigma\ge0$ controls attenuation per unit distance. It depends on position, so all views encounter the same geometry.
+- **Color** $\mathbf C$ gives red, green and blue values for this view. The direction input lets the highlight move while the density stays fixed.
+
+Why does the diagram say **5D**? A position needs three numbers. A unit direction needs two independent angles. The model has learned the appearance of the cup under the original window light. Closing the blinds would require information about the lighting and material that the photographs alone may fail to separate.
 
 ### Volume Rendering with Ray Marching
 
-Along a camera ray, a volumetric light transport model accounts for **transmission** (attenuation coefficient $\sigma$) and **in-scatter / emission** (emission radiance $c$).
+A ray can pass through mist before reaching an opaque surface. Each piece adds color and attenuates what lies behind it. **Ray marching** divides the ray into short segments and queries the field in each one.
 
 ::: {#def-acg-8-4 name="Beer–Lambert Segment Radiance"}
 
-By Beer–Lambert's law, the opacity over a segment $[0, t]$ with constant attenuation $\sigma$ is $\alpha(t) = 1 - \exp(-\sigma t)$. Assuming constant emission $c(t) = c$ over a short segment $[0, \delta]$:
+For a segment of length $\delta$ with constant density $\sigma$, the **transmittance** $T$ is the fraction of light from behind that passes through. The **opacity** $\alpha$ is the fraction blocked,
 
 $$
-\int_0^\delta \bigl(1 - \alpha(t)\bigr)\,c(t)\,dt
-\approx c \int_0^\delta \exp(-\sigma t)\,dt
-= \frac{c}{\sigma}\bigl(1 - \exp(-\delta\sigma)\bigr)
-= \alpha(\delta)\left(\frac{c}{\sigma}\right).
+T=e^{-\sigma\delta},\qquad
+\alpha=1-T.
+$$
+
+For constant color $\mathbf C$, the segment contributes $\alpha\mathbf C$ at its near end. If $\mathbf I_{\rm back}$ reaches the segment from behind, the result is
+
+$$
+\mathbf I_{\rm front}=\alpha\mathbf C+(1-\alpha)\mathbf I_{\rm back}.
 $$
 
 :::
 
-#### Discretized Radiance Integration (Ray Marching)
+**Density and opacity differ.** A longer stretch of the same fog blocks more light. NeRF predicts density so the renderer can compute the appropriate opacity for each step length. When the slides show opacity as an output, they include this conversion.
 
-Accumulating $n$ sample points along a ray (from far point $1$ to near point $n$):
+::: {.callout-note title="Why Do the Slides Write Color as a Ratio?" collapse="true"}
 
-- 1 point: $I_1 = \alpha_1\left(\frac{c_1}{\sigma_1}\right)$.
-- 2 points: $I_2 = \alpha_2\left(\frac{c_2}{\sigma_2}\right) + (1 - \alpha_2)I_1$.
-- General ($n$ points):
+The lecture writes $\mathbf c$ for the light added per unit length by emission and scattering into the ray. Light added at distance $u$ from the segment's near end must pass through that much material. With constant $\mathbf c$ and $\sigma>0$,
 
 $$
-I = \sum_{i=1}^n T_i\,\alpha_i\left(\frac{c_i}{\sigma_i}\right),
-\qquad
-T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \delta_j\right).
+\begin{aligned}
+\int_0^\delta e^{-\sigma u}\mathbf c\,du
+&=\frac{\mathbf c}{\sigma}(1-e^{-\sigma\delta})\\
+&=\alpha\mathbf C,\qquad
+\mathbf C=\frac{\mathbf c}{\sigma}.
+\end{aligned}
 $$
 
-- Because $\sigma_i$ and $c_i$ are frequently both close to zero, NeRF predicts $c_i / \sigma_i$ (color) directly for numerical stability.
-
-### Learning NeRF
-
-#### Training Pipeline
-
-- Given a collection of calibrated images (known camera poses) of a single scene, shoot camera rays, march along each ray to compute rendered radiance $I$, compare with ground-truth pixel values via a pixel loss ($L_1$ or $L_2$), and optimize the MLP weights by gradient descent.
-- Stores the entire scene compactly in network weights (~$3000\times$ storage gain over voxelized representations).
-
-#### Key Tricks
-
-- **Hierarchical sampling (coarse-to-fine)**: First evaluate a coarse network on stratified samples along the ray to locate occupied regions, then importance-sample finer points concentrated near surfaces.
-- **Depth vs. inverse-depth sampling**: Sample uniformly in depth $d$ for scenes with limited depth variation (e.g., an object), or uniformly in inverse depth $1/d$ for scenes with large depth range.
-- **Positional encoding (Fourier basis features)**: Maps each 5D input coordinate into a higher-dimensional frequency space (Tancik et al. 2020), overcoming the difficulty of MLPs in learning high-frequency detail via frequency disentangling:
-
-$$
-\gamma(p) = \bigl(\sin(2^0\pi p),\,\cos(2^0\pi p),\,\ldots,\,\sin(2^{L-1}\pi p),\,\cos(2^{L-1}\pi p)\bigr).
-$$
-
-::: {.callout-note collapse="true"}
-
-## Remaining Challenges of Vanilla NeRF
-
-- Only applicable to **static (rigid) scenes** with calibrated multi-view images.
-- **One network per scene**—no cross-scene generalization and requires many views.
-- **Low efficiency** in both training and rendering due to dense MLP queries along every ray.
+NeRF predicts $\mathbf C$ directly. This avoids dividing two tiny numbers in empty space. When $\sigma=0$, the opacity is zero and the predicted color carries no weight.
 
 :::
 
+### Compositing the Samples {#discretized-radiance-integration-ray-marching}
+
+The slides number the segments **from far to near**, starting with segment $1$ at the far end and finishing with segment $n$ nearest the camera. For two segments and a black background,
+
+$$
+\mathbf I=\underbrace{\alpha_2\mathbf C_2}_{\text{near}}
++\underbrace{(1-\alpha_2)\alpha_1\mathbf C_1}_{\text{attenuated far color}}.
+$$
+
+If the near segment is opaque, the far one disappears. If it is transparent, the far contribution passes unchanged.
+
+In general, let $T_i$ be the fraction of light from segment $i$ transmitted through all **nearer** segments. Its pixel weight is $w_i=T_i\alpha_i$. For background color $\mathbf C_{\rm bg}$ and background transmittance $T_{\rm bg}=\prod_{j=1}^n(1-\alpha_j)$,
+
+$$
+\begin{aligned}
+T_i&=\prod_{j=i+1}^{n}(1-\alpha_j)
+=\exp\!\left(-\sum_{j=i+1}^{n}\sigma_j\delta_j\right),\\
+\mathbf I&=\sum_{i=1}^n w_i\mathbf C_i+T_{\rm bg}\mathbf C_{\rm bg}.
+\end{aligned}
+$$
+
+The nearest sample has $T_n=1$. With [near-to-far indexing](../embodied-artificial-intelligence/4.qmd#prp-eai-4-2), the product runs over $j<i$. In both conventions only material between the sample and camera attenuates its contribution.
+
+**Check the weights.** With constant color in every segment and the same background color, the result must be that color. Each segment takes a fraction $\alpha_i$ of the remaining weight and passes on $1-\alpha_i$. The pixel weights therefore satisfy $\sum_i w_i+T_{\rm bg}=1$.
+
+<!-- ACG Lecture 9, slides 90–103 -->
+### Training from Calibrated Images
+
+The photographs give a target color for each ray. They do not label the density and color of every point on that ray. What connects the observations to the unknown field?
+
+1. Draw a batch of camera rays $\mathcal R$ from the photographs.
+2. Render each ray $\mathbf r$ by compositing its predicted samples. Call this color $\widehat{\mathbf I}_\Theta(\mathbf r)$ and the observed color $\mathbf I^*(\mathbf r)$.
+3. Minimize a pixel loss. For squared RGB error averaged over the batch,
+
+   $$
+   \mathcal L(\Theta)=\frac{1}{|\mathcal R|}
+   \sum_{\mathbf r\in\mathcal R}
+   \|\widehat{\mathbf I}_\Theta(\mathbf r)-\mathbf I^*(\mathbf r)\|_2^2 .
+   $$
+
+4. Differentiate through compositing to adjust $\Theta$. Changing density changes both the weight of the local color and how much of the background remains visible.
+
+At test time choose a new camera and trace its rays through the same field. The scene is shared across views, but evaluating the MLP many times for every pixel is expensive.
+
+### Sampling and Positional Encoding {#key-tricks}
+
+**Where should the renderer spend samples?** Empty space contributes little. **Hierarchical sampling** first draws a sample within each coarse depth interval. Normalize the resulting $w_i=T_i\alpha_i$ to form sampling probabilities. Draw extra samples in high-weight intervals and render again with a fine network using the combined, sorted samples.
+
+**Depth or inverse depth?** Uniform spacing in distance $t$ works well for a compact object. Uniform spacing in $1/t$ for positive depths places more samples close to the camera, useful when the background is very far away.
+
+**Why do the printed letters blur?** An MLP fed raw coordinates tends to fit smooth variations first. **Positional encoding** supplies sine and cosine features at several frequencies, making fine detail easier to represent.
+
+::: {.callout-note title="How Is a Coordinate Encoded?" collapse="true"}
+
+For a scalar input coordinate $p$, use $L$ frequency bands indexed by $0\le k<L$. At band $k$, the two features are
+
+$$
+\gamma_k(p)=\bigl(\sin(2^k\pi p),\,\cos(2^k\pi p)\bigr).
+$$
+
+Concatenating the bands gives $2L$ features for that coordinate. Low frequencies describe broad variations. High frequencies help localize small details such as the edge of a printed letter.
+
+:::
+
+<!-- Slide 102 -->
+![Read from left to right. Each ray samples the same field at several depths. Integrating the colors with their visibility weights gives a pixel. The loss compares that pixel with the photographed target marked g.t., or ground truth.](images/acg08-nerf.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="A neural network maps samples from two camera rays to color and density. The renderer combines samples separately for each ray and compares the pixels to photographs."}
+
+<!-- ACG Lecture 9, slides 104–122 -->
 ## NeRF Extensions
 
-#### D-NeRF (Dynamic Scenes)
+A basic NeRF assumes a static scene, usually needs many calibrated views of each new scene and evaluates a network repeatedly along every ray. Different extensions address different limitations.
 
-Pumarola et al. 2020. Extends NeRF to a **6D** function (adding time $t$) for rigid and non-rigid scenes using a single view per time instant.
+### D-NeRF for Dynamic Scenes {#d-nerf-dynamic-scenes}
 
-- **Deformation network**: Maps a point at time $t$ to its corresponding location in a **canonical space** ($t = 0$).
-- **Canonical network**: Standard 5D NeRF predicting color and density in canonical space, rendered with the same volume rendering.
+What if the cup moves while the camera is recording? **D-NeRF** adds time as a sixth input. A deformation network maps a point observed at a particular time into a shared reference configuration called **canonical space**. A second network predicts density and color there. The same compositing rule renders each frame. This lets a sequence with one view at each instant share information over time.
 
-#### PixelNeRF (Few-Shot Generalization)
+### PixelNeRF for Sparse Views {#pixelnerf-few-shot-generalization}
 
-Yu et al. 2020. Trains across multiple scenes to learn a **scene prior**, enabling novel view synthesis from one or a few posed images.
+Given only a few photographs, the back of the cup may never be visible. **PixelNeRF** learns a scene prior by training across many scenes. It projects a query point into the input cameras, samples image features there and aggregates the evidence from the available views. Unseen surfaces remain uncertain even when the result looks plausible.
 
-- Operates in the **camera coordinate system** (rather than a canonical world frame) and aggregates image features from a variable number of input views.
+### Plenoxels {#plenoxels-radiance-fields-without-neural-networks}
 
-#### Plenoxels (Radiance Fields Without Neural Networks)
+**Plenoxels** store density and coefficients of **spherical harmonics** in a sparse voxel grid. Spherical harmonics are basis functions on the sphere. Interpolate nearby voxel values at the query point. Evaluating their weighted sum in a viewing direction gives the color. Pruning near-empty voxels saves work, and the renderer can query the grid without running an MLP.
 
-Yu et al. Replaces the MLP with a **sparse voxel grid** storing density and **Spherical Harmonics (SH)** basis coefficients for view-dependent color, pruning low-density voxels for fast training.
+### Instant-NGP {#instant-ngp-hybrid-representation}
 
-#### Instant-NGP (Hybrid Representation)
+**Instant-NGP** combines learned grids at several resolutions with a small MLP. At each resolution, hash the grid coordinates of the surrounding cell's corners, look up their feature vectors and interpolate to the query point. Concatenate the results across resolutions. The network uses those features to recover density and adds viewing direction to predict color.
 
-Müller et al. Combines a **multiresolution feature hash grid** with a **lightweight MLP**:
+<!-- ACG Lecture 9, slides 123–133 -->
+## 3D Gaussian Splatting and Text-to-3D
 
-1. Hash voxel vertices at multiple resolutions $\to$ 2. Lookup feature vectors $\to$ 3. Linear interpolation $\to$ 4. Concatenate across levels $\to$ 5. Feed features + viewing direction into a tiny MLP for color and density.
+### 3D Gaussian Splatting (3DGS)
 
-#### 3D Gaussian Splatting (3DGS)
+NeRF starts with a pixel and looks for samples along its ray. **Splatting** starts with a scene element and finds the pixels it covers. Each 3D Gaussian stores a center, a covariance describing size and orientation, an opacity and a view-dependent color.
 
-Moves beyond dense volumetric fields by representing the scene with explicit **3D Gaussians** (position, 3D covariance, opacity, view-dependent color).
+<!-- Slide 129 -->
+![On the right, the center of each Gaussian projects to a point on the image plane. The ellipse around that point tells the rasterizer which pixels to update. Nearby ellipses can overlap.](images/acg08-splats.webp){.notes-slide-fig width="82%" fig-align="center" loading="lazy" fig-alt="A camera sees extended 3D Gaussians as overlapping elliptical footprints on the image plane."}
 
-- **Key mathematical property**: Gaussians are closed under affine transforms (e.g., camera-to-world) and integration along an axis, so a projected 3D Gaussian is a **2D Gaussian**.
-- Enables fast **rasterization** instead of slow ray-marching volume rendering.
+::: {.callout-note title="Why Is the Footprint Elliptical?" collapse="true"}
 
-#### DreamFusion (NeRF in AIGC)
+An affine transformation of a Gaussian is Gaussian. Integrating out one coordinate also leaves a Gaussian. Perspective projection is nonlinear, so 3DGS approximates it locally around the Gaussian center.
 
-Poole et al. 2022. Performs **text-to-3D generation** by optimizing a NeRF using pretrained 2D diffusion models as a prior.
+Let $\Sigma$ be the covariance in camera coordinates and $J$ the Jacobian of the camera projection at the center. The [projected covariance](../embodied-artificial-intelligence/4.qmd#prp-eai-4-3) is approximately
 
-<!-- ## Supplementary Notes {.supplementary-notes}
+$$
+\Sigma_{\rm image}\approx J\Sigma J^\top.
+$$
 
-### Key Results -->
+Its eigenvectors give the ellipse axes. Its eigenvalues set the squared widths along them.
+
+:::
+
+### Rasterization and Fitting
+
+1. **Initialize** centers from sparse 3D points reconstructed from the photographs by structure from motion (SfM).
+2. **Project** the Gaussians into the new camera. For each ellipse, identify all image tiles it overlaps.
+3. **Composite** the splats in depth order within each tile. At each pixel the Gaussian footprint scales the primitive's opacity. Earlier splats attenuate later ones.
+4. **Optimize** the parameters through differentiable rendering. Split or add Gaussians where the image needs detail. Remove primitives with negligible contributions.
+
+The common idea is **visibility weighting**. In NeRF a ray interval receives opacity from its density and length. In 3DGS a projected footprint gives a different opacity at each pixel it covers. Both approaches multiply each color by the fraction still visible through the material in front.
+
+### DreamFusion for Text-to-3D Generation {#dreamfusion-nerf-in-aigc}
+
+What if the only input is *a glazed cup with a painted bird*? **DreamFusion** renders a candidate scene from random cameras and adds noise to the images. A pretrained text-conditioned diffusion model supplies a direction for improving the renders through **score distillation**. The renderer propagates these updates into one shared 3D representation.
+
+The source of supervision has changed. With photographs we can compare a render against a measured pixel. With text, many cups could match the description. A pleasing front view alone gives little evidence that the back is consistent.
+
+*Figures from Li Yi, Advanced Computer Graphics, Lecture 9 (Advanced Rendering Topics + Learning), slides 28, 55, 102 and 129. The projection diagram on slide 129 is adapted from Vincent Sitzmann's course on inverse graphics.*

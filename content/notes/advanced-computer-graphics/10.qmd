@@ -1,706 +1,562 @@
 ---
 title: "Simulation II"
-description: "Lagrangian and Eulerian views, FEM for deformable solids, SPH fluids, height-field and grid-based Eulerian fluids, and hybrid PIC/FLIP/APIC/MPM methods."
+description: "Track a stretching solid, a splash and a wave. See how particles and grids share the work of computing forces and conserving volume."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [10]
 
 crossref:
   chapters: true
 ---
 
-## Lagrangian vs. Eulerian Views
+<!-- ACG Lecture 11, slides 3–18 -->
+## Lagrangian and Eulerian Views
 
-Continua such as deformable solids and fluids are essentially **fields** (velocity, density, temperature). There are two ways to observe and discretize them:
+Throw a rubber ball into a stream. The ball deforms, water splashes and a ripple travels downstream. How can we follow the same patch of rubber while water flows past it?
 
-| | Lagrangian View | Eulerian View |
-| :--- | :--- | :--- |
-| Sensors | Move passively with the simulated material | Fixed in space; never move |
-| Question asked | "What are my position and velocity?" | "What is the material velocity passing by?" |
-| Discretization | Dynamic particles or mesh | Static grid or mesh |
-| Physical quantities | Carried by moving nodes (mass, velocity, …) | Stored at fixed nodes; their values change |
+In [Simulation I](9.qmd#explicit-forward-euler-method), we advanced positions and velocities together. Forward Euler uses the current slope, backward Euler solves for the next slope, and a variational integrator starts from a discrete action. Each method needs a state to advance. For a **continuum**, such as rubber or water, the state includes fields defined throughout a region. We must decide **where to sample those fields**.
 
-Particle systems and mass-spring systems from Simulation I are Lagrangian. This chapter continues the Lagrangian view with 3D deformable solids and particle fluids, then turns to Eulerian grids and hybrids of the two.
+- **Lagrangian.** Follow a material point. A mark on the rubber tells us where the same bit of rubber goes. In a [cloth mesh](9.qmd#mass-spring-systems), each vertex follows a particular patch.
+- **Eulerian.** Stay at a fixed location. A sensor on a bridge records the velocity of whichever parcel of water happens to pass it.
 
-## Lagrangian Deformable Solids
+A moving sample carries material history. A fixed grid makes it easy to compare the flow entering and leaving a region. We will need both operations.
+
+<!-- ACG Lecture 11, slides 19–28 -->
+## Deformable Solids
 
 ### Deformation Gradient
 
+Draw a tiny square on the ball. Move it, rotate it, then squeeze it. The corners change position every time. Which of these motions should store elastic energy?
+
 ::: {#def-acg-10-1 name="Deformation Map and Deformation Gradient"}
 
-The **deformation map** $\phi$ is a vector-to-vector function relating rest (material) position $\mathbf{X}$ to deformed position $\mathbf{x}$:
+Label each material point by its rest position $\mathbf X$. The **deformation map** $\phi$ gives its current position $\mathbf x=\phi(\mathbf X)$. The **deformation gradient** $\mathbf F$ is the Jacobian of this map,
 
 $$
-\mathbf{x} = \phi(\mathbf{X}).
+F_{ij}=\frac{\partial \phi_i}{\partial X_j},\qquad
+d\mathbf x=\mathbf F\,d\mathbf X.
 $$
 
-The **deformation gradient** is its Jacobian,
-
-$$
-\mathbf{F} := \frac{\partial(\phi_1, \phi_2, \phi_3)}{\partial(X_1, X_2, X_3)}
-=
-\begin{pmatrix}
-\partial\phi_1/\partial X_1 & \partial\phi_1/\partial X_2 & \partial\phi_1/\partial X_3 \\
-\partial\phi_2/\partial X_1 & \partial\phi_2/\partial X_2 & \partial\phi_2/\partial X_3 \\
-\partial\phi_3/\partial X_1 & \partial\phi_3/\partial X_2 & \partial\phi_3/\partial X_3
-\end{pmatrix},
-$$
-
-and $J = \det(\mathbf{F})$ is the deformed-to-rest volume ratio.
+Each column of $\mathbf F$ tells where a small edge along a reference axis goes. For an orientation-preserving deformation, $J=\det\mathbf F$ is the ratio of current volume to rest volume.
 
 :::
 
-Deformation gradients are translation invariant: $\phi_1(\mathbf{X})$ and $\phi_2(\mathbf{X}) = \phi_1(\mathbf{X}) + \mathbf{c}$ have the same $\mathbf{F}$.
+Translation cancels when we take a difference of positions. A pure rotation gives $\mathbf F=\mathbf R$ for a rotation matrix $\mathbf R$ and preserves volume, so $J=1$. A sheared square can also keep its area. The determinant alone misses this change of shape.
 
-### Strain Energy and Hyperelasticity
+### From Stored Energy to Force
 
-**Hyperelastic materials** are materials whose stress–strain relationship is defined by a **strain energy density function** $\psi = \psi(\mathbf{F})$.
+**Strain** measures distortion or stretch relative to a rest shape. A **hyperelastic material** stores an energy $\psi(\mathbf F)$ per unit rest volume. Squeezing stress-free rubber raises this energy. Moving or rotating the whole ball leaves it unchanged.
 
-- $\psi$ is a potential function that penalizes deformation.
-- "Stress" refers to the material's internal elastic forces; "strain" can be read as the deformation gradient $\mathbf{F}$ for now.
-- Do not confuse $\psi$ (strain energy density) with $\phi$ (deformation map); they are completely different.
+The derivative $\mathbf P=\partial\psi/\partial\mathbf F$ is the **first Piola–Kirchhoff stress**. Imagine cutting the ball. For a cut with unit normal $\mathbf N$ in the rest shape, the material on one side exerts a force per unit rest area, the **traction** $\mathbf P\mathbf N$.
 
-### Force and Traction
-
-- Point mass: In a conservative field the force is the negative energy gradient, e.g., gravity $\mathbf{f} = -\partial E(\mathbf{x}) / \partial \mathbf{x} = (0, 0, -mg)$.
-- Force density: For continuous material, $\mathbf{f}(\mathbf{X})$ denotes force per unit undeformed volume in an infinitesimal region around $\mathbf{X}$, so the total force on a region $A$ is
-
-  $$
-  \mathbf{f}_{\text{aggregate}}(A) = \int_A \mathbf{f}(\mathbf{X})\,d\mathbf{X}.
-  $$
-
-- Traction: On boundaries, the traction $\boldsymbol{\tau}(\mathbf{X})$ is the surface force density per unit undeformed area, so the total force on a boundary surface $B$ is
-
-  $$
-  \mathbf{f}_{\text{aggregate}}(B) = \oint_B \boldsymbol{\tau}(\mathbf{X})\,dS.
-  $$
+- Gravity acts throughout the ball. A body force density $\mathbf b$ per unit rest volume gives $\int_\Omega \mathbf b\,dV$ over a rest region $\Omega$.
+- The interaction across a cut acts on its surface. Integrate $\int_S\mathbf P\mathbf N\,dA$ over the rest surface $S$.
 
 ### Constitutive Models
 
-A **constitutive model** is a formula relating $\psi$ and $\mathbf{F}$. Different models (e.g., neo-Hookean, Mooney–Rivlin, Fung, StVK) produce visibly different behavior under the same load. Linear elasticity is valid only for small deformations; two nonlinear models are popular in graphics.
+A **constitutive model** specifies the relationship between deformation and stress. Linear elasticity works for small strains and rotations. A ball may rotate through a large angle while the rubber barely stretches. We want an energy that recognizes this motion as rigid.
 
 ::: {#def-acg-10-2 name="Neo-Hookean and Fixed Corotated Models"}
 
-With Lamé parameters $\mu, \lambda$ and first Piola–Kirchhoff stress $\mathbf{P}(\mathbf{F}) = \partial\psi / \partial\mathbf{F}$:
+Let $\mu$ and $\lambda$ be the Lamé parameters. $\mu$ sets shear stiffness and $\lambda$ helps control resistance to volume change. Assume a 3D element with $J>0$. Let $\sigma_i$ be the singular values of $\mathbf F$, the stretches along its principal directions.
 
-- **Neo-Hookean**:
+The neo-Hookean (NH) and fixed corotated (FC) models both assign zero energy to a rotation, where every $\sigma_i=1$. They differ in how they penalize stretch and volume change,
 
-  $$
-  \begin{aligned}
-  \psi(\mathbf{F}) &= \frac{\mu}{2}\sum_i\bigl[(\mathbf{F}^\top\mathbf{F})_{ii} - 1\bigr] - \mu\log(J) + \frac{\lambda}{2}\log^2(J), \\
-  \mathbf{P}(\mathbf{F}) &= \mu\bigl(\mathbf{F} - \mathbf{F}^{-\top}\bigr) + \lambda\log(J)\,\mathbf{F}^{-\top}.
-  \end{aligned}
-  $$
-
-- **(Fixed) corotated**, where $\sigma_i$ are the singular values of $\mathbf{F}$ and $\mathbf{R}$ is the rotation from the polar decomposition $\mathbf{F} = \mathbf{R}\mathbf{S}$:
-
-  $$
-  \begin{aligned}
-  \psi(\mathbf{F}) &= \mu\sum_i(\sigma_i - 1)^2 + \frac{\lambda}{2}(J - 1)^2, \\
-  \mathbf{P}(\mathbf{F}) &= 2\mu(\mathbf{F} - \mathbf{R}) + \lambda(J - 1)J\,\mathbf{F}^{-\top}.
-  \end{aligned}
-  $$
+$$
+\begin{aligned}
+\psi_{\rm NH}
+&=\frac{\mu}{2}\left(\sum_i\sigma_i^2-3\right)\\
+&\quad-\mu\log J+\frac{\lambda}{2}(\log J)^2,\\
+\psi_{\rm FC}
+&=\mu\sum_i(\sigma_i-1)^2+\frac{\lambda}{2}(J-1)^2.
+\end{aligned}
+$$
 
 :::
 
-### Finite Element Discretization
+::: {.callout-note title="From Energy Density to Stress" collapse="true"}
 
-1. Discretize the geometry using a tetrahedral mesh or a lattice.
-2. Interpolate vertex positions $\mathbf{x}$ into a continuous deformation map $\hat{\phi}(\mathbf{X}; \mathbf{x})$.
-3. Evaluate the strain energy as a function of vertex positions:
-
-   $$
-   E(\mathbf{x}) := E\bigl[\hat{\phi}(\mathbf{X}; \mathbf{x})\bigr] = \int_\Omega \Psi\bigl(\hat{\mathbf{F}}(\mathbf{X}; \mathbf{x})\bigr)\,d\mathbf{X}.
-   $$
-
-4. Compute the elastic force on each mesh node:
-
-   $$
-   \mathbf{f}_i(\mathbf{x}) = -\frac{\partial E(\mathbf{x})}{\partial \mathbf{x}_i}.
-   $$
-
-#### Linear FEM
-
-Linear FEM assumes that within each element, any reference point $\mathbf{X}$ maps to
+Write $\mathbf F=\mathbf R\mathbf S$ for the polar decomposition into rotation and symmetric stretch. The notation $\mathbf F^{-\top}$ means the transpose of the inverse. Differentiate using $\partial J/\partial\mathbf F=J\mathbf F^{-\top}$ and $\partial\log J/\partial\mathbf F=\mathbf F^{-\top}$,
 
 $$
-\mathbf{x} = \mathbf{F}\mathbf{X} + \mathbf{c},
+\begin{aligned}
+\mathbf P_{\rm NH}
+&=\mu(\mathbf F-\mathbf F^{-\top})
++\lambda\log J\,\mathbf F^{-\top},\\
+\mathbf P_{\rm FC}
+&=2\mu(\mathbf F-\mathbf R)
++\lambda(J-1)J\mathbf F^{-\top}.
+\end{aligned}
 $$
 
-with a constant matrix $\mathbf{F} = \partial\mathbf{x}/\partial\mathbf{X}$ (the deformation gradient) and a constant translation $\mathbf{c}$. The translation cancels for any edge vector, $\mathbf{x}_{ba} = \mathbf{x}_b - \mathbf{x}_a = \mathbf{F}\mathbf{X}_b + \mathbf{c} - \mathbf{F}\mathbf{X}_a - \mathbf{c} = \mathbf{F}\mathbf{X}_{ba}$, so the edges of a triangle determine $\mathbf{F}$:
-
-$$
-\mathbf{F}\begin{bmatrix}\mathbf{X}_{10} & \mathbf{X}_{20}\end{bmatrix} = \begin{bmatrix}\mathbf{x}_{10} & \mathbf{x}_{20}\end{bmatrix}
-\implies
-\mathbf{F} = \begin{bmatrix}\mathbf{x}_{10} & \mathbf{x}_{20}\end{bmatrix}\begin{bmatrix}\mathbf{X}_{10} & \mathbf{X}_{20}\end{bmatrix}^{-1}.
-$$
-
-- A tetrahedron uses three edge vectors in the same way: $\mathbf{F} = [\mathbf{x}_{10}\;\mathbf{x}_{20}\;\mathbf{x}_{30}][\mathbf{X}_{10}\;\mathbf{X}_{20}\;\mathbf{X}_{30}]^{-1}$.
-- Because $\mathbf{F}$ is constant per element, the energy integral becomes a sum of $\Psi(\mathbf{F}_e)$ weighted by each element's rest area or volume.
-- $\mathbf{F}$ measures deformation but also contains rotation, which is why models such as fixed corotated factor out $\mathbf{R}$.
-
-::: {.callout-note collapse="true"}
-
-## Further Reading
-
-- Sifakis, *FEM Simulation of 3D Deformable Solids: A Practitioner's Guide to Theory, Discretization and Model Reduction* (SIGGRAPH 2012 course).
-- Jiang et al., *The Material Point Method for Simulating Continuum Materials* (SIGGRAPH 2016 course), for more constitutive models.
+For the second model, $\sum_i(\sigma_i-1)^2$ is the squared distance from $\mathbf F$ to its closest rotation in the Frobenius norm. The term $\mathbf F-\mathbf R$ isolates the stretch. Substituting a pure rotation into either stress gives zero.
 
 :::
 
-## Smoothed Particle Hydrodynamics (SPH)
+### Linear Finite Elements
 
-A Lagrangian fluid treats each water "molecule" as a particle carrying position $\mathbf{x}_i$, velocity $\mathbf{v}_i$, and mass $m_i$; the particles are typically rendered as a reconstructed liquid surface.
+The **finite element method** (FEM) replaces the rubber with a mesh of small elements. For a linear element, position varies affinely within it, $\mathbf x=\mathbf F\mathbf X+\mathbf c$, where $\mathbf c$ is a translation. How can the vertices tell us $\mathbf F$?
 
-### Fluid Forces
+Pick vertex 0 as the origin. Subtracting its position from each other vertex cancels $\mathbf c$. For example, the rest edge $\mathbf X_{10}=\mathbf X_1-\mathbf X_0$ becomes $\mathbf x_{10}=\mathbf F\mathbf X_{10}$.
 
-Fluid dynamics applies three forces to each particle $i$:
+<!-- Slide 27 -->
+![Subtract vertex 0 from the other vertices to remove translation. The two independent blue edges map to the two green edges, which fixes the deformation gradient of the triangle.](images/acg10-deformation.webp){.notes-slide-fig width="99%" fig-align="center" loading="lazy" fig-alt="Reference and deformed planar triangles with edge vectors arranged as columns of two matrices."}
 
-- Gravity: $\mathbf{F}_i^{\text{gravity}} = m_i\mathbf{g}$.
-- Pressure: Pressure is related to density. First compute the density of particle $i$, then convert it to pressure with an empirical equation of state ($\rho_0$ is the rest density):
+Collect the rest edges as columns of $D_m$ and the corresponding current edges as columns of $D_s$. Two independent edges suffice for a planar triangle and three for a tetrahedron. For a nondegenerate rest element,
 
-  $$
-  \rho_i = \sum_j m_j W_{ij},
-  \qquad
-  P_i = k\left(\left(\frac{\rho_i}{\rho_0}\right)^7 - 1\right).
-  $$
+$$
+D_s=\mathbf F D_m
+\quad\Longrightarrow\quad
+\mathbf F=D_sD_m^{-1}.
+$$
 
-  Pressure force depends on the *difference* of pressure: a particle surrounded by uniformly high pressure feels no net force, while one with high pressure on one side and low on the other is pushed toward the low side.
-- Viscosity: Particles should move together with the same velocity, so viscosity minimizes the difference between a particle's velocity and its neighbors' velocities.
+Only $D_s$ changes as we animate. For homogeneous element $e$, multiply the energy density by its rest volume $V_e^0$, then sum and differentiate to get the force on vertex $i$,
+
+$$
+E=\sum_e V_e^0\psi(\mathbf F_e),\qquad
+\mathbf f_i=-\frac{\partial E}{\partial\mathbf x_i}.
+$$
+
+**What is linear?** The interpolation of vertex positions. The energy and forces can still depend nonlinearly on those positions.
+
+<!-- ACG Lecture 11, slides 29–47 -->
+## Smoothed Particle Hydrodynamics
+
+As the ball hits the water, droplets fly apart and merge again. A permanent mesh would have to change its connections. **Smoothed particle hydrodynamics (SPH)** follows parcels of fluid and recomputes their neighbors as they move.
+
+### Gravity, Pressure and Viscosity
+
+A parcel $i$ has mass $m_i$, position $\mathbf x_i$ and velocity $\mathbf v_i$. Gravity supplies $m_i\mathbf g$, where $\mathbf g$ is gravitational acceleration. **Pressure gradients** push water out of compressed regions. **Viscosity** reduces velocity differences between nearby parcels.
+
+One way to model water that permits a little compression is to estimate the local density $\rho_i$ and set pressure $P_i$ using
+
+$$
+P_i=k\left[\left(\frac{\rho_i}{\rho_0}\right)^7-1\right].
+$$
+
+Here $\rho_0$ is rest density, $k$ sets the pressure scale and the empirical exponent $7$ makes pressure rise steeply under compression. At rest density the pressure is zero. A uniform pressure has no gradient, so it supplies no net push in the fluid interior.
 
 ### Smoothed Interpolation
 
-To estimate a quantity $A$ (velocity, pressure, density, temperature, …) at location $\mathbf{x}_i$ from neighbors $j$ with $\|\mathbf{x}_i - \mathbf{x}_j\| < R$, refine the estimate in three steps:
-
-1. Simple average: $A_i^{\text{smooth}} = \frac{1}{n}\sum_j A_j$. Every neighbor counts equally, so the result is biased toward densely sampled regions.
-2. Volume-weighted average: Let each particle represent a volume $V_j$, giving $A_i^{\text{smooth}} = \frac{1}{n}\sum_j V_j A_j$. This is not smooth: as $\mathbf{x}_i$ moves, neighbors enter or leave the support abruptly (e.g., $7 \to 9$ neighbors), so the estimate jumps.
-3. Kernel-weighted sum: Weight each neighbor by a **smoothing kernel** $W_{ij}$ that is large when $\|\mathbf{x}_i - \mathbf{x}_j\|$ is small and decays to zero as it grows.
+How do we estimate density from scattered points? A plain average gives extra influence to regions sampled by many tiny particles. Weighting by represented volume helps. A hard cutoff still makes the estimate jump when a neighbor leaves. A **smoothing kernel** gradually reduces its influence to zero.
 
 ::: {#def-acg-10-3 name="SPH Smoothed Interpolation"}
 
-With smoothing kernel $W_{ij}$, a quantity $A$ is interpolated as
+Let $W_{ij}=W(\mathbf x_i-\mathbf x_j,h)$ be a spatially normalized smoothing kernel with smoothing length $h$. Its weight decreases smoothly to zero at the edge of its support. For a sampled quantity $A_j$ and particle volume $V_j$,
 
 $$
-A_i^{\text{smooth}} = \sum_j V_j A_j W_{ij},
-\qquad
-V_i = \frac{m_i}{\rho_i^{\text{smooth}}} = \frac{m_i}{\sum_j m_j W_{ij}},
+A(\mathbf x_i)\approx\sum_j V_j A_j W_{ij}.
 $$
 
-where the volume follows from interpolating density itself, $\rho_i^{\text{smooth}} = \sum_j V_j \rho_j W_{ij} = \sum_j m_j W_{ij}$. Combined,
+Apply the formula to density. Since $V_j\rho_j=m_j$, the density and volume estimates are
 
 $$
-A_i^{\text{smooth}} = \sum_j \frac{m_j}{\sum_k m_k W_{jk}} A_j W_{ij}.
+\rho_i=\sum_j m_jW_{ij},\qquad V_i=\frac{m_i}{\rho_i}.
 $$
 
 :::
 
-Smoothed interpolation makes derivatives easy, since they act only on the kernel:
+Compute density first. That sum uses only masses and distances and can include the particle itself. The density then gives the volume needed for other fields.
+
+<!-- Slide 44 -->
+![The red height gives the weight of a neighbor at each distance from the green center $i$. The arrow from $i$ to $j$ marks their separation. For this cubic kernel the support radius $s h$ has $s=2$.](images/acg10-kernel.webp){.notes-slide-fig width="49%" fig-align="center" loading="lazy" fig-alt="The kernel is highest over the center particle, tapers to zero at a circular boundary and excludes points outside the circle."}
+
+The figure labels positions $\mathbf r_i,\mathbf r_j$, equivalent to $\mathbf x_i,\mathbf x_j$ here. The nearest neighbors matter most, and points beyond $2h$ have zero weight.
+
+::: {.callout-note title="A Cubic Spline Kernel and Its Derivatives" collapse="true"}
+
+For the 3D cubic spline, let $q=\|\mathbf x_i-\mathbf x_j\|/h$. The normalization factor is $C_h=3/(2\pi h^3)$. Only samples within distance $2h$ contribute.
 
 $$
-\nabla A_i^{\text{smooth}} = \sum_j V_j A_j \nabla W_{ij},
-\qquad
-\Delta A_i^{\text{smooth}} = \sum_j V_j A_j \Delta W_{ij}.
-$$
-
-A common choice is the cubic spline kernel with **smoothing length** $h$ and $q = \|\mathbf{x}_i - \mathbf{x}_j\| / h$:
-
-$$
-W_{ij} = \frac{3}{2\pi h^3}
+W_{ij} = C_h
 \begin{cases}
-\frac{2}{3} - q^2 + \frac{1}{2}q^3, & 0 \le q < 1, \\
-\frac{1}{6}(2 - q)^3, & 1 \le q < 2, \\
-0, & q \ge 2.
+\tfrac23-q^2+\tfrac12q^3, & 0\le q<1,\\
+\tfrac16(2-q)^3, & 1\le q<2,\\
+0, & q\ge 2.
 \end{cases}
 $$
 
-### SPH Pressure and Viscosity Forces
-
-- Pressure force: The difference of pressure is the pressure gradient. Representing pressure smoothly, $P_i^{\text{smooth}} = \sum_j V_j P_j W_{ij}$, gives
-
-  $$
-  \mathbf{F}_i^{\text{pressure}} = -V_i \nabla_i P^{\text{smooth}} = -V_i \sum_j V_j P_j \nabla_i W_{ij}.
-  $$
-
-- Viscosity force: Smoothing out velocity differences is the velocity Laplacian (with viscosity coefficient $\nu$). Representing velocity smoothly, $\mathbf{v}_i^{\text{smooth}} = \sum_j V_j \mathbf{v}_j W_{ij}$, gives
-
-  $$
-  \mathbf{F}_i^{\text{viscosity}} = \nu m_i \Delta_i \mathbf{v}^{\text{smooth}} = \nu m_i \sum_j V_j \mathbf{v}_j \Delta_i W_{ij}.
-  $$
-
-### SPH Algorithm
-
-```python
-for each particle i:
-    N[i] = find_neighbors(i)                     # performance bottleneck
-    rho[i] = sum(m[j] * W(i, j) for j in N[i])
-    P[i] = k * ((rho[i] / rho_0) ** 7 - 1)
-for each particle i:
-    F[i] = m[i] * g + pressure_force(i) + viscosity_force(i)
-for each particle i:
-    v[i] += dt * F[i] / m[i]
-    x[i] += dt * v[i]
-```
-
-The performance bottleneck is the neighborhood search: a naive search costs $O(n^2)$, so practical solvers bucket particles into a spatial grid or hash table.
-
-## Eulerian Fluids
-
-### Height Field Water
-
-In 2D, a (1.5D) height field describes water by a height function $h(x)$ and a horizontal velocity $u(x)$.
-
-- Mass conservation: The flux through a column face is $hu$, and the net flux $d(hu) = h(x + dx)u(x + dx) - h(x)u(x)$ changes the height:
-
-  $$
-  \frac{\partial h}{\partial t} + \frac{\partial (hu)}{\partial x} = 0.
-  $$
-
-- Momentum: Velocity changes through advection, pressure ($\rho$ density, $P$ pressure), and external acceleration $a(x)$:
-
-  $$
-  \frac{\partial u}{\partial t} = \underbrace{-u\frac{\partial u}{\partial x}}_{\text{advection}} - \frac{1}{\rho}\frac{\partial P}{\partial x} + \underbrace{a(x)}_{\text{external}}.
-  $$
-
-- Simplified momentum: Ignoring advection and external acceleration leaves $\frac{\partial u}{\partial t} = -\frac{1}{\rho}\frac{\partial P}{\partial x}$, so $u$ decreases where $dP > 0$ and increases where $dP < 0$.
-
-Expanding mass conservation, dropping the $u\,\partial h/\partial x$ term, and differentiating in $t$; differentiating the simplified momentum equation in $x$:
+To differentiate the reconstructed field at a query point, hold the sample values and volumes fixed and differentiate the kernel. With $\nabla_i$ acting on the query position and $\Delta_i$ its Laplacian,
 
 $$
-\frac{\partial h}{\partial t} + h\frac{\partial u}{\partial x} = 0
-\implies
-\frac{\partial^2 h}{\partial t^2} + h\frac{\partial^2 u}{\partial x\,\partial t} = 0,
-\qquad
-\frac{\partial^2 u}{\partial x\,\partial t} = -\frac{1}{\rho}\frac{\partial^2 P}{\partial x^2}.
+\begin{aligned}
+\nabla_i A&\approx\sum_j V_j A_j\nabla_i W_{ij},\\
+\Delta_i A&\approx\sum_j V_j A_j\Delta_i W_{ij}.
+\end{aligned}
 $$
+
+:::
+
+### From Smoothed Fields to a Time Step
+
+Hold particle values and volumes fixed when evaluating the field derivatives. Differentiating the kernel with respect to the query position gives a pressure gradient and a velocity Laplacian. Here $\nabla_i$ and $\Delta_i$ denote the gradient and Laplacian at the query, and $\nu$ is the kinematic viscosity. The direct approximations are
+
+$$
+\begin{aligned}
+\mathbf F_i^{\rm pressure}&\approx -V_i\sum_j V_j P_j\nabla_i W_{ij},\\
+\mathbf F_i^{\rm viscosity}&\approx \nu m_i\sum_j V_j\mathbf v_j\Delta_i W_{ij}.
+\end{aligned}
+$$
+
+These formulas illustrate the operators. Irregular sampling can leave a small residual even in a constant field.
+
+::: {.callout-note title="Which Sign Makes Viscosity Smooth the Flow?" collapse="true"}
+
+We use $\Delta=\sum_d\partial_{dd}$, the sum of second derivatives over spatial axes, as in the grid equation on slide 68. At a local maximum of a velocity component, $\Delta$ of that component is nonpositive. The term $+\nu\Delta$ reduces the peak. Slide 46 writes a minus sign in front of the Laplacian. That form gives diffusion if the Laplacian there is defined with the opposite sign.
+
+:::
+
+1. **Find neighbors** within the kernel support, often with a grid or spatial hash.
+2. **Reconstruct fields** by computing all densities, then volumes and pressures.
+3. **Accumulate forces** from gravity, pressure and viscosity at the same instant.
+4. **Advance** velocity by $\Delta t\,\mathbf F_i/m_i$ for step duration $\Delta t$ and total force $\mathbf F_i$. Move each particle with its updated velocity and rebuild neighborhoods.
+
+<!-- ACG Lecture 11, slides 48–66 -->
+## Height Field Water
+
+### The Shallow Wave Equation
+
+Far from the splash, each point on the streambed has just one water surface above it. A **height field** stores one depth $h(x,t)$ at each horizontal location $x$ and time $t$. An overturning wave can have several surface heights above the same point. A single height field loses that overhang. For the shallow part of the stream, assume a flat bed and constant density $\rho$.
+
+Let $u$ be the depth-averaged horizontal velocity, $P$ the pressure and $a$ an external horizontal acceleration. The volume flux per unit width is $hu$. A column gets shallower when more water leaves than enters. Horizontal acceleration depends on transport, pressure and forcing,
+
+$$
+\begin{aligned}
+\partial_t h&=-\partial_x(hu),\\
+\partial_t u&=-u\,\partial_x u-\frac1\rho\partial_xP+a.
+\end{aligned}
+$$
+
+For a small ripple about still water of depth $H$, write $h=H+\eta$. Neglect the product of two small perturbations $\eta u$, the quadratic transport term and external forcing. This gives $\partial_t h=-H\partial_xu$ and $\partial_tu=-\partial_xP/\rho$. Differentiate the first equation in time and use the second to eliminate $u$.
 
 ::: {#def-acg-10-4 name="Shallow Wave Equation"}
 
-Eliminating $u$ from the two equations above gives the shallow wave equation
+For small ripples about still water of uniform depth $H$, neglect horizontal forcing and products of small perturbations. With gravitational acceleration of magnitude $g$, the hydrostatic pressure at the bed is $P=\rho gh$ relative to the atmosphere. The **linearized shallow wave equation** is
 
 $$
-\frac{\partial^2 h}{\partial t^2} = \frac{h}{\rho}\frac{\partial^2 P}{\partial x^2}.
+\partial_{tt}h=\frac{H}{\rho}\partial_{xx}P
+=gH\,\partial_{xx}h.
 $$
+
+The wave speed is $\sqrt{gH}$. A crest curves downward, so its height initially accelerates downward.
 
 :::
 
-### Finite Differencing
+### Finite Differences
 
-Finite differencing approximates derivatives by differences, justified by Taylor expansion $f(t_0 \pm \Delta t) = f(t_0) \pm \Delta t\,f'(t_0) + \frac{\Delta t^2}{2}f''(t_0) \pm \cdots$:
+A computer stores depths in columns. For samples $f_i=f(id)$ of a smooth function $f$ at spacing $d$, approximate the first derivative at column $i$ by a local slope.
 
-| Scheme | Approximation of $f'(t_0)$ | Order |
-| :--- | :--- | :--- |
-| Forward | $\dfrac{f(t_0 + \Delta t) - f(t_0)}{\Delta t}$ | First |
-| Backward | $\dfrac{f(t_0) - f(t_0 - \Delta t)}{\Delta t}$ | First |
-| Central | $\dfrac{f(t_0 + \Delta t) - f(t_0 - \Delta t)}{2\Delta t}$ | Second |
+| Difference | Slope estimate | Error |
+|:---|:---|:---|
+| Forward | $(f_{i+1}-f_i)/d$ | $O(d)$ |
+| Backward | $(f_i-f_{i-1})/d$ | $O(d)$ |
+| Centered | $(f_{i+1}-f_{i-1})/(2d)$ | $O(d^2)$ |
 
-Applying central differencing twice—first at the half steps $t_0 \pm 0.5\Delta t$, then between them—estimates second derivatives in time and in space (columns $i$ of width $\Delta x$):
+Subtract the slope at the left face from the slope at the right face and divide by $d$. This estimates the second derivative as $(f_{i+1}-2f_i+f_{i-1})/d^2$.
+
+### Why Can a Wave Solver Create Water?
+
+Write $h_i^n$ for the depth at column $i$, time step $n$. The centered second differences in time and space give
+
+$$
+\frac{h_i^{n+1}-2h_i^n+h_i^{n-1}}{\Delta t^2}
+=\frac{H}{\rho}
+\frac{P_{i+1}^n-2P_i^n+P_{i-1}^n}{\Delta x^2},
+$$
+
+where $\Delta x$ is column width. **Volume per unit width** is $\Delta x\sum_i h_i^n$. In a closed channel, each pressure difference between neighbors appears twice with opposite signs. If the previous two volumes match, the new one matches too.
+
+Using the local depth $h_i^n$ in place of $H$ in this formula weights the same pressure difference differently on its two sides. The cancellation can fail. Using a common depth $H$ preserves the cancellation.
+
+### Pressure, Damping and Boundaries
+
+Substitute $P_i^n=\rho g h_i^n$ and define $\alpha=gH(\Delta t/\Delta x)^2$. The lecture models damping by multiplying the previous change in height by a factor $0\leq\beta\leq1$,
 
 $$
 \begin{aligned}
-\frac{d^2 h_i(t_0)}{dt^2}
-&\approx \frac{\frac{dh_i(t_0 + 0.5\Delta t)}{dt} - \frac{dh_i(t_0 - 0.5\Delta t)}{dt}}{\Delta t}
-\approx \frac{h_i(t_0 + \Delta t) + h_i(t_0 - \Delta t) - 2h_i(t_0)}{\Delta t^2}, \\
-\frac{d^2 P_i}{dx^2}
-&\approx \frac{\frac{dP_{i+0.5}}{dx} - \frac{dP_{i-0.5}}{dx}}{\Delta x}
-\approx \frac{P_{i+1} + P_{i-1} - 2P_i}{\Delta x^2}.
+h_i^{n+1}&=h_i^n+\beta(h_i^n-h_i^{n-1})\\
+&\quad+\alpha(h_{i+1}^n-2h_i^n+h_{i-1}^n).
 \end{aligned}
 $$
 
-### Discretized Shallow Wave Equation
+The second term carries the previous motion forward. The third responds to curvature. With a sufficiently small time step, reducing $\beta$ from one damps the waves.
 
-Discretizing the height field into columns $h_i$ of width $\Delta x$ and substituting both second differences into the shallow wave equation gives an explicit update from the past and present heights:
+At the right boundary we lack $h_{i+1}$. A **Dirichlet** condition prescribes a height and can allow exchange with a reservoir. A **zero Neumann** condition sets the missing value equal to $h_i$, making the boundary slope zero.
 
-$$
-h_i(t_0 + \Delta t) = 2h_i(t_0) - h_i(t_0 - \Delta t) + \frac{\Delta t^2 h_i}{\Delta x^2 \rho}(P_{i+1} + P_{i-1} - 2P_i).
-$$
+<!-- ACG Lecture 11, slides 67–88 -->
+## Incompressible Flow on a Grid
 
-#### Volume Preservation
-
-Suppose $\sum_i h_i(t_0) = \sum_i h_i(t_0 - \Delta t) = V$. Summing the update,
-
-$$
-\sum_i h_i(t_0 + \Delta t) = V + \sum_i \frac{\Delta t^2 h_i}{\Delta x^2 \rho}(P_{i+1} + P_{i-1} - 2P_i),
-$$
-
-and the last sum need not be zero because each term carries a different weight $h_i$. The easy fix is to treat $h_i$ in the right-hand term as a constant $H$:
-
-$$
-\sum_i h_i(t_0 + \Delta t) = V + \frac{\Delta t^2 H}{\Delta x^2 \rho}\sum_i\bigl[(P_{i-1} - P_i) + (P_{i+1} - P_i)\bigr],
-$$
-
-where the sum telescopes to zero, so volume is preserved exactly.
-
-#### Pressure and Viscosity
-
-- Pressure: Hydrostatic pressure is $P_i = \rho g h_i$, so the update depends only on heights, with constant $\alpha = \Delta t^2 H g / \Delta x^2$:
-
-  $$
-  h_i(t_0 + \Delta t) = 2h_i(t_0) - h_i(t_0 - \Delta t) + \alpha\bigl(h_{i+1}(t_0) + h_{i-1}(t_0) - 2h_i(t_0)\bigr).
-  $$
-
-- Viscosity: Like damping, viscosity slows down the waves. Rewriting $2h_i(t_0) - h_i(t_0 - \Delta t) = h_i(t_0) + \bigl(h_i(t_0) - h_i(t_0 - \Delta t)\bigr)$ exposes the momentum term, which is scaled by a viscosity constant $\beta < 1$:
-
-  $$
-  h_i(t_0 + \Delta t) = h_i(t_0) + \beta\bigl(h_i(t_0) - h_i(t_0 - \Delta t)\bigr) + \alpha\bigl(h_{i+1}(t_0) + h_{i-1}(t_0) - 2h_i(t_0)\bigr).
-  $$
-
-#### Boundary Conditions
-
-The boundary condition decides what replaces the missing neighbor $h_{i+1}$ in the stencil term $(h_{i+1} - h_i) + (h_{i-1} - h_i)$:
-
-- Dirichlet boundary (open): The boundary height $H_{i+1}$ is constant, so the term becomes $(H_{i+1} - h_i) + (h_{i-1} - h_i)$.
-- Neumann boundary (closed): The boundary derivative is specified; zero derivative means $h_{i+1} \equiv h_i$, so the term becomes $h_{i-1} - h_i$ and no water is exchanged through the boundary.
-
-### Grid-Based Incompressible Fluids
-
-An Eulerian grid stores physical quantities over a (usually regular) grid: scalars such as density/color, pressure, and temperature, and vectors such as velocity. The grid can be viewed as a sampled scalar or vector field.
+A breaking wave can have several surfaces over the same point. To represent the interior motion we now store velocity throughout space. Each small region of an **incompressible flow** must have equal inflow and outflow. Fluid can pass through it at high speed while keeping this balance.
 
 ::: {#def-acg-10-5 name="Incompressible Viscous Navier–Stokes Equations"}
 
-With velocity $\mathbf{u}$, pressure $p$ (density normalized to $1$), and kinematic viscosity $\nu$:
+Let $\mathbf u=(u,v)$ denote velocity in two dimensions, $p$ pressure divided by constant density, $\nu$ kinematic viscosity and $\mathbf g$ external acceleration. The Laplacian $\Delta$ sums the second spatial derivatives. Then
 
 $$
-\nabla \cdot \mathbf{u} = 0 \quad \text{(incompressibility)},
-\qquad
-\frac{\partial \mathbf{u}}{\partial t}
-= \underbrace{\mathbf{g}}_{\text{external acceleration}}
-- \underbrace{(\mathbf{u} \cdot \nabla)\mathbf{u}}_{\text{advection}}
-+ \underbrace{\nu\Delta\mathbf{u}}_{\text{(Laplacian) diffusion}}
-- \underbrace{\nabla p}_{\text{internal pressure}}.
+\begin{aligned}
+\nabla\cdot\mathbf u&=0,\\
+\partial_t\mathbf u
+&=\mathbf g-(\mathbf u\cdot\nabla)\mathbf u
++\nu\Delta\mathbf u-\nabla p.
+\end{aligned}
 $$
+
+The four terms accelerate, transport, smooth and correct the flow. Splitting them into successive substeps lets us choose a suitable numerical method for each.
 
 :::
 
-The long momentum equation is solved in steps, each updating $\mathbf{u}$ with one term:
+### Why Stagger the Samples?
 
-1. External acceleration: $\partial\mathbf{u}/\partial t = \mathbf{g}$.
-2. Advection: $\partial\mathbf{u}/\partial t = -(\mathbf{u} \cdot \nabla)\mathbf{u}$.
-3. Diffusion: $\partial\mathbf{u}/\partial t = \nu\Delta\mathbf{u}$.
-4. Pressure projection: $\partial\mathbf{u}/\partial t = -\nabla p$.
-
-#### Finite Differences on a Grid
-
-A regular grid with spacing $h$ is friendly to central differencing. First derivatives land on half-indices,
+Here $h$ denotes the uniform grid spacing. In two dimensions, let $\mathcal N(i,j)$ be the four cells sharing an edge with cell $(i,j)$. Adding the second differences in both directions gives the **five-point Laplacian** of a field $f$,
 
 $$
-\frac{\partial f_{i+0.5,j}}{\partial x} \approx \frac{f_{i+1,j} - f_{i,j}}{h},
-\qquad
-\frac{\partial f_{i-0.5,j}}{\partial x} \approx \frac{f_{i,j} - f_{i-1,j}}{h},
+(\Delta_h f)_{i,j}=
+\frac{\sum_{k\in\mathcal N(i,j)} f_k-4f_{i,j}}{h^2}.
 $$
 
-and differencing them again yields the second derivatives and the five-point discrete Laplacian:
+For pressure gradients, a centered first difference skips the middle sample. It can miss an alternating high-low pressure pattern. On a **staggered grid**, the pressure difference between adjacent centers gives a gradient on their shared face, exactly where the flow across the face is measured.
+
+<!-- Slide 74 -->
+![Focus on the shaded cell. Blue arrows show horizontal flow through its left and right faces. Green arrows show vertical flow through its bottom and top faces. Pressure lives at the center.](images/acg10-staggered.webp){.notes-slide-fig width="54%" fig-align="center" loading="lazy" fig-alt="A staggered grid with the two components of velocity stored on different cell faces and a dot at the cell center."}
+
+Let $u_{i,j}$ and $v_{i,j}$ denote the left and bottom face components. Subtract signed inflow from outflow to compute the discrete divergence,
 
 $$
-\frac{\partial^2 f_{i,j}}{\partial x^2} \approx \frac{f_{i-1,j} + f_{i+1,j} - 2f_{i,j}}{h^2},
-\qquad
-\Delta f_{i,j} = \frac{\partial^2 f_{i,j}}{\partial x^2} + \frac{\partial^2 f_{i,j}}{\partial y^2}
-\approx \frac{f_{i-1,j} + f_{i+1,j} + f_{i,j-1} + f_{i,j+1} - 4f_{i,j}}{h^2}.
+(\nabla_h\cdot\mathbf u)_{i,j}
+=\frac{u_{i+1,j}-u_{i,j}+v_{i,j+1}-v_{i,j}}{h}.
 $$
 
-#### Staggered Grid
+To recover velocity at an arbitrary point, interpolate the four nearby $u$ samples bilinearly. Repeat for $v$ on its own shifted grid.
 
-Central differencing gives the derivative in the middle, which causes a mismatch on a collocated grid:
+::: {.callout-note title="The Four Bilinear Weights" collapse="true"}
 
-- A first derivative between cells, e.g., at $(i + 0.5, j)$, has no cell to be stored in.
-- Computing $\partial f_{i,j}/\partial x$ at the cell center needs $f_{i-1,j}$ and $f_{i+1,j}$, leaving $f_{i,j}$ itself unused.
-
-The **staggered grid** fixes this by storing velocities on faces:
-
-- The $x$-component $u_{i,j}$ lives on vertical faces, and the $y$-component $v_{i,j}$ lives on horizontal faces ($u_{i,j}$ and $v_{i,j}$ on the left and bottom faces of cell $(i, j)$).
-- Face velocities represent flow speed between two cells, so the volume-changing speed of cell $(i, j)$ is $u_{i+1,j} + v_{i,j+1} - u_{i,j} - v_{i,j}$.
-- No volume change means the fluid is incompressible, i.e., the velocity field is divergence-free:
-
-  $$
-  \nabla \cdot \mathbf{u}_{i,j} = \frac{\partial u_{i,j}}{\partial x} + \frac{\partial v_{i,j}}{\partial y}
-  \approx \frac{u_{i+1,j} - u_{i,j}}{h} + \frac{v_{i,j+1} - v_{i,j}}{h} = 0
-  \iff
-  u_{i+1,j} + v_{i,j+1} - u_{i,j} - v_{i,j} = 0.
-  $$
-
-#### Bilinear Interpolation of Staggered Velocities
-
-To sample $u$ at an arbitrary point $\mathbf{x} = (x, y)$, shift $\mathbf{x}$ by the half-cell offset of the $u$ samples so that $u_{i,j}$ sits at integer coordinates, take $i = \lfloor x \rfloor$ and $j = \lfloor y \rfloor$, and blend the four surrounding samples:
+Express the point in sample-grid coordinates by dividing by $h$ and removing the component's half-cell offset. Let $s,t$ be the fractional horizontal and vertical distances from the lower-left sample $(i,j)$. Then
 
 $$
 \begin{aligned}
-u(\mathbf{x}) \leftarrow{} & (i + 1 - x)(j + 1 - y)\,u_{i,j} + (x - i)(j + 1 - y)\,u_{i+1,j} \\
-& + (i + 1 - x)(y - j)\,u_{i,j+1} + (x - i)(y - j)\,u_{i+1,j+1}.
+u(\mathbf x)\approx{}&(1-t)[(1-s)u_{i,j}+s u_{i+1,j}]\\
+&+t[(1-s)u_{i,j+1}+s u_{i+1,j+1}].
 \end{aligned}
 $$
 
-The $v$ component is interpolated the same way with its own offset.
+The four weights sum to one, so a constant flow stays constant.
 
-#### Step 1: External Acceleration
+:::
 
-Updating $\mathbf{u}$ by $\partial\mathbf{u}/\partial t = \mathbf{g}$ simply adds acceleration to $u$ and $v$. If gravity is the only external acceleration, only $v$ changes, with time step $\Delta t$:
+### External Acceleration {#step-1-external-acceleration}
 
-$$
-v_{i,j}^{\text{new}} \leftarrow v_{i,j} + \Delta t\,g.
-$$
+Start one simulation step by adding $\Delta t\,\mathbf g$ to the velocity. With gravity alone and an upward vertical axis, only the vertical component decreases.
 
-#### Step 2: Advection
+### Advection {#step-2-advection}
 
-Advection $\partial\mathbf{u}/\partial t = -(\mathbf{u} \cdot \nabla)\mathbf{u}$, with $(\mathbf{u} \cdot \nabla)\mathbf{u} = u\,\partial\mathbf{u}/\partial x + v\,\partial\mathbf{u}/\partial y$, can be unstable when finite-differenced in an Eulerian way. Since advection just means carrying physical quantities with the velocity, the **semi-Lagrangian method** traces a virtual particle backward over time instead:
-
-1. Define $\mathbf{x}_0 \leftarrow (i - 0.5, j)$, the location of sample $u_{i,j}$.
-2. Compute $\mathbf{u}(\mathbf{x}_0)$.
-3. Trace backward: $\mathbf{x}_1 \leftarrow \mathbf{x}_0 - \Delta t\,\mathbf{u}(\mathbf{x}_0)$.
-4. Compute $\mathbf{u}(\mathbf{x}_1)$ and set $u_{i,j}^{\text{new}} \leftarrow u(\mathbf{x}_1)$.
-
-Because velocities are staggered, every evaluation of $\mathbf{u}(\cdot)$ uses staggered bilinear interpolation.
-
-#### Step 3: Diffusion
-
-Applying the discrete Laplacian to each velocity component gives an explicit diffusion step:
+**Which parcel arrived at this face?** A first-order **semi-Lagrangian** step traces from the face location $\mathbf x_0$ back to an estimated departure point $\mathbf x_1$ and samples the pre-advection velocity there,
 
 $$
 \begin{aligned}
-u_{i,j}^{\text{new}} &\leftarrow u_{i,j} + \nu\Delta t\,\frac{u_{i-1,j} + u_{i+1,j} + u_{i,j-1} + u_{i,j+1} - 4u_{i,j}}{h^2}, \\
-v_{i,j}^{\text{new}} &\leftarrow v_{i,j} + \nu\Delta t\,\frac{v_{i-1,j} + v_{i+1,j} + v_{i,j-1} + v_{i,j+1} - 4v_{i,j}}{h^2}.
+\mathbf x_1&=\mathbf x_0-\Delta t\,\mathbf u_{\rm old}(\mathbf x_0),\\
+u_{\rm new}(\mathbf x_0)&=u_{\rm old}(\mathbf x_1).
 \end{aligned}
 $$
 
-If $\nu\Delta t$ is large, these formulae can be unstable.
+<!-- Slide 80 -->
+![The black arrow follows the flow. To fill the sample at the arrowhead, trace backward to its tail and interpolate the old velocity there.](images/acg10-advection.webp){.notes-slide-fig width="47%" fig-align="center" loading="lazy" fig-alt="A parcel arrives at a face from a point inside another cell. Backtracing locates the departure point."}
 
-#### Step 4: Pressure Projection
+Repeat at the $v$ faces. Read the same old field until all samples are updated. Repeated interpolation can blur small vortices.
 
-Staggering makes the pressure gradient update straightforward (with $\Delta t$ absorbed into $p$):
+### Diffusion {#step-3-diffusion}
 
-$$
-u_{i,j}^{\text{new}} \leftarrow u_{i,j} - \frac{1}{h}(p_{i,j} - p_{i-1,j}),
-\qquad
-v_{i,j}^{\text{new}} \leftarrow v_{i,j} - \frac{1}{h}(p_{i,j} - p_{i,j-1}).
-$$
-
-Pressure is caused by incompressibility: after the update, $\nabla \cdot \mathbf{u}^{\text{new}} = 0$ must hold, i.e., $u_{i+1,j}^{\text{new}} + v_{i,j+1}^{\text{new}} - u_{i,j}^{\text{new}} - v_{i,j}^{\text{new}} = 0$. Substituting the update,
+For each component $w\in\{u,v\}$, apply the explicit update
 
 $$
-\begin{aligned}
-&\Bigl(u_{i+1,j} - \frac{p_{i+1,j} - p_{i,j}}{h}\Bigr) + \Bigl(v_{i,j+1} - \frac{p_{i,j+1} - p_{i,j}}{h}\Bigr) \\
-&\quad - \Bigl(u_{i,j} - \frac{p_{i,j} - p_{i-1,j}}{h}\Bigr) - \Bigl(v_{i,j} - \frac{p_{i,j} - p_{i,j-1}}{h}\Bigr) = 0.
-\end{aligned}
+w_{\rm new}=w+\nu\Delta t\,\Delta_h w.
 $$
+
+At a fast-moving sample surrounded by slower neighbors, the Laplacian reduces the peak. A large value of $\nu\Delta t/h^2$ can destabilize this explicit step.
+
+### Pressure Projection {#step-4-pressure-projection}
+
+Call the tentative velocity after diffusion $\mathbf u^*$. Even if the flow began with zero divergence, interpolation and forces can leave unequal fluxes. **Which pressure differences restore the balance in every cell at once?**
 
 ::: {#def-acg-10-6 name="Discrete Pressure Poisson Equation"}
 
-On a staggered grid with spacing $h$, the pressure that makes the updated velocity divergence-free solves
+Absorb the time step into the pressure by writing $q=\Delta t\,p$. Subtract its discrete gradient and require zero divergence,
 
 $$
-4p_{i,j} - p_{i-1,j} - p_{i+1,j} - p_{i,j-1} - p_{i,j+1} = h\bigl(-u_{i+1,j} - v_{i,j+1} + u_{i,j} + v_{i,j}\bigr),
+\begin{aligned}
+\mathbf u^{n+1}&=\mathbf u^*-\nabla_h q,\\
+0&=\nabla_h\cdot\mathbf u^*-\Delta_h q.
+\end{aligned}
 $$
 
-with boundary conditions at a missing neighbor (e.g., $p_{i-1,j}$):
-
-- Dirichlet boundary (open): $p_{i-1,j} = P$ for a constant $P$.
-- Neumann boundary (closed): $p_{i-1,j} = p_{i,j}$.
+Thus **pressure projection** solves one sparse system $\Delta_h q=\nabla_h\cdot\mathbf u^*$ and uses the resulting pressure differences to update face velocities.
 
 :::
 
-Once $p$ is solved from this sparse linear system, updating $\mathbf{u}$ with the pressure gradient completes the time step.
+::: {.callout-note title="From Four Face Velocities to One Pressure Equation" collapse="true"}
 
-## Hybrid Lagrangian–Eulerian Methods
+On the left and bottom faces the updates are
 
-### Motivation
+$$
+\begin{aligned}
+u_{i,j}^{n+1}&=u^*_{i,j}-(q_{i,j}-q_{i-1,j})/h,\\
+v_{i,j}^{n+1}&=v^*_{i,j}-(q_{i,j}-q_{i,j-1})/h.
+\end{aligned}
+$$
 
-A fluid solver usually has two components: **advection** (evolving the fields) and **projection** (enforcing incompressibility). Grids and particles are good at opposite halves:
+Substitute these and their right and top counterparts into the cell divergence. Collect the four copies of the central pressure,
 
-| | Advection | Projection |
-| :--- | :--- | :--- |
-| Eulerian grids | Bad: dissipative, losing energy and geometry | Good: easy to discretize, efficient neighbor look-up, easy to precondition (geometric multigrid) |
-| Lagrangian particles | Good: simply move coordinates; more conservative (lower dissipation) | Bad: tricky to discretize; needs complex data structures for neighbor look-up |
+$$
+4q_{i,j}-\sum_{k\in\mathcal N(i,j)}q_k
+=-h^2(\nabla_h\cdot\mathbf u^*)_{i,j}.
+$$
 
-Hybrid methods combine the two: Lagrangian particles store most of the information, while an Eulerian grid (often auxiliary) handles the operations particles are bad at. Each step cycles through four stages:
+A prescribed pressure supplies a **Dirichlet** boundary value. At a stationary wall whose tentative normal velocity has already been set to zero, use a zero normal pressure gradient (**Neumann**) to preserve that velocity. With only Neumann conditions, fix one pressure reference because adding a constant leaves every gradient unchanged.
 
-1. Particle-to-grid transfer (P2G).
-2. Grid operations: pressure projection, boundary conditions, ….
-3. Grid-to-particle transfer (G2P).
-4. Particle operations: move particles, update material, ….
+:::
 
-### Particle-in-Cell (PIC)
+In SPH, compression determines pressure through a material law. In this incompressible solver, the constraint of zero divergence determines the pressure correction.
 
-**Particle-in-cell** (Harlow 1964) is the basic transfer scheme:
+<!-- ACG Lecture 11, slides 89–99 -->
+## Hybrid Lagrangian–Eulerian Methods {#hybrid-lagrangianeulerian-methods}
 
-- P2G: Each particle scatters its quantities (velocity, temperature, force, …) to nearby grid nodes.
-- G2P: Each particle gathers the updated quantities back from the same nodes.
-- Weights: A particle does not treat its neighbors equally; closer nodes get more importance through a kernel $N$ (e.g., a quadratic B-spline), giving weights $w_{ip} = N(\mathbf{x}_i - \mathbf{x}_p)$.
+### Particle-in-Cell
 
-G2P in PIC loses information. With a single particle in 2D and a quadratic B-spline kernel, the $3 \times 3$ surrounding nodes hold $18$ velocity DoFs, but the particle keeps only $2$, so repeated transfers dissipate everything except the average motion. There are two ways to reduce this dissipation:
+A particle can carry a swirl downstream by simply moving. A fixed grid connects every cell to known neighbors, convenient for the pressure equation. **Particle-in-cell (PIC)** transfers information between the two.
 
-- Transfer more information: APIC, PolyPIC.
-- Transfer the delta: FLIP.
+<!-- Slide 90 -->
+![Start at the bottom. Scatter particle data to the grid (P2G), update the grid, gather the result back to the particles (G2P), then move the particles. The next step can reuse a cleared grid.](images/acg10-transfers.webp){.notes-slide-fig width="94%" fig-align="center" loading="lazy" fig-alt="Four stages of a hybrid simulator. Pressure projection and boundary conditions act on the grid while particles carry the material state."}
 
-### Affine Particle-in-Cell (APIC)
+Let $p$ index particles and $i$ index grid nodes. Local weights $w_{ip}$ sum to one over the nodes for each particle. **Particle-to-grid** transfer scatters mass $m_p$ and momentum $m_p\mathbf v_p$ with these weights. Each occupied node divides momentum by mass to get velocity. After the grid solve, **grid-to-particle** transfer returns a weighted average of updated velocities.
 
-**APIC** (Jiang et al.) lets each particle carry an affine velocity matrix $\mathbf{C}_p$ in addition to $\mathbf{v}_p$, so the particle stores the local velocity field $\mathbf{v}_p + \mathbf{C}_p(\mathbf{x} - \mathbf{x}_p)$—in 2D, two constant modes plus four linear modes.
+**Why does a small vortex fade?** In two dimensions, a quadratic B-spline uses three nodes per axis. Nine nodes carry eighteen velocity components. A PIC particle keeps only two. Opposite velocities on the two sides of a vortex can average to zero.
+
+### Affine Particle-in-Cell
+
+**APIC** keeps a matrix $\mathbf C_p$ describing how velocity varies around each particle. The center of a spinning patch can sit still while its two sides move in opposite directions.
 
 ::: {#def-acg-10-7 name="APIC for Incompressible Fluids"}
 
-With weights $w_{ip}$ on a grid of spacing $\Delta x$, one APIC step is:
+Use superscripts $n$ and $n+1$ for the current and next steps. Let $\mathbf d_{ip}=\mathbf x_i-\mathbf x_p^n$ point from the particle to the node. The particle estimates the velocity there as $\mathbf v_p^n+\mathbf C_p^n\mathbf d_{ip}$.
 
-1. Particle to grid (P2G):
+**Scatter.** Accumulate nodal mass $m_i$ and momentum $\mathbf b_i$,
 
-   $$
-   (m\mathbf{v})_i^{n+1} = \sum_p w_{ip}\bigl[m_p\mathbf{v}_p^n + m_p\mathbf{C}_p^n(\mathbf{x}_i - \mathbf{x}_p^n)\bigr],
-   \qquad
-   m_i^{n+1} = \sum_p m_p w_{ip}.
-   $$
+$$
+\begin{aligned}
+m_i&=\sum_p w_{ip}m_p,\\
+\mathbf b_i&=\sum_p w_{ip}m_p(\mathbf v_p^n+\mathbf C_p^n\mathbf d_{ip}).
+\end{aligned}
+$$
 
-2. Grid operations: compute grid velocity $\hat{\mathbf{v}}_i^{n+1} = (m\mathbf{v})_i^{n+1} / m_i^{n+1}$, then apply Chorin-style pressure projection $\mathbf{v}^{n+1} = \operatorname{Project}(\hat{\mathbf{v}}^{n+1})$.
-3. Grid to particle (G2P):
+**Update the grid.** For $m_i>0$, form $\hat{\mathbf v}_i=\mathbf b_i/m_i$. Apply external forces, boundary conditions and pressure projection to obtain $\mathbf v_i^{n+1}$.
 
-   $$
-   \begin{aligned}
-   \mathbf{v}_p^{n+1} &= \sum_i w_{ip}\mathbf{v}_i^{n+1} && \text{(particle velocity)}, \\
-   \mathbf{C}_p^{n+1} &= \frac{4}{\Delta x^2}\sum_i w_{ip}\mathbf{v}_i^{n+1}(\mathbf{x}_i - \mathbf{x}_p^n)^\top && \text{(particle velocity gradient)}, \\
-   \mathbf{x}_p^{n+1} &= \mathbf{x}_p^n + \Delta t\,\mathbf{v}_p^{n+1} && \text{(particle position)}.
-   \end{aligned}
-   $$
+**Gather.** For a full quadratic B-spline stencil with spacing $\Delta x$, set $c=4/\Delta x^2$. Reconstruct the velocity and its local variation, then move the particle,
 
-The factor $4 / \Delta x^2$ is specific to quadratic B-spline weights.
+$$
+\begin{aligned}
+\mathbf v_p^{n+1}&=\sum_i w_{ip}\mathbf v_i^{n+1},\\
+\mathbf C_p^{n+1}&=c\sum_i w_{ip}\mathbf v_i^{n+1}\mathbf d_{ip}^{\top},\\
+\mathbf x_p^{n+1}&=\mathbf x_p^n+\Delta t\,\mathbf v_p^{n+1}.
+\end{aligned}
+$$
 
 :::
 
-### Fluid-Implicit Particle (FLIP)
+The factor $c$ in the affine update compensates for the weighted spread of the nodes around the particle. It depends on the interpolation kernel. Omitting the affine term on both transfers gives PIC.
 
-**FLIP** (Brackbill & Ruppel 1986; brought to graphics by Zhu & Bridson 2005) does not gather the physical quantity itself; it gathers the *delta* of the quantity before and after the grid operation:
+### Fluid-Implicit Particle
+
+**FLIP** saves the grid velocity $\hat{\mathbf v}_i$ before the grid solve. Each particle adds the interpolated **change** in velocity to its own previous velocity,
 
 $$
-\text{PIC: } \mathbf{v}_p^{t+1} = \operatorname{gather}(\mathbf{v}_i^{t+1}),
-\qquad
-\text{FLIP: } \mathbf{v}_p^{t+1} = \mathbf{v}_p^t + \operatorname{gather}(\mathbf{v}_i^{t+1} - \mathbf{v}_i^t).
+\mathbf v_{p,\rm FLIP}^{n+1}
+=\mathbf v_p^n+\sum_i w_{ip}
+(\mathbf v_i^{n+1}-\hat{\mathbf v}_i).
 $$
 
-- Grid operation: Pressure projection in incompressible fluid simulation; internal forces and boundary conditions in solid simulation (MPM).
-- Blending: PIC is too dissipative while FLIP is too noisy, so solvers interpolate between them, e.g., $\text{FLIP0.99} = 0.99 \cdot \text{FLIP} + 0.01 \cdot \text{PIC}$.
-- Terminology: Some VFX practitioners say "FLIP" for a whole fluid solver using Chorin-style pressure projection with FLIP advection, but FLIP itself is just an advection scheme.
+If the grid does nothing, FLIP leaves every particle velocity unchanged. This preserves both detail and noise. A blend labeled *FLIP 0.99* takes 99% of this result and 1% of the PIC result to introduce a little smoothing.
 
-### Choosing a Transfer Scheme
+| Scheme | What survives the transfer? | Main cost or limitation |
+|:---|:---|:---|
+| PIC | Local average velocity | Small vortices fade |
+| APIC | Average and local linear variation, including spin | Extra matrix per particle |
+| FLIP | Old velocity plus the grid correction | Noise persists, needs old grid values |
+| PolyPIC | Higher polynomial modes | More storage and computation |
 
-| Scheme | Particle Update | Trade-off |
-| :--- | :--- | :--- |
-| PIC | Gather new grid velocity | Stable but very dissipative; almost never used in graphics |
-| FLIP | Add gathered grid velocity change | Low dissipation but noisy; must store a backup grid velocity |
-| APIC | Gather velocity and affine matrix $\mathbf{C}_p$ | Low dissipation, stable, conserves angular momentum |
-| PolyPIC | Gather higher-order polynomial modes | Generalizes APIC to transfer even more information |
+<!-- ACG Lecture 11, slides 100–112 -->
+## Material Point Method
 
-The usual suggestion is to start with APIC:
+A footprint remains in snow after the foot lifts and every particle comes to rest. A solver that stores only current velocity would miss the history of compression. The **material point method (MPM)** carries deformation, rest volume and material properties on particles. A temporary grid handles forces, contact and momentum exchange. A plasticity rule specifies which deformation persists after unloading.
 
-- Easy to implement.
-- Storage friendly: no backup velocity field, unlike FLIP.
-- Preserves angular momentum.
-- Stable, with nice visual results.
-- The basis of MLS-MPM.
+### Moving Least Squares MPM
 
-### Material Point Method (MPM)
-
-The **material point method** is a hybrid Lagrangian–Eulerian *simulation* scheme, not just an advection scheme: particles carry much more than velocity (mass, volume, deformation gradient, …). Invented by Sulsky & Schreyer in 1996, it entered graphics with snow simulation (Stomakhin et al. 2013) and remains a very active research topic.
-
-- Automatic coupling: Different materials (liquids, solids, granular materials) interact without special handling.
-- Automatic (self-)collision handling and fracture.
-- Large deformations: Capable of simulating them robustly.
-- Division of labor: The Eulerian grid handles collisions and the momentum update; Lagrangian particles track state such as advection and deformation.
-
-#### Moving Least Squares MPM (MLS-MPM)
-
-**MLS-MPM** (Hu et al. 2018) builds on APIC, halves the FLOPs of traditional MPM (2× faster), and is much easier to implement—88 lines of code in Taichi (`ti example mpm88`, `mpm99`, `mpm128`). The bandwidth-saving cycle (Hu et al. 2019, Taichi) is:
-
-1. P2G: For each particle, update it using its (affine) velocity and scatter mass and momentum to the nearby $3 \times 3 \times 3$ nodes.
-2. Grid operation: For each grid node, divide momentum by mass to get velocity, then apply gravity and boundary conditions.
-3. G2P: For each particle, gather velocity and affine velocity from the $3 \times 3 \times 3$ nodes.
-
-Notation: scalars are non-bold ($m_i$, $V_p^0$); vectors and matrices are bold lower- and upper-case ($\mathbf{v}_p$, $\mathbf{C}_p$); subscript $i$ marks grid nodes and $p$ particles; superscripts mark time steps.
+The **MLS-MPM** step below reuses the affine transfer from @def-acg-10-7. It adds a stress impulse during particle-to-grid transfer. A quadratic B-spline in three dimensions uses three nodes per axis, so a particle contributes to $3^3$ nearby nodes.
 
 ::: {#def-acg-10-8 name="Explicit MLS-MPM Step"}
 
-With initial particle volume $V_p^0$, deformation gradient $\mathbf{F}_p$, and first Piola–Kirchhoff stress $\mathbf{P}$, one explicit MLS-MPM step is:
+Let $V_p^0$ be a particle's rest volume, $\mathbf F_p$ its deformation gradient and $\mathbf P$ the stress from its material model. Use the offset $\mathbf d_{ip}$ and kernel factor $c$ from APIC.
 
-1. Particle to grid (P2G):
+1. **Update deformation.** The current affine velocity gives an estimate of the local velocity gradient. With identity matrix $\mathbf I$, compute
+
+   $$
+   \mathbf F_p^{n+1}=(\mathbf I+\Delta t\,\mathbf C_p^n)\mathbf F_p^n.
+   $$
+
+2. **Scatter mass and momentum.** Use the APIC mass formula. Evaluate stress at the updated deformation, $\mathbf P_p=\mathbf P(\mathbf F_p^{n+1})$. Combine the affine momentum and elastic impulse into one matrix $\mathbf A_p$,
 
    $$
    \begin{aligned}
-   \mathbf{F}_p^{n+1} &= (\mathbf{I} + \Delta t\,\mathbf{C}_p^n)\mathbf{F}_p^n \quad \text{(deformation update)}, \\
-   (m\mathbf{v})_i^{n+1} &= \sum_p w_{ip}\Bigl\{m_p\mathbf{v}_p^n + \Bigl[m_p\mathbf{C}_p^n - \frac{4\Delta t}{\Delta x^2}V_p^0\,\mathbf{P}(\mathbf{F}_p^{n+1})(\mathbf{F}_p^{n+1})^\top\Bigr](\mathbf{x}_i - \mathbf{x}_p^n)\Bigr\}, \\
-   m_i^{n+1} &= \sum_p m_p w_{ip}.
+   \mathbf A_p&=m_p\mathbf C_p^n
+   -c\Delta t\,V_p^0\,\mathbf P_p(\mathbf F_p^{n+1})^\top,\\
+   \mathbf b_i&=\sum_p w_{ip}
+   (m_p\mathbf v_p^n+\mathbf A_p\mathbf d_{ip}).
    \end{aligned}
    $$
 
-2. Grid operations: $\hat{\mathbf{v}}_i^{n+1} = (m\mathbf{v})_i^{n+1} / m_i^{n+1}$, then $\mathbf{v}_i^{n+1} = \operatorname{BC}(\hat{\mathbf{v}}_i^{n+1})$ with boundary condition operator $\operatorname{BC}$.
-3. Grid to particle (G2P): identical to APIC (@def-acg-10-7),
-
-   $$
-   \begin{aligned}
-   \mathbf{v}_p^{n+1} &= \sum_i w_{ip}\mathbf{v}_i^{n+1}, \\
-   \mathbf{C}_p^{n+1} &= \frac{4}{\Delta x^2}\sum_i w_{ip}\mathbf{v}_i^{n+1}(\mathbf{x}_i - \mathbf{x}_p^n)^\top, \\
-   \mathbf{x}_p^{n+1} &= \mathbf{x}_p^n + \Delta t\,\mathbf{v}_p^{n+1}.
-   \end{aligned}
-   $$
-
-In classical B-spline MPM, the deformation update usually happens after G2P instead.
+3. **Update the grid.** Divide by nonzero nodal mass, add gravity and enforce the boundary conditions.
+4. **Gather and move.** Apply the APIC formulas for $\mathbf v_p^{n+1}$, $\mathbf C_p^{n+1}$ and $\mathbf x_p^{n+1}$.
 
 :::
 
-#### Deformation Update
+### Deformation and Internal Forces
 
-Deformation gradients evolve because the local velocity field is not constant, $\nabla\mathbf{v} = \left.\partial\mathbf{v}^n / \partial\mathbf{x}\right|_{\mathbf{x} = \mathbf{x}_p^n} \ne \mathbf{0}$, so the material keeps deforming:
+A rest edge maps to its current shape through $\mathbf F_p^n$. Over the next step, the velocity difference across this edge changes it by the local map $\mathbf I+\Delta t\,\mathbf C_p^n$. This explains the order of the two matrices in the deformation update. Uniform translation has $\mathbf C_p^n=0$ and preserves shape. Some classical MPM schemes update deformation after the gather.
 
-$$
-\mathbf{F}_p^{n+1} = (\mathbf{I} + \Delta t\,\nabla\mathbf{v})\mathbf{F}_p^n.
-$$
+The first term in $\mathbf A_p$ carries the existing local motion. The second applies an elastic impulse. Setting the stress to zero recovers the APIC scatter.
 
-MLS-MPM uses the APIC matrix $\mathbf{C}_p^n$ as the approximation of $\nabla\mathbf{v}$, giving $\mathbf{F}_p^{n+1} = (\mathbf{I} + \Delta t\,\mathbf{C}_p^n)\mathbf{F}_p^n$.
+::: {.callout-note title="Deriving the Nodal Force from Elastic Energy" collapse="true"}
 
-#### Internal Forces in P2G
-
-The P2G grid momentum consists of two terms:
-
-- APIC momentum: $w_{ip}\bigl[m_p\mathbf{v}_p^n + m_p\mathbf{C}_p^n(\mathbf{x}_i - \mathbf{x}_p^n)\bigr]$.
-- Particle elastic force (impulse): $\Delta t\,\mathbf{f}_{ip} = -w_{ip}\frac{4\Delta t}{\Delta x^2}V_p^0\,\mathbf{P}(\mathbf{F}_p^{n+1})(\mathbf{F}_p^{n+1})^\top(\mathbf{x}_i - \mathbf{x}_p^n)$.
-
-For hyperelastic materials, the nodal force is the negative gradient of the total elastic potential energy $U$, where $\psi_p$ is the elastic energy density of particle $p$:
+As in FEM, let $U=\sum_p V_p^0\psi_p(\mathbf F_p)$ be the stored energy. Imagine a small displacement $\delta\mathbf x_i$ of just node $i$. Applying the affine reconstruction to this displacement gives the first-order change
 
 $$
-U = \sum_p V_p^0\,\psi_p(\mathbf{F}_p),
-\qquad
-\mathbf{f}_i = -\frac{\partial U}{\partial \mathbf{x}_i}.
+\delta\mathbf F_p
+=c\,w_{ip}\,\delta\mathbf x_i\,\mathbf d_{ip}^{\top}\mathbf F_p.
 $$
 
-::: {.callout-note collapse="true"}
-
-## Derivation of the Nodal Force
-
-Move the grid forward by a virtual time $\tau \to 0$: node $i$ moves to $\hat{\mathbf{x}}_i = \mathbf{x}_i + \tau\mathbf{v}_i$, the affine matrix is $\mathbf{C}_p = \frac{4}{\Delta x^2}\sum_i w_{ip}\mathbf{v}_i(\mathbf{x}_i - \mathbf{x}_p)^\top$, and the deformation gradient becomes $\mathbf{F}'_p = (\mathbf{I} + \tau\mathbf{C}_p)\mathbf{F}_p$. Since $\partial\hat{\mathbf{x}}_i = \tau\,\partial\mathbf{v}_i$, the chain rule gives
+The energy change is the sum of the componentwise products of stress $\mathbf P_p$ and $\delta\mathbf F_p$. Denote that matrix inner product by $\langle\,\cdot,\cdot\,\rangle$,
 
 $$
 \begin{aligned}
-\mathbf{f}_i
-&= -\frac{\partial U}{\partial \mathbf{x}_i}
-= -\sum_p V_p^0 \frac{\partial \psi_p(\mathbf{F}'_p)}{\partial \hat{\mathbf{x}}_i}
-= -\sum_p \frac{V_p^0}{\tau}\frac{\partial \psi_p(\mathbf{F}'_p)}{\partial \mathbf{v}_i} \\
-&= -\sum_p \frac{V_p^0}{\tau}\,
-\frac{\partial \psi_p(\mathbf{F}'_p)}{\partial \mathbf{F}'_p}\,
-\frac{\partial \mathbf{F}'_p}{\partial \mathbf{C}_p}\,
-\frac{\partial \mathbf{C}_p}{\partial \mathbf{v}_i} \\
-&= -\sum_p \frac{V_p^0}{\tau}\,\mathbf{P}_p(\mathbf{F}'_p) \cdot \tau\mathbf{F}_p^\top \cdot \frac{4w_{ip}}{\Delta x^2}(\mathbf{x}_i - \mathbf{x}_p) \\
-&= -\frac{4}{\Delta x^2}\sum_p V_p^0\,\mathbf{P}(\mathbf{F}'_p)\,\mathbf{F}_p^\top w_{ip}(\mathbf{x}_i - \mathbf{x}_p).
+\delta U
+&=\sum_p V_p^0\langle\mathbf P_p,\delta\mathbf F_p\rangle\\
+&=\delta\mathbf x_i^\top
+\left(c\sum_p w_{ip}V_p^0\mathbf P_p\mathbf F_p^\top\mathbf d_{ip}\right).
 \end{aligned}
 $$
+
+The force is the negative coefficient of the nodal displacement. Multiplying it by $\Delta t$ yields the stress contribution in @def-acg-10-8.
 
 :::
 
-#### Grid Boundary Conditions
+### Grid Boundary Conditions
 
-Boundary conditions in MPM are applied on the grid. For every grid node $i$ within the boundary, with surface normal $\mathbf{n}$:
+For a wall with unit normal $\mathbf n$ pointing into the allowed region, use velocity $\mathbf v$ relative to the wall and signed normal speed $s=\mathbf n^\top\mathbf v$.
 
-$$
-\begin{aligned}
-\mathbf{v}_i^{n+1} &= \operatorname{BC}_{\text{sticky}}(\hat{\mathbf{v}}_i^{n+1}) = \mathbf{0}, \\
-\mathbf{v}_i^{n+1} &= \operatorname{BC}_{\text{slip}}(\hat{\mathbf{v}}_i^{n+1}) = \hat{\mathbf{v}}_i^{n+1} - \mathbf{n}\bigl(\mathbf{n}^\top\hat{\mathbf{v}}_i^{n+1}\bigr), \\
-\mathbf{v}_i^{n+1} &= \operatorname{BC}_{\text{separate}}(\hat{\mathbf{v}}_i^{n+1}) = \hat{\mathbf{v}}_i^{n+1} - \mathbf{n} \cdot \min\bigl(\mathbf{n}^\top\hat{\mathbf{v}}_i^{n+1}, 0\bigr).
-\end{aligned}
-$$
+- **Sticky** sets relative velocity to zero.
+- **Slip** keeps only the tangent, $\mathbf v-s\mathbf n$.
+- **Separate** uses $\mathbf v-\min(s,0)\mathbf n$, canceling motion into the wall while allowing material to leave.
 
-Extra grid operations include adding gravity ($\hat{\mathbf{v}}_i^{n+1} \mathrel{+}= \Delta t\,\mathbf{g}$), moving collision objects, and Coulomb friction.
+Apply [friction](9.qmd#collisional-friction) for a rough surface. For a moving obstacle, add the wall velocity back at the end.
 
-<!-- ## Supplementary Notes {.supplementary-notes}
-
-### Key Results -->
+*Figures adapted from Li Yi, Advanced Computer Graphics, Lecture 11 (Simulation II), slides 27, 44, 74, 80 and 90.*

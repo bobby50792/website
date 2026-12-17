@@ -1,0 +1,229 @@
+---
+title: "LLMs and VLMs for Embodied AI"
+description: "Distinguish models that choose a skill, predict an action, write a reward or create a training task."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [11]
+
+crossref:
+  chapters: true
+---
+
+<!-- File 11, pp. 4–10 -->
+## High-Level Planning with Language
+
+“Put the tea tin between the mugs.” A person can picture the final arrangement. A robot still needs to find the tin, check that it fits, choose a grasp and verify the placement. A language model can suggest a plausible sequence even when the cupboard is closed.
+
+A **large language model (LLM)** reasons over instructions and a description of the situation. A **vision–language model (VLM)** can also condition its prediction on an image. The key design decision is what the model outputs and which component turns that output into physical action.
+
+### SayCan and Grounded Skills
+
+::: {#def-eai-11-1 name="Grounded Skill"}
+
+A **grounded skill** binds a language description and its arguments to an executable policy. Its interface identifies the required starting conditions, the condition for stopping and an observable test of success.
+
+:::
+
+For “pick up the tin,” require a reachable grasp. Stop after lifting or reaching a time limit. Check that the tin moved with the hand. An arm can complete its motion with empty fingers.
+
+**SayCan** selects among a library $\mathcal K$ of skills. Given goal $g$ and completed-step history $h$, language assigns a relevance score $L(k\mid g,h)$. Given the current state $s$, an affordance model estimates executability $A(k\mid s)$. Select
+
+$$
+k^*=\arg\max_{k\in\mathcal K}
+L(k\mid g,h)\,A(k\mid s).
+$$
+
+![In the spill example compare blue relevance and red feasibility with their green product. Finding the sponge changes which subsequent skill can succeed.](images/11-saycan.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="Four stages of SayCan solving a spilled-drink request by finding a sponge, picking it up, delivering it and finishing."}
+
+::: {.callout-note title="When Does an Affordance Equal a Probability?" collapse="true"}
+
+Let $S$ mean successful skill completion. If the only reward is one on success, with no discounting, the return equals the indicator of $S$. Its expectation is
+
+$$
+\begin{aligned}
+A(k\mid s)&=\mathbb E[\mathbf 1_S\mid s,k]\\
+&=\Pr(S\mid s,k).
+\end{aligned}
+$$
+
+Discounting can reward fast successes more. Shaping can reward incomplete progress. Even with a calibrated success probability, the product with language relevance ranks next steps. It has no guarantee of measuring success of the entire plan.
+
+:::
+
+SayCan can only rank candidates in its library. If the tin is sealed in a bag and no skill opens a bag, more careful scoring cannot supply that operation.
+
+<!-- File 11, pp. 11–17 -->
+## Feedback and Context
+
+### Inner Monologue
+
+**Inner Monologue** appends observations, success checks and human responses to the planner's context. Compare the two continuations after an attempted pick.
+
+- The gripper is loaded and the tin moved with it. Check space between the mugs.
+- The gripper closed empty. Localize the tin again and revise the grasp.
+
+A completion signal from the motor driver is insufficient. The planner needs a check of the **effect on the scene**.
+
+### Generating Options from the Scene
+
+Instead of enumerating every object–action pair, ground a description in an open-vocabulary map and pass the measured pose to a parameterized controller. A generated option still needs a valid precondition, a callable implementation and a success test. In a hierarchical system such as **Hi Robot**, a high-level VLM can interpret “leave the mugs where they are” while a lower-level policy carries out the revised subtask.
+
+<!-- File 11, pp. 18–23 -->
+## Low-Level Control with RT-1
+
+A planner might output *pick the apple*. A low-level policy must predict the next change in position, orientation and gripper state from the latest observations.
+
+### Tokenizing Observations and Actions
+
+RT-1 trains on recorded robot behavior using [behavior cloning](9.qmd#def-eai-9-1). It uses two kinds of tokens. Visual tokens summarize what is visible. Output tokens encode movement and gripper settings.
+
+![In the apple example, the instruction enters the EfficientNet encoder before TokenLearner compresses the image. The Transformer then predicts a command from recent visual tokens.](images/11-rt1.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="Images and a request to pick an apple from a drawer pass through FiLM EfficientNet, TokenLearner and a transformer to yield motion and gripper commands."}
+
+1. **Condition perception.** Feature-wise linear modulation (FiLM) changes the scale and offset of each image feature channel according to the instruction.
+2. **Compress the image.** TokenLearner pools spatial information into a smaller set of task-dependent features.
+3. **Predict an action.** Divide command ranges into bins. A Transformer predicts categorical outputs for motion, gripper control and termination.
+4. **Observe again.** Decode and execute a command. The diagram's 3 Hz means three policy decisions per second.
+
+::: {.callout-note title="Extension — Write the Conditioning and Training Objective" collapse="true"}
+
+For channel $j$ and visual feature $x_j$, the instruction determines a scale $\gamma_j$ and shift $\beta_j$. The modulated feature is
+
+$$
+y_j=\gamma_j(g)x_j+\beta_j(g).
+$$
+
+At time $t$ the demonstrated token for command coordinate $d$ is $k_{td}$. With predicted probabilities $p_{\theta,d}$, the cross-entropy sums
+
+$$
+-\sum_{t,d}\log p_{\theta,d}(k_{td}\mid o_{\le t},g).
+$$
+
+:::
+
+::: {.callout-note title="Extension — Even a Correct Bin Has a Resolution Limit" collapse="true"}
+
+Divide $[a,b]$ into $K$ equal bins of width $\Delta=(b-a)/K$. Bin $k$ counted from zero decodes to $a+(k+1/2)\Delta$. An in-range action in the correct bin can therefore have absolute error up to $\Delta/2$. Compare this with the available clearance or the required angular precision.
+
+:::
+
+The lecture describes approximately 130,000 demonstrations, about 700 tasks and 13 robots over 17 months. Evaluate familiar tasks, new instructions, distractors and changes of background separately. Repeating work in a familiar kitchen can improve precision without establishing that the policy transfers elsewhere.
+
+The size of a demonstration collection and its coverage answer different questions. Test familiar tasks, new instruction combinations, changed backgrounds and distractors separately. A model can accurately imitate a familiar kitchen yet depend on its layout.
+
+<!-- File 11, pp. 24–34 -->
+## Semantic Augmentation and VLA Models
+
+### ROSIE
+
+ROSIE localizes an image region, uses language to propose a replacement and edits the object, receptacle or background. The instruction and command must remain compatible with the edited scene. Replacing a patterned mat can preserve the demonstrated reach. Moving the tin to a new location usually invalidates it. Split original episodes before augmentation so edited copies cannot leak across evaluation splits.
+
+### Vision–Language–Action Policies
+
+::: {#def-eai-11-2 name="Vision–Language–Action Policy"}
+
+A **vision–language–action** (VLA) policy conditions a robot command $a_t$ on instruction $g$ and visual observations $o_{\le t}$ available through the current time,
+
+$$
+a_t\sim\pi_\theta(\cdot\mid o_{\le t},g).
+$$
+
+The same scene can require a different movement when the instruction changes from “move the tin” to “open the tin.”
+
+:::
+
+RT-2 jointly trains on vision–language examples from the web and robot trajectories. A pretrained model learns to answer an action question using vocabulary tokens decoded as a stop signal, position and orientation changes, and a gripper command.
+
+Ask for the recyclable object. Selecting a can tests semantic transfer. Lifting it without slipping tests control. Across robot bodies, verify units, coordinate systems, gripper conventions and time between commands.
+
+For **continuous commands**, the $\pi_0$ design conditions an action expert on VLM features and robot state. The expert transforms noise into a coordinated chunk of future actions. A chunk can maintain consistency while folding cloth. Replanning after a few steps lets the robot respond to how the cloth actually moved.
+
+To locate a failure, change one factor at a time. Swap the instruction while holding the scene fixed to test selection. Then keep the selected object fixed and change its pose to test control. A good object choice can still be followed by an unsuccessful grasp.
+
+<!-- File 11, pp. 35–44 -->
+## Code Generation and Motion Objectives
+
+### Code as Policies
+
+Return to the two mugs. When their positions can be measured and a pick-and-place skill already exists, a program can express the missing spatial relation exactly.
+
+In **Code as Policies**, a language model produces a program that calls available perception and control functions. Here the scene interface returns position vectors in a shared tabletop frame. Its clearance test accounts for the dimensions of the object being placed.
+
+~~~python
+def place_between(scene, target, left, right):
+    p = scene.center(left)
+    q = scene.center(right)
+    goal = (p + q) / 2
+    if not scene.has_clearance(target, goal):
+        return "blocked"
+    scene.pick_and_place(target, goal)
+    return scene.check_placement(target, goal)
+~~~
+
+The instruction determines the calculation. The measured scene determines the actual coordinates. If the mugs are too close, the program reports a blocked goal before executing the placement. A final observation checks where the tin landed.
+
+::: {.callout-note title="Extension — Why Averaging Pixels Can Miss the Midpoint" collapse="true"}
+
+In a [pinhole camera](4.qmd#def-eai-4-2), let $X_i,Z_i$ be the horizontal coordinate and depth of mug $i$, and $f$ the focal length in pixels. Relative to the principal point, $u_i=fX_i/Z_i$.
+
+Projecting the physical midpoint gives
+
+$$
+\begin{aligned}
+u_{\mathrm{mid}}
+&=f\frac{X_1+X_2}{Z_1+Z_2}\\
+&=\frac{Z_1u_1+Z_2u_2}{Z_1+Z_2}.
+\end{aligned}
+$$
+
+This is a depth-weighted average. With equal depths it agrees with the image midpoint. Otherwise recover the positions in a common physical frame before averaging.
+
+:::
+
+### Language2Reward
+
+For “spin the pen while holding it,” the contact sequence itself may be unknown. Specifying a desired rotation rate and continued contact is easier than prescribing finger motions. **Language2Reward** first expands the instruction into motion targets, then translates them into terms and weights for a controller.
+
+::: {.callout-note title="From a Motion Description to Control" collapse="true"}
+
+Let $e_i(s,a)$ be a deviation from target $i$, such as pen spin speed, and choose nonnegative weights $w_i$. A horizon-$H$ controller can minimize
+
+$$
+\sum_{t=0}^{H-1}\sum_i w_i\|e_i(s_t,a_t)\|^2
+$$
+
+subject to $s_{t+1}=f(s_t,a_t)$. Negate this cost to obtain a reward. [Model predictive control](8.qmd#def-eai-8-2) executes the first command and replans from the next estimate.
+
+:::
+
+<!-- File 11, pp. 45–49 -->
+## Learning from Generated Rewards
+
+### Text2Reward and Eureka
+
+**Text2Reward** produces executable dense reward code using the simulator's state. A velocity term can guide the policy before task completion, but a falling pen may also spin quickly. Use an independent success test that requires a maintained grasp.
+
+**Eureka** proposes several reward programs, trains a policy for each and compares the resulting behavior under that independent test. It feeds the training statistics, successful code and observed failures back into another round of reward design.
+
+![The pen-spinning policies train in parallel. Follow the measured behavior and reward components back to the next round of code proposals.](images/11-eureka.webp){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="Eureka samples reward functions, trains several policies in parallel and sends measured performance back to the language model."}
+
+In the inner loop, the policy changes under a fixed reward. In the outer loop, the reward changes. Comparing raw returns across candidates would reward a program for simply multiplying all its terms by ten.
+
+<!-- File 11, pp. 50–63 -->
+## Generating Tasks and Demonstrations {#generating-tasks-in-simulation}
+
+[Domain randomization](10.qmd#def-eai-10-4) can change the lighting in a thousand scenes without changing the placement goal. Task generation changes what counts as success.
+
+### GenSim
+
+1. Retrieve examples from a task library and propose a new goal, perhaps composing *build a pyramid* with *place objects on a pallet*.
+2. Write a simulation program with assets, reset conditions, a success function and a reference solution.
+3. Run that solution. Then test plausible failures. A pyramid on the floor should fail even if its shape is perfect.
+4. Use the execution feedback to revise the program. Store validated tasks for retrieval and collect demonstrations for training.
+
+### GenSim2
+
+GenSim2 extends the process to more varied assets, object configurations and manipulation trajectories. Smooth demonstrations and [physical transfer](10.qmd#a-transfer-report) matter because generated tasks can be solvable in simulation yet unusable on a robot. Evaluate a new object in a familiar task separately from a new combination of goals.
+
+*Figures from Huazhe Xu, Embodied Artificial Intelligence, LLMs/VLMs for Embodied AI, PDF pages 9, 19 and 47.*

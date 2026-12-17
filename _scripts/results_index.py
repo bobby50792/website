@@ -43,11 +43,11 @@ def field(meta, key):
     return value
 
 
-def chapter_number(path):
-    try:
+def chapter_label(path):
+    if path.stem.isdecimal():
         return int(path.stem)
-    except ValueError:
-        return None
+    if path.name != OUTPUT:
+        return field(front_matter(path.read_text(encoding="utf-8")), "course-appendix")
 
 
 def blocks(text):
@@ -86,16 +86,15 @@ def course_title(folder):
 
 
 def build(folder):
-    chapters = sorted(
-        (p for p in folder.glob("*.qmd") if chapter_number(p) and chapter_number(p) > 0),
-        key=chapter_number,
-    )
+    chapters = [(label, p) for p in folder.glob("*.qmd") if (label := chapter_label(p))]
+    # Keep the letter in the index while using Quarto's offset for theorem labels.
+    chapters.sort(key=lambda item: (isinstance(item[0], str), item[0]))
     sections, counts = [], {}
-    for path in chapters:
+    for chapter, path in chapters:
         text = path.read_text(encoding="utf-8")
         meta = front_matter(text)
         offset = re.search(r"^number-offset:\s*\[\s*(\d+)", meta, re.M)
-        prefix = offset.group(1) if offset else str(chapter_number(path))
+        prefix = offset.group(1) if offset else str(chapter)
         by_chapter = re.search(r"^\s+chapters:\s*true\b", meta, re.M)
         counter = dict.fromkeys(KINDS, 0)
         rows = []
@@ -114,8 +113,8 @@ def build(folder):
             continue
         title = field(meta, "title") or path.stem
         sections.append(
-            f"## [{chapter_number(path)}]{{.results-num}} [{escape_brackets(title)}]({path.name}) "
-            f"{{#chapter-{chapter_number(path)}}}\n\n"
+            f"## [{chapter}]{{.results-num}} [{escape_brackets(title)}]({path.name}) "
+            f"{{#chapter-{chapter}}}\n\n"
             "::: {.results-list}\n" + "\n".join(rows) + "\n:::\n"
         )
     if not sections:

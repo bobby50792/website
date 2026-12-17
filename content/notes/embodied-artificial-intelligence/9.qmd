@@ -1,0 +1,255 @@
+---
+title: "Learning from Demonstrations"
+description: "Learn actions from expert behavior, diagnose failures under feedback and infer useful rewards from video."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [9]
+
+crossref:
+  chapters: true
+---
+
+<!-- File 09, pp. 2–8 -->
+## Imitation Learning
+
+An operator drives a cart along a narrow aisle. A learned controller predicts almost every recorded steering command correctly. On its first independent drive a slight turn takes it close to a shelf. Which training frame shows it how to return to the center?
+
+### Behavior Cloning {#behavior-cloning}
+
+::: {#def-eai-9-1 name="Behavior Cloning"}
+
+In **behavior cloning** (BC), a dataset $\mathcal D_E$ pairs observations $o$ with expert actions $a_E$. Fit a policy $\pi_\theta$ by minimizing the average negative log likelihood,
+
+$$
+\mathcal L_{\mathrm{BC}}
+=-\mathbb E_{\mathcal D_E}\log\pi_\theta(a_E\mid o).
+$$
+
+At deployment the learned policy chooses the actions that determine its future observations.
+
+:::
+
+Early driving systems such as **ALVINN** mapped a road image to a steering direction. A discrete policy assigns probabilities to directions and learns by cross-entropy. For a continuous angle, squared error corresponds to a Gaussian action model with fixed variance. Both objectives are easy to evaluate on recorded drives.
+
+### Distribution Shift and Compounding Errors
+
+::: {#def-eai-9-2 name="Policy-Induced Distribution Shift"}
+
+Expert demonstrations sample observations from $p_{\rm data}(o_t)$. Acting with the learned policy $\pi_\theta$ produces $p_{\pi_\theta}(o_t)$. **Policy-induced distribution shift** occurs when these differ because actions change the observations that follow.
+
+For the error bound, write $d_E^t$ and $d_{\pi_\theta}^t$ for the underlying state distributions at time $t$ under the expert $E$ and the learner $\pi_\theta$, respectively.
+
+:::
+
+Slightly understeering leaves the cart closer to a shelf. The expert rarely visited that position, so the next prediction can be less reliable still.
+
+::: {#prp-eai-9-1 name="A First-Error Bound for Imitation"}
+
+Suppose a deterministic expert and a learner share a starting distribution and dynamics. Their costs at each step lie in $[0,1]$. At any $t$ the learner disagrees with the expert with probability at most $\epsilon$ on $d_E^t$. For expected total cost $J_H$ over $H$ steps,
+
+$$
+\begin{aligned}
+J_H(\pi_\theta)-J_H(E)
+&\le\sum_{t=1}^H\min(1,t\epsilon)\\
+&\le\tfrac12 H(H+1)\epsilon .
+\end{aligned}
+$$
+
+:::
+
+::: {.callout-note title="Extension — Couple the Two Drives Until They Separate" collapse="true"}
+
+Start the drives in the same state with the same environment randomness. Before the first disagreement both trajectories coincide. A first disagreement at step $j$ is contained in the event of disagreeing on the expert path at step $j$. Its probability is at most $\epsilon$.
+
+By the union bound, the probability of any disagreement through step $t$ is at most $t\epsilon$ and at most one. Up to that event costs agree. After it the excess cost at one step is at most one. Summing proves the bound without assuming independent errors.
+
+Exact disagreement suits discrete commands. Two slightly different continuous angles disagree exactly even when their consequences are nearly identical. A continuous-action bound needs assumptions linking command error to future cost.
+
+:::
+
+If the probability of a correct action **conditional on every correct prefix** is $0.99$, the probability of a perfect 100-step drive is $0.99^{100}\approx0.37$. Frame accuracy alone does not establish that conditional probability. Evaluate completed drives and recovery from disturbances as well.
+
+<!-- File 09, pp. 9–15 -->
+## Improving the Demonstration Dataset
+
+### DAgger and Expert Feedback
+
+::: {#def-eai-9-3 name="DAgger"}
+
+**Dataset Aggregation** (DAgger) obtains labels at states reached during policy execution.
+
+1. Fit $\pi_1$ on the initial expert data.
+2. At round $i$, collect trajectories using the learner, optionally substituting the expert with probability $\beta_i$ at each decision. Reduce reliance on the expert over rounds.
+3. Ask for the expert's preferred action at each visited state, regardless of whose command was executed.
+4. Append those labeled observations to the accumulated dataset and fit $\pi_{i+1}$.
+
+:::
+
+Suppose the learner drove straight near the shelf. The expert might label that observation *steer left*. Storing *straight* would repeat the error. The expert must see enough context to judge the recovery, and collecting these states on hardware can be costly. A related approach, SMILe, mixes learned policies over rounds. DAgger accumulates labeled data for a new fit.
+
+### Resampling and Reweighting
+
+If 95% of a log is straight driving, a controller that never turns scores 95% on a coarse straight-versus-turn test. Oversample rare turns or increase their loss weights. Weighting can amplify a rare recovery but cannot create an unseen one.
+
+<!-- File 09, pp. 16–25 -->
+## What the Policy Observes
+
+### Augmentation and the Camera Trick
+
+If a change in illumination preserves the correct command, the action label can stay fixed. A viewpoint change that simulates an off-center car requires a corresponding recovery command. Record left, center and right cameras together. Treat a left-camera image as a displaced vehicle's view and shift its steering target toward the right.
+
+![The lower branch changes the camera view. The upper branch changes the target wheel angle. The loss must compare predictions with the adjusted command.](images/09-steering.webp){.notes-slide-fig width="91%" fig-align="center" loading="lazy" fig-alt="A camera image is transformed and passed to a convolutional network. A matching adjustment to the recorded wheel angle supplies the target used for backpropagation."}
+
+### History, Causal Confusion and Multiple Views
+
+Two identical frames can hide opposite lateral velocities. A short frame stack supplies motion cues, while a recurrent policy can retain a longer history. More information also introduces shortcuts.
+
+A dashboard indicator lights **after** the driver brakes. Since braking persists, the indicator predicts the next brake command in demonstrations. A learner that waits for the light will never initiate braking. This is **causal confusion**. Test by changing the indicator while keeping the road event fixed.
+
+A second camera can reveal an occluded obstacle. This use of synchronized views is distinct from the camera trick. Here the policy receives several actual views together at deployment.
+
+<!-- File 09, pp. 26–32 -->
+## Learning Representations and Actions from Video
+
+### Time-Contrastive Features and R3M
+
+Time-contrastive networks use synchronized cameras. Two views of the same moment form a positive pair. A frame from another time supplies a negative. This encourages a representation of the task phase that survives a change of viewpoint.
+
+::: {.callout-note title="Extension — What the Triplet Margin Enforces" collapse="true"}
+
+For anchor features $z$, positive $z^+$ and negative $z^-$ define squared distances $d_\pm=\|z-z^\pm\|^2$. A margin $m>0$ gives
+
+$$
+\mathcal L=\max(0,d_+-d_-+m).
+$$
+
+Zero loss requires $d_-\ge d_++m$. A repeated action can revisit an identical phase much later. Time separation alone may then give a false negative.
+
+:::
+
+R3M combines temporal contrast, video–language alignment and an $\ell_1$ sparsity penalty on human video features. A useful comparison holds the demonstrations and test tasks fixed while varying a frozen encoder, a fine-tuned encoder and training from scratch. The lecture reports competitive from-scratch baselines.
+
+### Inverse Dynamics and Video PreTraining
+
+Offline training can inspect what happened **after** a command. A forward model estimates $p(s_{t+1}\mid s_t,a_t)$. An inverse dynamics model estimates $p(a_t\mid o_t,o_{t+1})$ or uses a longer video window. If two commands have indistinguishable effects, a video alone cannot identify which one occurred.
+
+**Video PreTraining (VPT)** learns inverse dynamics from a small collection of videos paired with controls. It then labels a larger collection of gameplay recordings. Behavior cloning on these inferred actions trains a causal policy that must act from the available prefix.
+
+![The smaller action-labeled collection trains the inverse dynamics model. That model annotates the larger web collection before the causal policy is trained.](images/09-vpt.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="Filtered web video and an inverse model trained on contractor demonstrations feed a behavior cloning stage that produces a causal gameplay policy."}
+
+<!-- File 09, pp. 33–38 -->
+## Multimodal and Goal-Conditioned Imitation
+
+At a junction, some operators steer left of a pallet and others right. If both choices are valid, a deterministic average may hit the pallet.
+
+::: {.callout-note title="When Squared Error Predicts an Unsafe Average" collapse="true"}
+
+Let $\pi_\theta(a\mid o)$ be Gaussian with scalar mean $\mu_\theta(o)$ and fixed variance $\sigma^2$. Its negative log likelihood is
+
+$$
+\frac{(a-\mu_\theta(o))^2}{2\sigma^2}
++\tfrac12\log(2\pi\sigma^2).
+$$
+
+The best mean under this loss is $\mathbb E[a\mid o]$. Equally likely commands $-\alpha$ and $+\alpha$ give zero. That optimum need never appear in a demonstration.
+
+:::
+
+### Representing Several Valid Actions
+
+- A **categorical policy** assigns high probability to both steering directions. Select one direction instead of averaging its angle with the other.
+- A [Gaussian mixture](../deep-learning/6.qmd#def-dl-6-4) can give each route its own continuous mode. A latent choice held over several steps discourages switching halfway.
+- An **autoregressive policy** captures dependence among coordinates of one action. For example, after choosing steering, choose speed conditional on that turn. For a $d$-component command,
+
+$$
+\pi(a\mid o)=\prod_{j=1}^d\pi(a_j\mid o,a_{<j}).
+$$
+
+Select one consistent route for the maneuver. Resampling independent left and right decisions every frame can produce oscillation even when both learned modes are correct.
+
+### Conditioning on a Goal
+
+If the operator chooses left for one destination and right for another, the missing variable is the destination. Train $\pi_\theta(a_t\mid o_t,g)$ with a goal $g$ such as a destination image or instruction. A future achieved state from an episode can label its preceding actions with a goal the expert actually reached. Multiple routes to the same goal can still require a multimodal policy.
+
+<!-- File 09, pp. 39–46 -->
+## Reinforcement Learning with Demonstrations
+
+### DQfD
+
+When the environment supplies a task reward, a learner can start from demonstrations and improve through interaction.
+
+Deep Q-learning from Demonstrations (DQfD) pretrains a [Q-network](../artificial-intelligence/10.qmd#correlated-examples-and-moving-targets) using demonstration transitions. It later trains from replay containing expert and agent experience. Temporal-difference targets use task rewards. A margin term favors expert actions in states where they are known.
+
+::: {.callout-note title="Extension — Separate the Four DQfD Terms" collapse="true"}
+
+Let $J_1,J_n$ denote one-step and $n$-step temporal-difference losses, $J_E$ the expert penalty and $\theta$ the network weights. For nonnegative coefficients,
+
+$$
+\begin{aligned}
+J&=J_1+\lambda_1J_n\\
+&\quad+\lambda_2J_E+\lambda_3\|\theta\|^2.
+\end{aligned}
+$$
+
+For expert action $a_E$, define $b_a=m\,\mathbf 1[a\ne a_E]$ with $m>0$. The supervised penalty is
+
+$$
+J_E=\max_a[Q(s,a)+b_a]-Q(s,a_E).
+$$
+
+It vanishes exactly when the expert value exceeds every alternative by at least the margin. Apply it only where expert labels exist.
+
+:::
+
+### Adversarial Imitation
+
+In **generative adversarial imitation learning** (GAIL), $D(s,a)$ predicts expert origin. A policy collects fresh trajectories and receives a reward such as $-\log(1-D(s,a))$. Alternate training the discriminator and improving the policy. This compares where the two policies spend time as well as their local choices.
+
+::: {.callout-note title="Extension — Why the Discriminator Reaches One Half" collapse="true"}
+
+Let $\rho_E,\rho_\pi$ be normalized visitation densities over state–action pairs. With equal sampling, maximize $\mathbb E_{\rho_E}\log D+\mathbb E_{\rho_\pi}\log(1-D)$. At a pair with nonzero combined density, differentiating the pointwise objective yields
+
+$$
+D^*=\frac{\rho_E}{\rho_E+\rho_\pi}.
+$$
+
+Equal visitation gives one half on their support. The converse needs an optimized discriminator with enough capacity. A weak discriminator may guess even when visits differ.
+
+:::
+
+Behavior cloning can train offline on expert pairs. GAIL needs trajectories from the current policy. Its discriminator measures differences in visitation, so the reward changes as the learner changes.
+
+<!-- File 09, pp. 47–58 -->
+## Inverse Reinforcement Learning
+
+### Inferring Objectives
+
+::: {#def-eai-9-4 name="Inverse Reinforcement Learning"}
+
+**Inverse reinforcement learning** (IRL) seeks a reward under which the observed behavior would be close to optimal, given assumptions about the dynamics and the expert. A new controller can then optimize the inferred objective.
+
+:::
+
+An urban route may reflect travel time, crowd avoidance or both. Multiple rewards can explain the same behavior. Positive rescaling preserves trajectory rankings, and particular demonstrations may never expose a trade-off. Predictions on new routes or interactions are a better test of inferred preferences than replaying the original actions.
+
+In navigation, observing a partial route can suggest a destination. During a handover, the human may change course in response to the robot. An inferred preference for one path could reflect the partner's behavior. Vary the robot's approach to distinguish these explanations.
+
+### Rewards from Videos Across Bodies
+
+A person and a gripper can complete the same push with different trajectories and no shared action coordinates. A useful video reward must track object progress across changes in body and viewpoint.
+
+**Domain-agnostic video discrimination** (DVD) learns whether two videos show the same task. For [model-based planning](8.qmd#planning-with-a-model), compare a human example with each predicted candidate video and select a high-scoring plan.
+
+**Cross-embodiment inverse reinforcement learning** (XIRL) seeks corresponding phases across videos of different lengths. Encode a frame in one demonstration, match into another, then back to the first. Temporal cycle consistency rewards returning to the starting time. Average features of completed demonstrations into a goal $z_g$. With frame encoder $\phi$, a dense reward can be
+
+$$
+r(o)=-\|\phi(o)-z_g\|^2 .
+$$
+
+![Follow a dotted match between human demonstrations. The robot below receives higher reward as its features approach the goal representation.](images/09-xirl.webp){.notes-slide-fig width="94%" fig-align="center" loading="lazy" fig-alt="Human demonstrations train an encoder by temporal alignment. The robot uses distances in the learned feature space as rewards while practicing a pushing task."}
+
+Check whether the object actually reaches the target. A visual score can rise because of a camera change or the robot's appearance, even when the object stays fixed.
+
+*Figures from Huazhe Xu, Embodied Artificial Intelligence, Learning from Demonstrations for Embodied AI, PDF pages 18, 32 and 56.*

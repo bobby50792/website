@@ -1,0 +1,274 @@
+---
+title: "3D Vision"
+description: "How to represent an object's shape, turn image pixels into rays and render unfamiliar views with neural fields or Gaussian splats."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [4]
+
+crossref:
+  chapters: true
+---
+
+<!-- Embodied AI 04, PDF pp. 2–10 -->
+## From 2D Images to Depth
+
+A wrist camera sees the opening in a mug handle. The robot must find the handle, decide whether a finger fits through it and predict how it will look as the hand approaches. A 2D mask locates the opening in pixels. How wide is it in centimeters? What lies behind the visible rim?
+
+A **depth map** stores one depth per valid pixel. Its rectangular layout works with image-processing tools. With a calibrated camera each valid pixel can be lifted to a 3D point. A camera looking straight at a mug still misses its back. Treat the region behind the measured surface as **unobserved** until another view supplies evidence.
+
+<!-- Embodied AI 04, PDF pp. 11–23 -->
+## Representations of Shape
+
+### Point Clouds, Meshes and Parametric Surfaces
+
+Back-project several depth maps and align the points in a common frame. The representations differ in which relationships they store.
+
+| Representation | What is explicit? | What remains to be solved? |
+|:---|:---|:---|
+| Point cloud | An unordered set of samples, possibly with colors and normals | Which neighbors belong to the same surface? |
+| Triangle mesh | Vertices and the ordered indices of each face | Are the faces oriented consistently, without holes or intersections? |
+| Parametric surface | A function $\mathbf p(u,v)$ mapping two parameters to position | How should patches meet across seams? |
+
+For example, $\mathbf p(u,v)=(R\cos u,R\sin u,v)$ describes a cylinder of radius $R$ at angle $u$ and height $v$. A cylindrical patch samples the side directly. A mesh instead approximates it with flat faces.
+
+::: {.callout-note title="Checking a Closed Mesh" collapse="true"}
+
+For an ordinary closed manifold mesh, each edge has two incident faces and the faces around each vertex form one connected fan. Two shells touching only at a vertex pass the edge test but fail the fan test. A collision model also needs consistent orientation and a check for self-intersections.
+
+:::
+
+### Voxels and Implicit Surfaces
+
+A **voxel grid** partitions space into cells storing occupancy, distance or other features. Halving the cell width in all three dimensions requires eight times as many cells in a dense grid of fixed extent. Narrow openings can disappear when the resolution is too coarse.
+
+::: {#def-eai-4-1 name="Implicit Surface and Signed Distance"}
+
+An implicit surface is the zero set of a scalar function $f(\mathbf x)$. For a solid $A$, take negative values inside and positive values outside. A **signed distance field** additionally satisfies
+
+$$
+|f(\mathbf x)|=\operatorname{dist}(\mathbf x,\partial A),
+$$
+
+where $\partial A$ is the solid's boundary and distance is Euclidean.
+
+:::
+
+An exact distance $f(\mathbf x)>r$ certifies clearance for a spherical fingertip of radius $r$ centered at $\mathbf x$. A trajectory needs this test throughout the approach.
+
+For fields $f_A,f_B$ with the same sign convention, the sign of a minimum, maximum or negation implements a Boolean operation.
+
+$$
+\begin{aligned}
+f_{A\cup B}&=\min(f_A,f_B),\\
+f_{A\cap B}&=\max(f_A,f_B),\\
+f_{A\setminus B}&=\max(f_A,-f_B).
+\end{aligned}
+$$
+
+![Follow the cylinder from left to right. Adding the sphere creates a bulge, intersecting retains the overlap, and subtraction removes the common material.](images/04-solid-operations.webp){.notes-slide-fig width="78%" fig-align="center" loading="lazy" fig-alt="A sphere protrudes from a cylinder, then only the common lens remains, then the cylinder has a curved cavity."}
+
+For subtraction, a point has negative output precisely when it is strictly inside $A$ and outside $B$. These constructions generally lose exact metric distance. Recompute distances before relying on them for clearance.
+
+A **density field** answers a different question. It describes how quickly a traveling ray loses visibility at each point. Several depths along one ray may contribute to a pixel.
+
+<!-- Embodied AI 04, PDF pp. 24–38 -->
+## Neural Radiance Fields
+
+Given photographs and their camera poses, how can a robot predict the image from its next viewpoint? A neural radiance field represents the scene continuously. Rendering connects the 3D function to the 2D photographs used for training.
+
+::: {#def-eai-4-3 name="Neural Radiance Field"}
+
+A **NeRF** uses a neural network with parameters $\Theta$ to map position $\mathbf x$ and unit ray direction $\mathbf d$ to volume density $\sigma$ and RGB color $\mathbf c$.
+
+$$
+F_\Theta(\mathbf x,\mathbf d)
+=\bigl(\sigma(\mathbf x),\mathbf c(\mathbf x,\mathbf d)\bigr).
+$$
+
+The usual density is nonnegative and independent of viewing direction. Color may change with direction, as a highlight does. Density has units of inverse length.
+
+:::
+
+### From a Pixel to a Ray {#from-a-pixel-to-a-ray}
+
+::: {#def-eai-4-2 name="Pinhole Projection"}
+
+Take camera axes $X$ right, $Y$ down and $Z$ forward. Camera center $\mathbf C$ and world-to-camera rotation $W$ give camera coordinates $(X,Y,Z)^\top=W(\mathbf x-\mathbf C)$. For focal lengths $f_x,f_y$ in pixels and principal point $(c_x,c_y)$, a point in front of the camera projects to
+
+$$
+u=c_x+f_xX/Z,\qquad v=c_y+f_yY/Z.
+$$
+
+:::
+
+![Compare the two triangles along the line from C to P. Both share the same ratio of lateral offset to forward distance. The image reports that ratio.](images/04-pinhole.webp){.notes-slide-fig width="65%" fig-align="center" loading="lazy" fig-alt="A ray meets the image plane at focal distance f and continues to a scene point. The lateral offsets scale in proportion to depth."}
+
+Scaling all three camera coordinates by the same positive factor leaves the pixel unchanged. Set $Z=1$ to get a direction in the camera frame, rotate it back and normalize.
+
+$$
+\begin{aligned}
+\mathbf d_c&=\left(\frac{u-c_x}{f_x},\frac{v-c_y}{f_y},1\right)^\top,\\
+\mathbf d&=W^\top\mathbf d_c/\|\mathbf d_c\|,\\
+\mathbf r(t)&=\mathbf C+t\mathbf d.
+\end{aligned}
+$$
+
+Here $t$ measures distance along the unit ray. If the depth map reports axial $Z$, use $\mathbf x=\mathbf C+ZW^\top\mathbf d_c$. The range $t=Z\|\mathbf d_c\|$ exceeds $Z$ off the optical axis. For the graphics convention with $Y$ up and the camera looking along $-Z$, reverse the signs of the last two camera coordinates.
+
+### Two Views and Depth {#two-views-and-depth}
+
+Translate a camera right by baseline $b$ without rotation. For identical intrinsics and the same visible world point, the second camera's lateral coordinate is $X-b$. The difference in horizontal pixels, or **disparity**, determines depth.
+
+$$
+\begin{aligned}
+\Delta u&=u_L-u_R
+=f_x\left(\frac XZ-\frac{X-b}Z\right),\\
+Z&=\frac{f_x b}{\Delta u}.
+\end{aligned}
+$$
+
+Differentiating gives $|\delta Z|\approx Z^2|\delta u|/(f_xb)$ for a small disparity error $\delta u$. The same pixel mismatch becomes four times as costly when the distance doubles. A wider baseline helps until occlusion makes matching difficult.
+
+<!-- Embodied AI 04, PDF pp. 39–54 -->
+## Volume Rendering
+
+An opaque surface renderer finds the first intersection. In a volume, light can be absorbed, emitted or scattered along the path. NeRF's emission–absorption model assigns a local color and computes how much reaches the camera from each depth.
+
+### Survival and First Interaction
+
+On $\mathbf r(t)$ let $\sigma(t)$ denote local density, $\mathbf c(t)$ local color and $t_0,t_1$ the near and far distances. Define **transmittance** $T(t)$ as the probability of reaching $t$ without a previous interaction. Given survival so far, the probability of an interaction in a short length $h$ is approximately $\sigma(t)h$.
+
+![The segment leading into the blue cloud sets the surviving fraction. The tiny segment after the marked point decides what fraction of those survivors terminate there.](images/04-ray-termination.webp){.notes-slide-fig width="78%" fig-align="center" loading="lazy" fig-alt="A ray crosses a blue cloud. The segment up to the marked point determines survival, and the next short segment determines the conditional chance of a hit."}
+
+::: {#prp-eai-4-1 name="Transmittance and Ray Termination"}
+
+The first-interaction density $p(t)$ and transmittance satisfy
+
+$$
+\begin{aligned}
+T(t)&=\exp\left(-\int_{t_0}^t\sigma(s)\,ds\right),\\
+p(t)&=T(t)\sigma(t)=-T'(t).
+\end{aligned}
+$$
+
+:::
+
+The fraction lost in the next short interval is $T(t)\sigma(t)h$. Thus $T'(t)=-\sigma(t)T(t)$. Integrating $T'/T=-\sigma$ with $T(t_0)=1$ gives the exponential above.
+
+With background color $\mathbf c_{\rm bg}$, each pixel averages the colors at first interactions and assigns the surviving fraction to the background.
+
+$$
+\mathbf c=\int_{t_0}^{t_1}T(t)\sigma(t)\mathbf c(t)\,dt
++T(t_1)\mathbf c_{\rm bg}.
+$$
+
+<!-- Embodied AI 04, PDF pp. 55–68 -->
+### Discretizing the Integral
+
+::: {#prp-eai-4-2 name="Front-to-Back Compositing"}
+
+Number the ray's $n$ intervals from near to far. In interval $i$ assume constant density $\sigma_i$ and color $\mathbf c_i$ over length $\delta_i$. Its conditional opacity $\alpha_i$, entering transmittance $T_i$ and visible weight $w_i$ are
+
+$$
+\begin{aligned}
+\alpha_i&=1-e^{-\sigma_i\delta_i},\\
+T_i&=\prod_{j=1}^{i-1}(1-\alpha_j),\qquad T_1=1,\\
+w_i&=T_i\alpha_i.
+\end{aligned}
+$$
+
+The rendered color is
+$$
+\mathbf c\approx\sum_{i=1}^n T_i\alpha_i\mathbf c_i+T_{n+1}\mathbf c_{\rm bg}.
+$$
+For a black background, the last term vanishes.
+
+:::
+
+To see why, integrate over distance $u$ into one interval.
+
+$$
+\begin{aligned}
+w_i&=\int_0^{\delta_i}T_i e^{-\sigma_i u}\sigma_i\,du\\
+&=T_i(1-e^{-\sigma_i\delta_i})=T_i-T_{i+1}.
+\end{aligned}
+$$
+
+Summation cancels intermediate transmittances. The samples account for $1-T_{n+1}$ of the pixel, leaving exactly the background fraction.
+
+[**Order matters.**]{#ea-ray} A red layer has opacity $0.6$ and a blue layer behind it has opacity $0.5$. The red, blue and background weights are $0.6,0.2,0.2$. Put blue in front and those same weights become $0.3,0.5,0.2$ in red–blue–background order.
+
+### Learning Geometry and Features
+
+**How can image errors train a 3D scene?** Pair each training pixel with the ray from its calibrated camera. Encode position and direction with sine and cosine features at several frequencies so that the network can represent fine detail.
+
+1. **Coarse pass.** Sample each ray in depth intervals and render a coarse color from the predicted densities and colors.
+2. **Fine pass.** Normalize the coarse weights, with a small positive floor, to draw extra samples near likely visible surfaces. Sort the combined samples and render again.
+3. **Fit both predictions.** For each ray, compare both rendered colors with the measured RGB value. Minimize the sum of squared color errors. Differentiating through the compositing weights updates density as well as color.
+
+A dense region behind an opaque wall receives very little weight. A new camera position can supply evidence that finer sampling cannot.
+
+A **neural feature field** predicts descriptors at spatial locations. Compositing these features along rays lets a robot associate a part such as a handle with observations across views. A static radiance field can supply realistic camera images for simulation, but predicting how a handle moves when pulled requires additional dynamics.
+
+<!-- Embodied AI 04, PDF pp. 69–82 -->
+## 3D Gaussian Splatting {#d-gaussian-splatting}
+
+NeRF starts with a pixel and samples a ray. **3D Gaussian splatting** (3DGS) starts with a scene element, projects its footprint and visits the pixels it affects. Each element stores a center $\boldsymbol\mu$, covariance $\Sigma$ controlling its spread, peak opacity and directional color. A common initialization places one Gaussian at each sparse point reconstructed by matching image features across views. This camera and point estimation procedure is called **structure from motion**.
+
+### View and Projection Transforms
+
+Translate the camera center to the origin and rotate into camera coordinates. Moving camera and scene together by the same rigid transform leaves their relative geometry unchanged. Orthographic projection preserves size with depth. Perspective projection divides by depth. A viewport then converts positions to pixel coordinates for rasterization.
+
+Under an affine view transform $\mathbf u=W\mathbf t+\mathbf d$, a Gaussian remains Gaussian. Write $V_k''$ for the world covariance of Gaussian $k$ (denoted by $\Sigma$ above), $V_k'$ for its camera covariance and $V_k$ for its projected covariance. Perspective projection $m$ is nonlinear, so linearize it around the camera-space center $\mathbf u_k$.
+
+::: {#prp-eai-4-3 name="Projected Gaussian Covariance"}
+
+Let $J$ be the Jacobian of $m$ at $\mathbf u_k$. The view transform and first-order projection give
+
+$$
+\begin{aligned}
+V_k'&=W V_k'' W^\top,\\
+V_k&\approx J V_k' J^\top=J W V_k'' W^\top J^\top.
+\end{aligned}
+$$
+
+For a near plane at distance $n$, the first two projection coordinates are $(nx/z,ny/z)$ at $\mathbf u_k=(x,y,z)$. The two corresponding rows of $J$ are
+$$
+J_{1:2}=\begin{bmatrix}
+n/z&0&-nx/z^2\\
+0&n/z&-ny/z^2
+\end{bmatrix}.
+$$
+
+:::
+
+A small world displacement $\Delta\mathbf t$ projects to approximately $JW\Delta\mathbf t$. Taking its expected outer product gives the covariance formula. For pixel coordinates $(u,v)$ and camera coordinates $(X,Y,Z)$, use the two-row Jacobian
+$$
+J_{\rm pix}=\frac1Z
+\begin{bmatrix}
+f_x&0&c_x-u\\
+0&f_y&c_y-v
+\end{bmatrix}.
+$$
+For example, $\partial u/\partial Z=-f_xX/Z^2=(c_x-u)/Z$. This gives the image covariance $\Sigma_{\rm img}\approx J_{\rm pix} V_k' J_{\rm pix}^\top$. Large nearby splats can violate the local approximation.
+
+<!-- Embodied AI 04, PDF pp. 83–88 -->
+### Directional Color and Alpha Blending
+
+**Spherical harmonics** are basis functions on directions. A weighted sum gives each color channel as the viewpoint moves. At pixel offset $\Delta\mathbf p$ from the projected center, peak opacity $o$ falls off elliptically.
+
+$$
+\alpha=o\exp\left(
+-\tfrac12\Delta\mathbf p^\top\Sigma_{\rm img}^{-1}\Delta\mathbf p
+\right).
+$$
+
+Collect the primitives touching each image tile, sort them by depth and blend with $T_i\alpha_i$. Here opacity comes from a projected footprint. The same compositing rule applies as in the ray integral.
+
+![Follow the black arrows from sparse reconstruction through projection and tiled rendering. Trace the gradient back to the primitives. The two small diagrams distinguish cloning from splitting.](images/04-gaussian-training.webp){.notes-slide-fig width="94%" fig-align="center" loading="lazy" fig-alt="A differentiable tile rasterizer sends gradients to the projected Gaussians and the density control step. Two examples show a small Gaussian cloned and a large one split."}
+
+For manipulation, **SplatSim** combines a rendered scene with a physics engine. **GraspSplats** associates 3D features with parts for grasping. Verify held-out views to judge appearance, then check the physical opening and finger trajectory to judge whether the grasp fits.
+
+*Figures from Huazhe Xu, Embodied Artificial Intelligence, 3D Vision for Embodied AI, PDF pages 21, 53 and 86, and (Active) Perception, PDF page 61 for the pinhole diagram.*

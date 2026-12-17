@@ -1,7 +1,8 @@
 ---
-title: "Reinforcement Learning III"
-description: "Policy-based RL, finite-difference and score-function policy gradients, the policy gradient theorem, REINFORCE, actor–critic methods with baselines and advantages, and proximal policy optimization."
+title: "Reinforcement Learning II"
+description: "Compare behavior and target policies at a cliff, explore an unknown map and diagnose instability in deep Q-learning."
 page-layout: article
+lightbox: true
 search: true
 toc-depth: 3
 number-offset: [10]
@@ -10,318 +11,277 @@ crossref:
   chapters: true
 ---
 
-## Policy-Based Reinforcement Learning
+<!-- Artificial Intelligence 10, slides 2–12 -->
+## Active Reinforcement Learning
 
-The methods of [the previous chapter](9.qmd#model-free-control-q-learning-and-sarsa) learn a value function $Q_\theta(s,a)$ and derive the policy from it (e.g., $\varepsilon$-greedy). **Policy-based RL** instead parameterizes the policy $\pi_\theta(s,a) = \Pr(a \mid s;\theta)$ directly and optimizes its value.
+A robot has found a reliable route to a goal. The first time it tried a shortcut it slipped into a wall. If it always chooses its current favorite route, how will it find out whether the shortcut usually works?
 
-- Modeling vs. prediction: Q-learning tries to make every $Q$-value accurate, but acting only needs their *ordering* ("right is better than left in $s$", not $Q(s,\text{left}) = 0.3554$). The feature-based policies that win games are often not the ones that approximate $V$ or $Q$ best, and a value function can be far more complex to represent than the policy it induces.
-- Three families:
+[Passive learning](9.qmd#passive-reinforcement-learning) estimates the return of a policy someone else supplies. An **active** learner controls which actions generate its training data. A decision can pay off immediately or reveal information that improves later decisions.
 
-  | Family | Value Function | Policy |
-  | :--- | :--- | :--- |
-  | Value-based | Learned | Implicit (e.g., $\varepsilon$-greedy) |
-  | Policy-based | None | Learned |
-  | Actor–critic | Learned | Learned |
+### Model-Based Control
 
-- Advantages: Better convergence properties, effective in high-dimensional or continuous action spaces, and able to learn **stochastic** policies.
-- Disadvantages: Typically converges to a **local** rather than global optimum, and evaluating a policy is inefficient and high-variance, so learning is slow.
+An adaptive dynamic programming (ADP) agent can start with an estimated model, [solve it](9.qmd#value-and-policy-iteration), act, then revise the model from the resulting reward and successor. Replanning lets a single observation change the route from many starting points.
 
-### When Stochastic Policies Are Optimal
+Always moving randomly wastes the rewards available on known routes. Always moving greedily can leave the model wrong about untried actions. **Exploitation** chooses the current best action. **Exploration** tries alternatives to improve future decisions.
 
-- Iterated rock–paper–scissors: Any deterministic policy is easily exploited; the uniform random policy is optimal (the Nash equilibrium).
-- **Aliased gridworld**: The two grey cells have identical features $\phi(s,a) = \mathbf 1(\text{wall to N}, a = \text{move E})$, so the agent cannot tell them apart.
-  - An optimal *deterministic* policy must move the same way in both grey cells (both W or both E), so from one side it never reaches the money. Value-based RL learns a near-deterministic (greedy or $\varepsilon$-greedy) policy and wanders the corridor for a long time.
-  - The optimal *stochastic* policy moves E or W with probability $0.5$ each in grey cells and reaches the goal in a few steps with high probability. Policy-based RL can represent and learn it.
+### Exploration Policies {#exploration-policies}
 
-![Aliased gridworld: the optimal stochastic policy randomizes in the two indistinguishable grey cells (double arrows) and moves deterministically elsewhere.](images/rl3-aliased-gridworld.webp){.notes-slide-fig width="44%" fig-align="center"}
+Let $Q(s,a)$ estimate the return after choosing action $a$ in state $s$. An **$\varepsilon$-greedy** policy chooses a maximizing action with probability $1-\varepsilon$ and samples uniformly from *all* actions otherwise. Even a poor action gets a chance.
 
-## Policy Objectives and Gradient Ascent
+**Boltzmann exploration** makes the probability sensitive to the estimated gap between actions. For temperature $T>0$,
 
-::: {#def-ai-10-1 name="Policy Objective Functions"}
+$$
+\pi(a\mid s)=\frac{\exp(Q(s,a)/T)}
+{\sum_{a'}\exp(Q(s,a')/T)}.
+$$
 
-The quality of a policy $\pi_\theta$ is measured by one of:
+Two actions whose values differ by one have probability ratio $e^{1/T}$ in favor of the better one. A large temperature makes the ratio approach one. A small temperature concentrates probability on the best actions. Here $T$ is a temperature, distinct from the transition function $T(s,a,s')$.
 
-- **Start value** (episodic environments): $J_1(\theta) = V^{\pi_\theta}(s_1) = \mathbb E_{\pi_\theta}[v_1]$.
-- **Average value** (continuing environments): $J_{avV}(\theta) = \sum_s d^{\pi_\theta}(s)\, V^{\pi_\theta}(s)$.
-- **Average reward per time step**: $J_{avR}(\theta) = \sum_s d^{\pi_\theta}(s) \sum_a \pi_\theta(s,a)\, \mathcal R_s^a$.
+A **GLIE** policy is greedy in the limit with infinite exploration. Every relevant state–action pair must be visited infinitely often while the probability of taking a nongreedy action goes to zero.
 
-Here $d^{\pi_\theta}$ is the stationary distribution of the Markov chain induced by $\pi_\theta$.
+::: {.callout-note title="Why Can Exploration Decay Too Quickly?" collapse="true"}
+
+At a frequently visited junction, trying a random move with probability $1/t$ at step $t$ can provide infinitely many attempts because $\sum_t 1/t$ diverges.
+
+Reaching a distant room may require **two consecutive** exploratory choices. With independent exploration decisions their joint probability is $1/[t(t+1)]$. These probabilities have a finite sum. A schedule that keeps trying one junction need not keep reaching the next. Check actual state–action coverage when using a decaying schedule.
 
 :::
 
-Policy-based RL is an optimization problem: find $\theta$ maximizing $J(\theta)$.
+<!-- Artificial Intelligence 10, slides 13–20 -->
+## Optimistic Exploration {#optimistic-exploration-and-r_max}
 
-- Gradient-free methods: Hill climbing, simplex (Nelder–Mead), genetic algorithms.
-- Gradient-based methods (usually more efficient): Gradient ascent, conjugate gradient, quasi-Newton; the methods below also exploit the sequential structure of the problem.
-- **Policy gradient ascent** searches for a local maximum of $J$ by
+### Optimistic Value Iteration
 
-  $$
-  \Delta\theta = \alpha\, \nabla_\theta J(\theta), \qquad
-  \nabla_\theta J(\theta) = \Bigl(\frac{\partial J(\theta)}{\partial\theta_1}, \dots, \frac{\partial J(\theta)}{\partial\theta_n}\Bigr)^{\!\top},
-  $$
+Random exploration has difficulty discovering a distant room behind several unfamiliar turns. Suppose we give every untested action the best return still possible. Value iteration will then propagate that prospect back to the starting state.
 
-  repeated until convergence, possibly with random restarts against bad local maxima. The questions are how to represent $\pi_\theta$ and how to compute the gradient.
-
-### Finite-Difference Policy Gradient
-
-- Estimate each partial derivative by perturbing $\theta$ by a small $\epsilon$ along the unit vector $u_k$:
-
-  $$
-  \frac{\partial J(\theta)}{\partial\theta_k} \approx \frac{J(\theta + \epsilon u_k) - J(\theta)}{\epsilon}, \qquad k = 1, \dots, n,
-  $$
-
-  which costs $n$ policy evaluations per gradient.
-- AIBO walking (Kohl & Stone, ICRA 2004): A gait controlled by $12$ numbers (elliptical foot loci), tuned by finite-difference gradients with field traversal time as the objective, learned a fast walk for RoboCup.
-- Pros: Simple, sometimes effective, and works for arbitrary policies, even non-differentiable ones.
-- Cons: Noisy and inefficient, fails in high-dimensional parameter spaces, and so limits the policy's representational capacity.
-
-## The Policy Gradient Theorem
-
-### Score Functions
-
-Assume $\pi_\theta$ is differentiable wherever it is nonzero. The **likelihood-ratio trick** rewrites its gradient as
+Let $N(s,a)$ count trials of the pair, $N_e$ be the threshold for trusting its model, $R_{\max}$ an upper bound on a one-step reward and $0\le\gamma<1$ the discount. The optimistic return bound is $V_{\max}=R_{\max}/(1-\gamma)$. For a pair with enough trials use its empirical mean reward $\widehat R(s,a)$ and transition frequencies $\widehat T(s,a,s')$.
 
 $$
-\nabla_\theta \pi_\theta(s,a) = \pi_\theta(s,a)\,\frac{\nabla_\theta \pi_\theta(s,a)}{\pi_\theta(s,a)} = \pi_\theta(s,a)\, \nabla_\theta \log \pi_\theta(s,a),
+\begin{aligned}
+Q^+(s,a)&=V_{\max} &&\text{if } N(s,a)<N_e,\\
+Q^+(s,a)&=\widehat R(s,a)\\
+&\quad+\gamma\sum_{s'}\widehat T(s,a,s')V^+(s')
+&&\text{otherwise},\\
+V^+(s)&\leftarrow\max_a Q^+(s,a).
+\end{aligned}
 $$
 
-so gradients of expectations under $\pi_\theta$ become expectations that can be sampled.
+### Rmax
 
-::: {#def-ai-10-2 name="Score Function"}
+::: {#def-ai-9-1 name="Rmax Algorithm"}
 
-The **score function** of a policy $\pi_\theta$ is $\nabla_\theta \log \pi_\theta(s,a)$. For the two standard parameterizations:
-
-- **Softmax policy** (discrete actions), with weights linear in features: $\pi_\theta(s,a) \propto e^{\phi(s,a)^\top\theta}$ and
-
-  $$
-  \nabla_\theta \log \pi_\theta(s,a) = \phi(s,a) - \mathbb E_{\pi_\theta}[\phi(s,\cdot)].
-  $$
-
-- **Gaussian policy** (continuous actions), with mean $\mu(s) = \phi(s)^\top\theta$ and fixed (or also parameterized) variance $\sigma^2$, $a \sim \mathcal N(\mu(s), \sigma^2)$ and
-
-  $$
-  \nabla_\theta \log \pi_\theta(s,a) = \frac{\bigl(a - \mu(s)\bigr)\,\phi(s)}{\sigma^2}.
-  $$
+**Rmax** constructs an optimistic model. For each pair with $N(s,a)<N_e$, assume the action pays $R_{\max}$ and returns to $s$ with probability one. Replace this assumption by the empirical model once the threshold is reached. Choose a greedy action in the current optimistic model.
 
 :::
 
-- One-step MDPs: Start in $s \sim d(s)$, take one action, and terminate with reward $r = \mathcal R_{s,a}$. Then
+Repeating the unknown action gives $R_{\max}+\gamma R_{\max}+\cdots=V_{\max}$. Thus the optimistic model and the optimistic backup assign the same limiting value to the unknown opportunity. The agent can seek it deliberately even though its action selection is greedy.
 
-  $$
-  \nabla_\theta J(\theta) = \nabla_\theta \sum_{s} d(s) \sum_{a} \pi_\theta(s,a)\, \mathcal R_{s,a}
-  = \sum_{s} d(s) \sum_{a} \pi_\theta(s,a)\, \nabla_\theta \log \pi_\theta(s,a)\, \mathcal R_{s,a}
-  = \mathbb E_{\pi_\theta}\bigl[\nabla_\theta \log \pi_\theta(s,a)\, r\bigr].
-  $$
+::: {.callout-note title="What Does the Efficiency Guarantee Cover?" collapse="true"}
 
-The policy gradient theorem extends this to multi-step MDPs by replacing the instantaneous reward $r$ with the long-term value $Q^{\pi_\theta}(s,a)$.
+With few trials, a lucky result can make a bad route look good. Concentration bounds such as Chernoff bounds guide the choice of $N_e$ so empirical rewards and transitions are accurate with high probability.
 
-::: {#thm-ai-10-1 name="Policy Gradient Theorem"}
-
-For any differentiable policy $\pi_\theta(s,a)$ and any of the objectives $J = J_1$, $J_{avR}$, or $\frac{1}{1-\gamma} J_{avV}$,
-
-$$
-\nabla_\theta J(\theta) = \mathbb E_{\pi_\theta}\bigl[\nabla_\theta \log \pi_\theta(s,a)\; Q^{\pi_\theta}(s,a)\bigr].
-$$
+In a finite discounted model with bounded rewards, a suitable threshold gives a **probably approximately correct** (PAC) guarantee. With high probability, the number of steps at which the agent's policy is more than a chosen tolerance below optimal is polynomial in the problem size, effective horizon and accuracy requirements. Planning at each update can still be expensive.
 
 :::
 
-### REINFORCE
+<!-- Artificial Intelligence 10, slides 21–31 -->
+## TD Control and Q-Learning {#model-free-control-q-learning-and-sarsa}
 
-**Monte-Carlo policy gradient** (REINFORCE) performs stochastic gradient ascent using the return $v_t$ as an unbiased sample of $Q^{\pi_\theta}(s_t, a_t)$:
+### Why Learn Action Values?
 
-$$
-\Delta\theta_t = \alpha\, \nabla_\theta \log \pi_\theta(s_t, a_t)\, v_t.
-$$
+A [TD update](9.qmd#passive-reinforcement-learning) can learn $V(s)$ from a sampled successor without estimating all the transition probabilities. But deciding whether to turn left or right using $V$ alone still requires knowing where each turn leads. Learning $Q(s,a)$ gives each action a score we can compare directly.
 
-```python
-def reinforce(alpha):
-    theta = initialize()
-    for episode in episodes(pi_theta):        # s_1, a_1, r_2, ..., s_T ~ pi_theta
-        for t in range(1, T):
-            v_t = return_from(t, episode)     # sum of rewards after step t
-            theta += alpha * grad_log_pi(theta, s[t], a[t]) * v_t
-    return theta
-```
+::: {#def-ai-10-qlearning name="Q-Learning"}
 
-- **Short corridor with switched actions**: In a corridor of three cells before the goal, with reward $-1$ per step, the second cell reverses the effect of left and right, and all cells have the same features. There the best policy chooses "right" with probability about $0.59$ ($J = -11.6$). Both $\varepsilon$-greedy policies, the best that action-value methods can reach, are far worse.
-- REINFORCE with a suitable step size ($\alpha = 2^{-13}$) approaches $v_*(s_0)$ within about $1000$ episodes; with $\alpha = 2^{-12}$ it settles far below, and with $2^{-14}$ it learns more slowly.
-
-![Short corridor with switched actions: $J(\theta) = v_{\pi_\theta}(S)$ against the probability of moving right. The optimal stochastic policy beats both $\varepsilon$-greedy policies.](images/rl3-short-corridor.webp){.notes-slide-fig width="76%" fig-align="center"}
-
-## Actor–Critic Methods
-
-### Reducing Variance with a Critic
-
-Monte-Carlo returns make REINFORCE unbiased but high-variance. **Actor–critic** algorithms keep two sets of parameters:
-
-- **Critic**: Updates action-value parameters $w$ so that $Q_w(s,a) \approx Q^{\pi_\theta}(s,a)$. This is policy evaluation, solved with TD learning and [function approximation](9.qmd#linear-value-approximation) or least-squares policy evaluation.
-- **Actor**: Updates policy parameters $\theta$ in the direction suggested by the critic, following an *approximate* policy gradient:
-
-  $$
-  \nabla_\theta J(\theta) \approx \mathbb E_{\pi_\theta}\bigl[\nabla_\theta \log \pi_\theta(s,a)\, Q_w(s,a)\bigr], \qquad
-  \Delta\theta = \alpha\, \nabla_\theta \log \pi_\theta(s,a)\, Q_w(s,a).
-  $$
-
-**Q actor–critic** (QAC) uses a linear critic $Q_w(s,a) = \phi(s,a)^\top w$ updated by TD(0):
-
-```python
-def qac(alpha, beta):
-    s, theta, w = initial_state(), initialize(), initialize()
-    a = sample(pi_theta, s)
-    for step in steps():
-        r, s_next = env.step(s, a)            # r = R(s, a), s_next ~ P(s, a, .)
-        a_next = sample(pi_theta, s_next)
-        delta = r + gamma * Q_w(s_next, a_next) - Q_w(s, a)
-        theta += alpha * grad_log_pi(theta, s, a) * Q_w(s, a)   # actor
-        w += beta * delta * phi(s, a)                           # critic
-        s, a = s_next, a_next
-```
-
-### Baselines and the Advantage Function
-
-Subtracting a **baseline** $B(s)$ from $Q$ reduces variance without changing the gradient.
-
-::: {#prp-ai-10-1 name="Baselines Do Not Bias the Policy Gradient"}
-
-For any function $B(s)$ of the state alone,
+Observe a transition $(s,a,r,s')$ with reward $r$ and successor $s'$. For step size $\alpha$, the **Q-learning** update is
 
 $$
-\mathbb E_{\pi_\theta}\bigl[\nabla_\theta \log \pi_\theta(s,a)\, B(s)\bigr]
-= \sum_{s} d^{\pi_\theta}(s)\, B(s)\, \nabla_\theta \sum_{a} \pi_\theta(s,a)
-= \sum_{s} d^{\pi_\theta}(s)\, B(s)\, \nabla_\theta 1 = 0.
+\begin{aligned}
+y&=r+\gamma\max_{a'}Q(s',a'),\\
+Q(s,a)&\leftarrow Q(s,a)+\alpha[y-Q(s,a)].
+\end{aligned}
 $$
+
+At termination set $y=r$. All other entries stay unchanged.
 
 :::
 
-- A good baseline is the state value $B(s) = V^{\pi_\theta}(s)$, which gives the **advantage function** $A^{\pi_\theta}(s,a) = Q^{\pi_\theta}(s,a) - V^{\pi_\theta}(s)$ and
+For the lecture's state-only rewards, substitute $r=R(s)$. The expectation of $y$ given $s,a$ is the Bellman optimality backup of the current table. The observed successor replaces a sum over the unknown transition model.
 
-  $$
-  \nabla_\theta J(\theta) = \mathbb E_{\pi_\theta}\bigl[\nabla_\theta \log \pi_\theta(s,a)\; A^{\pi_\theta}(s,a)\bigr].
-  $$
+### Convergence and Reward Propagation
 
-- Estimating the advantage with two critics: Learn $V_v(s) \approx V^{\pi_\theta}(s)$ and $Q_w(s,a) \approx Q^{\pi_\theta}(s,a)$, both by TD, and set $A(s,a) = Q_w(s,a) - V_v(s)$.
-- Estimating it with one critic: The TD error of $V^{\pi_\theta}$ is itself an unbiased advantage estimate.
+::: {#thm-ai-9-1 name="Convergence of Tabular Q-Learning"}
 
-::: {#prp-ai-10-2 name="The TD Error Estimates the Advantage"}
-
-The TD error $\delta^{\pi_\theta} = r + \gamma V^{\pi_\theta}(s') - V^{\pi_\theta}(s)$ satisfies
+In a finite stationary discounted MDP with bounded rewards, tabular Q-learning converges to $Q^*$ with probability one if every state–action pair is visited infinitely often and the step sizes for each pair satisfy
 
 $$
-\mathbb E_{\pi_\theta}\bigl[\delta^{\pi_\theta} \mid s, a\bigr] = \mathbb E_{\pi_\theta}\bigl[r + \gamma V^{\pi_\theta}(s') \mid s, a\bigr] - V^{\pi_\theta}(s) = Q^{\pi_\theta}(s,a) - V^{\pi_\theta}(s) = A^{\pi_\theta}(s,a),
+\sum_{n=1}^\infty\alpha_n=\infty,\qquad
+\sum_{n=1}^\infty\alpha_n^2<\infty.
 $$
 
-so $\nabla_\theta J(\theta) = \mathbb E_{\pi_\theta}\bigl[\nabla_\theta \log \pi_\theta(s,a)\, \delta^{\pi_\theta}\bigr]$.
+Here $n$ counts updates to that pair. The first condition keeps early estimates correctable. The second limits the accumulated effect of sampling noise.
 
 :::
 
-In practice the approximate TD error $\delta_v = r + \gamma V_v(s') - V_v(s)$ is used, which needs only one set of critic parameters $v$. On the short corridor, REINFORCE with a learned baseline ($\alpha^\theta = 2^{-9}$, $\alpha^w = 2^{-6}$) reaches $v_*(s_0)$ in a few dozen episodes, against several hundred for plain REINFORCE.
+Why can learning still be slow? Start with all action values zero and pay a reward only on the final transition. In a forward pass through a route of distinct states, only the last pair sees a nonzero target. Replaying the same transitions **backward** lets each earlier update use its successor's new estimate.
 
-![The effect of a baseline on the short corridor: total reward per episode, averaged over 100 runs, for REINFORCE with and without a learned state-value baseline.](images/rl3-baseline-effect.webp){.notes-slide-fig width="76%" fig-align="center"}
+<!-- Artificial Intelligence 10, slides 32–36 -->
+## On-Policy Control with SARSA {#sarsa-on-policy-vs.-off-policy}
 
-### Summary of Policy Gradient Algorithms
+### Which Action Supplies the Target?
 
-The policy gradient has many equivalent forms, each giving a stochastic gradient ascent algorithm; the critic uses policy evaluation (Monte-Carlo or TD learning) to estimate $Q^\pi$, $A^\pi$, or $V^\pi$:
+The **behavior policy** generates experience. The **target policy** supplies the continuation in the update. Q-learning is **off-policy** because it can explore while learning the value of greedy continuation.
 
-| Algorithm | $\nabla_\theta J(\theta) = \mathbb E_{\pi_\theta}[\nabla_\theta \log \pi_\theta(s,a)\,\cdot\,]$ |
-| :--- | :--- |
-| REINFORCE | return $v_t$ |
-| Q actor–critic | $Q_w(s,a)$ |
-| Advantage actor–critic | $A_w(s,a)$ |
-| TD actor–critic | TD error $\delta$ |
-
-## Proximal Policy Optimization
-
-### Challenges with Policy Gradients
-
-- Data inefficiency: Policy gradients are **on-policy**, so every new policy needs freshly generated trajectories, and each batch is discarded after one gradient step. Large networks need many updates, so training is slow.
-- Unstable updates: The step size is critical. Too large a step gives a bad policy, which collects bad samples, which give a worse policy; unlike supervised learning, later batches cannot correct the error, because the data depend on the policy. Too small a step makes learning slow.
-- Advanced methods:
-  - **TRPO** (trust region policy optimization) guarantees monotonic improvement.
-  - **PPO** (proximal policy optimization) is simple to implement.
-  - **DDPG** (deep deterministic policy gradient) is off-policy.
-  - **TD3** (twin delayed DDPG) fixes DDPG's value overestimation.
-
-### Relative Performance of Two Policies
-
-An update step should use rollouts from the most recent policy as efficiently as possible and respect **distance in policy space** rather than in parameter space. Both follow from comparing the performance of two policies. Let
+**SARSA** uses the same policy for both roles. Record the state, action, reward, next state and *actual next action* $(s_n,a_n,r_n,s_{n+1},a_{n+1})$. Slide 32 writes $\lambda$ for the discount denoted by $\gamma$ above. At step $n$ its update is
 
 $$
-d^\pi(s) = (1-\gamma) \sum_{t=0}^{\infty} \gamma^t \Pr(s_t = s \mid \pi)
+\begin{aligned}
+\delta_n&=r_n+\lambda Q_n(s_{n+1},a_{n+1})-Q_n(s_n,a_n),\\
+Q_{n+1}(s_n,a_n)&=Q_n(s_n,a_n)+\alpha_n\delta_n.
+\end{aligned}
 $$
 
-be the **discounted future state distribution** of $\pi$.
+Here $\alpha_n$ is the step size and a terminal transition has zero continuation. With fixed positive exploration, this **on-policy** target accounts for future exploratory mistakes. Under GLIE and the tabular step-size conditions, SARSA can instead approach optimal control.
 
-::: {#lem-ai-10-1 name="Performance Difference Lemma"}
+### Cliff Walking
 
-For any policies $\pi$ and $\pi'$,
+Walk from S to G. A normal step pays $-1$. Entering the cliff pays $-100$ and sends the walker back to S. Even after discovering a short path, the learner occasionally picks a random direction. Should it stay near the edge?
+
+![The shorter path runs beside the cliff. One exploratory step can erase its advantage. The higher SARSA curve means less reward lost per episode while exploration continues.](images/rl2-sarsa-vs-qlearning.png){.notes-slide-fig width="67%" fig-align="center" loading="lazy" fig-alt="A grid shows a short path along the cliff and a longer path farther away. SARSA earns a higher average training return than Q-learning."}
+
+The greedy path in Q-learning hugs the edge because its target assumes future greedy moves. SARSA learns the cost of occasionally stepping sideways. The safer route can therefore earn a higher return **during training**. The plot measures what the exploring walker collects, while the shortest path answers how a greedy walker should act.
+
+<!-- Artificial Intelligence 10, slides 37–44 -->
+## Value Function Approximation {#linear-value-approximation}
+
+With $n$ states and $m$ actions, a dense transition model uses $O(mn^2)$ entries and an action-value table uses $O(mn)$. For raw images even a single entry per state is impractical. We need to generalize from visited states to similar unvisited ones.
+
+### Linear Features
+
+Choose features $f_1(s),\ldots,f_n(s)$ such as distance to the goal and proximity to an obstacle. Here $n$ counts features. Add the constant feature $f_0(s)=1$ for an intercept. The weights $\theta_i$ define
 
 $$
-J(\pi') - J(\pi) = \mathbb E_{\tau \sim \pi'}\Bigl[\sum_{t=0}^{\infty} \gamma^t A^\pi(s_t, a_t)\Bigr]
-= \frac{1}{1-\gamma}\, \mathbb E_{\substack{s \sim d^{\pi'} \\ a \sim \pi'}}\bigl[A^\pi(s,a)\bigr].
+V_\theta(s)=\theta_0+\sum_{i=1}^{n}\theta_i f_i(s).
 $$
+
+The same weight affects many states. One update can transfer knowledge or interfere with predictions that were already correct.
+
+### The TD Semi-Gradient
+
+For an observed transition form the target $v=R(s)+\gamma V_\theta(s')$. The linear TD slides also write $\beta$ for this discount. With step size $\alpha$, update each coordinate by
+
+$$
+\theta_i\leftarrow\theta_i+\alpha\big[v-V_\theta(s)\big]f_i(s).
+$$
+
+Hold $v$ fixed when differentiating $\tfrac12(v-V_\theta(s))^2$. The derivative of the current prediction is $f_i(s)$, which gives the update above. Because the target also depends on $\theta$, ignoring that derivative makes this a **semi-gradient**. The tabular convergence guarantee does not automatically carry over.
+
+<!-- Artificial Intelligence 10, slides 45–63 -->
+## Deep Q-Networks
+
+A **deep Q-network** (DQN) uses a [CNN](8.qmd#def-ai-8-convolution) to learn the features and a final layer with one output per discrete action. A single forward pass compares every joystick command.
+
+### Correlated Examples and Moving Targets {#correlated-examples-and-moving-targets}
+
+Consecutive game frames are nearly identical. Learning only from the latest frames repeatedly emphasizes one stretch of play. Worse, an update to the network changes both the current prediction and the next prediction used to train it.
+
+- **Experience replay.** Store transitions in a buffer $D$ and sample randomized minibatches. This reuses rare events and reduces temporal correlation.
+- **Target network.** Train online parameters $\theta_i$ at update $i$. Periodically copy them to a separate target network with parameters $\theta_i^-$. Hold that copy fixed between synchronizations.
+- **Reward clipping.** Restrict training rewards to $[-1,1]$ to limit the effect of large scores. This changes the relative value of rewards of different sizes.
+
+For transitions drawn uniformly from $D$, denoted by $U(D)$, the original DQN loss is
+
+$$
+\begin{aligned}
+y_i &= r+\gamma\max_{a'}Q(s',a'\mathbin{;}\theta_i^-),\\
+L_i(\theta_i)
+&=\mathbb E_{(s,a,r,s')\sim U(D)}
+\left[(y_i-Q(s,a\mathbin{;}\theta_i))^2\right].
+\end{aligned}
+$$
+
+Use $y_i=r$ for a terminal transition. Backpropagate only through the current action prediction. Delaying the target slows its drift, while replay changes which experiences drive each step.
+
+### Atari Preprocessing and Training
+
+The Atari experiment rescales each frame to $84\times84$ pixels. Stacking the four most recent frames gives an $84\times84\times4$ input. A single frame locates the ball, while the sequence indicates which way it is moving.
+
+![Follow the highlighted connections to the joystick outputs. Each output estimates the return for one action. The agent compares these values before moving.](images/rl2-dqn-architecture.png){.notes-slide-fig width="88%" fig-align="center" loading="lazy" fig-alt="A stack of game frames passes through convolutional and fully connected layers, with a separate output for each joystick command."}
+
+The agent selects an action every fourth frame, stores recent experience and trains with RMSProp on minibatches of 32 transitions. An ablation tests which learning mechanism is responsible for a score change by removing one component while holding the others fixed.
+
+::: {.callout-note title="Reading the Atari Experiments" collapse="true"}
+
+To compare games with different scoring scales, subtract the random player's score from both the agent's and the human's scores. Divide the first difference by the second. On this scale, zero matches random play and one matches the human benchmark.
+
+The lecture compares 49 games under matched evaluation conditions. DQN did particularly well on fast, reactive games such as *Video Pinball*. In *Montezuma's Revenge* the agent may need a long sequence of correct actions before seeing any reward.
+
+**Ablation** removes one mechanism at a time. On *Breakout*, replay alone helped more than a frozen target alone. On *Seaquest* the order reversed. Both games scored highest with the two mechanisms together. The relative importance of each depends on the game.
 
 :::
 
-- Use for policy improvement: $\max_{\pi'} J(\pi') = \max_{\pi'} \bigl(J(\pi') - J(\pi)\bigr)$ measures the new policy $\pi'$ by the advantages of the old policy $\pi$, but still needs trajectories from $\pi'$.
-- Importance sampling over actions removes $a \sim \pi'$:
+<!-- Artificial Intelligence 10, slides 64–80 -->
+## Extensions of DQN
 
-  $$
-  J(\pi') - J(\pi) = \frac{1}{1-\gamma}\, \mathbb E_{\substack{s \sim d^{\pi'} \\ a \sim \pi}}\Bigl[\frac{\pi'(a \mid s)}{\pi(a \mid s)}\, A^\pi(s,a)\Bigr],
-  $$
+### Maximization Bias and Double DQN
 
-  leaving only $s \sim d^{\pi'}$.
-- **Surrogate objective**: Replace $d^{\pi'}$ by $d^\pi$:
+At A, right terminates at zero reward. Left pays zero and leads to B, where every action gives one final normal reward with mean $-0.1$ and variance 1. Right wins in expectation. Among many noisy estimates at B, the largest often overstates its underlying mean.
 
-  $$
-  J(\pi') - J(\pi) \approx \mathcal L_\pi(\pi') = \frac{1}{1-\gamma}\, \mathbb E_{\substack{s \sim d^{\pi} \\ a \sim \pi}}\Bigl[\frac{\pi'(a \mid s)}{\pi(a \mid s)}\, A^\pi(s,a)\Bigr]
-  = \mathbb E_{\tau \sim \pi}\Bigl[\sum_{t=0}^{\infty} \gamma^t\, \frac{\pi'(a_t \mid s_t)}{\pi(a_t \mid s_t)}\, A^\pi(s_t, a_t)\Bigr].
-  $$
+![The vertical axis counts choices of the worse branch at A. Q-learning initially favors it because one of the many estimates at B often looks unusually good. Double Q-learning reduces this effect.](images/rl2-maximization-bias.png){.notes-slide-fig width="80%" fig-align="center" loading="lazy" fig-alt="The red Q-learning curve rises close to the top before falling. The green Double Q-learning curve falls much sooner toward the exploration floor."}
 
-  - $\mathcal L_\pi(\pi')$ can be optimized with trajectories from the old policy $\pi$. Unlike trajectory-level importance sampling, each weight depends only on the current time step, so the weights do not vanish or explode.
-  - The approximation is good when the policies are close in [KL divergence](../machine-learning/3.qmd#def-kl-divergence) (Achiam, Held, Tamar & Abbeel, 2017):
-
-    $$
-    \bigl|J(\pi') - \bigl(J(\pi) + \mathcal L_\pi(\pi')\bigr)\bigr| \le C \sqrt{\mathbb E_{s \sim d^\pi}\bigl[D_{\mathrm{KL}}(\pi' \,\|\, \pi)[s]\bigr]},
-    \qquad D_{\mathrm{KL}}(\pi' \,\|\, \pi)[s] = \sum_{a} \pi'(a \mid s) \log \frac{\pi'(a \mid s)}{\pi(a \mid s)}.
-    $$
-
-### PPO with a Clipped Objective
-
-**Proximal policy optimization** (Schulman, Wolski, Dhariwal, Radford & Klimov, 2017) maximizes the surrogate while approximately enforcing a KL constraint, without computing natural gradients. It has two variants:
-
-- **Adaptive KL penalty**: Solve the unconstrained problem $\theta_{k+1} = \arg\max_\theta \mathcal L_{\theta_k}(\theta) - \beta_k\, \bar D_{\mathrm{KL}}(\theta \,\|\, \theta_k)$, changing $\beta_k$ between iterations to approximately enforce the KL constraint.
-- **Clipped objective**, defined below.
-
-::: {#def-ai-10-3 name="PPO Clipped Objective"}
-
-Let $r_t(\theta) = \pi_\theta(a_t \mid s_t) / \pi_{\theta_k}(a_t \mid s_t)$ be the probability ratio and $\hat A_t^{\pi_k}$ an advantage estimate. The clipped objective is
+For noisy estimates $X_a$, every sample satisfies $\max_b X_b\ge X_a$ for each $a$. Taking expectations and then maximizing over $a$ gives
 
 $$
-\mathcal L_{\theta_k}^{\mathrm{CLIP}}(\theta) = \mathbb E_{\tau \sim \pi_k}\Bigl[\sum_{t=0}^{T} \min\Bigl(r_t(\theta)\, \hat A_t^{\pi_k},\; \operatorname{clip}\bigl(r_t(\theta), 1-\epsilon, 1+\epsilon\bigr)\, \hat A_t^{\pi_k}\Bigr)\Bigr],
+\mathbb E[\max_a X_a]\ge\max_a\mathbb E[X_a].
 $$
 
-with a hyperparameter $\epsilon$ (e.g., $\epsilon = 0.2$), and the update is $\theta_{k+1} = \arg\max_\theta \mathcal L_{\theta_k}^{\mathrm{CLIP}}(\theta)$.
+Even unbiased individual estimates can yield an optimistic maximum. **Double Q-learning** uses one table to select an action and a second to evaluate it, exchanging the roles across updates.
 
-:::
+**Double DQN** assigns the two tasks to its existing networks. The extension slides denote the online and target parameters by $w$ and $w^-$ respectively, corresponding to $\theta_i$ and $\theta_i^-$ above.
 
-- Shape of one term as a function of $r = r_t(\theta)$:
-  - For $A > 0$ it grows like $rA$ up to $r = 1+\epsilon$ and is flat beyond, so there is no incentive to make a good action much more likely than before.
-  - For $A < 0$ it is flat for $r < 1-\epsilon$ and falls like $rA$ above, so there is no incentive to make a bad action much less likely.
-- Clipping keeps the new policy close by making the objective as **pessimistic** as possible about performance far from $\theta_k$: $\mathcal L^{\mathrm{CLIP}}$ is a lower bound on the unclipped surrogate $L^{\mathrm{CPI}} = \hat{\mathbb E}_t[r_t A_t]$ and peaks near $\theta_k$, while $L^{\mathrm{CPI}}$ keeps increasing as the KL divergence grows.
+$$
+\begin{aligned}
+a^*&=\arg\max_{a'}Q(s',a'\mathbin{;}w),\\
+y&=r+\gamma Q(s',a^*\mathbin{;}w^-).
+\end{aligned}
+$$
 
-![Objectives along the line from $\theta_k$ (factor $0$) to the PPO-Clip update $\theta_{k+1}$ (factor $1$) and beyond: $\mathcal L^{\mathrm{CLIP}}$ turns down where the unclipped $L^{\mathrm{CPI}}$ and the KL divergence keep growing.](images/rl3-ppo-objectives.webp){.notes-slide-fig width="76%" fig-align="center"}
+Standard DQN selects and evaluates with the target network. Double DQN lets the online network select. The two estimates can remain correlated, so the bias need not disappear entirely.
 
-```python
-def ppo_clip(theta, epsilon, K):
-    for k in range(num_iterations):
-        D = collect_partial_trajectories(pi(theta))       # on-policy data from pi_k
-        A_hat = estimate_advantages(D)                    # any advantage estimator
-        theta_k = theta
-        for epoch in range(K):                            # K steps of minibatch SGD (Adam)
-            theta = adam_step(theta, grad_L_clip(theta, theta_k, D, A_hat, epsilon))
-    return theta
-```
+### Prioritized Experience Replay
 
-- Clipping works at least as well as the KL penalty and is simpler to implement.
-- On MuJoCo control tasks (HalfCheetah, Hopper, Walker2d, ...), PPO-Clip matches or beats A2C, A2C with a trust region, CEM, vanilla policy gradients, and TRPO on most tasks.
-- PPO is widely used, notably to optimize the [RLHF objective](../deep-learning/10.qmd#def-dl-10-3) of InstructGPT and ChatGPT.
+Let $\delta_i$ be the current TD error for stored transition $i$. Give it a priority $p_i=|\delta_i|+\varepsilon$, with a small positive floor $\varepsilon$. Sample it with probability
+
+$$
+P(i)=\frac{p_i^\alpha}{\sum_k p_k^\alpha}.
+$$
+
+Here $\alpha$ controls prioritization. Zero gives uniform replay and larger values favor large errors. Importance weights can correct the change in sampling distribution.
+
+### Dueling Networks
+
+On an empty road, knowing whether the car is on track may matter more than comparing small steering adjustments. A **dueling network** estimates a shared state value $V$ and action-specific advantages $A$,
+
+$$
+Q(s,a\mathbin{;}w)=V(s\mathbin{;}w)+A(s,a\mathbin{;}w).
+$$
+
+The sum alone cannot identify the two outputs. Adding a constant to one and subtracting it from the other leaves every $Q$ unchanged. A common implementation subtracts the mean advantage over actions before adding $V$.
+
+### Multi-Step Returns and Distributed Replay
+
+Starting at time $t$, collect $n$ observed rewards before bootstrapping from the target network. If $r_{t+1}$ is the reward following action $a_t$, the target is
+
+$$
+y_t^{(n)}
+=\sum_{k=0}^{n-1}\gamma^k r_{t+k+1}
++\gamma^n\max_{a'}Q(s_{t+n},a'\mathbin{;}w^-).
+$$
+
+Stop at termination and omit the bootstrap if the episode ends. A longer return propagates reward farther per update, but includes more outcomes of the behavior policy.
+
+**Rainbow** combines several DQN extensions, including distributional return prediction and noisy parameters for exploration. **Distributed DQN** separates many actors collecting experience from a learner updating the network. **R2D2** adds an LSTM to handle partial observation and replays sequences so the learner can reconstruct a useful hidden state.
+
+Every method here still needs a way to maximize over actions. With a continuous steering angle that maximization can be costly. [Learning a policy directly](11.qmd) gives another way to choose.
+
+*Figures from Yang Gao, Artificial Intelligence, Lecture 10 (Reinforcement Learning II), slides 35, 55 and 68.*

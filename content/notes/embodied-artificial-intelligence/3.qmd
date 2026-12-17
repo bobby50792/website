@@ -1,0 +1,251 @@
+---
+title: "Basics and Simulators"
+description: "How a simulator turns an action into motion, how a planner and controller share the job and how to test a cabinet-opening environment."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [3]
+
+crossref:
+  chapters: true
+---
+
+<!-- Embodied AI 03, PDF pp. 2–19 -->
+## Simulators for Embodied AI {#what-a-simulator-computes}
+
+A robot in a simulator opens a cabinet. In the replay its fingers never touch the handle. Could the environment be attaching the door whenever the hand comes close? That shortcut might be useful for studying navigation to the cabinet. It makes the same simulation a poor test of grasping.
+
+### Physics, Observations and Speed
+
+A simulator computes **how the world changes** under an action and **what the agent senses** afterward. Simulated trials allow repeatable initial conditions, controlled variations and many attempts without resetting a real robot by hand.
+
+![Compare the same pixels across the ManiSkill panels. Color and depth describe appearance and range. Segmentation assigns labels and surface normals reveal orientation.](images/03-sensor-modalities.webp){.notes-slide-fig width="66%" fig-align="center" loading="lazy" fig-alt="Four aligned images of a robot reaching for a block. RGB is at upper left, grayscale depth at upper right, colored labels at lower left and surface normals at lower right."}
+
+RGB gives color. Depth reports distance under a specified camera convention. A normal is a local surface direction. Semantic labels distinguish categories, while instance labels separate two objects of the same category. Optical flow tracks apparent image motion in 2D. Scene flow describes motion of 3D points. A simulator may also synthesize contact, sound or part labels.
+
+Which errors matter? A navigation system may need accurate occlusion and only coarse object dynamics. A policy for grasping a soft object may require deformation, friction and tactile observations. More detailed geometry, contacts and lighting all cost time. For reinforcement learning, measure useful transitions per second at the fidelity the task requires.
+
+### Actions, Assets and Tasks
+
+An **action model** specifies what a command means. A motor torque leaves stabilization to the policy. A target joint velocity delegates tracking to a controller. A command such as *open cabinet* can delegate perception, planning and control. Compare policies at the same level of assistance. A keyboard, virtual reality headset or tracked human hand can provide demonstrations at different levels.
+
+An **asset** describes an object or scene. A rigid cup keeps its shape. An articulated cabinet has revolute joints for swinging doors and prismatic joints for sliding drawers. A sponge deforms. Each can have separate visible geometry, collision geometry, optical properties, mass, inertia and friction. Some environments additionally track task states such as *heated* or *sliced*.
+
+Locomotion tests balance and tracking, grasping tests contact, rearrangement tests sequences of manipulations and navigation tests reaching a location. A convincing image alone settles none of these tests.
+
+<!-- Embodied AI 03, PDF pp. 20–35 -->
+## World Models and Decision Processes
+
+### State, Action and Transition
+
+Consider a seven-joint arm pushing a block to a target. The situation includes the joint angles, block pose and target position. To predict motion under torque, include the joint and block velocities as well. Two photographs can look identical while the block moves in opposite directions.
+
+::: {#def-eai-3-1 name="Forward Model"}
+
+A **forward model** specifies a state space $\mathcal S$, an action space $\mathcal A$ and a transition rule. In continuous time $\dot s=f(s,a)$ gives the rate of change of state $s$ under action $a$. Holding the action for $\Delta t$ produces a discrete update $s_{t+1}=F_{\Delta t}(s_t,a_t)$. A stochastic model gives a distribution $P(\cdot\mid s_t,a_t)$ instead.
+
+:::
+
+For a block of mass $m$ moving along one axis under constant net force $F$, acceleration is $F/m$. Integrating once gives velocity and twice gives position.
+
+$$
+\begin{aligned}
+v_{t+1}&=v_t+(F/m)\Delta t,\\
+x_{t+1}&=x_t+v_t\Delta t+\tfrac12(F/m)\Delta t^2.
+\end{aligned}
+$$
+
+The control frequency is $1/\Delta t$. The simulator can take several smaller physics steps before requesting the next action.
+
+### Success, Reward and Policy {#reward-and-success}
+
+A block can cross the target at speed and immediately leave. For target position $x_g$, position tolerance $\epsilon_x$ and speed tolerance $\epsilon_v$, require both $|x-x_g|\le\epsilon_x$ and $|v|\le\epsilon_v$. Add an arm-speed test if the arm must also stop.
+
+::: {#def-eai-3-2 name="Markov Decision Process"}
+
+An **MDP** adds a reward rule $r$ to the forward model, giving $(\mathcal S,\mathcal A,P,r)$. The **Markov property** means that once the current state and action are known, history supplies no further information about the next state. A policy $\pi$ chooses actions, possibly at random, from the information available to it.
+
+:::
+
+A sparse reward can equal one on success and zero otherwise. A dense reward might instead encourage progress toward the target. The success test remains the independent check of whether the task was accomplished.
+
+For an initial state distribution, horizon $H$ and discount $0\le\gamma\le1$, the expected return of policy $\pi$ is
+
+$$
+J(\pi)=\mathbb E_\pi\left[\sum_{t=0}^{H-1}\gamma^t r_t\right],
+\quad r_t=r(s_t,a_t,s_{t+1}).
+$$
+
+**Behavior cloning** fits expert actions directly. **Model-free reinforcement learning** uses sampled rewards and transitions to improve a policy or value estimate. **Model-based methods** predict action consequences and use those predictions in planning or learning. If the policy sees only camera images, its [observation history](5.qmd#partial-observability) may matter even when the simulator state is Markov.
+
+<!-- Embodied AI 03, PDF pp. 36–49 -->
+## Classical Robotics and Motion Planning
+
+The planner finds a feasible motion. The controller supplies the forces or torques that execute it. Start with the geometric problem of moving the hand to a handle without striking a shelf.
+
+### Probabilistic Roadmaps
+
+Write $q$ for a vector of joint positions. A point in **configuration space** specifies an entire arm configuration. Joint limits, self-collisions and obstacles restrict its feasible region.
+
+1. **Build a roadmap.** Sample collision-free configurations. Connect nearby samples only after checking the intermediate configurations along the local motion.
+2. **Query the graph.** Connect the start and goal to reachable neighbors. Give each edge a nonnegative cost, such as path length. Run a shortest-path algorithm such as Dijkstra's.
+
+![Read the green points as complete robot configurations. A black edge certifies a checked local motion. The blue route connects samples around forbidden gray regions.](images/03-prm-query.webp){.notes-slide-fig width="71%" fig-align="center" loading="lazy" fig-alt="A blue route weaves between gray obstacles on a graph of green vertices and black edges."}
+
+A probabilistic roadmap (PRM) amortizes construction over many queries in a fixed world. A rapidly exploring random tree (RRT) instead extends a tree from the start toward sampled configurations. Both may miss a narrow passage. Failure to find a route in a finite sample does not prove impossibility.
+
+### Grasp Poses and Inverse Kinematics
+
+::: {#def-eai-3-3 name="Configuration Space and Inverse Kinematics"}
+
+Forward kinematics $g(q)$ gives the gripper's position and orientation. **Inverse kinematics** (IK) seeks a configuration $q$ satisfying $g(q)=T_g$ for desired gripper pose $T_g$, subject to joint limits.
+
+:::
+
+One desired grasp may admit several elbow positions. Reject colliding solutions and check whether the planner can reach the remaining candidates. An accessible pre-grasp pose also needs a feasible final approach.
+
+### Time Parameterization
+
+A path $q(s)$ specifies configurations in order. A time law $s(t)$ turns it into a trajectory. Applying the chain rule twice gives
+
+$$
+\dot q=q'(s)\dot s,\qquad
+\ddot q=q''(s)\dot s^2+q'(s)\ddot s.
+$$
+
+Changing speed along the same path changes both acceleration and required torque.
+
+::: {.callout-note title="Duration of a Rest-to-Rest Joint Move" collapse="true"}
+
+Let a joint move by $\Delta q$ from $q_0$ over duration $T$. With $z=t/T$, use $q_d=q_0+\Delta q(3z^2-2z^3)$. Its speed peaks at $z=1/2$ and the largest acceleration magnitude occurs at the ends.
+
+$$
+\max|\dot q_d|=\frac{3|\Delta q|}{2T},\qquad
+\max|\ddot q_d|=\frac{6|\Delta q|}{T^2}.
+$$
+
+For positive limits $v_{\max}$ and $a_{\max}$, choose
+
+$$
+T\ge\max\left(\frac{3|\Delta q|}{2v_{\max}},
+\sqrt{\frac{6|\Delta q|}{a_{\max}}}\right).
+$$
+
+:::
+
+<!-- Embodied AI 03, PDF pp. 50–60 -->
+## Trajectory Execution and Control
+
+### Inverse Dynamics and Feedback
+
+A free arm with inertia matrix $M(q)$, velocity-dependent term $C(q,\dot q)\dot q$, gravity compensation $g_{\rm grav}(q)$ and applied joint torque $\tau$ obeys
+
+$$
+M(q)\ddot q+C(q,\dot q)\dot q+g_{\rm grav}(q)=\tau.
+$$
+
+**Inverse dynamics** evaluates the left side at the desired acceleration to predict a feedforward torque $\tau_{\rm ff}$. Contact and model errors can disrupt the predicted motion. Use feedback to correct the difference.
+
+::: {#def-eai-3-4 name="Proportional, Integral, and Derivative Control"}
+
+Define error as actual minus desired position, $e=q-q_d$. With positive gains $K_p,K_v$ and optional integral gain $K_i$, a controller with feedforward compensation commands
+
+$$
+\tau=\tau_{\rm ff}-K_p e-K_v\dot e-K_i\int_0^t e(u)\,du.
+$$
+
+**PD** uses position and velocity errors. **PID** adds accumulated error. If the joint lags behind its target, $e<0$ and the proportional term commands positive torque.
+
+:::
+
+[**Test the damping**]{#ea-pd} by releasing a joint of inertia $I$ away from a stationary target. Suppose a constant unmodeled torque $\tau_L$ acts on the joint. Substituting the PD law into the dynamics gives
+
+$$
+I\ddot e+K_v\dot e+K_pe=\tau_L.
+$$
+
+At rest $e=\tau_L/K_p$. Additional damping cannot change this equilibrium. Accurate load compensation or a stable integral loop can cancel the offset.
+
+::: {.callout-note title="Critical Damping for One Joint" collapse="true"}
+
+Write $x=e-\tau_L/K_p$ for deviation from equilibrium. Substituting $x(t)=e^{st}$ into $I\ddot x+K_v\dot x+K_px=0$ gives $Is^2+K_vs+K_p=0$. Its two roots coincide when
+
+$$
+K_v^2-4IK_p=0\quad\Rightarrow\quad K_v=2\sqrt{IK_p}.
+$$
+
+Below this positive damping threshold the motion oscillates as it decays. Above it, release from rest returns monotonically but can be slow.
+
+:::
+
+### What an Action Commands
+
+For a target velocity $v_d$, the controller can use $\tau=\tau_{\rm ff}+K_v(v_d-\dot q)$. Choosing zero velocity brakes movement without pulling the joint back to its old angle. A position controller would restore that angle. Thus identical numerical actions can induce different MDP transitions.
+
+<!-- Embodied AI 03, PDF pp. 61–77 -->
+## Simulation Software and Rigid-Body Physics
+
+### Simulator, Engine and Environment
+
+| Layer | Responsibility | When to change it |
+|:---|:---|:---|
+| Simulator or solver | Compute motion, contact or light transport | A physical process is missing. |
+| Engine | Combine solvers, manage scenes and expose interfaces | A new sensor or scene interface is needed. |
+| Environment | Combine assets, control, observations, rewards and task rules | A new experiment needs a reset and a score. |
+
+Names overlap. For example, ManiSkill provides tasks built on SAPIEN. When a finger cannot enter the gap behind a handle, first inspect the asset's collision shape. Replacing the physics solver will not open a gap that the collision mesh fills.
+
+### Integration, Contact and Constraints
+
+::: {#prp-eai-3-1 name="Semi-Implicit Euler Under Constant Acceleration"}
+
+For physics step $\Delta t$, semi-implicit Euler advances velocity first and uses the new velocity to advance position. Here $t$ indexes simulation steps and $a_t$ is the acceleration during step $t$.
+
+$$
+v_{t+1}=v_t+a_t\Delta t,\qquad
+x_{t+1}=x_t+v_{t+1}\Delta t.
+$$
+
+If $a_t=a$ is constant, the position increment is $v_t\Delta t+a(\Delta t)^2$. The exact increment is $v_t\Delta t+a(\Delta t)^2/2$. Velocity is exact at every step, so over $N$ steps with $T=N\Delta t$ the signed position error is $Na(\Delta t)^2/2=aT\Delta t/2$.
+
+:::
+
+Collision detection supplies contact positions, normals and separation or penetration distances. A constraint solver computes forces or impulses that enforce joint connections, resist penetration and model friction. The constant-acceleration error above does not describe impacts. Check contact outcomes again with a shorter step.
+
+<!-- Embodied AI 03, PDF pp. 78–95 -->
+## Camera Simulation and Assets
+
+A [pinhole camera](4.qmd#def-eai-4-2) projects the scene through a center of projection. Its field of view and near and far clipping planes bound a frustum. A handle very close to a camera can disappear because it crosses the near plane.
+
+A directional light approximates sunlight. Point, spot and area lights model a source at a position, a restricted beam and a source of finite extent. Environment lighting supplies illumination from the surroundings. **Geometry** determines shape, **materials** determine how light interacts with a surface and **textures** vary those properties across it.
+
+OBJ with MTL can carry geometry and material references. STL carries triangles useful for collision shapes. PLY can store vertex colors. A robot also requires links, inertial parameters and joints. URDF describes these and can reference separate visual and collision meshes. Check the importer's units, coordinate axes, material support and joint limits after loading.
+
+<!-- Embodied AI 03, PDF pp. 96–125 -->
+## Building an Open-Cabinet Environment
+
+![Compare the lower door with the drawer above. The task concerns rotation about the left hinge. Opening a drawer changes the scene without achieving the goal.](images/03-cabinet-goal.webp){.notes-slide-fig width="72%" fig-align="center" loading="lazy" fig-alt="The same wooden cabinet with its lower door closed on the left and swung open on the right."}
+
+1. **Specify the task.** Load the robot and cabinet, choose the target hinge and decide whether grasping must arise from physical friction. In this example success means opening the door to at least $60^\circ$.
+2. **Define the spaces.** Supply joint positions, velocities and an RGB-D image. Keep the true hinge angle for scoring. Map each normalized action in $[-1,1]$ to a target joint velocity in $[-0.2,0.2]$ in that joint's units per second.
+3. **Reset.** Check scale and placement in the viewer. Restore poses, velocities and controller state. Return a fresh observation. A seeded reset should reproduce the same starting conditions.
+4. **Advance.** A 500 Hz physics loop takes $500/20=25$ steps for each 20 Hz decision. Hold the requested velocity fixed and recompute torque at each substep.
+
+The following pseudocode uses radians for the hinge and a compensation term for gravity and velocity-dependent forces.
+
+~~~python
+def step(action):
+    target = 0.2 * clip(action, -1, 1)
+    for tick in range(25):
+        q, dq = robot_state()
+        torque = compensate(q, dq) + kv * (target - dq)
+        advance(torque, dt=1 / 500)
+    angle = hinge_angle()
+    success = angle >= pi / 3
+    return observe(), float(success), success, {"angle": angle}
+~~~
+
+**Test the environment before training.** Move the door manually to either side of the threshold and check the reward. Pull the wrong drawer and verify it scores zero. Run zero and random commands to inspect drift, limits and observation timing. Record a time limit separately from successful termination. Finally inspect successful rollouts for shortcuts such as automatic attachment.
+
+*Figures from Huazhe Xu, Embodied Artificial Intelligence, Basics & Simulators for Embodied AI, PDF pages 5, 46 and 98.*

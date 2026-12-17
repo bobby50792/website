@@ -1,301 +1,370 @@
 ---
 title: "Energy-Based Models"
-description: "Generative modeling with energies: Hopfield networks as associative memories, Boltzmann machines and restricted Boltzmann machines, maximum-likelihood training with positive and negative phases, contrastive divergence, and sampling by importance sampling, Metropolis–Hastings, Gibbs sampling, and Langevin dynamics."
+description: "From recalling a damaged pattern to fitting a probability distribution, see why the learning rule needs both observed and generated samples."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [4]
 
 crossref:
   chapters: true
 ---
 
-The previous chapters learned discriminative models $P(y\mid x)$. A **generative model** learns the distribution of the data itself, $P(x)$ (or $P(x\mid y)$), so it can produce new samples: generate a cat, complete a half-erased image, or classify through Bayes' rule. Chapters 4–7 present four ways to build one. This chapter covers the oldest and most flexible: assign every configuration an **energy**, and make low energy mean high probability. Any function can serve as the energy, but the normalizing constant becomes intractable, and **sampling** becomes the central difficulty, both for generating and for training.
+<!-- Deep Learning, Lecture 4, slides 7–20 -->
+## Recurrent Connections and Associative Memory
 
-## Hopfield Networks
+A feedforward classifier reads a noisy digit and returns its class. Suppose the display itself must be repaired. One stroke provides evidence about its neighbors, and those neighbors provide evidence about the stroke. How can the network revise its own output until the pixels agree?
+
+**Recurrent connections** feed activations back into the network. Iterating the same rule can refine an initial guess. It can also cycle. A scalar **energy** lets us tell whether an update makes progress.
+
+### Hopfield Networks
 
 ::: {#def-dl-4-1 name="Hopfield Network"}
 
-A **Hopfield network** has $N$ binary neurons $y_i\in\{-1,+1\}$, every pair connected by a **symmetric** weight $w_{ij}=w_{ji}$ (with $w_{ii}=0$) and biases $b_i$. Each neuron feels the local **field** $z_i=\sum_{j\neq i}w_{ij}y_j+b_i$. The network evolves by flipping any neuron whose sign disagrees with its field,
+A Hopfield network has $N$ signs $y_i\in\{-1,+1\}$, biases $b_i$ and symmetric connections $w_{ij}=w_{ji}$ with $w_{ii}=0$. Define the energy and local field by
 
 $$
-y_i\leftarrow-y_i\quad\text{if}\quad y_iz_i<0,
+\begin{aligned}
+E(y)&=-\sum_{i<j}w_{ij}y_i y_j-\sum_i b_i y_i\\
+&=-\tfrac12 y^\top W y-b^\top y,\\
+z_i&=\sum_{j\ne i}w_{ji}y_j+b_i.
+\end{aligned}
 $$
 
-until no neuron flips. Its **energy** is
-
-$$
-E(y)=-\sum_{i<j}w_{ij}y_iy_j-\sum_ib_iy_i.
-$$
+Update one free sign to match $z_i$. Keep it unchanged at zero. Known pixels can be held fixed.
 
 :::
+
+Why use a factor of $1/2$? In $y^\top W y$ an edge appears once as $(i,j)$ and again as $(j,i)$. With symmetric weights its net contribution to energy is $-w_{ij}y_i y_j$. Positive weights favor agreement.
 
 ::: {#thm-dl-4-1 name="Hopfield Networks Converge"}
 
-Every flip strictly decreases the energy. Hence the evolution reaches a stable state, a local minimum of $E$, in finitely many flips.
+If every free site gets a turn repeatedly, asynchronous updates reach a configuration where flipping any single free bit cannot lower energy.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-A flip of neuron $i$ from $y_i^-$ to $y_i^+=-y_i^-$ happens only when $y_i^-z_i<0$. Only the terms of $E$ involving $y_i$ change, by
+**Proof.** The only terms involving $y_i$ sum to $-y_i z_i$. Let $y_i^-$ and $y_i^+$ be its values before and after a flip. A misaligned bit satisfies $y_i^-z_i<0$, so $y_i^+z_i=|z_i|$ and
 
 $$
-\Delta E=-\bigl(y_i^+-y_i^-\bigr)z_i=-2y_i^+z_i<0,
+\Delta E=-(y_i^+-y_i^-)z_i=-2|z_i|<0.
 $$
 
-since $y_i^+z_i=-y_i^-z_i>0$. The state space is finite, so $E$ is bounded below and each decrease is at least $\min 2|z_i|>0$ (over the finitely many states with $z_i\neq0$). Only finitely many flips are possible.
+There are only $2^N$ states. Each actual change strictly decreases energy. Repeatedly visiting every free site therefore ends at a **local minimum under single-bit flips**. The network can still settle on a wrong digit.
+
+::: {.callout-note title="Why Simultaneous Updates Can Oscillate" collapse="true"}
+
+Give two units a positive mutual weight and zero biases. Each copies the other. Starting with opposite signs, updating both swaps them forever. Changing just one makes the pair agree immediately.
 
 :::
 
-- The model comes from physics: the **Ising model** of magnetic dipoles, each aligning with the field of the others. Energy is the physicist's name for "badness".
-- **Associative memory.** Each local minimum is a stored pattern. Starting near one (a noisy or partially erased image), the network slides into it and recovers the whole pattern: memory addressed by content, not by location.
+### Pattern Recall
 
-### Storing Patterns
+For scattered corruption, initialize from the noisy image and let every site update. If a strip is missing and the remaining pixels are reliable, **clamp** those pixels and update only the missing sites. The set of initial guesses that settle at a memory is its **basin of attraction**.
 
-- **Hebbian rule.** To store patterns $\{y^p\}_{p=1}^{N_p}$, set $w_{ij}=\frac1{N_p}\sum_py^p_iy^p_j$. For one pattern this gives the lowest possible energy at $y$, but also at $-y$: patterns are always stored in pairs.
-- **Spurious minima.** With several patterns, Hebbian learning creates "fake memories" (mixtures of patterns) and may lose real ones.
-- **Capacity.** For any $K\le N$ patterns, weights exist that make all of them stable. For random patterns stored by the Hebbian rule, reliable recall needs $K\lesssim N/(4\log N)$.
+![The middle images are cues. Correcting isolated errors and filling a blank strip both require relationships between pixels.](images/dl04-recall.webp){.notes-slide-fig width="76%" fig-align="center" loading="lazy" fig-alt="Each row shows a clean drawing, a corrupted version and the recovered drawing. The upper example has noisy pixels and the lower one has an erased strip."}
 
-A better way to learn $W$ is to **lower** the energy of the desired patterns and **raise** the energy of everything else. With $E(y)=-\frac12y^\top Wy$, gradient descent on $\sum_{y\in P}E(y)-\sum_{y'\notin P}E(y')$ gives
+<!-- Deep Learning, Lecture 4, slides 21–46 -->
+## Learning an Energy Landscape
+
+### Hebbian Storage and Capacity
+
+For $K$ target patterns $y^{(k)}$, **Hebbian storage** uses their mean pairwise agreement. With the diagonal set to zero, take
 
 $$
-W\leftarrow W+\eta\Bigl(\mathbb E_{y\in P}\bigl[yy^\top\bigr]-\mathbb E_{y'}\bigl[y'y'^\top\bigr]\Bigr).
+w_{ij}=\frac1K\sum_{k=1}^K y_i^{(k)}y_j^{(k)}
+\quad (i\ne j).
 $$
 
-Raising every other state is wasteful. It suffices to raise the **valleys near the desired patterns**: take $y'$ by starting the network **at** a desired pattern and running it for only a few ($2$–$4$) steps. This "positive minus negative" structure returns in every model below.
+Two pixels that consistently agree reinforce one another. Storing many overlapping patterns creates competing influences. A pattern may lose its basin or a mixture of several memories may become stable.
 
-::: {.callout-note title="Example: Too Many Orthogonal Patterns" collapse="true"}
+::: {.callout-note title="Extension — Counting Memories Requires a Success Criterion" collapse="true"}
 
-Store $N$ mutually orthogonal patterns $y^p\in\{\pm1\}^N$ with $W=\frac1N\sum_py^py^{p\top}$. The vectors $y^p/\sqrt N$ form an orthonormal basis, so $\sum_py^py^{p\top}=NI$ and $W=I$. Then $y^\top Wy=\|y\|^2=N$ for **every** $\pm1$ vector: all $2^N$ states have the same energy and each is (weakly) a local minimum. The network "remembers" every pattern, which means it remembers nothing in particular. Capacity is limited by $N$.
+A fixed point can have no useful neighborhood. For $N$ orthogonal sign patterns of length $N$, the mean outer product is $I$. Removing its diagonal and setting biases to zero leaves every state fixed. A single wrong bit then stays wrong.
+
+Distinguish arranging as many as $N$ stable patterns in special constructions from reliable storage of random signs under the Hebbian rule. The classical large-$N$ scale for exact stability of **all** independent random patterns is $N/(4\log N)$. Correcting damage or tolerating a few failures changes the question.
 
 :::
 
-## Boltzmann Machines
+### Suppressing Spurious Minima
 
-A deterministic Hopfield network always falls into the nearest valley. Making it stochastic turns it into a probabilistic model of patterns, which can be trained by maximum likelihood and extended with hidden units.
+Lowering the energy of every desired pattern can also lower that of its competitors. Raising all $2^N-K$ alternatives is impractical. Instead, take a training pattern $y$, perturb it and let the network evolve for a few steps to get a nearby competitor $u$.
+
+For the energy convention above, a descent step on $E(y)-E(u)$, treating both patterns as fixed, changes each off-diagonal weight proportionally to
+
+$$
+\Delta w_{ij}\propto y_i y_j-u_i u_j.
+$$
+
+Sampling a target and its local competitor makes this a stochastic update. The choice of competitor matters. A remote minimum that never attracts a corrupted cue may matter less than a shallow trap next to the target.
+
+![Yellow dots mark target memories. The red arrows lower their energy. Blue arrows raise nearby states that won the local search.](images/dl04-valleys.webp){.notes-slide-fig width="84%" fig-align="center" loading="lazy" fig-alt="A one-dimensional energy profile has three yellow target states, downward arrows at the targets and upward arrows at adjacent local minima."}
+
+**Hidden units** expand the state to $y=(v,h)$. Visible values $v$ describe the image and hidden values $h$ describe unobserved features. Several hidden states might explain the same image. A probability distribution will let us sum over those possibilities.
+
+<!-- Deep Learning, Lecture 4, slides 48–55 -->
+## Free Energy and Stochastic Updates
+
+### The Boltzmann Distribution
+
+Suppose either an 8 or a 9 could fill the missing stroke. Deterministic descent returns one answer. To represent both, balance preference for low energy with the uncertainty of a distribution $q$ over states.
+
+At temperature $T>0$, the **Helmholtz free energy** is $F_T(q)=\mathbb E_q E-T H(q)$, where $H(q)=-\sum_y q(y)\log q(y)$ is entropy. Raising $T$ gives greater weight to spreading out the probability.
 
 ::: {#def-dl-4-2 name="Boltzmann Distribution"}
 
-Given an energy $E(y)$, the **Boltzmann (Gibbs) distribution** at temperature $T$ is
+At temperature $T>0$, give a discrete state weight $e^{-E(y)/T}$ and divide by the sum over all states.
 
 $$
-P(y)=\frac1Z\exp\Bigl(-\frac{E(y)}{T}\Bigr),
-\qquad
-Z=\sum_{y'}\exp\Bigl(-\frac{E(y')}{T}\Bigr).
+\begin{gathered}
+P_T(y)=\frac{e^{-E(y)/T}}{Z_T},\\
+Z_T=\sum_u e^{-E(u)/T}.
+\end{gathered}
 $$
 
 :::
 
-- In physics this is the equilibrium distribution of a system with energy $E$: it minimizes the free energy $F=\langle E\rangle-T\,H$, trading low energy against high entropy $H$.
-- For the Hopfield energy with $\pm1$ units and $T=1$, flipping one unit while others stay fixed gives the **sigmoid conditional**
-  $$
-  P\bigl(y_i=+1\mid y_{j\neq i}\bigr)=\sigma(2z_i),
-  \qquad z_i=\sum_{j\neq i}w_{ij}y_j+b_i
-  $$
-  (for $0/1$ units it is $\sigma(z_i)$). Resampling one unit at a time from this conditional is **Gibbs sampling** (@prp-dl-4-3); after many sweeps the states are samples from $P(y)$.
-- **Simulated annealing.** Sampling at temperature $T$ uses $\sigma(2z_i/T)$. Starting hot and slowly cooling ($T\leftarrow\alpha T$) lets the network escape shallow valleys and settle into a deep minimum.
+The **partition function** $Z_T$ normalizes the distribution. To see why this distribution minimizes free energy, define the **Kullback–Leibler (KL) divergence** as $\mathrm{KL}(q\|P_T)=\mathbb E_q\log(q/P_T)$. Substituting $\log P_T=-E/T-\log Z_T$ gives
+
+$$
+F_T(q)=T\,\mathrm{KL}(q\|P_T)-T\log Z_T.
+$$
+
+KL divergence is nonnegative and vanishes for $q=P_T$. Thus minimizing free energy gives exactly the Boltzmann distribution.
+
+### Conditional Sampling and Annealing
+
+With the other signs fixed, the energies for $y_i=+1$ and $-1$ differ by $-2z_i$. Their probability ratio is $e^{2z_i/T}$. Writing $\sigma$ for the sigmoid, we obtain
+
+$$
+P_T(y_i=+1\mid y_{-i})=\sigma(2z_i/T).
+$$
+
+For $0/1$ units the gap is $-z_i$, so the argument is $z_i/T$. The encoding explains the factor of two.
+
+**Gibbs sampling** repeatedly samples free sites from these conditionals. At fixed temperature, frequencies after sufficient mixing estimate probabilities. **Simulated annealing** gradually lowers $T$ so early draws can leave local minima and later ones concentrate on low energies. Cooling too quickly can trap the chain.
+
+<!-- Deep Learning, Lecture 4, slides 56–71 -->
+## Boltzmann Machines
+
+A **Boltzmann machine** places a Boltzmann distribution on visible and hidden units. Set $T=1$ by absorbing the scale into the weights and biases. For one observed image $v$,
+
+$$
+P(v)=\frac{\sum_h e^{-E(v,h)}}
+{\sum_{v',h'}e^{-E(v',h')}}.
+$$
+
+Clamping $v$ gives hidden-feature inference. With all units free, samples give new images. Adding a class variable $c$ also lets the same model classify through $P(c\mid v)$ or generate through $P(v\mid c)$.
 
 ::: {#thm-dl-4-2 name="Boltzmann Machine Learning"}
 
-A **Boltzmann machine** models $P(y)\propto\exp\bigl(\frac12y^\top Wy\bigr)$. With visible units $v$ and hidden units $h$, $y=(v,h)$, it is trained to maximize $\frac1{|P|}\sum_{v\in P}\log P(v)$, where $P(v)=\sum_hP(v,h)$. The gradient is
+Let $\mathcal P$ be the training set, $y=(v,h)$ the full configuration and $L(W)=|\mathcal P|^{-1}\sum_{v\in\mathcal P}\log P(v)$ the mean log-likelihood. For an edge $i<j$, the gradient compares a **positive phase** with visible units clamped to each example and a **negative phase** with all units free,
 
 $$
-\nabla_WL=\frac1{|P|}\sum_{v\in P}\mathbb E_{h\sim P(h\mid v)}\bigl[yy^\top\bigr]-\mathbb E_{y'\sim P}\bigl[y'y'^\top\bigr].
+\begin{aligned}
+\frac{\partial L(W)}{\partial w_{ij}}
+&=\frac1{|\mathcal P|}\sum_{v\in\mathcal P}
+\mathbb E_{h\sim P(\cdot\mid v)}[y_i y_j]\\
+&\quad-\mathbb E_{y'\sim P}[y'_i y'_j].
+\end{aligned}
 $$
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+Differentiate the logarithms of numerator and denominator separately. Each derivative is an average of $\partial(-E)/\partial w_{ij}=y_i y_j$. The numerator sums only over hidden assignments. The denominator sums over every configuration. Their difference increases correlations underrepresented by the free model.
 
-For one $v$, $\log P(v)=\log\sum_h\exp\bigl(\tfrac12y^\top Wy\bigr)-\log\sum_{y'}\exp\bigl(\tfrac12y'^\top Wy'\bigr)$. Differentiating a log-sum-exp gives a weighted average of the derivatives of the exponents, $\nabla_W\frac12y^\top Wy=\frac12yy^\top$ (doubled by symmetry of $W$), with weights proportional to $\exp(\cdot)$:
+Exact summation grows exponentially with the number of free units. In a fully connected machine even the clamped phase can require a long chain, because hidden units still depend on each other. The number of steps required to approach equilibrium within a specified tolerance is the **mixing time**.
 
-$$
-\nabla_W\log P(v)=\sum_h\frac{e^{\frac12y^\top Wy}}{\sum_{h'}e^{\frac12y'^\top Wy'}}yy^\top-\sum_{y'}\frac{e^{\frac12y'^\top Wy'}}{Z}y'y'^\top.
-$$
-
-The first weights are $P(h\mid v)$, the second $P(y')$.
-
-:::
-
-- **Positive (clamped) phase:** fix the visible units to a training pattern and sample the hidden units by Gibbs sampling. **Negative (free) phase:** sample all units freely. Learning makes the two sets of correlations agree.
-- Both expectations are estimated by Monte Carlo. The model can generate (free sampling), complete patterns (clamp the known units), and classify (add label units $c$ and sample $P(c\mid v)$).
-- **The problem:** Gibbs sampling in a fully connected machine can take extremely long to mix, so training is impractical for large problems.
+<!-- Deep Learning, Lecture 4, slides 72–80 -->
+## Restricted and Deep Boltzmann Machines
 
 ::: {#def-dl-4-3 name="Restricted Boltzmann Machine"}
 
-A **restricted Boltzmann machine** (RBM) has connections only between visible and hidden units, none within a layer. With $0/1$ units and energy $E(v,h)=-v^\top Wh-b^\top v-c^\top h$, the units of one layer are conditionally independent given the other:
+A restricted Boltzmann machine (RBM) uses binary $0/1$ units and only cross-layer edges. With visible and hidden biases $b,c$,
 
 $$
-P(h_j=1\mid v)=\sigma\Bigl(\sum_iw_{ij}v_i+c_j\Bigr),
-\qquad
-P(v_i=1\mid h)=\sigma\Bigl(\sum_jw_{ij}h_j+b_i\Bigr).
+E(v,h)=-v^\top Wh-b^\top v-c^\top h .
 $$
 
 :::
 
-- Gibbs sampling alternates between sampling all of $h$ and all of $v$ at once (**block Gibbs sampling**), and the clamped phase is exact: $P(h\mid v)$ is sampled in one step.
-- **Contrastive divergence** (CD-$k$, Hinton): start the chain at a training example $v_0$, run only $k$ steps ($k=1$ to $3$), and use
-  $$
-  \Delta W\propto v_0h_0^\top-v_kh_k^\top.
-  $$
-  As with the Hopfield trick, it raises energy only near the data instead of over the whole space.
-- **Continuous data.** Any conditional that is easy to sample works (exponential-family harmoniums). In the **Gaussian RBM**, $E(v,h)=\frac12\|v-b\|^2-v^\top Wh$ with $v\in\mathbb R^n$, $h\in\{\pm1\}^m$, completing the square gives $P(v\mid h)=\mathcal N(b+Wh,\,I)$, and the likelihood gradient for $b$ is $v-\mathbb E_{v'\sim P}[v']$.
-- **Deep versions.** Stacking RBMs gives deep belief networks (2006) and deep Boltzmann machines (2009), trained layer by layer: the first deep generative models, and an early form of unsupervised pretraining.
+![Clamp the yellow row. The blue units have no direct connections to each other and can be sampled together.](images/dl04-rbm.webp){.notes-slide-fig width="66%" fig-align="center" loading="lazy" fig-alt="The hidden and visible rows of a restricted Boltzmann machine have connections only between rows."}
 
+There are no hidden–hidden or visible–visible terms. Holding one row fixed makes the energy a sum over individual units of the other. Their conditional probabilities are
+
+$$
+\begin{aligned}
+P(h_j=1\mid v)&=\sigma((W^\top v)_j+c_j),\\
+P(v_i=1\mid h)&=\sigma((Wh)_i+b_i).
+\end{aligned}
+$$
+
+Thus the positive phase uses exact hidden probabilities in one pass. The free expectation can still require many alternating draws.
+
+**Contrastive divergence** (CD-$k$) initializes $v_0$ with data, samples $h_0$ conditionally, then alternates visible and hidden updates $k$ times. The sampled weight increment is proportional to $v_0h_0^\top-v_kh_k^\top$. A short chain cheaply explores nearby alternatives but introduces bias relative to the likelihood gradient.
+
+A **deep belief network** keeps an undirected top pair with directed links down toward the visible units. A **deep Boltzmann machine** uses undirected links between adjacent layers throughout. Conditional updates can alternate odd and even layers.
+
+::: {.callout-note title="Gaussian Visible Units" collapse="true"}
+
+For continuous observations one can use $E(v,h)=\|v-b\|^2/2-v^\top Wh-c^\top h$. Completing the square in $v$ gives $v\mid h\sim\mathcal N(b+Wh,I)$. Binary hidden units still have sigmoid conditionals.
+
+:::
+
+<!-- Deep Learning, Lecture 4, slides 83–92 -->
 ## General Energy-Based Models
 
 ::: {#def-dl-4-4 name="Energy-Based Model"}
 
-An **energy-based model** (EBM) defines a density through any parameterized energy $E_\theta:\mathbb R^d\to\mathbb R$:
+An **energy-based model** (EBM) uses a scalar energy $E(x;\theta)$ with parameters $\theta$ and absorbs temperature into it. For continuous inputs its density is
 
 $$
-p_\theta(x)=\frac{\exp\bigl(-E_\theta(x)\bigr)}{Z(\theta)},
-\qquad
-Z(\theta)=\int\exp\bigl(-E_\theta(x)\bigr)\,\mathrm dx.
+\begin{gathered}
+P(x)=\frac{e^{-E(x;\theta)}}{Z(\theta)},\\
+Z(\theta)=\int e^{-E(u;\theta)}\,du .
+\end{gathered}
 $$
+
+A valid model requires $0<Z(\theta)<\infty$. Use a sum for discrete inputs.
 
 :::
 
-- **Pros:** extremely flexible: $E_\theta$ can be any network (an MLP, a CNN), and the exponential handles probabilities spanning many orders of magnitude. Gaussians and other exponential families are special cases.
-- **Cons:** the **partition function** $Z(\theta)$ is an intractable integral, so neither the likelihood nor exact samples are available.
+The energy could be the output of a large neural network. Lowering every energy by ten leaves the distribution unchanged, since every weight and its normalizer acquire the same factor. A training example must gain probability relative to other states.
 
 ::: {#thm-dl-4-3 name="Maximum-Likelihood Gradient of an EBM"}
 
-$$
-\nabla_\theta\log p_\theta(x)=-\nabla_\theta E_\theta(x)+\mathbb E_{x'\sim p_\theta}\bigl[\nabla_\theta E_\theta(x')\bigr].
-$$
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-$\log p_\theta(x)=-E_\theta(x)-\log Z(\theta)$, and
+For an example $x_{\mathrm{train}}$, let $L(\theta)=\log P(x_{\mathrm{train}})$. Assuming differentiation under the integral is valid,
 
 $$
-\nabla_\theta\log Z=\frac1Z\int e^{-E_\theta(x')}\bigl(-\nabla_\theta E_\theta(x')\bigr)\,\mathrm dx'=-\mathbb E_{x'\sim p_\theta}\bigl[\nabla_\theta E_\theta(x')\bigr].
+\begin{aligned}
+\nabla_\theta L(\theta)
+&=-\nabla_\theta E(x_{\mathrm{train}};\theta)\\
+&\quad+\mathbb E_{x_{\mathrm{sample}}\sim P}
+[\nabla_\theta E(x_{\mathrm{sample}};\theta)].
+\end{aligned}
 $$
 
 :::
 
-- Training pushes **down** the energy of data (positive phase) and pushes **up** the energy of the model's own samples (negative phase). At the optimum the two balance. The Boltzmann machine rule is the special case $E=-\frac12y^\top Wy$.
-- The gradient needs samples from the model. **Sampling is the core problem** for both training and generation, and the rest of the chapter is about it. Later chapters avoid it: VAEs and flows ([Ch. 6](6.qmd)) use models that are easy to sample, and score matching ([Ch. 7](7.qmd)) learns $\nabla_x\log p$, where $Z$ drops out.
+::: {.callout-note title="Why a Model Average Appears" collapse="true"}
 
-## Sampling Methods
+Differentiate the normalizer before substituting it into the likelihood.
 
-- **Inverse CDF.** For a categorical or 1-D distribution, draw $u\sim\mathrm{Unif}[0,1]$ and return the value where the cumulative distribution first exceeds $u$.
-- **Transforming easy samples.** Gaussians come from uniforms by the Box–Muller transform; then $x=\mu+Az$ with $z\sim\mathcal N(0,I)$ and $AA^\top=\Sigma$ (e.g. Cholesky) gives $\mathcal N(\mu,\Sigma)$. Normalizing flows ([Ch. 6](6.qmd)) push this idea to learned transforms.
+$$
+\begin{aligned}
+\nabla_\theta\log Z(\theta)
+&=-\int\frac{e^{-E(u;\theta)}}{Z(\theta)}
+\nabla_\theta E(u;\theta)\,du\\
+&=-\mathbb E_{u\sim P}[\nabla_\theta E(u;\theta)].
+\end{aligned}
+$$
+
+The negative sign in $-\log Z(\theta)$ reverses this contribution. An undirected graphical model with positive clique factors $f_C$ fits the same argument by setting $E(x)=-\sum_C\log f_C(x_C)$.
+
+:::
+
+For likelihood **ascent**, lower energies on data and raise them on samples the model generates too often. When minimizing negative log-likelihood, reverse the gradient sign. This sign check matters in an implementation with separate real and generated batches.
+
+### Direct and Importance Sampling
+
+If a tractable transformation is available, apply it to simple random draws. For example, applying an inverse cumulative distribution to a uniform draw produces the desired scalar distribution. When only an expectation is needed, a proposal distribution can supply samples instead.
 
 ::: {#prp-dl-4-1 name="Importance Sampling"}
 
-For a proposal $q$ that is positive wherever $p f\neq0$,
+For a normalized target $p$ and scalar quantity $f$, sample $M$ independent $x_i\sim q$. Require $q>0$ wherever $p|f|>0$. Then
 
 $$
-\mathbb E_{x\sim p}[f(x)]=\mathbb E_{x\sim q}\Bigl[\frac{p(x)}{q(x)}f(x)\Bigr]\approx\frac1N\sum_{i=1}^N\frac{p(x_i)}{q(x_i)}f(x_i),\quad x_i\sim q.
+\widehat\mu=\frac1M\sum_i
+\frac{p(x_i)}{q(x_i)}f(x_i)
 $$
 
-The variance of this estimator is minimized by $q^\star(x)\propto p(x)|f(x)|$.
+is unbiased for $\mathbb E_p f$. When finite and nonzero, the variance-minimizing proposal is proportional to $p|f|$.
 
 :::
 
-::: {.callout-note title="Proof of the Optimal Proposal" collapse="true"}
+::: {.callout-note title="Extension — Why Absolute Value Matters" collapse="true"}
 
-The variance per sample is $\mathbb E_q\bigl[(pf/q)^2\bigr]-\bigl(\mathbb E_p f\bigr)^2$; only the first term depends on $q$. By Jensen (or Cauchy–Schwarz),
+The factor $q$ cancels on taking the mean. For the second moment, Cauchy–Schwarz gives $\mathbb E_q[(pf/q)^2]\ge(\mathbb E_p|f|)^2$. Equality requires constant $p|f|/q$. This prescription can itself be hard to sample.
 
-$$
-\mathbb E_q\Bigl[\Bigl(\frac{p|f|}{q}\Bigr)^2\Bigr]\ge\Bigl(\mathbb E_q\Bigl[\frac{p|f|}{q}\Bigr]\Bigr)^2=\Bigl(\int p|f|\Bigr)^2,
-$$
-
-with equality iff $p|f|/q$ is constant, i.e. $q\propto p|f|$.
+For unknown $Z$, normalize the weights $e^{-E(x_i)}/q(x_i)$ by their observed sum. This ratio estimator is generally biased at finite $M$ and can be dominated by a few samples.
 
 :::
 
-- A good proposal must resemble $p$ (more precisely $p|f|$). In high dimensions a "blind" global proposal almost never lands where $p$ is large, and the weights degenerate.
+<!-- Deep Learning, Lecture 4, slides 93–106 -->
+## Markov Chain Monte Carlo
+
+### Stationarity and Detailed Balance
 
 ::: {#def-dl-4-5 name="Markov Chain Monte Carlo"}
 
-**MCMC** builds a Markov chain with transition probabilities $T(s\to s')$ whose stationary distribution is the target $p$; running the chain long enough gives (correlated) samples from $p$. Two conditions suffice:
+**Markov chain Monte Carlo** estimates expectations along a chain whose transition kernel $T(s\to s')$ preserves a target distribution $\pi$. A sufficient condition is detailed balance,
 
-- **Detailed balance:** $p(s)\,T(s\to s')=p(s')\,T(s'\to s)$ for all $s,s'$, which makes $p$ stationary;
-- **Ergodicity:** every state can be reached from every other with positive probability, which makes the stationary distribution unique and reached from any start.
+$$
+\pi(s)T(s\to s')=\pi(s')T(s'\to s).
+$$
 
 :::
+
+Summing over $s$ gives $\sum_s\pi(s)T(s\to s')=\pi(s')$, so one update preserves the distribution.
+
+To converge from an arbitrary starting point, a finite chain also needs conditions such as irreducibility and aperiodicity. Consecutive samples can remain strongly correlated.
+
+### Metropolis–Hastings and Gibbs Sampling
 
 ::: {#prp-dl-4-2 name="Metropolis–Hastings"}
 
-From the current state $s$, propose $s'\sim q(s'\mid s)$ and accept it with probability
+Write $p(s)$ for the target and $q(s\to s')$ for the proposal probability from $s$ to $s'$. Accept the proposed move with probability
 
 $$
-\alpha(s\to s')=\min\Bigl(1,\frac{p(s')\,q(s\mid s')}{p(s)\,q(s'\mid s)}\Bigr);
+\alpha(s\to s')=\min\left(1,
+\frac{p(s')q(s'\to s)}{p(s)q(s\to s')}
+\right).
 $$
 
-otherwise stay at $s$. This chain satisfies detailed balance with respect to $p$.
+Otherwise stay at $s$. Any constant normalizer cancels between $p(s')$ and $p(s)$.
 
 :::
 
-- **Proof of detailed balance:** for $s\neq s'$, $p(s)q(s'\mid s)\alpha(s\to s')=\min\bigl(p(s)q(s'\mid s),\,p(s')q(s\mid s')\bigr)$, which is symmetric in $s$ and $s'$.
-- **For an EBM**, only the ratio $p(s')/p(s)=e^{E(s)-E(s')}$ is needed, so **$Z$ cancels**. With a symmetric random-walk proposal $s'=s+\text{noise}$: always accept a move downhill in energy, accept an uphill move with probability $e^{-(E(s')-E(s))}$.
-- **Proposal in MH vs importance sampling:** MH uses a **local** proposal $q(s'\mid s)$ around the current state; importance sampling uses a global, "blind" $q(s)$. MH still suffers in high dimensions: changing all coordinates at once usually gets rejected.
+An asymmetric proposal requires retaining both proposal probabilities. With a symmetric proposal and unit temperature, lower-energy moves are always accepted and uphill moves have acceptance $e^{-\Delta E}$.
 
 ::: {#prp-dl-4-3 name="Gibbs Sampling"}
 
-**Gibbs sampling** updates one coordinate at a time, drawing $s_i'\sim p(s_i'\mid s_{j\neq i})$ from its exact conditional. It is Metropolis–Hastings with this proposal, and its acceptance probability is always $1$.
+Let $s=(s_0,\ldots,s_N)$ and $s_{-i}$ collect all coordinates except $i$. **Gibbs sampling** proposes $q(s_i\to s_i')=p(s_i'\mid s_{-i})$. The Metropolis–Hastings acceptance probability is one. A block of coordinates can also be updated from its joint conditional, as in the two layers of an RBM.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+::: {.callout-note title="Why These Moves Work" collapse="true"}
 
-The proposal changes only coordinate $i$: $q(s\to s')=p(s_i'\mid s_{-i})$ with $s'_{-i}=s_{-i}$. Then
-
-$$
-\frac{p(s')\,q(s'\to s)}{p(s)\,q(s\to s')}
-=\frac{p(s_i'\mid s_{-i})p(s_{-i})\cdot p(s_i\mid s_{-i})}{p(s_i\mid s_{-i})p(s_{-i})\cdot p(s_i'\mid s_{-i})}=1.
-$$
-
-Cycling through the coordinates in a fixed order instead of at random gives the same stationary distribution, as long as the chain can still reach all states.
+For Metropolis–Hastings the accepted probability flow equals the smaller of the two directed proposal flows, symmetric under swapping states. For one Gibbs move the flow factors into the marginal of the unchanged coordinates times the two conditional probabilities of the old and new block. This is symmetric too. Composing invariant updates preserves stationarity even when the full sweep is not reversible.
 
 :::
 
-- Gibbs sampling needs conditionals that are easy to sample: this is why Boltzmann machines use sigmoid units and RBMs a bipartite graph. Conjugate priors play the same role in Bayesian statistics. From about 2002 to 2012, MCMC was the default inference tool in machine learning.
+### Langevin Dynamics
 
 ::: {#def-dl-4-6 name="Langevin Dynamics"}
 
-When $\log p$ is differentiable, **Langevin dynamics** uses the gradient to propose moves:
+For differentiable $\log p$, step size $\delta>0$ and independent standard Gaussian noise $z_k$, a discretized Langevin update is
 
 $$
-x_{k+1}=x_k+\frac{\epsilon^2}2\nabla_x\log p(x_k)+\epsilon z_k
-=x_k-\frac{\epsilon^2}2\nabla_xE(x_k)+\epsilon z_k,
-\qquad z_k\sim\mathcal N(0,I).
+x_{k+1}=x_k+\tfrac{\delta}{2}\nabla_x\log p(x_k)
++\sqrt\delta\,z_k .
 $$
-
-As $\epsilon\to0$ and $k\to\infty$ the samples follow $p$, with no accept/reject step and no $Z$.
 
 :::
 
-- It is gradient descent on the energy plus noise: the gradient pulls samples toward high density, the noise keeps them spread according to $p$.
-- **Stochastic gradient Langevin dynamics** (SGLD, Welling and Teh, 2011) samples Bayesian posteriors over parameters: $\theta\leftarrow\theta+\frac{\epsilon_t}2\bigl(\nabla\log p(\theta)+\frac N{|B|}\sum_{i\in B}\nabla\log p(x_i\mid\theta)\bigr)+\mathcal N(0,\epsilon_tI)$, with $\sum\epsilon_t=\infty$, $\sum\epsilon_t^2<\infty$. Early on it behaves like SGD toward a mode; later the noise dominates and it explores the posterior. Hamiltonian Monte Carlo adds momentum.
-- Langevin sampling with a learned $\nabla_x\log p$ is the basis of score-based diffusion models ([Ch. 7](7.qmd)).
+An energy model gives $\nabla_x\log p(x)=-\nabla_xE(x)$ because its normalizer is constant in the input. This differs from the **parameter gradient** above. The drift moves samples toward higher probability and the noise lets them explore. Omitting the noise turns sampling into optimization. Finite steps generally introduce bias, which a Metropolis accept/reject correction can remove.
 
-::: {.callout-note title="Example: Energies of Undirected Graphical Models" collapse="true"}
+::: {.callout-note title="Extension — Sample Parameters with SGLD" collapse="true"}
 
-An undirected graphical model factorizes as a product of nonnegative factors over cliques, e.g.
+For a prior $\pi(\theta)$ and $N$ observations, use a uniformly sampled mini-batch $B$ to estimate the posterior score. Let $g_i=\nabla_\theta\log p(x_i\mid\theta)$. Substitute
 
 $$
-P(A,B,C,D,E,F)=\tfrac1Zf_{AD}(A,D)f_{AC}(A,C)f_{AE}(A,E)f_{BC}(B,C)f_{EF}(E,F).
+\nabla_\theta\log\pi(\theta)
++\frac{N}{|B|}\sum_{i\in B}g_i
 $$
 
-Taking $-\log$ shows that it is an EBM whose energy is a **sum** of clique energies, $E=E_{AD}+E_{AC}+E_{AE}+E_{BC}+E_{EF}$ with $E_{XY}=-\log f_{XY}$. Independence is read off the graph: variables are conditionally independent given a set that separates them. $D$ and $F$ are connected through $A$ and $E$, so they are dependent in general; given $A$, the only path between $B$ and $E$ is blocked, so $B\perp E\mid A$. A Boltzmann machine is the special case with pairwise factors $e^{w_{ij}y_iy_j}$.
+into the noisy update. The multiplier estimates the full likelihood sum. Classical stochastic gradient Langevin dynamics uses decreasing steps with $\sum_k\delta_k=\infty$ and $\sum_k\delta_k^2<\infty$ under suitable regularity conditions.
 
 :::
 
-## Supplementary Notes {.supplementary-notes}
-
-### Key Results
-
-- @def-dl-4-1, @thm-dl-4-1: Hopfield energy $E=-\sum_{i<j}w_{ij}y_iy_j-\sum b_iy_i$ decreases with every flip.
-- @def-dl-4-2: $P(y)\propto e^{-E(y)/T}$; Gibbs conditional is a sigmoid of the local field.
-- @thm-dl-4-2: $\nabla_WL=\mathbb E_{\text{data}}[yy^\top]-\mathbb E_{\text{model}}[yy^\top]$.
-- @def-dl-4-3: RBM conditionals factorize; CD-$k$: $\Delta W\propto v_0h_0^\top-v_kh_k^\top$.
-- @thm-dl-4-3: $\nabla_\theta\log p_\theta(x)=-\nabla_\theta E_\theta(x)+\mathbb E_{p_\theta}\nabla_\theta E_\theta$.
-- @prp-dl-4-1: importance sampling, optimal $q\propto p|f|$.
-- @prp-dl-4-2: MH acceptance $\min\bigl(1,\frac{p(s')q(s|s')}{p(s)q(s'|s)}\bigr)$; @prp-dl-4-3: Gibbs accepts always.
-- @def-dl-4-6: Langevin $x\leftarrow x-\frac{\epsilon^2}2\nabla E(x)+\epsilon z$.
+*Figures from Yi Wu, Deep Learning, Lecture 4, PDF pages 20, 36 and 72.*

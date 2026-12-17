@@ -1,295 +1,311 @@
 ---
 title: "Unsupervised Learning"
-description: "Dimensionality reduction, principal component analysis, locality-sensitive hashing, metric learning, t-SNE, k-means, and spectral clustering."
+description: "How much of an image can a short code preserve? Learn to find neighbors, draw their relationships and turn a graph into clusters."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [4]
 
 crossref:
   chapters: true
 ---
 
-## Dimensionality Reduction
+<!-- Lecture 9, slides 3–11. -->
+## Principal Component Analysis
 
-::: {#thm-johnson-lindenstrauss name="Johnson–Lindenstrauss Lemma"}
+Suppose we cut a butterfly photograph into square patches. Each patch has $12\times12=144$ grayscale values. If we can store only one number per patch, which pattern should the number measure? A useful pattern should explain as much variation across the patches as possible.
 
-For any $n$ points $x_1,\ldots,x_n\in\mathbb R^d$ and $0<\epsilon<1$, a random linear map $A\colon\mathbb R^d\to\mathbb R^k$ with $k=O(\epsilon^{-2}\log n)$ can preserve all pairwise distances up to distortion $\epsilon$. With high probability, every pair $i,j$ satisfies
+### Variance and Reconstruction
 
+Write $\bar x$ for the average patch. From here on, $x_i$ denotes patch $i$ **after subtracting** $\bar x$. The columns of $X=[x_1,\ldots,x_n]\in\mathbb R^{d\times n}$ are these $n$ centered observations, with $d=144$ in the example. Along a unit vector $v$ the coordinate of patch $i$ is $v^\top x_i$. Its perpendicular residual is $x_i-vv^\top x_i$.
+
+![Project each blue point onto the two red directions. The coordinates spread farther along X′, so that line gives the smaller sum of squared perpendicular errors.](images/04-pca-directions.png){.notes-slide-fig width="59%" fig-align="center" loading="lazy" fig-alt="Blue observations lie along a diagonal. The red X prime axis follows their longest direction and Y prime is perpendicular."}
+
+Orthogonality splits the squared length into two terms. Averaging over patches gives
 $$
-(1-\epsilon)\|x_i-x_j\|_2^2
-\le\|A x_i-A x_j\|_2^2
-\le(1+\epsilon)\|x_i-x_j\|_2^2.
+\begin{aligned}
+\frac1n\sum_i\|x_i-vv^\top x_i\|^2
+&=\frac1n\sum_i\|x_i\|^2-\frac1n\sum_i(v^\top x_i)^2\\
+&=\frac1n\sum_i\|x_i\|^2-\frac1n v^\top XX^\top v .
+\end{aligned}
 $$
-
-:::
-
-### PCA
+The first term is fixed. Minimizing reconstruction error therefore maximizes projected variance. A different goal, preserving every pairwise distance, leads to the [Johnson–Lindenstrauss lemma](#thm-johnson-lindenstrauss).
 
 ::: {#def-pca name="Principal Component Analysis"}
 
-PCA projects centered data onto the $k$-dimensional subspace that captures the most variance. Let $x_i$ denote the centered samples and set $X=[x_1,\ldots,x_n]$. The empirical covariance is
-
+**PCA** finds the leading direction from
 $$
-\Sigma=\frac1n\sum_{i=1}^n x_i x_i^\top=\frac1nXX^\top.
+\max_{v^\top v=1}v^\top XX^\top v .
 $$
-
-Let $U_k$ contain the orthonormal eigenvectors for the $k$ largest eigenvalues of $\Sigma$. The projected coordinates and centered reconstruction are
-
-$$
-z_i=U_k^\top x_i,
-\qquad \widehat x_i=U_k z_i.
-$$
-
-This subspace also minimizes the mean squared reconstruction error. Add the original sample mean to return to the original coordinates.
+Let $v_1,\ldots,v_d$ be orthonormal eigenvectors of $XX^\top$ with eigenvalues $\lambda_1\ge\cdots\ge\lambda_d\ge0$. Keep the first $k$ as columns of $U$. The code is $z_i=U^\top x_i$ and the reconstructed **original** patch is $\bar x+Uz_i$.
 
 :::
 
-#### Power Method
+Why choose $v_1$? Write $v=\sum_j a_jv_j$. Then $v^\top XX^\top v=\sum_j\lambda_j a_j^2\le\lambda_1$ because $\sum_j a_j^2=1$. Repeating on the orthogonal complement gives the best remaining directions.
 
-Let $A=XX^\top$. Starting from a random unit vector $b_0$, iterate
+The covariance is $XX^\top/n$. The explained variance of component $j$ is therefore $\lambda_j/n$. The mean squared reconstruction error is $\sum_{j>k}\lambda_j/n$. If total variance is positive, the fraction retained is $\sum_{j\le k}\lambda_j/\sum_j\lambda_j$.
 
+### Power Iteration and Deflation {#power-method}
+
+Start with a random unit vector $b_0$. Use two matrix–vector products per step, avoiding the dense $d\times d$ matrix.
 $$
-b_{t+1}=\frac{Ab_t}{\|Ab_t\|_2}.
+b_{t+1}=\frac{X(X^\top b_t)}{\|X(X^\top b_t)\|}.
 $$
+If $b_0=\sum_j a_jv_j$, then $(XX^\top)^t b_0=\sum_j a_j\lambda_j^t v_j$. When $\lambda_1>\lambda_2$ and $a_1\ne0$, the other components decay relative to the first at least as fast as $(\lambda_2/\lambda_1)^t$. A tie gives a leading subspace with no preferred axis.
 
-If $b_0=\sum_i a_i v_i$ in the eigenbasis of $A$, then $A^t b_0=\sum_i a_i\lambda_i^t v_i$. When $\lambda_1>\lambda_2$ and $a_1\ne0$, normalization makes $b_t$ converge to $v_1$ up to sign.
+**Deflation** removes the components already found. If $Q$ contains those orthonormal directions, replace each new product $w=X(X^\top b_t)$ by $w-Q(Q^\top w)$ before normalization. A zero residual cannot be normalized. Restart or check whether the remaining variance is zero.
 
-To find the second principal direction, start from $(I-v_1v_1^\top)b_0$ and run the same iteration. Since $A$ is symmetric, it keeps the iterates orthogonal to $v_1$ in exact arithmetic. Reproject after each multiplication to control rounding error. For later components, project out all directions already found.
+<!-- Lecture 9, slides 12–23. -->
+### Image Compression
 
-## Nearest Neighbor
+![The axes of each tile locate pixels within a patch. Bright and dark regions show the relative entries of a direction. Compare the broad gradients in the first row with the finer bands below.](images/04-pca-patches.png){.notes-slide-fig width="78%" fig-align="center" loading="lazy" fig-alt="Sixteen principal directions arranged as a four by four gallery of twelve by twelve pixel patterns, from broad shading to stripes."}
 
-- kNN classification finds the $k$ closest labeled training points and predicts the class with the most votes. This is supervised learning.
-- Nearest neighbor search retrieves the closest data points given a query and a distance metric. Locality-sensitive hashing (LSH) supports approximate search for kNN and other retrieval tasks.
-- Compare points in $\mathbb R^d$ or in a feature space. PCA can learn features from unlabeled data. NCA (Neighborhood Components Analysis) and LMNN (Large Margin Nearest Neighbor) learn a distance from labeled examples.
+At rank one the patches share one broad shading pattern. More components restore edges and fine markings. These patterns resemble cosine modes in JPEG, but PCA learns its basis from the patches. Storing $n$ codes, a basis and the mean takes $nk+dk+d$ scalars instead of $nd$. A small reconstruction error can still hide a tiny spot that identifies the species.
 
-### Search Problems
+<!-- Lecture 9, slides 24–69. -->
+## Nearest Neighbors
+
+Imagine an archive of labeled flowers. A new Iris measurement includes sepal and petal lengths and widths. The **$k$-nearest neighbor classifier** finds the $k$ closest training examples and predicts their most frequent label. Use a fixed rule for ties. Searching needs only the features. Voting uses supervision.
+
+In the Iris example a point deep inside a species group can keep the same label over a range of $k$. Near the boundary a few votes can change the answer. For two overlapping Gaussian clouds, $k=1$ follows individual samples, larger neighborhoods smooth the boundary and $k=n$ predicts the global majority everywhere. Choose $k$ on held-out data.
+
+Units matter. Converting only one length from centimeters to millimeters multiplies its contribution to squared distance by $100$. Fit feature scaling on the training data before comparing distances.
+
+<!-- Lecture 9, slides 70–75. -->
+### Exact and Approximate Search
+
+Let $P$ be a database of $n$ points in $\mathbb R^d$, $q$ the query and $D$ a distance. An exact Euclidean scan costs $O(nd)$.
 
 ::: {#def-exact-neighbor-search name="Exact Neighbor Search"}
 
-Let $P\subset\mathbb R^d$ be finite and nonempty, and let $q\in\mathbb R^d$ be a query.
+For an archive $P=\{x_1,\ldots,x_n\}$ and a distance $D$, an **exact nearest neighbor** is any minimizer of $D(p,q)$ over $p\in P$.
 
-- Exact nearest neighbor search returns $p\in\operatorname*{arg\,min}_{u\in P}\|u-q\|_2$.
-- $R$-near neighbor search returns any $p\in P$ with $\|p-q\|_2\le R$, if one exists.
+An **exact radius query** with radius $R$ asks for any $p\in P$ satisfying $D(p,q)\le R$. It must report failure if the ball contains no stored point.
 
 :::
+
+The nearest point answers a radius query immediately. To go the other way, start below the positive nearest distance and double the radius until an exact radius query succeeds. The nearest distance is now in $(R/2,R]$. The returned point is within twice that distance, and bisection narrows the interval.
 
 ::: {#def-approximate-near-neighbor name="Randomized Approximate Near Neighbor"}
 
-Given $c>1$, $R>0$, and $0<\delta<1$, a randomized $(c,R)$-NN data structure returns a point $p\in P$ with $\|p-q\|_2\le cR$ with probability at least $1-\delta$ whenever $q$ has an $R$-near neighbor in $P$.
+Choose $R>0$, a tolerance factor $c>1$ and a failure budget $\delta\in(0,1)$. If some $p\in P$ satisfies $D(p,q)\le R$, a randomized **$(c,R)$-near neighbor** query must return a point within $cR$ of $q$ with probability at least $1-\delta$.
 
 :::
+
+Here $c$ multiplies the radius we specified. If the closest point is much closer than $R$, a returned point can be much more than $c$ times as far as that closest point. If the inner ball is empty, there is no success requirement.
 
 ### Locality-Sensitive Hashing
 
+A **hash** assigns each photograph a key. A collision means two photographs fall in the same bucket. We want the query's bucket to include a useful example and exclude most of the archive.
+
 ::: {#def-lsh name="Locality-Sensitive Hashing"}
 
-A hash family $\mathcal H$ is $(R,cR,P_1,P_2)$-sensitive if for every $p,q\in\mathbb R^d$,
+Draw $h$ from a family of hash functions. For fixed $p,q$, let $p_{\mathrm{hit}}=\Pr_h[h(p)=h(q)]$. The family is **$(R,cR,P_1,P_2)$-sensitive** if $P_1>P_2$ and
 
 $$
 \begin{aligned}
-\|p-q\|_2\le R &\quad\Longrightarrow\quad \Pr_{h\sim\mathcal H}[h(p)=h(q)]\ge P_1, \\
-\|p-q\|_2\ge cR &\quad\Longrightarrow\quad \Pr_{h\sim\mathcal H}[h(p)=h(q)]\le P_2.
+D(p,q)\le R&\implies p_{\mathrm{hit}}\ge P_1,\\
+D(p,q)\ge cR&\implies p_{\mathrm{hit}}\le P_2.
 \end{aligned}
 $$
 
-LSH requires $P_1>P_2$ so nearby points are more likely to collide.
-
 :::
 
-#### Amplifying the Collision Gap
+The interval between the two radii is deliberate. A candidate there is an acceptable answer even though the index need not find it.
 
-1. Build the tables from $Lk$ independent hashes $h_{i,j}$ drawn from $\mathcal H$. In table $i$, store each point $p$ under the key $g_i(p)=(h_{i,1}(p),\ldots,h_{i,k}(p))$. Storing only nonempty buckets uses $O(nL)$ space.
-2. Query each table $i$ by scanning the bucket with key $g_i(q)$ and checking the actual distance to each candidate. Return the first point within $cR$. Stop once $L'=2L+1$ candidates have been checked or all matching buckets have been scanned.
+**Binary features.** Let a bit indicate whether a particular marking is present. Choose a coordinate uniformly and use its bit as the key. If two signatures differ in $u$ out of $d$ bits, their Hamming distance is $u$ and the collision probability is $1-u/d$. For $0<R<cR<d$ this gives $P_1=1-R/d$ and $P_2=1-cR/d$.
+
+<!-- Lecture 9, slides 76–87. -->
+### Amplification and Query Cost
+
+Draw $Lk$ independent hash functions. Table $i$ stores a point $p$ under the composite key $g_i(p)=(h_{i,1}(p),\ldots,h_{i,k}(p))$. A pair with single-hash collision probability $p_{\mathrm{hit}}$ collides in one table with probability $p_{\mathrm{hit}}^k$ and in at least one with probability $1-(1-p_{\mathrm{hit}}^k)^L$.
+
+Longer keys suppress distant matches. Extra tables recover missed neighbors. Store only occupied buckets, with $nL$ references in total. Scan the buckets of $g_i(q)$, verify each distance and return the first point within $cR$. Stop after $L'=2L+1$ checks, counting repeated entries.
 
 ::: {#thm-lsh-guarantee name="LSH Query Guarantee"}
 
-Let $\mathcal H$ be $(R,cR,P_1,P_2)$-sensitive on $|P|=n$ points, and set
-
+Suppose $n\ge2$, $0<P_2<P_1<1$ and there is a point $p^*$ within $R$ of $q$. Ignoring integer rounding, set
 $$
-\rho=\frac{\log(1/P_1)}{\log(1/P_2)}<1,
-\qquad
-k=\log_{1/P_2}n,
-\qquad
-L=n^\rho,
-\qquad
-L'=2L+1.
+\begin{aligned}
+\rho&=\frac{\log(1/P_1)}{\log(1/P_2)}<1,\\
+k&=\log_{1/P_2}n,\qquad L=n^\rho .
+\end{aligned}
 $$
-
-If some $p^*\in P$ satisfies $\|p^*-q\|_2\le R$, the query returns a $cR$-near neighbor with probability at least $\frac12-\frac1e$ (boosted to $1-\delta$ by $O(\log(1/\delta))$ repetitions).
+With the rounding rule [below](#lsh-rounding), the query returns a point within $cR$ with probability at least $\tfrac12-\tfrac1e$.
 
 :::
 
-- Proof sketch: For $\|p'-q\|_2>cR$, $\Pr[g_i(p')=g_i(q)]\le P_2^k=1/n$, so $\mathbb E[\text{far collisions}]\le L$ across all $L$ tables ($\le 2L$ with probability $\ge\frac12$ by Markov). Meanwhile $\Pr[g_i(p^*)=g_i(q)]\ge P_1^k=n^{-\rho}$, so $\Pr[\forall i,\,g_i(p^*)\ne g_i(q)]\le(1-n^{-\rho})^{n^\rho}\le\frac1e$.
+**Proof.** Two events can prevent success.
 
-#### LSH Families
+- Let $F$ count retrieved entries farther than $cR$. Since $nP_2^k\le1$, $\mathbb EF\le L$. Markov's inequality gives $\Pr(F>2L)\le1/2$.
+- Independence of the tables bounds the chance of missing $p^*$ everywhere by $(1-P_1^k)^L\le e^{-LP_1^k}\le1/e$.
 
-- **Hamming cube $\{0,1\}^d$:** $h_i(p)=p_i$ for $i\sim\mathrm{Unif}[d]$ gives $\Pr[h(p)=h(q)]=1-d_H(p,q)/d$, so $P_1=1-R/d>1-cR/d=P_2$.
+When both failures are avoided, a valid answer must appear by the entry after the last possible $2L$ distant candidates. Subtract the sum of the failure bounds from one. The answer can be a different point from $p^*$.
+
+With $t$ independently randomized indexes the probability all fail is at most $(1/2+1/e)^t$. Thus $O(\log(1/\delta))$ repetitions suffice. Reusing the same buckets gives no new independent trial.
+
+<!-- Lecture 9, slides 88–91. -->
+### A Hash for Euclidean Distance
+
+**Real-valued features.** Project the vectors onto a line. Divide the line into buckets of width $w$. Two close projections can straddle a boundary, so randomize where the boundaries start.
 
 ::: {#def-lsh-l2 name="Euclidean LSH Family"}
 
-For $\ell_2$ on $\mathbb R^d$ and bucket width $w>0$, draw $r\sim\mathcal N(0,I_d)$ and $b\sim\mathrm{Unif}[0,w)$:
+For Euclidean distance, draw $r\sim\mathcal N(0,I_d)$ and an independent uniform offset $b\in[0,w)$, with $w>0$. The key is an integer,
 
 $$
-h_{r,b}(x)=\left\lfloor\frac{\langle r,x\rangle+b}{w}\right\rfloor.
+h_{r,b}(x)=\left\lfloor\frac{r^\top x+b}{w}\right\rfloor.
 $$
 
 :::
 
-- For $s=\|p-q\|_2$, $\langle r,p-q\rangle\sim\mathcal N(0,s^2)$ (with standard normal density $\phi$), and conditioned on $|\langle r,p-q\rangle|=t<w$, $b$ puts $p,q$ in the same bucket with probability $1-t/w$:
+At a projected separation $t<w$, the set of offsets placing a boundary between the two projections has length $t$. The chance of sharing a bucket is $1-t/w$. If $t\ge w$, that chance vanishes.
+
+At Euclidean distance $s>0$, the projected separation has the distribution of $s|Z|$ for a standard Gaussian $Z$. Let $\phi$ be its standard normal density and $(u)_+=\max(u,0)$. Averaging over the separation gives
 
 $$
-p(s)=\Pr[h_{r,b}(p)=h_{r,b}(q)]
-=\int_0^w\frac{2}{s}\,\phi\!\left(\frac{t}{s}\right)\!\left(1-\frac{t}{w}\right)dt.
+\begin{aligned}
+p(s)&=\mathbb E(1-s|Z|/w)_+\\
+&=\int_0^w(1-t/w)\frac2s\phi(t/s)\,dt.
+\end{aligned}
 $$
 
-- $p(s)$ decreases in $s$, so $P_1=p(R)>p(cR)=P_2$.
+For larger $s$, the expression inside the expectation decreases on a set of positive probability and never increases. Thus $P_1=p(R)>p(cR)=P_2$.
 
-### Metric Learning
+<!-- Lecture 9, slides 92–97. -->
+## Metric Learning
 
-Learn $f\colon\mathbb R^d\to\mathbb R^k$ from labeled data so same-class points become neighbors; hard nearest-neighbor matching has zero gradient, so differentiable surrogates are used.
+If a full scan and an index both return the wrong species, changing the hash may achieve little. A raw pixel distance might emphasize the background. Learn a map that puts images of the same species close together.
+
+Let $z_i=f_\theta(x_i)$ be a learned vector, $D_{ij}=\|z_i-z_j\|_2$ and $\theta$ the adjustable parameters. A linear map $f_\theta(x)=Ax$ produces
+
+$$
+D_{ij}^2=v^\top A^\top A v,\qquad v=x_i-x_j.
+$$
+
+A neural network can learn features that depend on the whole image. How can we train either map? The identity of the nearest point usually stays fixed under a small parameter change. Differentiating the outcome of a hard vote therefore gives little guidance.
+
+### A Soft Neighbor Vote
 
 ::: {#def-nca name="Neighborhood Components Analysis"}
 
-For labeled $(x_i,c_i)$ and $C_i=\{j:c_j=c_i\}$, NCA uses soft neighbor weights ($p_{ii}=0$) and maximizes same-class probability:
+Let $c_i$ denote the class of example $i$. For $j\ne i$, define the probability of drawing $j$ and the probability of a correct label by
 
 $$
-p_{ij}=\frac{\exp\bigl(-\|f(x_i)-f(x_j)\|_2^2\bigr)}{\sum_{k\ne i}\exp\bigl(-\|f(x_i)-f(x_k)\|_2^2\bigr)},
-\qquad
-\max_f\sum_i\sum_{j\in C_i}p_{ij}.
+\begin{aligned}
+p_{ij}&=\frac{\exp(-D_{ij}^2)}
+{\sum_{\ell\ne i}\exp(-D_{i\ell}^2)},\\
+P_i&=\sum_{j\ne i:\,c_j=c_i} p_{ij}.
+\end{aligned}
 $$
+
+Set $p_{ii}=0$. **Neighborhood components analysis** (NCA) chooses the representation to maximize $\sum_i P_i$, the expected number of correct leave-one-out votes.
 
 :::
 
-- Does not collapse to a constant: collapsing gives $p_{ij}=\frac{1}{n-1}$, whereas separating classes drives $p_{ij}\to0$ for $j\notin C_i$.
+Equivalently, minimize $L(A)=-\sum_i P_i$ for a linear map $A$. Only examples with another member of the same class can contribute a correct vote. If every point coincides, the gradient of every squared distance vanishes. This can be a stationary point even when separating classes would improve the score.
+
+### Large Margins and Triplets
+
+**Large Margin Nearest Neighbor** (LMNN) pulls designated same-class neighbors toward an anchor and penalizes impostors that come too close. A related objective compares a single positive and negative.
 
 ::: {#def-triplet-loss name="Triplet Loss"}
 
-For anchor $x$, same-class $x^+$, different-class $x^-$, and margin $r>0$ (LMNN),
-
+Let $x$ be the anchor, $x^+$ a positive example and $x^-$ a negative one. With margin $r>0$, set $d_\pm=\|f(x)-f(x^\pm)\|_2$. The ranking loss is
 $$
-L_{\mathrm{rank}}=\max\bigl(0,\;\|f(x)-f(x^+)\|_2-\|f(x)-f(x^-)\|_2+r\bigr).
+L_{\rm rank}=\max(0,d_+-d_-+r).
 $$
 
 :::
 
-- Pick hard (almost-worst) $(x^+,x^-)$; random triplets easily give zero loss and zero gradient.
+The loss is zero when $d_-\ge d_++r$. A very distant negative then gives no update. A negative with the same background and different wing markings can teach the model to ignore the background.
 
-## t-SNE
+<!-- Lecture 9, slides 98–106. -->
+## Visualizing Neighbors with t-SNE
 
-t-SNE (t-distributed stochastic neighbor embedding) maps high-dimensional data $x_1,\ldots,x_n\in\mathbb R^d$ to points $y_i=f(x_i)$ in a low-dimensional space, usually 2D, for visualization. Like NCA (@def-nca), it turns distances into soft neighbor probabilities, but it matches the neighbor distributions of $x$ and $y$ instead of using labels.
-
-### SNE
+Reuse the sampling idea of [NCA](#def-nca). This time the target comes from the original distances. No species label is required. Let $x_i$ be the inputs and $y_i$ their map positions, usually in the plane. Write $r_{ij}=\|x_i-x_j\|$ and $d_{ij}=\|y_i-y_j\|$.
 
 ::: {#def-sne name="Stochastic Neighbor Embedding"}
 
-Define the neighbor distributions $P_i$ of $x_i$ and $Q_i$ of $y_i$ by ($p_{i|i}=q_{i|i}=0$)
+In **stochastic neighbor embedding** (SNE), each anchor $i$ has a width $\sigma_i>0$. For each $j\ne i$ the weights and corresponding neighbor probabilities are
 
 $$
-p_{j|i}=\frac{\exp\bigl(-\|x_i-x_j\|_2^2/(2\sigma_i^2)\bigr)}{\sum_{k\ne i}\exp\bigl(-\|x_i-x_k\|_2^2/(2\sigma_i^2)\bigr)},
-\qquad
-q_{j|i}=\frac{\exp\bigl(-\|y_i-y_j\|_2^2\bigr)}{\sum_{k\ne i}\exp\bigl(-\|y_i-y_k\|_2^2\bigr)}.
+\begin{aligned}
+a_{ij}&=\exp(-r_{ij}^2/(2\sigma_i^2)),\\
+p_{j\mid i}&=a_{ij}/\sum_{\ell\ne i}a_{i\ell},\\
+b_{ij}&=\exp(-d_{ij}^2),\\
+q_{j\mid i}&=b_{ij}/\sum_{\ell\ne i}b_{i\ell}.
+\end{aligned}
 $$
 
-SNE chooses the $y_i$ to make $Q_i$ match $P_i$, using the [KL divergence](3.qmd#def-kl-divergence) as the loss:
+Exclude self-matches. Let $P_i,Q_i$ denote the input and map distributions in row $i$. Fit the coordinates by minimizing the sum of [KL divergences](3.qmd#def-kl-divergence),
 
 $$
-L=\sum_i D_{\mathrm{KL}}(P_i\|Q_i)=\sum_i\sum_j p_{j|i}\log\frac{p_{j|i}}{q_{j|i}}.
+\begin{aligned}
+J_{\mathrm{SNE}}&=\sum_i D_{\mathrm{KL}}(P_i\|Q_i)\\
+&=\sum_i\sum_{j\ne i}p_{j\mid i}\log
+\frac{p_{j\mid i}}{q_{j\mid i}}.
+\end{aligned}
 $$
 
 :::
 
-#### Choosing $\sigma_i$ by Perplexity
+A pair that is frequently sampled in the archive incurs a large penalty if it almost disappears from the map. A rare pair receives little direct weight, although the normalization means that moving it closer takes probability away from other candidates.
 
-The user picks a **perplexity**, a smooth measure of the effective number of neighbors:
+### Why Each Photograph Gets Its Own Scale
 
-$$
-\operatorname{Perp}(P_i)=2^{H(P_i)},
-\qquad
-H(P_i)=-\sum_j p_{j|i}\log_2 p_{j|i}.
-$$
-
-- If $P_i$ is uniform over $m$ neighbors, then $\operatorname{Perp}(P_i)=m$.
-- $H(P_i)$ increases with $\sigma_i$, so binary search on each $\sigma_i$ matches the chosen perplexity. Points in dense regions get smaller $\sigma_i$.
-- Perplexity is also used in NLP, but with a different meaning.
-
-### Crowding Problem
-
-The number of points within distance $r$ grows like the volume of a ball, $r^d$:
-
-| | 2D | 10D |
-|---|---|---|
-| $r=2$ | $2^2$ | $2^{10}$ |
-| $r=4$ | $4^2$ | $4^{10}$ |
-
-When mapping 10D data to 2D, there are far too many near neighbors to fit around each point while keeping the distances almost unchanged. Visualization only needs the relative ordering of distances, not their exact values, so we shift moderate distances to longer distances in 2D.
-
-### t-SNE
-
-::: {#def-tsne name="t-SNE"}
-
-Symmetrize the input probabilities into a single distribution over pairs:
+One radius could surround a hundred nearly identical wing images but leave a rare specimen alone. Instead, choose a common **perplexity**, an effective count of neighbors. For entropy in bits,
 
 $$
-p_{ij}=\frac{p_{j|i}+p_{i|j}}{2n},
-\qquad
-\sum_{i,j}p_{ij}=1.
+\begin{aligned}
+H_i&=-\sum_{j\ne i}p_{j\mid i}\log_2 p_{j\mid i},\\
+\operatorname{Perp}(P_i)&=2^{H_i}.
+\end{aligned}
 $$
 
-In the low-dimensional space, use a Student $t$-distribution (one degree of freedom) instead of a Gaussian, with $q_{ii}=0$:
+An equal draw from $m$ candidates gives exactly $m$. Increasing $\sigma_i$ flattens the probabilities, so each row can use a separate binary search. Increase its width if perplexity is too low, decrease it if too high. Dense regions generally receive smaller widths.
 
-$$
-q_{ij}=\frac{\bigl(1+\|y_i-y_j\|_2^2\bigr)^{-1}}{\sum_{k\ne l}\bigl(1+\|y_k-y_l\|_2^2\bigr)^{-1}},
-\qquad
-\sum_{i,j}q_{ij}=1.
-$$
+### Why a Flat Map Crowds the Points
 
-t-SNE minimizes $D_{\mathrm{KL}}(P\|Q)=\sum_{i\ne j}p_{ij}\log\dfrac{p_{ij}}{q_{ij}}$.
+In $d$ dimensions the volume of a ball scales as its radius to the power $d$. Doubling that radius multiplies the available volume by $2^{10}=1024$ in ten dimensions and only four in the plane. Many neighbors at moderate input distances compete for the same small region of a map.
 
-:::
-
-- Working with probabilities avoids the discrete problem of preserving distance ranks directly. A single joint distribution makes the gradient easier and faster to compute:
-
-  $$
-  \frac{\partial L}{\partial y_i}=4\sum_j(p_{ij}-q_{ij})(y_i-y_j)\bigl(1+\|y_i-y_j\|_2^2\bigr)^{-1}.
-  $$
-
-- The Gaussian in high dimensions has light tails, while $(1+\|y_i-y_j\|_2^2)^{-1}$ in low dimensions has heavy tails. To match a moderate $p_{ij}$, the pair must sit farther apart in 2D, so distances are shifted outward and the crowding problem is solved (@fig-tsne-tails). In 10D, distances 2 and 5 are very different. In 2D, they are close enough.
-- The $1$ keeps $q_{ij}$ bounded when $\|y_i-y_j\|_2$ is small.
-- t-SNE is not limited to 2D. The low-dimensional space can have any dimension, though 2D and 3D are typical for visualization.
-- [How to Use t-SNE Effectively](https://distill.pub/2016/misread-tsne/) on Distill shows interactive examples. Cluster sizes and distances between clusters in a t-SNE plot are not reliable, and the picture can change with perplexity.
+A **heavy tail** lets a pair retain appreciable weight at a larger map distance. In @fig-tsne-tails the horizontal axis measures distance and the vertical axis shows weight before normalization. Follow the dotted line from left to right. Its height is $0.1$, so the two intersections solve $e^{-d^2}=0.1$ and $1/(1+d^2)=0.1$.
 
 ```{python}
 #| echo: false
 #| label: fig-tsne-tails
-#| fig-cap: "The Gaussian kernel $e^{-d^2}$ against the Student-$t$ kernel $(1+d^2)^{-1}$, both equal to $1$ at $d=0$. A similarity of $0.1$ is reached at $d\\approx1.5$ under the Gaussian but only at $d=3$ under the heavy-tailed $t$, so a pair at moderate distance in the input is placed farther apart in the embedding."
-#| out-width: 84%
+#| fig-alt: "Gaussian weights fall off faster than Student t weights, which reach 0.1 almost twice as far from the origin."
+#| fig-cap: "A kernel weight of $0.1$ occurs at distance $1.52$ for the Gaussian and $3$ for the Student-$t$ kernel. These curves show weights before normalization."
+#| out-width: 88%
 #| fig-align: center
 
 import numpy as np
 import matplotlib.pyplot as plt
 
 plt.rcParams["figure.dpi"] = 200
-ink, muted, accent, warm = "#5c6670", "#85909b", "#3b78b0", "#c9822b"
+ink, muted, accent, warm = "#263f59", "#58708a", "#3b78b0", "#b45c18"
 
 d = np.linspace(0, 5, 400)
 level, d_gauss, d_t = 0.1, np.sqrt(np.log(10)), 3.0
 
 fig, ax = plt.subplots(figsize=(6.4, 2.8))
-fig.patch.set_alpha(0.0)
+fig.patch.set_facecolor("#f8fafc")
+fig.patch.set_alpha(1.0)
 ax.set_facecolor("none")
-ax.plot(d, np.exp(-d**2), color=warm, lw=2.2, label=r"Gaussian $e^{-d^2}$ (input space)")
-ax.plot(d, 1 / (1 + d**2), color=accent, lw=2.2, label=r"Student-$t$ $(1+d^2)^{-1}$ (embedding)")
+ax.plot(d, np.exp(-d**2), color=warm, lw=2.2, label=r"Gaussian $e^{-d^2}$")
+ax.plot(d, 1 / (1 + d**2), color=accent, lw=2.2, label=r"Student-$t$ $(1+d^2)^{-1}$")
 ax.axhline(level, color=muted, ls=":", lw=1)
 ax.scatter([d_gauss, d_t], [level, level], color=[warm, accent], s=26, zorder=4)
 ax.annotate("", xy=(d_t - 0.1, level), xytext=(d_gauss + 0.1, level),
             arrowprops=dict(arrowstyle="->", color=ink, lw=1.2))
 ax.text(d_t + 0.12, level + 0.02, "same similarity,\nlarger distance",
-        ha="left", va="bottom", color=ink, fontsize=8.5)
+        ha="left", va="bottom", color=ink, fontsize=9.2)
 ax.set_xlim(0, 5)
 ax.set_ylim(0, 1.05)
 ax.set_xlabel("distance $d$", color=ink, fontsize=9)
 ax.set_ylabel("similarity", color=ink, fontsize=9)
-ax.legend(frameon=False, fontsize=8.5, labelcolor=ink, loc="upper right")
+ax.legend(frameon=False, fontsize=10.0, labelcolor=ink, loc="upper right")
 ax.tick_params(colors=muted, labelsize=8.5, length=3, width=0.7)
 for spine in ("top", "right"):
     ax.spines[spine].set_visible(False)
@@ -300,48 +316,93 @@ plt.tight_layout()
 plt.show()
 ```
 
-## Clustering
+### Symmetric Pair Probabilities
 
-Clustering groups objects so that objects in the same group are similar to each other. There is no unique answer: the result depends on the loss function.
+::: {#def-tsne name="t-SNE"}
 
-### $k$-Means
-
-::: {#def-k-means name="$k$-Means Clustering"}
-
-Given $x_1,\ldots,x_n\in\mathbb R^d$, partition them into $k$ sets $S_1,\ldots,S_k$ that minimize the within-cluster sum of squares:
+**t-distributed stochastic neighbor embedding** (t-SNE) averages both conditional directions of an input pair and uses a Student-$t$ kernel with one degree of freedom on the map. For $i\ne j$,
 
 $$
-\min_{S_1,\ldots,S_k}\sum_{i=1}^k\sum_{x\in S_i}\|x-\mu_i\|_2^2,
-\qquad
-\mu_i=\frac{1}{|S_i|}\sum_{x\in S_i}x.
+\begin{aligned}
+p_{ij}&=\frac{p_{j\mid i}+p_{i\mid j}}{2n},\\
+w_{ij}&=(1+d_{ij}^2)^{-1},\\
+Z&=\sum_{a\ne b}w_{ab},\qquad q_{ij}=w_{ij}/Z.
+\end{aligned}
+$$
+
+Both diagonals are zero. Each distribution now sums to one over all **ordered pairs**. Minimize
+
+$$
+J=\sum_{i\ne j}p_{ij}\log\frac{p_{ij}}{q_{ij}}.
 $$
 
 :::
 
-Finding the optimal partition is NP-hard in general, so in practice we use a heuristic such as Lloyd's algorithm.
+The factor $2n$ appears because every one of the $n$ input rows sums to one and each row enters twice. The map uses a single normalization $Z$, so every pair competes for the same total probability.
 
-#### Lloyd's Algorithm
+For $\Delta_{ij}=y_i-y_j$, the force on a point follows from
 
-1. Choose $k$ and pick $k$ initial centers at random, e.g. $k$ distinct data points.
-2. Assign every point to its nearest center.
-3. Recompute each center as the mean of the points assigned to it.
-4. Repeat steps 2 and 3 until the assignment stops changing.
+$$
+\nabla_{y_i}J=
+4\sum_{j\ne i}(p_{ij}-q_{ij})w_{ij}\Delta_{ij}.
+$$
 
-- Terminates: step 2 does not increase the objective, since each point moves to a center at least as close. Step 3 does not increase it either, since the mean minimizes $\sum_{x\in S}\|x-\mu\|_2^2$ over $\mu$. The objective strictly decreases whenever the assignment changes, so no partition repeats, and there are finitely many partitions.
-- Can take $2^{\Omega(n)}$ iterations in the worst case, but is fast in practice.
-- Converges only to a local optimum, where every point is assigned to its nearest center and every center is the mean of its points. A local optimum can be arbitrarily worse than the global one. With $k=2$ and the four corners of a $w\times h$ rectangle, $w\gg h$, pairing the top two and the bottom two corners is stable with cost $w^2$, while pairing the left two and the right two costs only $h^2$.
-- Bad initialization fails even on well-separated Gaussian clusters: if two initial centers land in one Gaussian, two other Gaussians get merged into one cluster.
+In a descent step, a pair with $p_{ij}>q_{ij}$ pulls together. A pair with too much map probability pushes apart.
 
-### Spectral Graph Clustering
+### Checking the Picture
 
-The $\ell_p$ distance is not always the right metric. $k$-Means assigns each point to its nearest center, so its clusters are separated by straight boundaries, and it cannot recover clusters defined by connectivity (@fig-kmeans-vs-spectral).
+1. Select perplexity and determine the input bandwidths. Compute $p_{ij}$ once.
+2. Start the $y_i$ at distinct small random positions or scaled PCA coordinates. Two dimensions make a wall map convenient. The objective also works with three or more.
+3. Recalculate map weights and probabilities. Use [gradient descent](1.qmd#def-gradient-descent) to update every position simultaneously by $-\eta\nabla_{y_i}J$ for step size $\eta>0$. Iterate until the stopping criterion or budget is reached.
+4. Repeat with different starts and perplexities. Check whether neighbors on the map are also neighbors in the original representation.
+
+A gap on a t-SNE map is weak evidence for two species. Map areas and intergroup distances can change across settings, as illustrated in [How to Use t-SNE Effectively](https://distill.pub/2016/misread-tsne/). The fitted coordinates describe the observations used to make the map. Assigning a new photograph to a group requires an additional rule.
+
+<!-- Lecture 10, slides 3–17. -->
+## Clustering with $k$-Means
+
+A photo archive needs a few representative thumbnails. Which photographs should share a thumbnail? A different curator wants each group to follow continuous changes in appearance. The two requests may give different partitions of the same observations.
+
+::: {#def-k-means name="$k$-Means Clustering"}
+
+Let $x_i\in\mathbb R^d$ be the feature vector of photograph $i$. Choose $k$ groups with $1\le k\le n$ for $n$ photographs. **$k$-means** partitions the indices into nonempty sets $S_j$ to minimize the total squared distance to group representatives $\mu_j$,
+
+$$
+\begin{aligned}
+J&=\sum_{j=1}^k\sum_{i\in S_j}\|x_i-\mu_j\|^2,\\
+\mu_j&=\frac1{|S_j|}\sum_{i\in S_j}x_i.
+\end{aligned}
+$$
+
+:::
+
+### Lloyd’s Algorithm
+
+1. Choose $k$ initial centers. Sampling distinct observations is common, though a center may start anywhere.
+2. Assign each point to the closest center. Keep its current assignment if that center ties for closest.
+3. If a group empties, give it one point with a large residual from a group containing at least two points. Recompute every center as the group mean.
+4. Stop when assignments remain unchanged or the iteration budget runs out. Compare the costs of several starts in the **same** space.
+
+For a fixed partition the mean minimizes the loss of each group. For fixed centers the nearest-center assignment minimizes the loss of each point. These two facts give descent. The [tie rule and empty-cluster repair](#lloyd-ties) are important to the termination argument.
+
+In the picture below every hollow point is closer to its own colored midpoint than to either other midpoint. Each midpoint is the average of the two endpoints assigned to it. Neither update changes anything.
+
+![Long horizontal pairs can survive a complete Lloyd iteration even though the endpoints form two tight vertical columns.](images/04-lloyd-fixed-point.png){.notes-slide-fig width="91%" fig-align="center" loading="lazy" fig-alt="Six hollow points form two columns of three. Arrows connect each horizontal pair to its own colored midpoint."}
+
+Keep just the top and bottom rows of the picture. If they form a rectangle of width $w$ and height $h$, the two horizontal pairs cost $4(w/2)^2=w^2$, while the vertical pairs cost $h^2$. The ratio of this fixed point's cost to the optimum can grow without bound as $w/h$ increases.
+
+<!-- Lecture 10, slides 18–24. -->
+## Spectral Clustering
+
+Can two groups share a center? In the lower row of @fig-kmeans-vs-spectral each ring is connected along its circumference. A short path along one ring is more informative about membership than the distance to its center.
 
 ```{python}
 #| echo: false
 #| warning: false
 #| label: fig-kmeans-vs-spectral
-#| fig-cap: "Two moons and two rings, clustered by $k$-means (left, with its centers) and by spectral clustering on a $12$-nearest-neighbor graph (right). $k$-Means cuts each data set with a straight line; spectral clustering follows the connected structure and recovers both."
-#| out-width: 84%
+#| fig-alt: "Two moons and concentric circles clustered in two ways. Spectral clustering recovers both curved shapes while k-means splits across them."
+#| fig-cap: "Two moons and two rings. The $k$-means boundary is linear in the original plane. Spectral clustering on a nearest-neighbor graph follows the curved groups."
+#| out-width: 88%
 #| fig-align: center
 
 import numpy as np
@@ -350,14 +411,15 @@ from sklearn.cluster import KMeans, SpectralClustering
 from sklearn.datasets import make_circles, make_moons
 
 plt.rcParams["figure.dpi"] = 200
-ink, muted, colors = "#5c6670", "#85909b", np.array(["#3b78b0", "#c9822b"])
+ink, muted, colors = "#263f59", "#58708a", np.array(["#3b78b0", "#b45c18"])
 
 datasets = [
     make_moons(300, noise=0.05, random_state=0)[0],
     make_circles(300, factor=0.45, noise=0.05, random_state=0)[0],
 ]
 fig, axes = plt.subplots(2, 2, figsize=(6.4, 5.6))
-fig.patch.set_alpha(0.0)
+fig.patch.set_facecolor("#f8fafc")
+fig.patch.set_alpha(1.0)
 for row, X in enumerate(datasets):
     kmeans = KMeans(2, n_init=10, random_state=0).fit(X)
     spectral = SpectralClustering(2, affinity="nearest_neighbors", n_neighbors=12, random_state=0).fit_predict(X)
@@ -379,173 +441,201 @@ plt.tight_layout(h_pad=1.2, w_pad=1.2)
 plt.show()
 ```
 
-Instead, define a similarity between points and build a graph whose vertices are the $n$ data points, with edge weight $w_{ij}=w_{ji}\ge0$ equal to the similarity of $x_i$ and $x_j$, and $w_{ij}=0$ when there is no edge. We want intra-group edges to have large weights and inter-group edges to have small weights.
+The crosses on the left are representative locations. Points receive the color of the nearer cross. On the right, a chain of short links connects points along each curve. A group can stretch around a bend even when its endpoints are far apart. The top row shows the same distinction on two crescents.
 
-- **$\epsilon$-neighborhood graph** (unweighted): $w_{ij}=1$ iff $\|x_i-x_j\|\le\epsilon$.
-- **$k$-nearest-neighbor graph:** connect $x_i$ and $x_j$ if $x_i$ is among the $k$ nearest neighbors of $x_j$ or vice versa. The "or" makes the graph symmetric, since the nearest-neighbor relation is not.
-- **Fully connected graph:** $w_{ij}=s(x_i,x_j)$ for a similarity function $s$, e.g. the Gaussian $s(x_i,x_j)=\exp\bigl(-\|x_i-x_j\|_2^2/(2\sigma^2)\bigr)$.
+**Why does the line cut across the rings?** Call the two centers $a$ and $b$. The boundary satisfies $\|x-a\|^2=\|x-b\|^2$. Canceling the common $\|x\|^2$ term gives
 
-#### Graph Laplacian
+$$
+2(b-a)^\top x=\|b\|^2-\|a\|^2.
+$$
+
+Two distinct centers always divide the plane with a straight line. Two perfectly uniform concentric rings have identical means, so using their means supplies no separation at all. Trying more starting positions cannot make a two-center boundary circular.
+
+### Similarity Graphs
+
+Represent each photograph by a vertex. Give a pair $i,j$ a symmetric weight $w_{ij}=w_{ji}\ge0$ indicating how costly it would be to separate them. Set $w_{ii}=0$ and use zero for absent links. Three constructions embody different assumptions about the collection.
+
+- **Shared radius.** Join points at distance at most $\varepsilon$ with weight one. An isolated photograph can have no links.
+- **Neighbor list.** Have each point nominate its $s$ closest neighbors. Use an undirected edge when either endpoint nominates the other. The original lists can be asymmetric.
+- **Graded similarity.** Connect every distinct pair with weight $\exp(-\|x_i-x_j\|^2/(2\sigma^2))$. The scale $\sigma$ controls how quickly weights fade with distance.
+
+Few links can break a ring into pieces. Too many can join the rings. Inspect the edges before trusting any grouping. The illustration uses a normalized spectral method with its neighbor parameter set to 12. We will derive the **unnormalized** method to see how the grouping objective determines the matrix.
 
 ::: {#def-graph-laplacian name="Graph Laplacian"}
 
-Let $A=(w_{ij})\in\mathbb R^{n\times n}$ be the weighted adjacency matrix of an undirected graph with nonnegative weights and no self-loops, and let $D=\operatorname{diag}(d_1,\ldots,d_n)$ with degrees $d_i=\sum_j w_{ij}$. The graph Laplacian is
+Collect the weights in an $n\times n$ adjacency matrix $A$. The weighted degree $d_i=\sum_j w_{ij}$ counts the total link weight incident on vertex $i$. With $D=\operatorname{diag}(d_1,\ldots,d_n)$, the **graph Laplacian** is $L=D-A$.
+
+For a column $v$ of vertex values,
 
 $$
-L=D-A=\begin{bmatrix}
-d_1 & -w_{12} & \cdots & -w_{1n}\\
--w_{21} & d_2 & \cdots & -w_{2n}\\
-\vdots & \vdots & \ddots & \vdots\\
--w_{n1} & -w_{n2} & \cdots & d_n
-\end{bmatrix}.
+\begin{aligned}
+(Lv)_i&=\sum_j w_{ij}(v_i-v_j),\\
+v^\top Lv&=\tfrac12\sum_{i,j}w_{ij}(v_i-v_j)^2.
+\end{aligned}
 $$
 
 :::
 
-- The diagonal is nonnegative and the off-diagonal entries are nonpositive.
-- $L$ is symmetric and positive semidefinite: for every $v\in\mathbb R^n$,
-
-  $$
-  \begin{aligned}
-  v^\top Lv
-  &=\sum_{i=1}^n d_iv_i^2-\sum_{i,j=1}^n w_{ij}v_iv_j \\
-  &=\frac12\Biggl(\sum_{i=1}^n d_iv_i^2-2\sum_{i,j=1}^n w_{ij}v_iv_j+\sum_{j=1}^n d_jv_j^2\Biggr)
-  =\frac12\sum_{i,j=1}^n w_{ij}(v_i-v_j)^2\ge0.
-  \end{aligned}
-  $$
-
-- Order the eigenvalues as $0=\lambda_1\le\lambda_2\le\cdots\le\lambda_n$. The smallest is $0$ because $\sum_j w_{ij}=d_i$ gives $L\mathbf 1=0$.
+The second expression is the **graph energy**. Multiply the first line by $v_i$, sum over $i$ and average the result with the same sum after interchanging $i,j$. This gives the factor of one half. The energy is nonnegative, so the symmetric matrix $L$ is positive semidefinite.
 
 ::: {#thm-laplacian-components name="Laplacian Spectrum and Connected Components"}
 
-Let $G$ be an undirected graph with nonnegative weights and connected components $A_1,\ldots,A_k$. Then the multiplicity of the eigenvalue $0$ of $L$ equals $k$, and its eigenspace is spanned by the indicator vectors $\mathbf 1_{A_1},\ldots,\mathbf 1_{A_k}$.
+Let $G$ be an undirected graph with nonnegative weights and $k$ connected components $A_1,\ldots,A_k$, counting isolated vertices. Connectivity uses only edges of strictly positive weight. Write $I_{A_j}$ for the indicator vector of component $A_j$. Then $L$ is positive semidefinite and
+$$
+\ker L=\operatorname{span}\{I_{A_1},\ldots,I_{A_k}\}.
+$$
+The smallest eigenvalue is zero with multiplicity $k$.
 
 :::
 
-- Proof sketch: Since $L\succeq0$, $Lv=0$ iff $v^\top Lv=\frac12\sum_{i,j}w_{ij}(v_i-v_j)^2=0$, i.e. $v_i=v_j$ whenever $w_{ij}>0$.
-  - If $G$ is connected, any two vertices are joined by a path of positive-weight edges, so $v$ is constant along it and $v\in\operatorname{span}(\mathbf 1)$.
-  - With $k$ components, sort the vertices by component so that $L=\operatorname{diag}(L_1,\ldots,L_k)$ is block diagonal, where $L_i$ is the Laplacian of the connected component $A_i$. Then $v^\top Lv=\sum_i v_{A_i}^\top L_iv_{A_i}=0$ forces each $v_{A_i}$ to be constant, so $v\in\operatorname{span}(\mathbf 1_{A_1},\ldots,\mathbf 1_{A_k})$.
+**Proof.** In a zero-energy assignment every positive-weight edge joins equal values. Following a path propagates equality through the component. Conversely, any choice of one constant per component makes $(Lv)_i=0$ at every vertex. The component indicators are independent because their supports are disjoint.
 
-#### Algorithm
+Sorting the vertices by component would place $L$ in diagonal blocks. In the ideal ring example there are two blocks. The interesting case is a few weak links between rings. Now the only zero-energy assignments are globally constant, but nearly constant values along each ring still have low energy.
 
-1. Compute the eigenvectors $u_1,\ldots,u_k$ of $L$ for the $k$ smallest eigenvalues (close to $0$, but not necessarily $0$).
-2. Let $U=[u_1,\ldots,u_k]\in\mathbb R^{n\times k}$ and let $y_i\in\mathbb R^k$ be the $i$-th row of $U$.
-3. Run $k$-means on $y_1,\ldots,y_n$ to get clusters $C_1,\ldots,C_k$.
-4. Output $A_j=\{i:y_i\in C_j\}$ for $j=1,\ldots,k$.
+<!-- Lecture 10, slides 25–29. -->
+### Embedding the Vertices
 
-- Ideal case: $G$ has exactly $k$ components, and we can take $u_j=\mathbf 1_{A_j}$. With $n=8$ nodes sorted by component and component sizes $4,2,2$,
+Order the eigenvalues of $L$ as $0=\lambda_1\le\cdots\le\lambda_n$. For $k$ clusters put the first $k$ orthonormal eigenvectors $\mu_1,\ldots,\mu_k$ in the **columns** of $U\in\mathbb R^{n\times k}$. Run $k$-means on its **rows**. Row $i$ contains the coordinates of vertex $i$, so its label goes back to that vertex.
 
-  $$
-  U=\begin{bmatrix}
-  1&1&1&1&0&0&0&0\\
-  0&0&0&0&1&1&0&0\\
-  0&0&0&0&0&0&1&1
-  \end{bmatrix}^\top.
-  $$
+With exactly $k$ components we may choose $\mu_j=I_{A_j}/\sqrt{|A_j|}$. Vertices in one component have identical rows. A different orthonormal basis multiplies $U$ by an orthogonal matrix on the right and preserves all row distances. Weak connections perturb this picture when a spectral gap separates the chosen subspace from the rest.
 
-  The rows take only $k$ distinct values $e_1^\top,e_2^\top,e_3^\top$, so $k$-means recovers the components exactly, and $C_1$ is a cluster of 4 nodes. An eigensolver returns some orthonormal basis of this eigenspace instead, i.e. the normalized indicators $\mathbf 1_{A_j}/\sqrt{|A_j|}$ times an orthogonal $k\times k$ matrix. Its rows are still equal within a component and distinct across components.
-- In general, $G$ is connected, so there are no isolated components to read off. The eigenvectors are only close to piecewise constant, which is why $k$-means is needed.
+### Computing the Smallest Eigenvalues
 
-#### Smallest Eigenvalues by Spectral Shift
+The [power method](#power-method) finds the largest magnitude. Shift to $B=L-\lambda_{\max} I$, where $\lambda_{\max}=\lambda_n$. Its eigenvalues $\lambda_i-\lambda_{\max}$ have the largest magnitude for the smallest $\lambda_i$. Deflate previously found directions and add the shift back to recover the original eigenvalues.
 
-The power method finds the eigenvalue of largest magnitude. For symmetric positive semidefinite $A$, that is $\lambda_{\max}$. To find $\lambda_{\min}$, apply the power method to
+A known upper bound also works. In the graph energy use $(v_i-v_j)^2\le 2(v_i^2+v_j^2)$ to get $v^\top Lv\le 2d_{\max}\|v\|^2$, where $d_{\max}$ is the largest weighted degree.
 
+<!-- Lecture 10, slides 30–37. -->
+## From RatioCut to Eigenvectors
+
+A cut counts the edges a partition severs. Simply minimizing their total weight may isolate one weakly connected vertex. **RatioCut** charges a larger penalty for cutting off a small set.
+
+::: {#def-ratio-cut name="RatioCut"}
+
+For a group $A_i$ let $\bar A_i$ be its complement and $W(A_i,\bar A_i)$ the total weight crossing from the group to its complement. For a partition into $k$ nonempty groups,
 $$
-B=A-\lambda_{\max}I.
-$$
-
-All eigenvalues $\lambda_i-\lambda_{\max}$ of $B$ are nonpositive, so the smallest eigenvalue of $A$ becomes the largest-magnitude (most negative) eigenvalue of $B$ with the same eigenvector. Add $\lambda_{\max}$ to the result to get $\lambda_{\min}$. Any shift $c\ge\lambda_{\max}$ works; for the Laplacian, Gershgorin's theorem gives $\lambda_{\max}\le2\max_i d_i$. Later eigenvectors follow by projecting out the ones already found, as in the PCA power method. For $L$, start orthogonal to $\mathbf 1$, since $u_1=\mathbf 1/\sqrt n$ is known.
-
-### Ratio Cut
-
-Spectral clustering is a relaxation of a graph cut problem. For $S,T\subseteq V$, let $W(S,T)=\sum_{i\in S,\,j\in T}w_{ij}$ and $\bar S=V\setminus S$.
-
-::: {#def-ratio-cut name="Ratio Cut"}
-
-For a partition $A_1,\ldots,A_k$ of $V$,
-
-$$
-\operatorname{cut}(A_1,\ldots,A_k)=\frac12\sum_{i=1}^kW(A_i,\bar A_i),
-\qquad
-\operatorname{RatioCut}(A_1,\ldots,A_k)=\sum_{i=1}^k\frac{W(A_i,\bar A_i)}{|A_i|}.
+\operatorname{RatioCut}(A_1,\ldots,A_k)
+=\sum_{i=1}^k\frac{W(A_i,\bar A_i)}{|A_i|}.
 $$
 
 :::
 
-- Minimizing $\operatorname{cut}$ has trivial solutions, e.g. $A_2,\ldots,A_k$ each containing a single node.
-- $\operatorname{RatioCut}$ is large when some $|A_i|$ is small, so it favors balanced clusters. Minimizing it is NP-hard.
+### Two Groups
 
-#### Two Clusters
-
-Assume $G$ is connected, so $\mathbf 1$ spans the eigenspace of $\lambda_1=0$. For $\emptyset\ne A\subsetneq V$, define $v^A\in\mathbb R^n$ by
-
+Assume the graph is connected. In this derivation $A$ denotes a vertex subset. Encode the two parts by the vector
 $$
 v_i^A=\begin{cases}
 \sqrt{|\bar A|/|A|}, & i\in A,\\
 -\sqrt{|A|/|\bar A|}, & i\in\bar A.
 \end{cases}
 $$
+Then $v^A\perp I_V$ for the all-ones vector $I_V$, and $\|v^A\|^2=n$. In the energy sum only crossing edges contribute. Each has squared jump $n^2/(|A||\bar A|)$. Hence
+$$
+(v^A)^\top L v^A=n\,\operatorname{RatioCut}(A,\bar A).
+$$
+Allow **any** real vector with these two constraints. The constant direction is excluded, so minimizing $v^\top Lv$ selects a second eigenvector scaled to norm $\sqrt n$. Its energy is $n\lambda_2$. Round by sign or run two-means on the entries to let the data choose a threshold.
 
-Only pairs with one endpoint in $A$ and the other in $\bar A$ contribute to $\frac12\sum_{i,j}w_{ij}(v_i-v_j)^2$, and each such pair appears twice. Using $|A|+|\bar A|=|V|=n$,
+### Multiple Groups
+
+For each group form $h_i=I_{A_i}/\sqrt{|A_i|}$ and put these columns in $H$. Disjoint supports give $H^\top H=I_k$, and $h_i^\top Lh_i=W(A_i,\bar A_i)/|A_i|$. Their sum is $\operatorname{tr}(H^\top LH)$. Dropping the indicator restriction gives
+$$
+\min_{H^\top H=I_k}\operatorname{tr}(H^\top LH)
+=\sum_{i=1}^k\lambda_i .
+$$
+The minimum is attained at $H=U$. Clustering its rows rounds this continuous solution back to a partition. The relaxation provides a lower bound on the discrete optimum.
+
+## Extensions
+
+### Preserving Pairwise Distances
+
+Suppose two species differ only by a small dark spot. If lighting accounts for most of the variance, PCA can reconstruct the whole image well while deleting that spot. In particular, a difference vector perpendicular to every retained direction projects to zero.
+
+When the original distances already capture what we care about, we can instead ask for a bound on **every pair**. A random projection does this for a fixed collection without estimating any covariance.
+
+::: {#thm-johnson-lindenstrauss name="Johnson–Lindenstrauss Lemma"}
+
+Fix $n\ge2$ vectors in $\mathbb R^d$, a relative distortion $\varepsilon\in(0,1)$ and an allowed failure probability $\delta\in(0,1)$. Use a common matrix $A$ with $k$ rows, $d$ columns and independent $\mathcal N(0,1/k)$ entries. For a sufficiently large universal constant $C$, take
+
+$$
+k\ge C\varepsilon^{-2}\log(n/\delta).
+$$
+
+With probability at least $1-\delta$, every pair difference $v=x_i-x_j$ satisfies
+
+$$
+\left|\|Av\|^2-\|v\|^2\right|\le\varepsilon\|v\|^2.
+$$
+
+:::
+
+The tolerance applies to **squared** distances. For two candidates at distances $s<t$ from a query included in the fixed collection, their order is guaranteed to survive if $(1+\varepsilon)s^2<(1-\varepsilon)t^2$. Nearly tied neighbors may swap. The guarantee supplies no reconstruction rule and saves coordinates only when $k<d$.
+
+**Proof.** For fixed $v\ne0$, each projected coordinate has variance $\|v\|^2/k$. Standardizing the coordinates and summing their squares gives a chi-squared variable $T$ with $k$ degrees of freedom. For $t<1/2$, the moment generating function is $\mathbb E e^{tT}=(1-2t)^{-k/2}$. Applying Markov's inequality at $t=\varepsilon/[2(1+\varepsilon)]$ for the upper tail and $t=-\varepsilon/[2(1-\varepsilon)]$ for the lower tail gives exponents $-k(\varepsilon-\log(1+\varepsilon))/2$ and $-k(-\varepsilon-\log(1-\varepsilon))/2$. Both are at most $-k\varepsilon^2/8$ for $0<\varepsilon<1$. Thus
+
+$$
+\begin{gathered}
+T=k\|Av\|^2/\|v\|^2\sim\chi_k^2,\\
+\Pr(|T-k|>\varepsilon k)\le 2e^{-k\varepsilon^2/8}.
+\end{gathered}
+$$
+
+Zero differences are preserved exactly. Across $\binom n2$ pairs a union bound limits total failure probability to $n^2e^{-k\varepsilon^2/8}$. Solving for this expression to be at most $\delta$ explains the logarithmic dependence on $n$. The pairs need not be independent.
+
+### Rounding the Hash Parameters {#lsh-rounding}
+
+Use $k=\lceil\log_{1/P_2}n\rceil$ and $L=\lceil P_1^{-k}\rceil$. This ensures $nP_2^k\le1$ and $LP_1^k\ge1$ simultaneously.
+
+Put $k_0=\log_{1/P_2} n$. Before rounding, $P_1^{-k_0}=n^\rho$. Since $k_0\le k<k_0+1$,
+
+$$
+n^\rho\le P_1^{-k}<n^\rho/P_1.
+$$
+
+For fixed collision bounds, $L=\Theta(n^\rho)$. A query costs $kL$ base hashes plus at most $2L+1$ distance checks. Each dense Gaussian projection costs $O(d)$.
+
+### The Factor of Four in t-SNE
+
+With natural logs and constant input probabilities, the varying part of the loss is $-\sum_{i\ne j}p_{ij}\log w_{ij}+\log Z$. The derivative of a squared distance gives the first factor of two. Pair symmetry makes the terms $(i,j)$ and $(j,i)$ contribute equally, giving the second.
 
 $$
 \begin{aligned}
-(v^A)^\top Lv^A
-&=W(A,\bar A)\left(\sqrt{\frac{|\bar A|}{|A|}}+\sqrt{\frac{|A|}{|\bar A|}}\right)^2
-=W(A,\bar A)\left(\frac{|\bar A|}{|A|}+\frac{|A|}{|\bar A|}+2\right)\\
-&=W(A,\bar A)\left(\frac{|A|+|\bar A|}{|A|}+\frac{|A|+|\bar A|}{|\bar A|}\right)
-=n\operatorname{RatioCut}(A,\bar A).
+\nabla_{y_i}\log w_{ij}&=-2w_{ij}\Delta_{ij},\\
+\nabla_{y_i}\log Z&=-4\sum_{j\ne i}q_{ij}w_{ij}\Delta_{ij}.
 \end{aligned}
 $$
 
-- Minimizing $\operatorname{RatioCut}(A,\bar A)$ over $A$ is therefore the same as minimizing $(v^A)^\top Lv^A$ over vectors of this special form, which is still NP-hard.
-- Every such vector satisfies $\sum_i v_i^A=\sqrt{|A||\bar A|}-\sqrt{|A||\bar A|}=0$, i.e. $v^A\perp\mathbf 1$, and $\|v^A\|_2^2=|\bar A|+|A|=n$.
-- Relax by letting $v$ be any real vector with these two properties:
+The first part of the loss supplies the positive term with $p_{ij}$, the second supplies the negative term with $q_{ij}$.
 
-  $$
-  \min_{v\in\mathbb R^n}v^\top Lv
-  \quad\text{s.t.}\quad v\perp\mathbf 1,\ \|v\|_2^2=n.
-  $$
+### Empty Clusters and Ties {#lloyd-ties}
 
-  Restricted to the orthogonal complement of $\mathbf 1$, the Rayleigh quotient is minimized by the eigenvector $u_2$ of the second smallest eigenvalue $\lambda_2$, so $v=\sqrt n\,u_2$.
+Keep centers fixed during assignment. After the first complete update, moving a point to another group requires a strict improvement under the tie rule. An empty group can take a singleton with zero residual while the other groups temporarily keep their old representatives, so the repair cannot increase cost.
 
-To recover $A$ from $v$, which no longer has the two-valued form of $v^A$:
-
-- Naive: $A=\{i:v_i\ge0\}$.
-- Better: run 2-means on the scalars $v_1,\ldots,v_n\in\mathbb R$, since $0$ may not be the optimal threshold.
-- This is the same as running 2-means on the points $(1,v_1),\ldots,(1,v_n)$, the rows of $[\mathbf 1,v]$, because the constant coordinate does not change distances. Up to scaling, this is the spectral clustering algorithm with $k=2$.
-
-#### $k$ Clusters
-
-For a partition $A_1,\ldots,A_k$, define $H\in\mathbb R^{n\times k}$ by
+For a fixed nonempty set $S$ with mean $\bar x$, let $J_S(c)=\sum_{i\in S}\|x_i-c\|^2$. Expand around $\bar x$. The sum of centered residuals is zero, leaving
 
 $$
-h_{ij}=\begin{cases}
-1/\sqrt{|A_j|}, & i\in A_j,\\
-0, & \text{otherwise},
-\end{cases}
+J_S(c)=J_S(\bar x)+|S|\|c-\bar x\|^2.
 $$
 
-so the columns $h_j=\mathbf 1_{A_j}/\sqrt{|A_j|}$ are orthonormal and $H^\top H=I$. From $v^\top Lv=\frac12\sum_{i,l}w_{il}(v_i-v_l)^2$,
+Thus the mean update also cannot increase cost. Each full iteration with a reassignment strictly improves the objective. After a mean update the cost depends only on the partition, and there are finitely many partitions.
+
+For $n$ points in $d$ dimensions one dense iteration costs $O(nkd)$. Termination still allows exponentially many iterations in the worst case. Finding the global optimum is NP-hard in general.
+
+A fixed point with ties can even fail to be a local minimum. At centers $(2,4)$ for the points $1,2,3,4$, assigning $3$ to the first center leaves both means fixed. Moving the second center slightly left changes the assignment and lowers the objective.
+
+### Why the Trace Selects the Smallest Eigenvalues
+
+Project the orthonormal eigenvectors $\mu_i$ of $L$ onto the column space of any feasible $H$. The squared projection lengths $\alpha_i=\|H^\top\mu_i\|^2$ satisfy $0\le\alpha_i\le1$. Since the $\mu_i$ form a complete basis,
 
 $$
-h_j^\top Lh_j=\frac{W(A_j,\bar A_j)}{|A_j|}=(H^\top LH)_{jj},
-\qquad
-\operatorname{RatioCut}(A_1,\ldots,A_k)=\sum_{j=1}^kh_j^\top Lh_j=\operatorname{tr}(H^\top LH).
+\begin{aligned}
+\sum_i\alpha_i&=\operatorname{tr}(HH^\top)=k,\\
+\operatorname{tr}(H^\top LH)
+&=\sum_i\lambda_i\alpha_i.
+\end{aligned}
 $$
 
-- Minimizing $\operatorname{RatioCut}$ is the same as minimizing $\operatorname{tr}(H^\top LH)$ subject to $H^\top H=I$ and $H$ being defined by some partition $A_1,\ldots,A_k$.
-- Relax by dropping the second constraint:
+Moving any available weight from a larger eigenvalue to a smaller one can only lower the sum. The best possible allocation puts unit weight on each of the first $k$ eigenvalues. It is feasible because we can take $H=U$.
 
-  $$
-  \min_{H\in\mathbb R^{n\times k}}\operatorname{tr}(H^\top LH)
-  \quad\text{s.t.}\quad H^\top H=I.
-  $$
+This is the same calculation as the [PCA variance argument](#def-pca). There we maximize retained variance and choose the top of the spectrum. Here we minimize variation across edges and choose the bottom.
 
-  By the trace minimization theorem (Ky Fan), the minimum is $\lambda_1+\cdots+\lambda_k$, attained by $H=U$, the eigenvectors of the $k$ smallest eigenvalues, up to an orthogonal transformation.
-- Convert back with $k$-means on the rows of $U$. The discrete $H$ has identical rows within each cluster, so rows that are close should be in the same cluster.
-
-
-<!-- ## Supplementary Notes {.supplementary-notes}
-
-### Key Results -->
+*Yang Yuan, Machine Learning, Lectures 9–10. The PCA illustrations are from Lecture 9, slides 5 and 17. The fixed point is from Lecture 10, slide 14. The kernel and clustering plots are generated from the examples above.*

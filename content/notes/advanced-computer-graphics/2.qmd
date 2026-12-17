@@ -1,543 +1,462 @@
 ---
-title: "Transformations"
-description: "Homogeneous coordinates, ways to parameterize rotation, and the viewing transformation."
+title: "Transformation"
+description: "How to turn a model about its hinge, compare rotation representations and express a world point in camera coordinates."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [2]
 
 crossref:
   chapters: true
-
 ---
 
-## Transformations and Homogeneous Coordinates
+<!-- ACG Lecture 3, slides 3–35 -->
+## From Shape to Placement
 
-#### Transformations
+Turn the head of a desk lamp to aim at a book. The hinge should stay still, the beam should turn and the shade should keep its shape. If we move the camera instead, the image also changes. Which operation moves the lamp, and which changes the coordinates we use to describe it?
 
-- Translation (not linear), rotation, reflection, scaling, and shear.
-- We could leverage matrix multiplication without translation.
+### Geometry Review
 
-#### Homogeneous Coordinates
+A scan can be [reconstructed into a mesh](1.qmd#mesh-processing) and repaired to enclose a volume. Subdivision adds resolution. [Edge collapse](1.qmd#mesh-simplification) removes triangles at a cost measured against the old surface planes. [Deformation](1.qmd#deformation-energy) can bend the neck by fitting a different rotation to each local patch.
 
-Use 4×4 matrices to represent translation and linear transformations together in 3D.
+<!-- ACG Lecture 3, slides 36–54 -->
+An [explicit surface](1.qmd#parametric-surfaces) generates points from parameters. An [implicit field](1.qmd#implicit-surface) classifies points and supports Boolean operations on solids. Both descriptions still need a way to place the lamp relative to the desk.
+
+A rigid motion uses **one rotation and one translation for the whole part**. Store the shape once in local coordinates. A separate transform places each copy and can change from frame to frame.
+
+<!-- ACG Lecture 3, slides 55–81 -->
+## Transformations and Homogeneous Coordinates {#transformations}
+
+### Linear and Affine Maps
+
+A **linear map** $p\mapsto Ap$ preserves vector sums and scalar multiples. In particular it fixes the origin. Scaling, rotating about the origin, reflecting across a plane through the origin and shearing are linear. A nonzero translation sends the origin somewhere else.
+
+An **affine map** $p\mapsto Ap+b$ adds a displacement $b$. In column-vector notation, the rightmost operation acts first. Applying $(A_1,b_1)$ and then $(A_2,b_2)$ gives
+
+$$
+p'=A_2(A_1p+b_1)+b_2=(A_2A_1)p+(A_2b_1+b_2).
+$$
+
+The second linear map acts on the first displacement too. This explains why rotating a translated lamp about the world origin can sweep it across the table.
+
+### Rotation About a Pivot
+
+For a rotation matrix $R$ and hinge position $c$, first subtract $c$ to put the hinge at the origin. Rotate there and translate back.
+
+$$
+p'=R(p-c)+c=Rp+(I-R)c.
+$$
+
+Substitute $p=c$ and the result stays $c$ for every angle. This is a quick check on the order of operations.
+
+### Homogeneous Coordinates
+
+A point on the bulb moves with the lamp. The direction of the beam stays unchanged under pure translation. Add a coordinate $w$ to encode this distinction. Use $w=1$ for a position and $w=0$ for a direction.
+
+$$
+\begin{bmatrix}A&b\\0^\top&1\end{bmatrix}
+\begin{bmatrix}p\\w\end{bmatrix}
+=\begin{bmatrix}Ap+wb\\w\end{bmatrix}.
+$$
+
+A homogeneous point $(x,y,z,w)$ with $w\ne0$ represents $(x/w,y/w,z/w)$. Multiplying all components by the same nonzero number preserves the point. This is what will let a matrix express [perspective](3.qmd#def-acg-2-10).
 
 ::: {#def-acg-2-1 name="Scale Matrix"}
 
+For scale factors $s_x,s_y,s_z$ along the coordinate axes,
+
 $$
-S_s =
-\begin{bmatrix}
-S_x & 0 & 0 & 0 \\
-0 & S_y & 0 & 0 \\
-0 & 0 & S_z & 0 \\
-0 & 0 & 0 & 1
-\end{bmatrix}
+S_s=\operatorname{diag}(s_x,s_y,s_z,1).
 $$
+
+Equal positive factors preserve shape. Setting just $s_x=-1$ and the others to one reflects across the $yz$ plane. A zero factor loses a dimension and makes the transform singular.
 
 :::
 
 ::: {#def-acg-2-2 name="Shear Matrix"}
 
+An $x$ shear slides layers sideways by an amount proportional to their $y$ and $z$ coordinates. With coefficients $d_y,d_z$, the new coordinate is $x'=x+d_y y+d_z z$,
+
 $$
-H_{x,d} =
+H_{x,d}=
 \begin{bmatrix}
-1 & d_y & d_z & 0 \\
-0 & 1 & 0 & 0 \\
-0 & 0 & 1 & 0 \\
-0 & 0 & 0 & 1
-\end{bmatrix}
+1&d_y&d_z&0\\
+0&1&0&0\\
+0&0&1&0\\
+0&0&0&1
+\end{bmatrix}.
 $$
 
 :::
 
 ::: {#def-acg-2-3 name="Translation Matrix"}
 
+For offset $b=(b_x,b_y,b_z)^\top$ translation puts $b$ in the last column. Invert by reversing the offset.
+
 $$
-T_b =
-\begin{bmatrix}
-1 & 0 & 0 & b_x \\
-0 & 1 & 0 & b_y \\
-0 & 0 & 1 & b_z \\
-0 & 0 & 0 & 1
-\end{bmatrix}
+\begin{gathered}
+T_b=\begin{bmatrix}
+1&0&0&b_x\\
+0&1&0&b_y\\
+0&0&1&b_z\\
+0&0&0&1
+\end{bmatrix},\\
+T_b^{-1}=T_{-b}.
+\end{gathered}
 $$
 
 :::
 
-## Rotation
+The extra dimension turns translation into a shear. In one dimension $x'=x+bw$ shifts the entire line $w=1$ by $b$ and leaves $w=0$ fixed.
 
-#### Topology of a Manifold
+### Composition and Inversion
 
-Structural properties of a manifold.
+Our hinge transform becomes one matrix. To undo a product, invert its factors in reverse order.
+
+$$
+M=T_c\begin{bmatrix}R&0\\0^\top&1\end{bmatrix}T_{-c},
+\qquad (AB)^{-1}=B^{-1}A^{-1}.
+$$
+
+More generally, if $p'=Ap+b$ and $A$ is invertible, then $p=A^{-1}(p'-b)$. The inverse translation is **$-A^{-1}b$**. This detail will determine whether the camera lands at the origin.
+
+::: {.callout-note title="Why Does a Normal Transform Differently?" collapse="true"}
+
+Suppose a tangent $t$ is perpendicular to the surface normal $n$. After applying $A$, the tangent becomes $At$. For an invertible $A$, choosing $n'=A^{-\top}n$ gives
+
+$$
+(n')^\top At=n^\top A^{-1}At=n^\top t=0.
+$$
+
+Normalize the result. This distinction matters under nonuniform scaling or shear.
+
+:::
+
+<!-- ACG Lecture 3, slides 82–94 -->
+## Orientation and Rotation {#rotation}
+
+### Topology and Coordinate Frames {#orientation}
+
+How many numbers do we need to store an orientation? One angle can describe a direction on a circle. But a small turn across the ends of the angle interval creates a large jump in that number.
 
 ::: {#def-acg-2-4 name="Topological Equivalence"}
 
-Two surfaces $M$ and $N$ are topologically equivalent if there is a homeomorphism between them: a continuous bijection $f:M\to N$ whose inverse $f^{-1}$ is also continuous.
+Two spaces are topologically equivalent if a continuous bijection between them also has a continuous inverse. [Topology]{#topology-of-a-manifold} tracks properties that survive such changes of coordinates.
 
 :::
 
-#### Orientation
-
-Space frame and body frame.
+Attach a **body frame** to the lamp head and a **world frame** to the desk. Put the three body axes, expressed in world coordinates, into the columns of $R$. A direction with body coordinates $v_b$ has world coordinates $v_w=Rv_b$. The axes must remain perpendicular, have unit length and preserve handedness.
 
 ::: {#def-acg-2-5 name="Special Orthogonal Group"}
 
-The special orthogonal group is
+Rotations about the origin in $n$ dimensions form the special orthogonal group.
 
 $$
-SO(n) = \{R \in \mathbb{R}^{n\times n} : \det(R)=1,\ RR^T=I\}.
+SO(n)=\{R\mid R^\top R=I,\det R=1\}.
 $$
 
 :::
 
-::: {.callout-note collapse="true"}
+Orthonormal columns preserve dot products and give $R^{-1}=R^\top$. The positive determinant excludes reflections. The identity, products and inverses are all rotations. A planar rotation has one degree of freedom. In three dimensions the first unit axis needs two, the second can turn in its perpendicular plane by one more and their cross product fixes the third.
 
-## Why Rotations Are Hard to Parameterize
+**Why is learning an orientation tricky?** The space $SO(2)$ is a circle. A learner averaging scalar labels $179^\circ$ and $-179^\circ$ gets $0^\circ$, almost opposite both targets. In 3D we face a related choice between seams, singularities and redundant coordinates.
 
-The topology of $SO(2)$ and $SO(3)$ is different from $(-1,1)^n$, so parameterizing rotations in networks is tricky.
+::: {.callout-note #why-rotations-are-hard-to-parameterize title="Why One Coordinate Chart Cannot Cover All Rotations" collapse="true"}
+
+The defining equations for $SO(3)$ make it closed, and every entry is bounded by one in magnitude. It is therefore compact. An open box of Euclidean parameters is noncompact. A continuous bijection with a continuous inverse would preserve compactness. This rules out one global coordinate system of that form.
 
 :::
 
-
-### Euler Angles
+<!-- ACG Lecture 3, slides 95–103 -->
+### Euler Angles and Gimbal Lock
 
 ::: {#def-acg-2-6 name="Euler Angles"}
 
-$$
-R_x(\alpha)
-:=
-\begin{bmatrix}
-1 & 0 & 0 \\
-0 & \cos\alpha & -\sin\alpha \\
-0 & \sin\alpha & \cos\alpha
-\end{bmatrix}
-$$
+**Euler angles** specify an ordered sequence of rotations. Here positive angles follow the right-hand rule, and the axes are fixed. Apply roll $\alpha$ about $x$, pitch $\beta$ about $y$, then yaw $\gamma$ about $z$,
 
 $$
-R_y(\beta)
-:=
-\begin{bmatrix}
-\cos\beta & 0 & \sin\beta \\
-0 & 1 & 0 \\
--\sin\beta & 0 & \cos\beta
-\end{bmatrix}
+R=R_z(\gamma)R_y(\beta)R_x(\alpha).
 $$
 
-$$
-R_z(\gamma)
-:=
-\begin{bmatrix}
-\cos\gamma & -\sin\gamma & 0 \\
-\sin\gamma & \cos\gamma & 0 \\
-0 & 0 & 1
-\end{bmatrix}
-$$
-
-For an arbitrary rotation,
-
-$$
-R = R_z(\gamma)R_y(\beta)R_x(\alpha).
-$$
+A different axis order or a switch to moving body axes changes the interpretation.
 
 :::
 
-::: {.callout-note collapse="true"}
+At pitch $\beta=\pi/2$, the matrix depends on roll and yaw only through their difference $\gamma-\alpha$. Increasing both equally leaves the pose unchanged. This loss of an independent control direction is **gimbal lock**. Near that pitch the representation becomes sensitive. A small change in orientation can require large angle changes.
 
-## Euler Angles
+::: {.callout-note #euler-angles-1 title="Checking Gimbal Lock by Multiplication" collapse="true"}
 
-Euler Angle is not unique for some rotations (gimbal lock).
+Write $s_\phi=\sin\phi$ and $c_\phi=\cos\phi$. Each matrix fixes its own axis.
+
+$$
+\begin{aligned}
+R_x(\alpha)&=\begin{bmatrix}
+1&0&0\\0&c_\alpha&-s_\alpha\\0&s_\alpha&c_\alpha
+\end{bmatrix},\\
+R_y(\beta)&=\begin{bmatrix}
+c_\beta&0&s_\beta\\0&1&0\\-s_\beta&0&c_\beta
+\end{bmatrix},\\
+R_z(\gamma)&=\begin{bmatrix}
+c_\gamma&-s_\gamma&0\\s_\gamma&c_\gamma&0\\0&0&1
+\end{bmatrix}.
+\end{aligned}
+$$
+
+Multiply at $\beta=\pi/2$. Define $\delta=\gamma-\alpha$.
+
+$$
+R=\begin{bmatrix}
+0&-\sin\delta&\cos\delta\\
+0&\cos\delta&\sin\delta\\
+-1&0&0
+\end{bmatrix}.
+$$
+
+Increasing roll and yaw by the same amount now changes nothing. Two controls align, removing an independent instantaneous direction. Near this orientation, small camera changes can demand large parameter changes.
 
 :::
 
-### Axis-Angle
+<!-- ACG Lecture 3, slides 104–114 -->
+## Axis-Angle and Rodrigues' Formula
+
+### One Axis for the Entire Turn
+
+A sequence of three turns may look complicated. Can a single hinge produce the same final orientation?
 
 ::: {#thm-acg-2-1 name="Euler's Rotation Theorem"}
 
-- Any rotation in $SO(3)$ is equivalent to rotation about a fixed axis $\omega \in \mathbb{R}^3$ through a positive angle $\theta$.
-
-- $\hat{\omega}$: unit vector of rotation axis $(\|\hat{\omega}\| = 1)$.
-
-- $\theta$: angle of rotation.
-
-- $R \in SO(3) := \operatorname{Rot}(\hat{\omega}, \theta)$.
+Every spatial rotation $R\in SO(3)$ can be written as $R=\operatorname{Rot}(\hat\omega,\theta)$, a turn through angle $\theta$ about a fixed unit axis $\hat\omega$. The axis stays fixed while its perpendicular plane turns. Choosing the axis direction appropriately lets us take $\theta\in[0,\pi]$.
 
 :::
 
 ::: {#def-acg-2-7 name="Skew-Symmetric Matrix"}
 
-- $A$ is skew-symmetric if
+A matrix $K$ is **skew-symmetric** if $K^\top=-K$. For $\omega=(\omega_1,\omega_2,\omega_3)^\top$, define $[\omega]$ so that $[\omega]v=\omega\times v$ for every vector $v$,
 
-  $$
-  A = -A^T.
-  $$
-
-- Skew-symmetric matrix operator:
-
-  $$
-  \omega =
-  \begin{bmatrix}
-  \omega_1 \\
-  \omega_2 \\
-  \omega_3
-  \end{bmatrix},
-  \qquad
-  [\omega]
-  :=
-  \begin{bmatrix}
-  0 & -\omega_3 & \omega_2 \\
-  \omega_3 & 0 & -\omega_1 \\
-  -\omega_2 & \omega_1 & 0
-  \end{bmatrix}.
-  $$
-
-- Cross product can be represented as a linear transformation:
-
-  $$
-  a \times b = [a]b.
-  $$
+$$
+[\omega]=\begin{bmatrix}
+0&-\omega_3&\omega_2\\
+\omega_3&0&-\omega_1\\
+-\omega_2&\omega_1&0
+\end{bmatrix}.
+$$
 
 :::
+
+For a point $q$ on a rotating arm, the velocity is $\omega\times q$ when $\omega$ is the angular velocity vector and $q$ is measured from the pivot. The cross product points along the tangent. Its magnitude is angular speed times perpendicular distance from the axis.
+
+![The arm carries the tip from $q(0)$ to $q(t)$. The central arrow gives the axis of rotation and the arrow at the tip shows its velocity.](images/acg02-axis.webp){.notes-slide-fig width="44%" fig-align="center" loading="lazy" fig-alt="The endpoint of a rigid arm traces a circle around a vertical axis with its velocity tangent to the circle."}
+
+### From Axis-Angle to a Matrix
 
 ::: {#thm-acg-2-2 name="Rodrigues Formula"}
 
-A rotation about the unit axis $\hat{\omega}$ through the angle $\theta$ is
+At unit angular speed, the tip starts at $q(0)=q_0$ and satisfies $\dot q(t)=[\hat\omega]q(t)$. After time $\theta$ it has turned through angle $\theta$. Integrating gives $q(\theta)=R\,q_0$, where
 
 $$
-\operatorname{Rot}(\hat{\omega},\theta)
-=
-e^{[\hat{\omega}]\theta}
-=
-I
-+
-[\hat{\omega}]\sin\theta
-+
-[\hat{\omega}]^2(1-\cos\theta).
+\begin{aligned}
+R&=e^{[\hat\omega]\theta}\\
+&=I+[\hat\omega]\sin\theta+[\hat\omega]^2(1-\cos\theta).
+\end{aligned}
 $$
 
 :::
 
-::: {.callout-note collapse="true"}
+Write $K=[\hat\omega]$ for the following derivation. Split $q$ into a component along the axis and a perpendicular component $q_\perp$. The matrix $K$ kills the axial component, $Kq$ turns $q_\perp$ by a quarter-turn and $K^2q=-q_\perp$. Rodrigues' formula keeps the axial component fixed and rotates the perpendicular component by $\theta$.
 
-## Why Rodrigues Has This Form
+::: {.callout-note #why-rodrigues-has-this-form title="Reducing the Exponential to Two Scalar Functions" collapse="true"}
 
-Can prove that
+The triple product gives $K^2v=\hat\omega(\hat\omega^\top v)-v$, hence $K^3=-K$. Group odd and even powers in the exponential.
 
 $$
-[\hat{\omega}]^3 = -[\hat{\omega}].
+\begin{aligned}
+e^{\theta K}
+&=I+\left(\theta-\frac{\theta^3}{3!}+\cdots\right)K\\
+&\quad+\left(\frac{\theta^2}{2!}-\frac{\theta^4}{4!}+\cdots\right)K^2.
+\end{aligned}
 $$
 
-Then, use Taylor expansion of $\sin$ and $\cos$ to collect the powers of $[\hat{\omega}]$ in $e^{[\hat{\omega}]\theta}$.
+The coefficients sum to $\sin\theta$ and $1-\cos\theta$. A vector parallel to the axis lies in the null space of $K$, so it stays fixed.
 
 :::
+
+### Recovering and Comparing Rotations
+
+The trace of $K$ is zero and $\operatorname{tr}(K^2)=-2$. Taking the trace gives $\operatorname{tr} R=1+2\cos\theta$. Subtracting the transpose cancels the symmetric terms.
 
 ::: {#prp-acg-2-1 name="Recover Axis-Angle from Rotation Matrix"}
 
-- For $0 < \theta < \pi$,
+Choose the branch $0<\theta<\pi$. Then
 
-  $$
-  \begin{aligned}
-  \theta &= \arccos\left(\frac{\operatorname{tr}(R)-1}{2}\right), \\
-  [\hat{\omega}] &= \frac{R-R^T}{2\sin\theta}.
-  \end{aligned}
-  $$
+$$
+\begin{aligned}
+\theta&=\arccos\!\left(\tfrac12[\operatorname{tr}(R)-1]\right),\\
+{}[\hat\omega]&=\frac{1}{2\sin\theta}(R-R^T).
+\end{aligned}
+$$
 
-- When $\theta=0$, $R=I$. There is no actual rotation, so the rotation axis $\hat{\omega}$ can be arbitrary.
-- When $\theta=\pi$, $(\hat{\omega},\pi)$ and $(-\hat{\omega},\pi)$ represent the same rotation.
+At $R=I$ the angle is zero and every axis works. When $\operatorname{tr}(R)=-1$ the angle is $\pi$. Find a unit eigenvector satisfying $R\hat\omega=\hat\omega$. Either sign gives the same half-turn.
 
 :::
 
-### Quaternion
+**How far apart are two orientations?** The relative rotation $\Delta=R_2R_1^\top$ carries $R_1$ to $R_2$. Its smallest rotation angle gives their distance.
+
+$$
+d(R_1,R_2)=\arccos\!\left(\frac{\operatorname{tr}\Delta-1}{2}\right).
+$$
+
+Clamp the argument to $[-1,1]$ against roundoff. When $R_1=R_2$, the relative rotation is the identity, its trace is three and the distance vanishes.
+
+<!-- ACG Lecture 3, slides 115–125 -->
+## Quaternions
+
+Axis-angle exposes the physical turn, but adding two axis-angle vectors generally fails to compose the corresponding rotations. Unit quaternions give a compact multiplication rule and support [smooth interpolation between keyframes](11.qmd#def-acg-11-3).
+
+### Algebra and Rotation
 
 ::: {#def-acg-2-8 name="Quaternion"}
 
-Quaternion is a more generalized complex number:
+Use scalar-first order. Here $q$ denotes a quaternion, and an arrow marks its three-dimensional vector part. A **quaternion** $q=(w,\vec v)=w+xi+yj+zk$ has a real part $w$ and a vector part $\vec v=(x,y,z)^T$.
 
-$$
-q = w + xi + yj + zk
-$$
-
-- $w$ is the real part and $\vec{v} = (x,y,z)$ is the imaginary part.
-
-- Imaginary units satisfy
-
-  $$
-  i^2 = j^2 = k^2 = ijk = -1
-  $$
-
-- They are anti-commutative:
-
-  $$
-  \begin{aligned}
-  ij &= k = -ji, \\
-  jk &= i = -kj, \\
-  ki &= j = -ik.
-  \end{aligned}
-  $$
+The units satisfy $i^2=j^2=k^2=ijk=-1$. In cyclic order $ij=k$, $jk=i$ and $ki=j$. Reversing a pair changes the sign. Check whether a library stores $w$ first or last.
 
 :::
 
 ::: {#prp-acg-2-2 name="Properties of General Quaternions"}
 
-- In vector form, the product of two quaternions:
+For $q_1=(w_1,\vec v_1)$ and $q_2=(w_2,\vec v_2)$, write the product as $(w,\vec v)$. Its scalar and vector parts are
 
-  For $q_1 = (w_1, \vec{v}_1)$ and $q_2 = (w_2, \vec{v}_2)$,
+$$
+\begin{aligned}
+w&=w_1w_2-\vec v_1^T\vec v_2,\\
+\vec v&=w_1\vec v_2+w_2\vec v_1+\vec v_1\times\vec v_2.
+\end{aligned}
+$$
 
-  $$
-  q_1 q_2
-  =
-  \left(
-  w_1 w_2 - \vec{v}_1^{\,T}\vec{v}_2,\;
-  w_1 \vec{v}_2 + w_2 \vec{v}_1 + \vec{v}_1 \times \vec{v}_2
-  \right).
-  $$
-
-- Conjugate, norm, and inverse:
-
-  $$
-  \begin{aligned}
-  q^* &= (w, -\vec{v}), \\
-  \|q\|^2 &= w^2 + \vec{v}^{\,T}\vec{v} = qq^* = q^*q, \\
-  q^{-1} &:= \frac{q^*}{\|q\|^2}.
-  \end{aligned}
-  $$
+The conjugate is $q^*=(w,-\vec v)$ and $\|q\|^2=w^2+\vec v^T\vec v$. Since $qq^*=q^*q=(\|q\|^2,\mathbf 0)$, a nonzero quaternion has inverse $q^{-1}=q^*/\|q\|^2$.
 
 :::
 
 ::: {#prp-acg-2-3 name="Unit Quaternion as Rotation"}
 
-- Rotate a vector $\vec{x}$ by quaternion $q$:
+For a unit quaternion $q$, embed a vector $\vec x$ as the pure quaternion $x=(0,\vec x)$. The result $x'=(0,\vec x')$ contains the rotated vector $\vec x'$. Since $q^{-1}=q^*$,
 
-  1. Augment $\vec{x}$ to
+$$
+x'=qxq^{-1}=qxq^*.
+$$
 
-     $$
-     x = (0, \vec{x})
-     $$
-
-  2. Rotate by
-
-     $$
-     x' = qxq^{-1}
-     $$
-
-- Composing rotations is as simple as multiplying quaternions. First rotating by $q_1$ and then by $q_2$ gives
-
-  $$
-  q_{\text{total}} = q_2q_1.
-  $$
+Applying $q_1$ first and $q_2$ second gives the single rotation $q_2q_1$.
 
 :::
 
-::: {.callout-note collapse="true"}
-
-## Why Composition Is Multiplication
-
-First rotate by $q_1$ and then by $q_2$:
-
-$$
-q_2(q_1xq_1^*)q_2^*
-=
-(q_2q_1)x(q_1^*q_2^*).
-$$
-
-Since
-
-$$
-(q_2q_1)^*
-=
-q_1^*q_2^*,
-$$
-
-this is a rotation by the single unit quaternion $q_2q_1$.
-
-:::
+### Conversion and Double Cover
 
 ::: {#prp-acg-2-4 name="Conversion Between Quaternions and Axis-Angle"}
 
-- Given the rotation axis $\hat{\omega}$ and rotation angle $\theta$,
+For a unit axis $\hat\omega$ and physical angle $\theta$, the quaternion uses the **half-angle**,
 
-  $$
-  q
-  =
-  \left[
-  \cos\left(\frac{\theta}{2}\right),
-  \sin\left(\frac{\theta}{2}\right)\hat{\omega}
-  \right].
-  $$
+$$
+q=\left[\cos\frac{\theta}{2},\ \sin\frac{\theta}{2}\,\hat\omega\right].
+$$
 
-  Quaternion is very close to the angle-axis representation.
+To recover the shortest angle, choose the sign of the unit quaternion so that $w\ge 0$. Then $\theta=2\arccos(w)$. For $\theta\ne0$,
 
-- For a unit quaternion $q=(w,\vec{v})$, the rotation angle is
+$$
+\hat\omega=\frac{\vec v}{\sin(\theta/2)}
+=\frac{\vec v}{\|\vec v\|}.
+$$
 
-  $$
-  \theta
-  =
-  2\arccos(w).
-  $$
-
-  The rotation axis is
-
-  $$
-  \hat{\omega}
-  =
-  \frac{\vec{v}}{\sin(\theta/2)}
-  =
-  \frac{\vec{v}}{\|\vec{v}\|},
-  \qquad \vec{v}\neq 0.
-  $$
-
-  When $\vec{v}=0$, $q=\pm1$ is the identity rotation, so the axis can be arbitrary.
+At $\theta=0$ the axis is arbitrary. A stored zero vector can indicate that no axis is needed.
 
 :::
 
-::: {.callout-note collapse="true"}
+**Why half the angle?** The rotation uses the quaternion twice, on opposite sides of the point. The matrix expansion contains $w^2-\|\vec v\|^2$ and $2w\vec v$. Substituting the half-angle formulas gives $\cos\theta$ and $\hat\omega\sin\theta$, exactly the terms of the physical turn.
 
-## Learning Perspective
+::: {.callout-note #why-composition-is-multiplication title="Turning a Product into a Matrix" collapse="true"}
 
-Each rotation corresponds to two quaternions. Networks need to normalize quaternions to unit length, which may cause large or small gradients in practice.
+Apply $q_1$ first and $q_2$ second. The two actions combine in reverse written order.
 
-:::
+$$
+q_2(q_1 x q_1^*)q_2^*=(q_2q_1)x(q_2q_1)^*.
+$$
 
-#### Summary of Rotation Representations
-
-| Representation | Inverse? | Composing? |
-|---|---|---|
-| Rotation Matrix | ✓ | ✓ |
-| Euler Angle | Complicated | Complicated |
-| Angle-axis | ✓ | Complicated |
-| Skew-symmetrical Matrix | ✓ | Complicated |
-| Quaternion | ✓ | ✓ |
-
-## Viewing Transformation
-
-The standard graphics transformation pipeline is
+For $q=(w,\vec v)$, the lecture uses two $3\times4$ block matrices,
 
 $$
 \begin{aligned}
-p_{\text{object}} &\xrightarrow{M} p_{\text{world}}
-\xrightarrow{V} p_{\text{camera}} \\
-p_{\text{camera}} &\xrightarrow{P} p_{\text{canonical}}
-\xrightarrow{\text{viewport}} p_{\text{screen}}.
+E(q)&=[-\vec v,\ wI+[\vec v]],\\
+G(q)&=[-\vec v,\ wI-[\vec v]].
 \end{aligned}
 $$
 
-where:
-
-- $M$: modeling transformation
-- $V$: view / camera transformation
-- $P$: projection transformation
-- viewport: maps canonical coordinates to screen coordinates
-
-The first three transformations are often combined as
+Multiplying the blocks and using $[\vec v]^2=\vec v\vec v^T-\|\vec v\|^2I$ gives
 
 $$
-p_{\text{clip}}
-=
-PVM\,p_{\text{object}}.
+\begin{aligned}
+R(q)&=E(q)G(q)^T\\
+&=(w^2-\vec v^T\vec v)I\\
+&\quad+2\vec v\vec v^T+2w[\vec v].
+\end{aligned}
 $$
 
-### Projection Transformation
-
-- 3D to 2D
-- Orthographic Projection vs. Perspective Projection
-
-::: {#def-acg-2-9 name="Orthographic Projection"}
-
-- Camera located at origin, looking at -Z, up at Y
-- Drop Z coordinate
-- Translate and scale the resulting rectangle to $[-1, 1]^2$
-
-Translate the center to the origin first, then scale each dimension to length 2. Here $n$ and $f$ are the $z$-coordinates of the near and far planes; since the camera looks at $-z$, $0>n>f$.
-
-$$
-M_{\text{ortho}} =
-\begin{bmatrix}
-\frac{2}{r-l} & 0 & 0 & 0 \\
-0 & \frac{2}{t-b} & 0 & 0 \\
-0 & 0 & \frac{2}{n-f} & 0 \\
-0 & 0 & 0 & 1
-\end{bmatrix}
-\begin{bmatrix}
-1 & 0 & 0 & -\frac{r+l}{2} \\
-0 & 1 & 0 & -\frac{t+b}{2} \\
-0 & 0 & 1 & -\frac{n+f}{2} \\
-0 & 0 & 0 & 1
-\end{bmatrix}
-$$
+The coefficients are quadratic in the quaternion. Substituting the half-angle representation reproduces Rodrigues' full-angle formula.
 
 :::
 
-::: {#def-acg-2-10 name="Perspective Projection"}
+[**Learning rotations.**]{#learning-perspective} Flipping the signs of both quaternion factors in the rotation leaves the result unchanged. Thus $q$ and $-q$ encode the same pose. Normalize a nonzero prediction and compare to both signs of the target, or use the relative rotation angle. Normalization amplifies errors near zero norm. Before interpolation, pick signs so adjacent quaternions have nonnegative dot product.
 
-- Most common in Computer Graphics
-- Further objects are smaller
-- Parallel lines not parallel; converge to single point
+### Choosing a Rotation Representation
 
-First "squish" the frustum into a cuboid, then apply orthographic projection.
+| Representation | Inverse | Composition | Useful for |
+|---|---|---|---|
+| Matrix | Transpose | Matrix product | Applying a transform to many points |
+| Euler angles | Reverse the sequence and negate angles | Convert to matrices for a fixed convention | Intuitive controls away from gimbal lock |
+| Axis-angle | Negate the angle | Convert to matrices or quaternions | A hinge or the distance between poses |
+| Unit quaternion | Conjugate | Quaternion product | Repeated updates and interpolation |
 
-$$
-M_{\mathrm{persp}\to\mathrm{ortho}}
-=
-\begin{bmatrix}
-n & 0 & 0 & 0 \\
-0 & n & 0 & 0 \\
-0 & 0 & n+f & -nf \\
-0 & 0 & 1 & 0
-\end{bmatrix}
-$$
+<!-- ACG Lecture 3, slides 126–137 -->
+## Viewing Transformation {#viewing-transformation}
 
-$$
-M_{\mathrm{ortho}}
-=
-\begin{bmatrix}
-\dfrac{2}{r-l} & 0 & 0 & -\dfrac{r+l}{r-l} \\[6pt]
-0 & \dfrac{2}{t-b} & 0 & -\dfrac{t+b}{t-b} \\[6pt]
-0 & 0 & \dfrac{2}{n-f} & -\dfrac{n+f}{n-f} \\[6pt]
-0 & 0 & 0 & 1
-\end{bmatrix}
-$$
+### From Object Space to Camera Space
 
-- Aspect ratio = width / height
-- Field of view (FOV) = angle of the camera lens = $2\arctan(\frac{h}{2|n|})$ where $h$ is the height of the near plane and $|n|$ is the distance from the camera to the near plane.
+A photograph depends on the relative pose of the camera and the lamp. Moving both by the same rigid motion preserves the picture. Use this freedom to put the camera at the origin looking down $-z$ with $+y$ up.
 
-:::
-
-::: {.callout-note collapse="true"}
-
-## Effect on a Point $(x,y,z)$
-
-Here $n$ and $f$ are the $z$-coordinates of the near and far planes, so $0>n>f$. Apply the squish matrix, then divide by $w=z$:
+A **model matrix** $M$ places the object in the world. A **view matrix** $V$ expresses world points in camera coordinates. The next chapter supplies a [projection matrix](3.qmd#projection-transformation) $P$ that maps the camera's viewing volume to clip space. Read the product from right to left.
 
 $$
-M_{\mathrm{persp}\to\mathrm{ortho}}
-\begin{bmatrix} x \\ y \\ z \\ 1 \end{bmatrix}
-=
-\begin{bmatrix} nx \\ ny \\ (n+f)z-nf \\ z \end{bmatrix}
-\sim
-\begin{bmatrix} \dfrac{nx}{z} \\[6pt] \dfrac{ny}{z} \\[6pt] n+f-\dfrac{nf}{z} \\[6pt] 1 \end{bmatrix}.
+p_{\mathrm{clip}}=P\,V\,M\,p_{\mathrm{object}}.
 $$
 
-Suppose the depth buffer stores values in $[0,1]$, with the near plane at $0$ and the far plane at $1$. Remapping the depth $n+f-nf/z$ above to this range gives
+### Constructing the View Matrix
+
+Let $e$ be the eye position, $g$ the unit gaze direction and $a$ a suggested up direction in world coordinates. The up direction must be nonparallel to the gaze. Construct the camera's right and corrected up axes and place its three axes into a camera-to-world rotation $R_{cw}$.
 
 $$
-z_{\mathrm{buf}}=\frac{f-nf/z}{f-n}.
+r=\frac{g\times a}{\|g\times a\|},\qquad
+u=r\times g,\qquad R_{cw}=[r\ \ u\ \ {-g}].
 $$
 
-:::
+![The eye $e$ at the upper right moves to the origin. The red gaze direction $\hat g$ maps to $-Z$, the blue up direction $\hat t$ to $Y$ and the green right direction to $X$. The figure calls the corrected up axis $\hat t$ where we use $u$.](images/acg02-camera.webp){.notes-slide-fig width="70%" fig-align="center" loading="lazy" fig-alt="A camera and object in world space above a view with the same eye at the origin and gaze along negative Z."}
 
-### Viewport Transformation
+A camera point $p_c$ has world coordinates $p_w=R_{cw}p_c+e$. To recover $p_c$, subtract the eye and then rotate into the camera basis.
 
-- After MVP (Model-View-Projection) transformation $\rightarrow$ normalized device coordinate (NDC).
+$$
+\begin{aligned}
+p_c&=R_{cw}^\top(p_w-e),\\
+V&=\begin{bmatrix}
+R_{cw}^\top&-R_{cw}^\top e\\
+0^\top&1
+\end{bmatrix}.
+\end{aligned}
+$$
 
-- Transform the NDC space $(-1,1)^3$ to the screen space
+### Testing the Camera Transform
 
-  $$
-  (s_x,s_x+w_s)\times(s_y,s_y+h_s)\times(f_s,n_s)
-  $$
+A common error is to put $-e$ in the last column. The resulting matrix can still be invertible with a perfectly orthogonal rotation. Check the geometry using a camera that is both rotated and translated.
 
-  $\rightarrow$ another affine transformation.
+- **Eye test.** Substitute $p_w=e$. The correct result is zero. The faulty matrix gives $R_{cw}^\top e-e$, which can vanish by accident when $e$ lies along the rotation axis.
+- **Gaze test.** A point $e+\lambda g$ at distance $\lambda>0$ ahead must map to $(0,0,-\lambda)$.
+- **Pose test.** Build the camera-to-world matrix $C$ from the declared pose $(R_{cw},e)$. Verify $VC=I$. Multiplying $V$ by its own numerical inverse would only check invertibility.
 
-- Usually set $s_x,s_y$ to $0$, treat $w_s,h_s$ as the screen width and height, and set $f_s,n_s$ to $-1,1$ so that the $z$ coordinates are untouched.
-
-<!-- ## Supplementary Notes {.supplementary-notes}
-
-### Key Results -->
-
+*Figures adapted from Li Yi, Advanced Computer Graphics, Lecture 3 (Transformation), slides 108 and 132.*

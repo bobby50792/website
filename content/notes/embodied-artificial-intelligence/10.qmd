@@ -1,0 +1,201 @@
+---
+title: "Sim2Real"
+description: "Trace a transfer failure to its first observable cause, then choose what to measure, adapt or randomize."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [10]
+
+crossref:
+  chapters: true
+---
+
+<!-- File 10, pp. 2–12 -->
+## Learning in Simulation
+
+A gripper lifts a moving part in simulation. On the real conveyor it closes just behind the part. Making the virtual factory look more realistic might leave the miss unchanged. A delayed observation alone can explain a gap that grows with belt speed.
+
+::: {#def-eai-10-1 name="Simulation-to-Reality Transfer"}
+
+**Sim2Real** uses experience in a simulated source environment to develop a policy for a physical target environment. The **reality gap** is the mismatch between them in observations, transitions or task conditions that can affect the deployed policy.
+
+:::
+
+Physical trials consume time, require resets and can damage equipment. In simulation we can train in parallel, repeat rare starts and compute rewards from exact object poses. The simulator makes it easy to collect evidence about the wrong environment, too.
+
+<!-- File 10, pp. 13–23 -->
+## Sources of the Reality Gap
+
+![Compare the gripper tips before the backgrounds. A visual difference can alter the approach, while a geometric difference can alter contact even with identical commands.](images/10-reality-gap.webp){.notes-slide-fig width="73%" fig-align="center" loading="lazy" fig-alt="A simulated arm and a real arm above bins with different lighting, grippers, backgrounds and objects."}
+
+### Physics, Parameters and Sensing
+
+A rigid-body solver approximates contact, friction and deformation. Even with suitable equations, the actual mass, joint damping, motor response and control delay may be unknown. A virtual depth sensor can produce clean distances exactly where a physical one fails on reflections. A network can exploit texture cues invisible to its designer.
+
+Let $s_t$ be the physical state, $h$ the sensing process, $\pi$ the controller and $f$ the dynamics. The environment settings $\xi$ include camera, contact and actuator parameters.
+
+$$
+\begin{aligned}
+o_t&=h_\xi(s_t),\\
+a_t&=\pi(o_t),\\
+s_{t+1}&=f_\xi(s_t,a_t).
+\end{aligned}
+$$
+
+Compare one part of the loop at a time.
+
+1. **Hold the pose fixed.** Compare images, depth and policy outputs. Disagreement before motion suggests calibration, reflections, missing depth or a visual shortcut.
+2. **Hold commands fixed.** Replay the same command sequence from matched starts. Unexpected first contact suggests collision geometry. Different sliding after contact suggests friction or actuator response.
+3. **Vary speed and starting position separately.** Speed dependence motivates checking timestamps and control latency. Failures confined to large offsets suggest poor training coverage.
+
+A small initial discrepancy can create [new observations](9.qmd#def-eai-9-2) that lead to larger control errors. Two final trajectories can look unrelated even when the first difference was modest.
+
+A quick check for the conveyor illustrates why timing belongs in the model. If speed is $v$ and the image is $\Delta t$ seconds old, the part has moved $v\Delta t$. Doubling the speed doubles a pure latency error. A constant camera offset stays fixed. Reversing the belt direction separates them further.
+
+### System Identification
+
+::: {#def-eai-10-2 name="System Identification"}
+
+**System identification** fits parameters of a proposed model to measured responses. For the same commands, denote the real and simulated observations by $y_t^R$ and $y_t^S(\xi)$. One least-squares estimate is
+
+$$
+\hat\xi=\arg\min_\xi
+\sum_{t=1}^T\|y_t^R-y_t^S(\xi)\|^2.
+$$
+
+:::
+
+If the model has the wrong friction coefficient, a better estimate may fix it. If a thin part bends but the model treats it as rigid, adjusting friction alone cannot reproduce every load. This is a **structural error**. Align timestamps before fitting and validate on new starts and command sequences.
+
+::: {.callout-note title="Extension — Why One Hinge Test Leaves Two Unknowns" collapse="true"}
+
+Consider a door released with angular velocity $\omega(0)$. Assume inertia $I$ and viscous damping coefficient $b$ are the only unknowns and no other torque acts. Then
+
+$$
+\begin{aligned}
+I\dot\omega&=-b\omega,\\
+\omega(t)&=\omega(0)e^{-(b/I)t}.
+\end{aligned}
+$$
+
+The curve identifies $b/I$. Scaling both parameters together leaves it unchanged. Start a second trial from rest with known applied torque $\tau$. Damping vanishes initially, so $I=\tau/\dot\omega(0)$ for nonzero acceleration. The first trial now identifies $b$ too.
+
+:::
+
+Simulator engines such as MuJoCo or Isaac Sim and object collections such as YCB give a starting point. Spend simulation time on the variables to which the decision is sensitive. Contact geometry may dominate a grasp, while a visual navigation policy can benefit more from seeing additional floor plans.
+
+<!-- File 10, pp. 24–31 -->
+## Domain Adaptation
+
+::: {#def-eai-10-3 name="Domain Adaptation"}
+
+**Domain adaptation** uses evidence from the target environment to improve a model learned in a related source environment. The physical robot may supply images and actions while lacking task labels.
+
+:::
+
+### Aligning Images, Features or Behavior
+
+- **Image translation** can make simulated images resemble real ones. CyCADA uses cycle consistency and task information to discourage changes in meaning. Inspect the intermediate image. A missing handle can be restored in the round trip yet remain absent when the policy acts.
+- **Feature alignment** brings matching situations closer in the representation used for control. Aligning only marginal distributions can swap two task states that need opposite commands.
+- **Progressive networks** freeze earlier columns and give a new target column access to their features through lateral connections.
+
+::: {.callout-note title="Extension — Test Whether the Actions Still Mean the Same Thing" collapse="true"}
+
+Matching appearance alone can confuse doors that open in opposite directions. Let $F$ translate simulated states to real ones and $G$ translate commands. With dynamics $f_S,f_R$, a consistency test is
+
+$$
+F(f_S(s,a))\approx f_R(F(s),G(a)).
+$$
+
+The left side acts in simulation before translating. The right translates before acting. A discrepancy can reveal a missing physical relationship even if still images look convincing.
+
+:::
+
+### Test-Time Training
+
+**Test-time training** (TTT) uses an auxiliary task with labels available from the inputs or interaction. A vision model can predict a known image rotation. A controller can predict the command between two observations because the robot logged the command itself.
+
+![The red cross removes the reward-based update during deployment. Follow the green path to see how the shared encoder still receives a gradient.](images/10-test-time.webp){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="During training, self-supervised learning and reinforcement learning share an encoder. During deployment only self-supervision updates it."}
+
+::: {.callout-note title="Trace the Gradient to the Controller" collapse="true"}
+
+Train a shared encoder $z_t=E_\theta(o_t)$ in simulation with both a policy head and an inverse dynamics head $q_\psi$. After a real transition, a continuous-action auxiliary objective is
+
+$$
+\mathcal L_{\mathrm{aux}}
+=\|q_\psi(z_t,z_{t+1})-a_t\|^2 .
+$$
+
+Both feature vectors depend on $\theta$. Updating the encoder changes inputs to the frozen policy head. A better action reconstruction score can coexist with worse grasping. Compare real task success for a frozen encoder, updates reset per episode and updates carried across episodes.
+
+:::
+
+<!-- File 10, pp. 32–41 -->
+## Domain Randomization
+
+What if no real training images are available? Generate many plausible worlds and require one policy to succeed across them.
+
+::: {#def-eai-10-4 name="Domain Randomization"}
+
+**Domain randomization** draws environment settings $\xi$ from a training distribution $p$. If $J_\xi(\pi)$ is the policy's expected return in setting $\xi$, optimize
+
+$$
+\max_\pi\ \mathbb E_{\xi\sim p}J_\xi(\pi).
+$$
+
+:::
+
+### What to Vary
+
+A counting model trained on repeated random patterns can learn repetition independently of appearance. A manipulation policy likewise benefits from variations in background and lighting. The intended invariance has limits.
+
+1. **Appearance.** If the goal is “pick the red part,” recoloring it changes the correct action unless the instruction changes too.
+2. **Dynamics.** If friction affects the best grip, let the controller infer it from recent contact. A single fixed command may be inadequate.
+3. **Time scale.** Randomize sensor noise per measurement, camera calibration per setup and mass per object. Sampling a new mass on every physics step teaches an impossible process.
+
+### Dexterous Manipulation and Locomotion
+
+**Automatic domain randomization** expands a parameter range when performance near its boundary becomes reliable. A dexterous hand can practice under varied object sizes, delays and motor effects. For locomotion, vary terrain and train a teacher with privileged terrain information, then train a student restricted to onboard sensing.
+
+Two failures deserve separate tests. Randomization may break the task's semantics, or the real system may fall outside the joint training distribution. A policy that tolerates either delay or slip alone may fail under both.
+
+::: {#ea-transfer .callout-note title="Which Policy Wins on a Different Mix of Trials?" collapse="true"}
+
+Let $p_h$ be the fraction of difficult trials and let $S_h,S_e$ be a policy's success rates on hard and easy trials. Its overall success is
+
+$$
+S=S_e+p_h(S_h-S_e).
+$$
+
+A controller that excels on easy parts and struggles on slippery ones can lead in simulation and lose on a real line with more slippery parts. Publishing both rates lets others recompute the ranking under a new mixture.
+
+:::
+
+<!-- File 10, pp. 42–51 -->
+## Closing the Loop with Real Data {#a-transfer-report}
+
+**Sim2Real2Sim** feeds measured failures back into simulation. Log the miss, identify a delay, revise the simulator and retrain. For robot design, fabricate the proposed body, compare its measured motion with the predicted motion, then update the material model before choosing a new design.
+
+**Real-world fine-tuning** instead changes the policy. In the quadruped example, training starts with PPO in simulation, continues offline on a fixed set of real rollouts and finally proceeds online with new physical interactions. Report success before any target updates, after offline training and after online training, together with the real data budget at each stage.
+
+In high-level navigation, a simpler simulator can win at fixed training time by allowing more varied experience. Compare both time and trial counts before attributing a gain to physical fidelity.
+
+<!-- File 10, pp. 52–65 -->
+## Humanoid Transfer {#transferring-a-controller}
+
+### What Is Available at Deployment?
+
+During training a critic can see a full map, body parameters and contact states. An actor deployed on the robot may see only commands, joint measurements and an orientation history. A recurrent encoder can infer some hidden properties from their effect on past motion. If two identical histories require different actions, additional sensing or an exploratory action is necessary.
+
+### HERMES and Distillation
+
+**HERMES** combines teleoperation, motion capture and ordinary video. In the video pipeline, FoundationPose estimates object poses and WiLoR estimates hand motion. [Retargeting](../advanced-computer-graphics/12.qmd#retargeting-and-tracking) converts the reference to robot geometry. A kinematic match can still require excessive acceleration or lose contact.
+
+A reinforcement learning teacher learns to track the reference under simulated dynamics. A student sees the images available to the deployed robot. Run the student in simulation and request teacher actions at the states it actually reaches. This is [DAgger](9.qmd#def-eai-9-3) applied to distillation.
+
+![The teacher can inspect the hand and object trajectories. The lower branch must infer the required action from the image available on the physical robot.](images/10-distillation.webp){.notes-slide-fig width="88%" fig-align="center" loading="lazy" fig-alt="A trajectory-conditioned teacher and an image-conditioned student produce actions for the same simulated manipulation task."}
+
+Compare reference tracking by the teacher, task success by the student in simulation and task success on hardware. The first drop exposes information or imitation limits. The second isolates the remaining transfer gap when test conditions are matched.
+
+*Figures from Huazhe Xu, Embodied Artificial Intelligence, Sim2Real for Embodied AI, PDF pages 13, 30 and 61.*

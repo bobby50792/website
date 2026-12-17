@@ -1,7 +1,8 @@
 ---
-title: "Deep Learning I"
-description: "Neural networks, depth and modularity, minibatch SGD, backpropagation, and momentum."
+title: "Machine Learning"
+description: "From a labeled example to a prediction rule, a loss and an honest test of whether the rule will work on new data."
 page-layout: article
+lightbox: true
 search: true
 toc-depth: 3
 number-offset: [6]
@@ -10,147 +11,258 @@ crossref:
   chapters: true
 ---
 
-## Neural Networks
+<!-- Artificial Intelligence, Lecture 6, slides 3–9 -->
+## Learning from Examples
 
-Purely linear layers collapse ($W_2(W_1 x) = (W_2 W_1)x$); inserting elementwise nonlinearities $f_i$ learns hierarchical features directly on GPUs via dense matrix operations:
+A handwritten digit is a $28\times28$ grid of gray levels. One writer closes the loop of a 9. Another leaves a gap. A rule that counts closed loops can change its answer when only a few pixels change.
+
+**Supervised learning** uses labeled examples to choose the prediction rule. The input $x$ contains what will be available at prediction time. The label $y$ supplies the answer during training.
+
+![Each training image on the left comes with the correct digit. The learning algorithm produces a function that must assign a digit to a new image using only its pixels.](images/ml-supervised-pipeline.png){.notes-slide-fig width="78%" fig-align="center" loading="lazy" fig-alt="Handwritten digits 2, 0, 5 and 8 are paired with labels and passed to a learning algorithm. Its output is a prediction function."}
+
+Digit recognition is **classification** because the answer is a category. Predicting a city's peak power demand is **regression** because the answer is a numerical quantity. In either case we need a family of predictors, a measure of error and a way to fit the parameters.
+
+<!-- Artificial Intelligence, Lecture 6, slides 10–23 -->
+## Linear Regression {#least-squares-and-ell_1-regression}
+
+On a hot summer day, peak electricity demand often rises with temperature. Let $T$ be the day's high temperature and $y$ the peak load. A line predicts demand using $x=(T,1)^T$ and $\theta=(\theta_1,\theta_2)^T$. The final feature is one so its coefficient is an intercept.
 
 $$
-z_1 = x, \qquad z_{i+1} = f_i(W_i z_i + b_i) \quad (i = 1, \dots, k-1), \qquad h_\theta(x) = z_k.
+h_\theta(x)=\theta^T x=\theta_1T+\theta_2.
 $$
 
-### Activations and Universal Approximation
+::: {#def-ai-5-1 name="Canonical Machine Learning Problem"}
 
-- Common activations: $\tanh(x) = \dfrac{e^{2x}-1}{e^{2x}+1} \in (-1,1)$, sigmoid $\sigma(x) = \dfrac{1}{1+e^{-x}} \in (0,1)$, and ReLU $\max\{x, 0\}$.
+Given $m$ training examples $(x^{(i)},y^{(i)})$, input vectors $x^{(i)}\in\mathbb R^n$, hypothesis $h_\theta$ and loss $\ell$, fit the parameters by solving
 
-```{python}
-#| echo: false
-#| warning: false
-#| out-width: 100%
-#| fig-align: center
+$$
+\underset{\theta}{\operatorname{minimize}}\ \sum_{i=1}^m
+\ell\big(h_\theta(x^{(i)}),y^{(i)}\big).
+$$
 
-import numpy as np
-import matplotlib.pyplot as plt
-
-x = np.linspace(-5, 5, 400)
-specs = [
-    (r"Tanh $\tanh(x)$", np.tanh(x), (-1.28, 1.28), [-1, 0, 1], ["-1", "0", "1"], [-1, 1], (0, 0)),
-    (r"Sigmoid $\sigma(x)$", 1 / (1 + np.exp(-x)), (-0.22, 1.22), [0, 0.5, 1], ["0", "0.5", "1"], [0, 1], (0, 0.5)),
-    (r"ReLU $\max(x, 0)$", np.maximum(0, x), (-0.6, 5.2), [0, 2, 4], ["0", "2", "4"], [], (0, 0)),
-]
-
-fig, axes = plt.subplots(1, 3, figsize=(7.6, 2.35))
-fig.patch.set_alpha(0.0)
-ink, muted, grid_c, accent = "#5c6670", "#85909b", "#9aa5b1", "#3b78b0"
-
-for ax, (title, y, ylim, yticks, ylabels, asym, pt) in zip(axes, specs):
-    ax.set_facecolor("none")
-    ax.grid(True, color=grid_c, lw=0.6, alpha=0.22)
-    ax.set_axisbelow(True)
-    for a in asym:
-        ax.axhline(a, color=muted, ls="--", lw=0.85, alpha=0.55)
-    ax.axhline(0, color=muted, lw=0.85, alpha=0.45)
-    ax.axvline(0, color=muted, lw=0.85, alpha=0.45)
-    ax.fill_between(x, 0, y, color=accent, alpha=0.07)
-    ax.plot(x, y, color=accent, lw=2.2, solid_capstyle="round")
-    ax.scatter([pt[0]], [pt[1]], color=accent, s=22, zorder=4)
-    ax.set_title(title, fontsize=10.5, fontweight="bold", color=ink, pad=9)
-    ax.set_xlim(-5, 5)
-    ax.set_ylim(*ylim)
-    ax.set_xticks([-4, 0, 4])
-    ax.set_yticks(yticks)
-    ax.set_yticklabels(ylabels)
-    ax.tick_params(colors=muted, labelsize=8.5, length=3, width=0.7)
-    for spine in ("top", "right"):
-        ax.spines[spine].set_visible(False)
-    for spine in ("left", "bottom"):
-        ax.spines[spine].set_color(muted)
-        ax.spines[spine].set_alpha(0.35)
-        ax.spines[spine].set_linewidth(0.8)
-
-plt.tight_layout(w_pad=2.0)
-plt.show()
-```
-
-::: {#thm-ai-6-1 name="Universal Approximation Theorem"}
-
-Any continuous function on a compact domain can be approximated arbitrarily closely by a single-hidden-layer network with enough hidden units (guarantees existence, not compact width or efficient learnability).
+The superscript $(i)$ indexes examples. A subscript $j$ indexes a feature. Dividing the sum by $m$ gives the empirical risk and preserves its minimizers. If a separate penalty is added, rescale that term too to preserve the trade-off.
 
 :::
 
-## Why Deep?
+### Squared Loss and Gradient Descent
 
-- Circuit compactness: $n$-bit parity needs $O(2^n)$ units in 1 hidden layer vs. $O(n)$ units across $O(\log n)$ layers.
-- Modularity & data efficiency: Lower layers learn reusable sub-features (**learnable kernel** $\phi_\theta(x)$) shared across upper-layer classifiers.
-- Empirical "thin + tall" > "fat + short" (Seide et al., 2011 speech WER at matched parameter budgets):
+Let $r_i=\theta^Tx^{(i)}-y^{(i)}$ be the signed residual for example $i$. **Least squares** minimizes $f(\theta)=\sum_i r_i^2$. Since $\nabla_\theta r_i=x^{(i)}$, the chain rule gives
 
-| Deep ("Thin + Tall") | WER (%) | Shallow ("Fat + Short") | WER (%) |
-| :--- | :--- | :--- | :--- |
-| $1 \times 2\text{k}$ | 24.2 | $1 \times 3772$ | 22.5 |
-| $3 \times 2\text{k}$ | 18.4 | $1 \times 4634$ | 22.6 |
-| $7 \times 2\text{k}$ | 17.1 | $1 \times 16\text{k}$ | 22.1 |
+$$
+\nabla_\theta f(\theta)=2\sum_{i=1}^m x^{(i)}
+\big(\theta^T x^{(i)}-y^{(i)}\big).
+$$
 
-- Why now: Large datasets + parallel GPU compute + improved architectures and optimizers.
+With step size $\alpha>0$, **gradient descent** repeatedly applies $\theta\leftarrow\theta-\alpha\nabla_\theta f(\theta)$. A large miss exerts a larger pull. A very large step can overshoot the minimum.
 
-![Feature mapping $\phi$ lifts inputs into a linearly separable space; deep networks learn $\phi$ end-to-end.](images/dl1-feature-space.png){.notes-slide-fig width="68%" fig-align="center"}
+### A Direct Solution
 
-## Training Neural Networks
+The **design matrix** $X\in\mathbb R^{m\times n}$ stacks $(x^{(i)})^T$ as rows. Stack targets into $y\in\mathbb R^m$. Then $f(\theta)=\|X\theta-y\|_2^2$ and $\nabla_\theta f=2X^T(X\theta-y)$.
 
-### Losses and Minibatch SGD
+Setting the gradient to zero yields the **normal equations** and, for independent feature columns, the solution
 
-- Standard losses on $h_\theta(x) = z_k$:
-  - Regression: $\ell(h_\theta(x), y) = \|h_\theta(x) - y\|_2^2$.
-  - Binary classification ($y \in \{-1, +1\}$): $\log(1 + e^{-y \cdot h_\theta(x)})$ or $\max\{0, 1 - y \cdot h_\theta(x)\}$.
-  - Multiclass ($y \in \{1, \dots, K\}$): $\ell(h_\theta(x), y) = \log\sum_{j=1}^K \exp(h_\theta(x)_j) - h_\theta(x)_y$.
-- **Minibatch SGD**: Updates on a small minibatch $B$ instead of scanning all $m$ samples per step:
+$$
+X^TX\theta^*=X^Ty,\qquad
+\theta^*=(X^TX)^{-1}X^Ty.
+$$
 
-  $$
-  \theta \leftarrow \theta - \frac{\alpha}{|B|}\sum_{i \in B} \nabla_\theta \ell\bigl(h_\theta(x^{(i)}),\, y^{(i)}\bigr).
-  $$
+The Hessian $2X^TX$ is positive semidefinite, so every solution minimizes the loss. The residual is orthogonal to every column of $X$. Thus $X\theta^*$ is the projection of $y$ onto the column space, even when redundant columns make the coefficients nonunique. QR or SVD can compute the fit without forming an inverse.
 
-### Jacobians and Backpropagation
+### Absolute Error
 
-::: {#def-ai-6-1 name="Jacobian Rules"}
+**Absolute loss** minimizes $\|X\theta-y\|_1=\sum_i|r_i|$. Away from zero the residual's slope is just its sign. At zero any slope in $[-1,1]$ is a valid subgradient. Choosing zero there gives the subgradient $X^T\operatorname{sign}(X\theta-y)$.
 
-For $f: \mathbb{R}^n \to \mathbb{R}^m$, $\bigl(\frac{\partial f}{\partial x}\bigr)_{ij} = \frac{\partial f_i}{\partial x_j}$ (scalar $f$: $\nabla_x f = (\frac{\partial f}{\partial x})^\top$). Key rules:
+Fit a single constant to see the difference. Squared loss chooses the mean. Absolute loss chooses a median. Moving the most extreme target farther away shifts the mean but can leave the median unchanged.
 
-- Chain rule: $\dfrac{\partial f(g(x))}{\partial x} = \dfrac{\partial f}{\partial g}\dfrac{\partial g}{\partial x}$.
-- Linear & elementwise maps: $\dfrac{\partial(Ax)}{\partial x} = A$, $\quad \dfrac{\partial f(u)}{\partial u} = \operatorname{diag}\bigl(f'(u)\bigr)$.
+<!-- Artificial Intelligence, Lecture 6, slides 24–41 -->
+## Linear Classification
+
+In the lecture's cell-image data, the two measured features are mean area and mean concave points. Add a constant feature and assign the two classes labels $y\in\{-1,+1\}$. Predict $\hat y=\operatorname{sign}(h_\theta(x))$. The boundary $h_\theta(x)=\theta^Tx=0$ is a line in the two measured coordinates.
+
+### Which Points Still Affect the Fit?
+
+The **signed margin** $u=y\cdot h_\theta(x)$ is positive for a correct sign. Zero–one loss $\mathbf 1\{u\le0\}$ counts ties as errors but is flat away from the boundary. The following surrogate losses provide useful directions for optimization.
+
+- **Logistic loss** $\log(1+\exp(-u))$ decreases smoothly as confidence improves.
+- **Hinge loss** $\max\{1-u,0\}$ becomes zero at unit margin.
+- **Exponential loss** $\exp(-u)$ gives especially high weight to confidently wrong predictions.
+
+### Support Vector Machines
+
+The linear [support vector machine](../machine-learning/3.qmd#def-svm-soft-margin) uses the sum of hinge losses. The standard soft-margin objective adds a weight penalty. An example with margin below one can still change the boundary even when its predicted sign is correct.
+
+![Blue crosses in the pink region and red pluses in the blue region are errors. The two weights and intercept on the right apply in the feature units used for fitting.](images/ml-svm-boundary.png){.notes-slide-fig width="82%" fig-align="center" loading="lazy" fig-alt="Mean area and mean concave points form the horizontal and vertical axes. The two labeled groups overlap near a descending linear boundary."}
+
+### Logistic Regression
+
+With the sigmoid $\sigma(s)=1/(1+e^{-s})$, logistic regression models $P(y=+1\mid x)=\sigma(h_\theta(x))$. For signed labels the probability assigned to the correct class is $\sigma(y\,h_\theta(x))$. Its negative logarithm is logistic loss. With the corresponding zero–one labels this is binary [cross-entropy](../machine-learning/3.qmd#def-entropy-cross-entropy).
+
+::: {.callout-note title="Which Examples Move the Boundary?" collapse="true"}
+
+Since $\nabla_\theta u=yx$, a single example gives the following gradients away from the hinge corner,
+
+$$
+\begin{aligned}
+g_{\mathrm{hinge}}&=
+\begin{cases}
+-yx,&u<1,\\
+0,&u>1,
+\end{cases}\\
+g_{\mathrm{logistic}}&=-\frac{yx}{1+e^u}.
+\end{aligned}
+$$
+
+At $u=1$, choosing zero is a valid hinge subgradient. For a batch, sum the contributions. If the objective also includes $\lambda\|\theta\|^2/2$, add $\lambda\theta$ to the gradient for the penalized parameters.
+
+The hinge term stops moving a point once the margin is sufficient. The logistic term keeps decreasing, with a smaller gradient on confident correct predictions. Its smoothness also permits Newton's method.
 
 :::
 
-For layer $z_{i+1} = f_i(u_i)$ with $u_i = W_i z_i + b_i$ and $D_i = \operatorname{diag}(f_i'(u_i))$, local Jacobians are $\frac{\partial z_{i+1}}{\partial z_i} = D_i W_i$ and $\frac{\partial z_{i+1}}{\partial b_i} = D_i$. Defining upstream gradient $g_i^\top = \frac{\partial \ell}{\partial z_i} = \frac{\partial \ell}{\partial z_k}\frac{\partial z_k}{\partial z_{k-1}}\cdots\frac{\partial z_{i+1}}{\partial z_i}$, **backpropagation** evaluates left-to-right in $O(k n^2)$ time (matrix–vector products, vs. $O(k n^3)$ right-to-left):
+### More than Two Classes
 
-1. Forward ($i = 1, \dots, k-1$): Cache $u_i = W_i z_i + b_i$ and $z_{i+1} = f_i(u_i)$.
-2. Backward ($i = k-1, \dots, 1$): From $g_k = \nabla_{z_k}\ell(z_k, y)$, recurse via $g_i^\top = g_{i+1}^\top D_i W_i$:
-
-   $$
-   \delta_i = g_{i+1} \circ f_i'(u_i), \qquad g_i = W_i^\top \delta_i.
-   $$
-
-3. Parameter gradients: $\nabla_{b_i}\ell = \delta_i$ and $\nabla_{W_i}\ell = \delta_i z_i^\top$.
-
-::: {.callout-note title="Matrix Gradient via Vectorization" collapse="true"}
-
-Using $\operatorname{vec}(ABC) = (C^\top \otimes A)\operatorname{vec}(B)$, write $W_i z_i = I W_i z_i = (z_i^\top \otimes I)\operatorname{vec}(W_i)$:
+For $k$ classes, one-versus-rest trains a separate binary score $h_{\theta_i}$ per class and predicts $\arg\max_i h_{\theta_i}(x)$. Alternatively, train one vector of $k$ scores $h_\theta(x)$ jointly. The softmax loss is
 
 $$
-\frac{\partial \ell}{\partial \operatorname{vec}(W_i)}
-= g_{i+1}^\top \operatorname{diag}\bigl(f_i'(W_i z_i + b_i)\bigr)(z_i^\top \otimes I)
-= \delta_i^\top (z_i^\top \otimes I)
-= (z_i \otimes \delta_i)^\top,
+\ell(h_\theta(x),y)=\log\sum_{j=1}^k\exp(h_\theta(x)_j)
+-h_\theta(x)_y.
 $$
 
-which reshapes to $\nabla_{W_i}\ell = \delta_i z_i^\top = \bigl(g_{i+1} \circ f_i'(W_i z_i + b_i)\bigr)z_i^\top$.
+This is the negative log probability assigned to the true class after normalizing the exponentiated scores.
+
+<!-- Artificial Intelligence, Lecture 6, slides 42–56 -->
+## Nonlinear Features and Other Predictors
+
+Heating raises demand on cold days and cooling raises it on hot days. One line cannot fit both effects. Replacing $(T,1)^T$ with $\phi(T)=(T^2,T,1)^T$ permits a U-shaped response. The predictor remains linear in $\theta$, so the same least-squares machinery works on the transformed design matrix.
+
+### Kernels
+
+A [kernel](../machine-learning/3.qmd#def-kernel) can compute $K(x,z)=\phi(x)^T\phi(z)$ without constructing the transformed vectors. A predictor based on similarities to training examples takes the form
+
+$$
+h_\theta(x)=\sum_{i=1}^m \theta_i K(x,x_i).
+$$
+
+Here $x_i$ denotes training example $x^{(i)}$, as on the kernel slide. The parameter vector now has one coefficient per example.
+
+::: {.callout-note title="How Can a Plane Separate Concentric Rings?" collapse="true"}
+
+For a point $x=(a,b)$, add its squared distance from the origin as a third coordinate,
+
+$$
+\phi(x)=(a,b,a^2+b^2).
+$$
+
+If the inner and outer rings occupy disjoint ranges of radius, a horizontal plane separates them in three dimensions. Its boundary in the original plane is a circle. For another point $z$, the corresponding inner product is
+
+$$
+K(x,z)=x^T z+\|x\|_2^2\|z\|_2^2.
+$$
 
 :::
 
-### Non-Convexity and Momentum
+### Other Ways to Bend a Boundary
 
-- Non-convex surfaces contain flat plateaus, saddle points, and local minima (initialization-dependent).
-- **Momentum** adds velocity inertia to push past plateaus, saddles, and shallow local traps:
+- **Nearest neighbors** predict by voting or averaging nearby targets. A change of units can change which points count as nearby.
+- **Decision trees** partition the input space by successive tests. Deep trees can isolate individual training cases.
+- **Neural networks** [learn feature transformations](7.qmd) along with the prediction rule.
+- **Ensembles** combine multiple predictors. Averaging can reduce variability when their errors are imperfectly correlated.
 
-  $$
-  v_{t+1} = \beta v_t - \alpha \nabla_\theta \ell(\theta_t), \qquad \theta_{t+1} = \theta_t + v_{t+1}.
-  $$
+<!-- Artificial Intelligence, Lecture 6, slides 57–68 -->
+## Generalization and Validation
 
-![Non-convex loss surface where different initializations $\theta_0$ reach distinct local minima.](images/dl1-loss-landscape.png){.notes-slide-fig width="46%" fig-align="center"}
+A degree-50 polynomial may pass close to every measured load and oscillate wildly between observations. **Generalization error** is expected loss on a fresh example from the target population. **Overfitting** occurs when a model adapts to details of the training sample that fail to transfer.
+
+A **parameter** such as a polynomial coefficient is fitted on the training set. A **hyperparameter** such as the polynomial degree controls what is fitted. Select it using validation data.
+
+![Each point compares a polynomial degree on the power-demand task. The blue training loss stays low while green holdout loss rises sharply beyond degree 20. One vertical tick multiplies the mean squared loss by ten.](images/ml-validation-degree.webp){.notes-slide-fig width="78%" fig-align="center" loading="lazy" fig-alt="Mean squared loss versus polynomial degree on a logarithmic vertical axis. Training and holdout curves overlap at low degrees and diverge at high degrees."}
+
+Both errors high can indicate underfitting, poor optimization or missing information. Falling training loss with rising validation loss is evidence of overfitting. The degree at which this happens depends on the data.
+
+In **$k$-fold cross-validation**, divide the data into $k$ folds. Train on $k-1$ and validate on the remaining fold, rotating until every fold has served as validation. Average the held-out losses, weighting by fold size if needed. Leave-one-out uses a single example per fold. Learn preprocessing from the training portion inside each split.
+
+For time series, train on the past and validate forward. If tomorrow's forecast is the only temperature available when planning, use archived forecasts. Training on actual future temperatures evaluates an easier task.
+
+<!-- Artificial Intelligence, Lecture 6, slides 69–86 -->
+## Regularization and Held-Out Tests
+
+Reducing polynomial degree removes entire powers. Another option keeps the features but makes large coefficients expensive.
+
+::: {#def-ai-5-2 name="Regularized Loss & Ridge Regression"}
+
+**Regularization** adds a penalty to the training objective. For a squared weight penalty, the hyperparameter $\lambda\ge 0$ sets its strength,
+
+$$
+\min_\theta
+\sum_i \ell(h_\theta(x^{(i)}),y^{(i)})
++\frac{\lambda}{2}\|\theta\|_2^2.
+$$
+
+**Ridge regression** uses this penalty with half the sum of squared residuals. Penalizing all coefficients gives the normal equations
+
+$$
+(X^T X+\lambda I)\theta^*=X^T y,
+$$
+
+where $I$ is the identity matrix.
+
+:::
+
+::: {.callout-note title="Why Does Ridge Add a Diagonal Term?" collapse="true"}
+
+The gradient of the data term is $X^T(X\theta-y)$. The gradient of the penalty is $\lambda\theta$. Adding them and setting the result to zero gives the ridge equations.
+
+For any nonzero vector $v$ and $\lambda>0$,
+
+$$
+\begin{aligned}
+v^T(X^T X+\lambda I)v
+&=\|Xv\|_2^2+\lambda\|v\|_2^2\\
+&>0.
+\end{aligned}
+$$
+
+Thus the system has a unique solution even when some feature columns are redundant. An intercept is often left unpenalized. That convention sets the corresponding diagonal penalty to zero.
+
+:::
+
+For $\lambda>0$ with all coefficients penalized, the solution is $\theta^*=(X^TX+\lambda I)^{-1}X^Ty$. Standardize measured features with training statistics because their units affect the penalty. Tune $\lambda$ on validation data. Excessive shrinkage can flatten a genuine response.
+
+### How Complex Should the Boundary Be?
+
+![The same labeled samples are shown with polynomial degrees 1, 3 and 10. Look at the upper edge of the right panel. In regions with little data, the predicted class can change dramatically with the degree.](images/ml-poly-overfit.png){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="Three panels compare a straight decision boundary with two curved boundaries on the same two-feature classification data."}
+
+A polynomial expansion can isolate a few unusual training points. Inspecting a fitted curve reveals where the model is extrapolating. Validation measures whether the extra flexibility pays off on unseen examples.
+
+### Why Keep a Separate Test Set?
+
+Even a predictor that guesses randomly can look good on one holdout if we try enough random seeds and report the luckiest. Repeated comparison fits the selection procedure to the validation set. Choose the full pipeline using training and validation data, refit if appropriate, then evaluate once on an untouched test set.
+
+<!-- Artificial Intelligence, Lecture 6, slides 87–91 -->
+## Unsupervised Learning
+
+Given only daily load profiles $x_i$, what can we retain without a target label? Both methods below minimize a reconstruction error but store different information about each example.
+
+### Clustering with $k$-Means
+
+[K-means](../machine-learning/4.qmd#def-k-means) represents each profile by its closest typical day. Choose centers $\theta=\{\mu_1,\ldots,\mu_k\}$ to minimize
+
+$$
+\sum_{i=1}^m\min_j\|x_i-\mu_j\|_2^2.
+$$
+
+Alternate nearest-center assignment and recomputing each nonempty cluster's mean. Each step minimizes the objective with the other variables fixed. Different initial centers may yield different local solutions.
+
+### Principal Component Analysis
+
+[PCA](../machine-learning/4.qmd#def-pca) uses a linear code. For centered $x_i\in\mathbb R^n$, an encoder $\Theta_2\in\mathbb R^{k\times n}$ retains $k<n$ coordinates. A decoder $\Theta_1\in\mathbb R^{n\times k}$ reconstructs the input. Fit
+
+$$
+\min_{\Theta_1,\Theta_2}
+\sum_{i=1}^m\|x_i-\Theta_1\Theta_2 x_i\|_2^2.
+$$
+
+Let $U$ contain the leading $k$ orthonormal covariance eigenvectors. Taking $\Theta_1=U$ and $\Theta_2=U^T$ gives an optimal reconstruction. Orthogonality splits total squared length into retained and discarded parts, so retaining maximum variance minimizes squared error.
+
+A rare peak may contribute little to total reconstruction error. Test peak prediction separately before using either representation for forecasting.
+
+*Figures from Yang Gao, Artificial Intelligence, Lecture 6 (Machine Learning), slides 8, 36, 64, 78, 80 and 81.*

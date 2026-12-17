@@ -1,0 +1,206 @@
+---
+title: "Active Perception"
+description: "How to choose a camera movement, update beliefs from a new view and tell whether better observations actually improve a decision."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [5]
+
+crossref:
+  chapters: true
+---
+
+<!-- Embodied AI 05, PDF pp. 3–13 -->
+## Visual Representations and Tasks
+
+A kitchen robot sees a mug, but a box hides the handle. A detector labels the mug correctly. The gripper still needs to know which side to approach. Recognition solved one problem while leaving the action ambiguous.
+
+A **modality** is a type of signal, such as RGB, depth or touch. A **representation** organizes that signal into information the task can use. The same RGB-D stream can support different estimates.
+
+- **Recognition** identifies the object. **Segmentation** assigns pixels to categories or individual instances.
+- **Pose estimation** determines the mug's position and orientation relative to a frame.
+- **Localization** determines the robot's own pose in the scene.
+- **Tracking** maintains the mug's identity and estimates how its state changes across frames.
+
+A feature that is invariant to rotation may help recognition while discarding exactly the orientation needed to grasp the handle.
+
+<!-- Embodied AI 05, PDF pp. 14–20 -->
+## Passive and Active Perception
+
+In passive vision the input images are given. An embodied observer can also choose where to look or act on the scene to create a more informative observation.
+
+::: {#def-eai-5-1 name="Active Perception"}
+
+**Active perception** selects actions for the evidence they can provide. The agent may reposition a sensor, adjust its settings, change how it allocates processing or interact directly with an object.
+
+:::
+
+### Evidence for Sensorimotor Learning
+
+In the lecture's paired-kitten experiment, one animal walked while another was carried through corresponding movements. The passively transported kitten later struggled with visually guided actions. Similar visual motion offered different opportunities to learn the consequences of self-generated movement.
+
+In a shape identification study, the fraction of correct matches rose from 49% for a static image to 72% for viewing motion and 99% for interactive viewing. The first comparison suggests that additional views help. The second raises a further question. Did control help because it produced better views or because participants knew which action produced each change?
+
+A controlled robot experiment could replay the same frames, camera poses and timing. To measure the value of adapting the route to a particular scene, compare a fixed route and a learned camera policy on new scenes with equal motion budgets.
+
+<!-- Embodied AI 05, PDF pp. 21–32 -->
+## Active Vision Systems
+
+### Segmentation by Fixation and Interaction
+
+In an active binocular system such as PennEyes, two cameras can turn to fixate a target. As the platform moves, the fixated object can remain nearly stationary in the image while the background shifts. Relative motion provides a cue to object boundaries.
+
+A robot can also create motion. Predict a candidate object region, attempt to lift it and compare registered images before and after the action. The changed region supplies a training mask for an instance segmenter. Use the improved predictor to propose the next set of interactions.
+
+![The yellow ring identifies a proposed contact. In the upper path, lifting a toy reveals a changed region. In the lower path, a trained predictor outlines separate toys from one image (Pathak et al., 2018).](images/05-interaction-masks.webp){.notes-slide-fig width="64%" fig-align="center" loading="lazy" fig-alt="A robot lifts a toy from a patterned mat. An image network predicts separate blue outlines for three toys."}
+
+A failed grasp can leave a real object still. Shadows can move without an object moving. Two toys can move together. These are distinct ways a change mask can become a misleading training label.
+
+### Resolution, Viewpoint and Camera Control {#choosing-the-measurement}
+
+A sensor has a limited pixel budget. **Log-polar sampling** devotes many samples to the region near fixation and progressively fewer to the periphery. Moving fixation reallocates detail without increasing total resolution.
+
+| Ambiguity | Action | Why it helps |
+|:---|:---|:---|
+| A moving object leaves the frame | Shift gaze rapidly with a saccade, then pursue it | Keep the target in view. |
+| A box hides the handle | Translate the camera or move the box | Reveal a previously blocked line of sight. |
+| Depth is ambiguous | Change viewpoint or adjust binocular vergence | Create [parallax](4.qmd#two-views-and-depth) or fixate both eyes at a chosen depth. |
+| The visible handle is too small | Approach or zoom | Allocate more pixels to the part. |
+| The target is blurred or dark | Adjust focus, aperture or exposure | Trade depth of field and light collection against motion blur. |
+
+Zooming can sharpen the visible rim forever without revealing the hidden handle. The right intervention depends on the cause of uncertainty.
+
+<!-- Embodied AI 05, PDF pp. 33–40 -->
+## Partial Observability and Control {#partial-observability}
+
+A partially observable Markov decision process (**POMDP**) extends an [MDP](3.qmd#def-eai-3-2) with an observation model. A camera command changes what can be measured. A manipulation command may change the hidden state itself.
+
+::: {#def-eai-5-2 name="Belief State"}
+
+For observations $o_t$ and actions $a_t$, the **belief state** is the distribution over hidden states $s_t$ given history $h_t$.
+
+$$
+\begin{aligned}
+h_t&=(o_0,a_0,\ldots,a_{t-1},o_t),\\
+b_t(s)&=P(s_t=s\mid h_t).
+\end{aligned}
+$$
+
+:::
+
+::: {#prp-eai-5-1 name="Prediction and Measurement Update"}
+
+Let $b$ be the current belief, $a$ the chosen action and $P(s'\mid s,a)$ the transition law. For a new observation $o$, define the likelihood $\ell(s')=P(o\mid s',a)$. The predicted belief $\bar b$ and updated belief $b'$ are
+
+$$
+\begin{aligned}
+\bar b(s')&=\sum_s P(s'\mid s,a)b(s),\\
+b'(s')&=\frac{\ell(s')\bar b(s')}{\sum_z\ell(z)\bar b(z)}.
+\end{aligned}
+$$
+
+:::
+
+The first line adds the probabilities of all paths into $s'$. The second applies Bayes's rule, dividing by the predicted probability of the observation. A side view can leave the mug's orientation unchanged. Pushing the box might drag the mug, making the prediction step essential.
+
+### The Value of a Second Look {#the-value-of-a-second-look}
+
+[**The hidden handle**]{#ea-view} points left with probability $0.70$ and right otherwise. A correct grasp earns one unit, an incorrect grasp zero. The best immediate decision is left, worth $0.70$. A side view reports the correct direction with probability $0.85$ for either side.
+
+Multiply each prior by the probability of each report given that direction. The entries below are joint probabilities.
+
+| Report | True left | True right | Best grasp |
+|:---|---:|---:|:---|
+| Left | $0.70(0.85)=0.595$ | $0.30(0.15)=0.045$ | Left |
+| Right | $0.70(0.15)=0.105$ | $0.30(0.85)=0.255$ | Right |
+
+After a left report, the posterior probability of left is $0.595/(0.595+0.045)\approx0.93$. Before either report, sum the winning entries to obtain expected reward $0.595+0.255=0.85$. The view is worth at most $0.15$ reward units.
+
+::: {#def-eai-5-3 name="Expected Value of Sample Information"}
+
+For utility $U(d,s)$ of decision $d$ in state $s$, suppose measurement $Y$ leaves the state and available choices unchanged. Compare the best immediate expected utility $V_0$ with the expected utility $V_1$ of choosing after the report.
+
+$$
+\begin{aligned}
+V_0&=\max_d\mathbb E[U(d,s)],\\
+V_1&=\mathbb E_Y\left[\max_d
+\mathbb E[U(d,s)\mid Y]\right].
+\end{aligned}
+$$
+
+The **expected value of sample information** is $V_1-V_0$. Before costs it is nonnegative because the agent can ignore the measurement.
+
+:::
+
+::: {.callout-note title="When Does a More Accurate View Have No Decision Value?" collapse="true"}
+
+Let $p$ be the prior probability of left and $q\ge1/2$ the accuracy of a symmetric binary sensor. A left report favors left when $pq\ge(1-p)(1-q)$, or $p\ge1-q$. A right report favors right when $(1-p)q\ge p(1-q)$, or $p\le q$.
+
+Only for $1-q<p<q$ does the report strictly change which action is preferred for one of the outcomes. With binary unit reward, $V_1=\max(p,1-p,q)$. If $p=0.95$ and $q=0.85$, both reports leave left optimal. The confidence changes but the decision value is zero.
+
+:::
+
+### Learning Camera and Motor Policies
+
+A reinforcement learner chooses both camera and gripper commands to maximize expected discounted reward. It can share an encoder between two action heads or give the gripper direct robot-state inputs and the camera an additional image stream. The objective determines which viewpoints matter.
+
+![Encoders combine each view with joint state. Their outputs r1 and r2 add into r. Follow r to the grasp and fixation branches, then to generator G predicting a withheld view.](images/05-active-grasping.webp){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="Two image and joint-state encoders feed a common representation. A generator predicts a held-out view between the grasp and fixation policy branches."}
+
+Predicting a withheld view trains the representation without a labeled 3D model. A policy rewarded for scene completion may seek a broad view. A grasping policy might spend the same budget looking behind the box. Differentiable rendering offers another way to study how placement affects future observations.
+
+In the lecture's grasping comparison, the target-based active system succeeded on 84% of attempts, versus 76% for the passive system. The active variant without log-polar sampling reached 79%. Compare each variant to the same active baseline to distinguish the effect of camera control from the sampling scheme.
+
+<!-- Embodied AI 05, PDF pp. 41–53 -->
+## Embodied Question Answering
+
+What color is the car beside the house? A correct answer requires deciding where to look, recognizing the relevant object and retaining the evidence.
+
+![Follow the top row toward the gate and return along the lower row. Two forward moves and two left turns reveal the orange car beside the house.](images/05-question-navigation.webp){.notes-slide-fig width="86%" fig-align="center" loading="lazy" fig-alt="The agent starts facing a gate. After two forward actions and two left turns, an orange car is visible beside the house."}
+
+An **embodied question answering** (EQA) system encodes RGB images or point clouds, conditions a navigator on the question and observation history, and predicts an answer from relevant frames. The Matterport3D example uses human color labels and goal locations chosen to expose the target.
+
+### Testing Navigation, Perception and Memory
+
+- Compare a blind agent with RGB, point-cloud and combined inputs to estimate how much a model can guess from language alone.
+- Hide the question from the navigator to test whether it chooses a relevant route. Then supply a route known to expose the object to isolate recognition.
+- Compare a reactive policy with a memory-based policy on questions that require two rooms, such as whether a bed and a bathtub have the same color.
+
+**OpenEQA** separates answering from a recorded episode from actively exploring for evidence. Open-vocabulary questions cover identity, attributes, state, location, spatial relations, function and world knowledge. A free-form scorer must distinguish an equivalent phrasing from a partial answer that omits a count or location.
+
+<!-- Embodied AI 05, PDF pp. 54–74 -->
+## Gaussian Splatting for Active Vision
+
+A robot could preview proposed camera poses in a reconstructed scene before spending time on a move. The representation must balance **image fidelity**, **rendering speed** and **storage**. The previous chapter derived [projection](4.qmd#prp-eai-4-3). Here the issue is how to learn and use the scene elements.
+
+### Learning a Valid Covariance
+
+Let $S=\operatorname{diag}(s_1,s_2,s_3)$ be positive axis scales and $R$ a rotation. Starting from unit covariance, scale and then rotate to obtain $\Sigma=RSS^\top R^\top$. For any vector $\mathbf v$,
+
+$$
+\mathbf v^\top\Sigma\mathbf v
+=\|S^\top R^\top\mathbf v\|^2\ge0.
+$$
+
+![The dashed axes first stretch by the entries of S, then turn together under R. The covariance changes from the identity I to the rotated ellipsoid on the right.](images/05-covariance.webp){.notes-slide-fig width="84%" fig-align="center" loading="lazy" fig-alt="A circular section of a unit sphere becomes an axis-aligned ellipse and then a rotated ellipse."}
+
+Project the center with the camera model. For world-to-camera rotation $W$ and projection derivative $J$ at the center, use $JW\Sigma W^\top J^\top$ for the local image covariance. This elliptical footprint captures the first-order spread while discarding the skew caused by nonlinear projection.
+
+### Rendering and Training
+
+At each pixel evaluate the elliptical weights, compute directional color from spherical harmonics and blend visible splats from front to back. Sorting splats within image tiles allows parallel rendering. Once little transmittance remains, farther splats have little effect.
+
+For predicted image $\hat I$ and reference $I$, combine mean absolute pixel error $E_{\rm pix}$ with a structural similarity penalty $E_{\rm str}$. SSIM compares local brightness, contrast and structure.
+
+$$
+\begin{aligned}
+E_{\rm str}&=1-\operatorname{SSIM}(\hat I,I),\\
+\mathcal L&=(1-\lambda)E_{\rm pix}+\lambda E_{\rm str}.
+\end{aligned}
+$$
+
+The lecture uses $\lambda=0.2$. Gradients update positions, shapes, opacity and color. Clone small primitives where coverage is sparse, split oversized ones and prune negligible ones.
+
+Explicit splats permit fast rendering and editing, at the cost of storing primitives. **SplatSim** supplies rendered observations to a simulated policy. **GraspSplats** associates scene features with graspable parts. A preview can rank routes to a known surface. If the handle was hidden in every input view, only a new observation can verify the predicted orientation.
+
+*Figures from Huazhe Xu, Embodied Artificial Intelligence, (Active) Perception, PDF pages 25, 38, 41 and 59.*

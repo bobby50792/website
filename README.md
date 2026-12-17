@@ -6,20 +6,31 @@ Visit the site at [bobby50792.com](https://bobby50792.com).
 
 ## What is here
 
-- **Notes** — Course notes in mathematics (calculus, linear algebra, probability), physics (mechanics, thermal physics, electromagnetism), and computer science (machine learning, deep learning, artificial intelligence, computer graphics). Definitions and theorems are set apart from the discussion, and each chapter has a review mode.
+- **Notes** — Course notes in mathematics (calculus, linear algebra, probability), physics (mechanics, thermal physics, electromagnetism), and computer science (machine learning, deep learning, artificial intelligence, embodied AI, computer graphics). Each course has an index of definitions and theorems.
 - **Explore** — Essays, guides, experiments, and projects covering tools, technology, music, astronomy, and games.
-- **Homepage** — A custom Quarto landing page designed to make the growing collection easier to explore.
+- **Homepage** — Search the site, browse courses by subject, or open the Lorenz attractor illustration to read the analytical mechanics notes.
+- **Projects and About** — Reserved for research and a personal profile. The navbar links to section-specific messages on the 404 page until these drafts are published.
+
+## Finding and reviewing notes
+
+From **Notes**, choose **Courses**, **Definitions & Theorems**, or **Exercises**. The course titles open the full chapter lists. The links beneath each title lead straight to selected chapters.
+
+Open **Definitions & Theorems** in a course to search its entries by name or number. Select a result to jump to the original passage.
+
+Open **Exercises** to practice and expand each solution when you are ready to check your answer.
 
 ## Working on the site
+
+The homepage shows the three most recent Explore entries and up to five courses per subject. Set `home-group` to `math` or `cs` in a new course’s `0.qmd`. Lower `home-order` numbers appear first. Set `home-featured: false` to keep a course in Notes and skip it on the homepage. Add its chapters to the matching sidebar group in `_quarto.yml`. The Notes guide links to the first three written chapters by default. To choose different chapters, edit `highlights` in [the guide template](content/notes/_course-list.ejs).
 
 Preview locally with `quarto preview`.
 
 Pushing to `main` triggers [the publish workflow](.github/workflows/publish.yml): it renders the site, checks it, and publishes it to the `gh-pages` branch.
 
 - **Code cells are not run in CI.** Their outputs are frozen in `_freeze/` (`freeze: auto`). After changing a page that has code cells, run `quarto render` locally (this needs Python with the packages in `requirements.txt`) and commit the updated `_freeze/` together with the page. Otherwise CI tries to run the code, fails, and the live site stays on the previous version.
-- **Definitions & Theorems pages are generated.** Each course folder has a `results.qmd` listing every definition, theorem, lemma, corollary and proposition. [`results_index.py`](_scripts/results_index.py) rewrites these pages before every render. Commit them together with the chapters, and do not edit them by hand.
+- **Course indexes are generated.** [`results_index.py`](_scripts/results_index.py) builds each course's `results.qmd` before rendering. Commit generated pages with the chapters and avoid editing them by hand.
 - **Title Case is checked, as warnings only.** [`check_title_case.py`](.github/scripts/check_title_case.py) lists headings, block names, callout titles and sidebar entries in the notes that break the Title Case rules. Run it locally with `python3 .github/scripts/check_title_case.py`.
-- **The rendered site is checked before publishing.** [`check_site.py`](.github/scripts/check_site.py) fails the build on unresolved cross-references (`?@id`), broken internal links, links to anchors that do not exist, and stated numbers (in the Definitions & Theorems pages, the homepage specimen, or link text like "Lemma 3.2") that differ from the block they link to. To run it locally after a full render, use `python3 .github/scripts/check_site.py _site`.
+- **The rendered site is checked before publishing.** [`check_site.py`](.github/scripts/check_site.py) fails the build on unresolved cross-references (`?@id`), broken internal links, missing anchors and incorrect block numbers. Run `python3 .github/scripts/check_site.py _site` after a full render.
 
 ## Project structure
 
@@ -38,6 +49,7 @@ Pushing to `main` triggers [the publish workflow](.github/workflows/publish.yml)
 ├── index.qmd           # Homepage content
 ├── 404.qmd             # Page shown for missing URLs
 ├── index.css           # Homepage-specific styles
+├── reading.js          # Reading progress bar for notes and articles
 ├── styles.css          # Shared site styles
 ├── theme.scss          # Light theme
 ├── theme-dark.scss     # Dark theme

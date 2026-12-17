@@ -1,7 +1,9 @@
 ---
 title: "Continuous Probability"
-description: "Countable and continuous probability spaces, densities and distributions, the Gaussian distribution in one and many dimensions, the strange geometry of high dimensions with random projection and the Johnson–Lindenstrauss lemma, and probability distances from total variation to Wasserstein, with GANs as an application."
+description: "From counting outcomes to integrating densities, with Gaussian tails, random projection and distances between distributions."
 page-layout: article
+lightbox: true
+toc-depth: 3
 search: true
 number-offset: [4]
 
@@ -9,913 +11,436 @@ crossref:
   chapters: true
 ---
 
-Coin flips, dice, hashing, and many randomized algorithms are discrete, and finite sums made the first concepts easy to state. But neural network weights, embedding vectors, and regression outputs live in spaces built from real numbers, whose possible values cannot be listed. There we need probabilities of intervals, regions, and high-dimensional sets, and expectations defined by integrals. This chapter develops that language, with the Gaussian distribution as the main example in one and in many dimensions. It then explores the surprising geometry of high dimensions and ends with ways to measure how far apart two distributions are.
-
+<!-- Lyu, Chapter 5, PDF pp. 251–263 -->
 ## Leaving the Finite World
 
 ### Waiting for the First Head
 
-Flip a fair coin until the first head, and let $T$ be the number of flips. Then $\Pr[T=k]=2^{-k}$ for $k=1,2,3,\dots$, a geometric random variable. The sample space is infinite, but probabilities are still computed by summing over the listed outcomes:
+Flip a coin until the first head. If each flip independently gives heads with probability $p\in(0,1)$, every positive integer is a possible waiting time $T$. To finish on flip $k$, we need $k-1$ tails followed by one head,
 
 $$
-\Pr[T\text{ is even}]=\sum_{j\ge1}4^{-j}=\frac13,\qquad\mathbb E[T]=\sum_{t\ge0}\Pr[T>t]=\sum_{t\ge0}2^{-t}=2,
+\Pr[T=k]=(1-p)^{k-1}p,\qquad
+\Pr[T\ge k]=(1-p)^{k-1}.
 $$
 
-where the tail-sum formula ([Thm. 1.13](1.qmd#thm-mc-1-13)) still holds. The new phenomenon is that an expectation may be **infinite**: $\mathbb E[2^T]=\sum_k2^k2^{-k}=\sum_k1=+\infty$. Worse, it may be **undefined**: $\mathbb E[(-2)^T]=\sum_k(-1)^k$ diverges, and if one insists on a value $S$, then $S=(1-1)+(1-1)+\dots=0$ while $S=1-S$ gives $S=\frac12$.
+This is a **geometric distribution**. The probabilities sum to one, so the chance of waiting forever is zero. The [tail-sum formula](1.qmd#thm-mc-1-13) gives $\mathbb E[T]=\sum_{k\ge1}(1-p)^{k-1}=1/p$.
 
 ### Countable Probability Spaces
 
 ::: {#def-mc-4-1 name="Countable and Uncountable Sets"}
 
-A set $\Omega$ is **countable** if it is finite or can be listed as a sequence $\Omega=\{a_0,a_1,a_2,\dots\}$. Otherwise it is **uncountable**.
+A set is **countable** if it is finite or its elements can be listed as a sequence. The integers and the rational numbers are countable. Even the interval $[0,1]$ is uncountable.
 
 :::
 
-- $\mathbb N$, the even numbers, and $\mathbb Z=\{0,1,-1,2,-2,\dots\}$ are countable.
-- $\mathbb N^k$ is countable: list the tuples with coordinate sum $0$, then those with sum $1$, and so on, since each sum has only finitely many tuples. Listing all tuples with $x_1=0$ first would never finish.
-- $\mathbb Q$ is countable, since each rational is encoded by a pair of integers and every subset of a countable set is countable.
-
-::: {#thm-mc-4-1 name="The Real Numbers Are Uncountable"}
-
-The interval $(0,1)$, and hence $\mathbb R$, is uncountable.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-Suppose $(0,1)=\{a_1,a_2,\dots\}$. Write each $a_n$ in decimal, choosing the expansion that does not end in infinitely many 9s, and let $d_{nn}$ be the $n$-th digit of $a_n$. Define $x=0.b_1b_2b_3\cdots$ with $b_n\in\{1,2\}$ and $b_n\ne d_{nn}$. Then $x\in(0,1)$ differs from every $a_n$ in the $n$-th digit, so it is not on the list. This argument is **Cantor's diagonalization**.
-
-:::
+To see why, imagine a complete list of the numbers in $[0,1]$ written in decimal form. Make a new decimal whose $k$th digit is $1$ if the $k$th entry's $k$th digit differs from $1$, and $2$ otherwise. The new number differs from every listed entry and has a unique decimal representation.
 
 ::: {#def-mc-4-2 name="Discrete Probability Space"}
 
-A **discrete probability space** is a pair $(\Omega,p)$ of a non-empty countable sample space $\Omega$ and a mass function $p:\Omega\to[0,1]$ with $\sum_{\omega\in\Omega}p(\omega)=1$. An event is a subset $A\subseteq\Omega$, with $\Pr[A]:=\sum_{\omega\in A}p(\omega)$.
+On a countable sample space $\Omega$, assign masses $p(\omega)\ge0$ summing to one. Event probabilities are sums over their outcomes. For an integrable variable $X$,
+
+$$
+\mathbb E[X]=\sum_{\omega\in\Omega}X(\omega)p(\omega),\qquad
+\sum_{\omega\in\Omega}|X(\omega)|p(\omega)<\infty.
+$$
 
 :::
 
-This extends [Def. 1.1](1.qmd#def-mc-1-1) by allowing infinite sums. The probability of an event does not depend on the order in which $A$ is listed, because a sum of non-negative terms equals the supremum of its finite partial sums, $\sum_na_n=\sup_{F\text{ finite}}\sum_{n\in F}a_n$, which does not see the order. For the waiting time, take $\Omega=\{0^n1:n\ge0\}$ (tails, then a head), $p(s)=2^{-|s|}$, and $T(s)=|s|$.
-
-For an expectation, write $[x]_+=\max\{x,0\}$ and $[x]_-=\max\{-x,0\}$.
-
-::: {#def-mc-4-3 name="Expectation on a Discrete Space"}
-
-The **expectation** of a random variable $X$ on a discrete probability space is
-
-$$
-\mathbb E[X]:=\sum_{\omega\in\Omega}[X(\omega)]_+\,p(\omega)-\sum_{\omega\in\Omega}[X(\omega)]_-\,p(\omega),
-$$
-
-provided the two sums are not both $+\infty$. If exactly one is infinite, $\mathbb E[X]=\pm\infty$; if both are, $\mathbb E[X]$ is undefined.
-
-:::
-
-When the expectation is defined, it equals $\sum_\omega X(\omega)p(\omega)$ in any order. For instance $\mathbb E[(-1)^T]=\sum_{k\ge1}(-1)^k2^{-k}=-\frac13$. But $\mathbb E[(-2)^T]=\sum_{k\text{ even}}1-\sum_{k\text{ odd}}1=(+\infty)-(+\infty)$ is undefined.
+Absolute convergence lets us regroup terms freely. For nonnegative variables the expectation may also be $+\infty$. For example, $\Pr[X=k]=1/(k(k+1))$ for $k\ge1$ sums to one by telescoping, but $\mathbb E[X]=\sum_{k\ge1}1/(k+1)$ diverges. Finishing almost surely need not mean a finite average runtime.
 
 ### Monte Carlo Estimation of Area
 
-To estimate the area $\mu(A)$ of a region $A$ inside the square $S=[-1,1]^2$, such as the unit disk or a lake on a map, sample $n$ points $z_1,\dots,z_n$ uniformly from $S$, count the $m$ points that fall in $A$, and output
+Draw a point $(U,V)$ uniformly in the unit square. The chance it lands in a measurable region $A$ equals the area of $A$. For a quarter disk $A=\{(u,v)\in[0,1]^2:u^2+v^2\le1\}$ this is $\pi/4$.
+
+Count the hits among $n$ independent draws. If $X_i$ is the indicator of the $i$th hit, the estimate $\widehat\pi=4\bar X$ has mean $\pi$. Hoeffding gives
 
 $$
-\hat\mu:=\frac mn\,\mu(S).
+\Pr[|\widehat\pi-\pi|\ge\epsilon]
+=\Pr[|\bar X-\pi/4|\ge\epsilon/4]\le2e^{-n\epsilon^2/8}.
 $$
 
-Let $X_i$ be the indicator that $z_i\in A$. Intuitively, $\Pr[z_i\in A]=p:=\mu(A)/\mu(S)$, so $m/n$ is a sample average of $n$ i.i.d. Bernoulli$(p)$ variables. Hoeffding's inequality ([Cor. 2.4](2.qmd#cor-mc-2-4)) gives
+Each exact point has probability zero. The entire square has probability one. Countable additivity permits summing over a sequence of disjoint events, but the square contains uncountably many points. Area supplies the missing rule.
 
-$$
-\Pr\bigl[|\hat\mu-\mu(A)|\ge\epsilon\,\mu(S)\bigr]\le2e^{-2n\epsilon^2}.
-$$
-
-The algorithm always runs in fixed time and is accurate with high probability, which is why it is a **Monte Carlo** algorithm ([Def. 2.1](2.qmd#def-mc-2-1)). For the unit disk, $p=\pi/4$, and $10^6$ samples give $\pi\approx3.141$.
-
-The analysis hides a problem: the sample points range over the uncountable square, and for any fixed $z$, $\Pr[z_i=z]=0$, since a point has no area. Summing over the points of $A$ would give $\Pr[z_i\in A]=\sum_{z\in A}0=0$, which is clearly wrong. A fundamentally different kind of probability space is needed.
-
-### Continuous Probability Spaces
+### Continuous Probability and Densities
 
 ::: {#def-mc-4-4 name="Probability Density Function"}
 
-A **probability density function** (PDF) on $\mathbb R^d$ is a function $f:\mathbb R^d\to[0,\infty)$ with $\int_{\mathbb R^d}f(x)\,dx=1$. It defines a probability space with sample space $\mathbb R^d$, in which
+A nonnegative function $f$ on $\mathbb R^d$ with $\int_{\mathbb R^d}f(\mathbf x)\,d\mathbf x=1$ describes a distribution by
 
 $$
-\Pr[A]:=\int_Af(x)\,dx=\int_{\mathbb R^d}\mathbf 1[x\in A]\,f(x)\,dx,\qquad\mathbb E[X]:=\int_{\mathbb R^d}X(x)\,f(x)\,dx.
+\Pr[\mathbf X\in A]=\int_A f(\mathbf x)\,d\mathbf x,\qquad
+\mathbb E[g(\mathbf X)]=\int_{\mathbb R^d}g(\mathbf x)f(\mathbf x)\,d\mathbf x
 $$
+
+for measurable $A$ and integrable $g(\mathbf X)$.
 
 :::
 
-$f(x)$ is not the probability of the outcome $x$. Rather, if $B$ is a small region around $x$, then $\Pr[B]\approx f(x)\cdot\mathrm{vol}(B)$, so $f$ is a mass per volume, as in physics. For one Monte Carlo sample, $f=\mathbf 1_S/\mu(S)$ on $\mathbb R^2$ and $\Pr[A]=\mu(A)/\mu(S)$. For $n$ samples, the space is $\mathbb R^{2n}$ with density $\mu(S)^{-n}$ on $S^n$.
-
-The recipe seems to be "replace $\sum$ by $\int$ and $p(\omega)$ by $f(x)$", but **not every function is integrable**: $\mathbf 1_{\mathbb Q}$ is not Riemann integrable on any interval. Lebesgue integration fixes many such cases, but under any definition some functions remain non-integrable. So in a continuous space, only some events have probabilities. In practice, naturally arising functions are integrable, and like most computer science papers, we pretend that all integrals in sight are well defined.
+A density measures probability per unit volume. For a uniform draw on $[0,1/2]$ the density is $2$ on that interval. Integrating over a subinterval of length $h$ gives probability $2h$.
 
 ### Probability Distributions
 
-::: {#def-mc-4-5 name="Discrete and Continuous Random Variables"}
+::: {#def-mc-4-6 name="Distribution and Cumulative Distribution Function"}
 
-A random variable $X$ is **discrete** if it takes countably many values; its **probability mass function** is $p_X(x)=\Pr[X=x]$. It is **continuous** if there is a function $f_X:\mathbb R\to[0,\infty)$ with $\int_{\mathbb R}f_X=1$ and
-
-$$
-\Pr[a<X<b]=\int_a^bf_X(x)\,dx\qquad\text{for all }a<b;
-$$
-
-$f_X$ is the **PDF** of $X$.
+The **distribution** of $X$ assigns each measurable set $A$ its probability $\Pr[X\in A]$. For real $X$, the cumulative distribution function (CDF) $F(x)=\Pr[X\le x]$ determines this entire law because $\Pr[a<X\le b]=F(b)-F(a)$ determines all interval probabilities.
 
 :::
 
-A random variable on a continuous space may still be discrete, such as the indicator of the disk. Some variables are neither: with probability $\frac12$ set $X=0$, and otherwise draw $X$ uniformly from $[0,1]$. A uniform language describes the probability of every set of values directly.
+A jump at $x$ has size $\Pr[X=x]$. If $X$ has density $f$, then $F(x)=\int_{-\infty}^x f(u)\,du$, and $F'(x)=f(x)$ at continuity points of $f$. A distribution may also mix a point mass with a density. A CDF handles all these cases.
 
-::: {#def-mc-4-6 name="Probability Distribution"}
-
-The **distribution**, or **law**, of $X$ is the function $P_X(A):=\Pr[X\in A]$ from sets to probabilities. In general, a **probability distribution** $\mathcal D$ is a function from sets to probabilities, and $X\sim\mathcal D$ means $P_X=\mathcal D$.
-
-:::
-
-For example, $\mathrm{Bernoulli}(p)(A)=p\,\mathbf 1[1\in A]+(1-p)\,\mathbf 1[0\in A]$. The uniform distributions on $[a,b]$, $[a,b)$, $(a,b]$, and $(a,b)$ are the same distribution, since their densities assign the same probability to every set. A PDF is therefore not unique: it can be changed at countably many points. But two PDFs $f,f'$ of the same distribution satisfy $\Pr[f(X)=f'(X)]=1$.
-
-::: {#thm-mc-4-2 name="Intervals Determine the Distribution"}
-
-$P_X=P_Y$ if and only if any one of the following holds:
-
-1. $P_X((a,b))=P_Y((a,b))$ for all $a<b$;
-2. $P_X([a,b])=P_Y([a,b])$ for all $a<b$;
-3. $P_X((-\infty,a))=P_Y((-\infty,a))$ for all $a$;
-4. $P_X((-\infty,a])=P_Y((-\infty,a])$ for all $a$, that is, $X$ and $Y$ have the same **cumulative distribution function** $F_X(a)=\Pr[X\le a]$.
-
-:::
-
-The proof requires a formal construction of distributions (measure theory), which we omit.
-
-::: {#thm-mc-4-3 name="The MGF Determines the Distribution"}
-
-If the MGFs $M_X$ and $M_Y$ are finite on an open interval $(-\epsilon,\epsilon)$, then $P_X=P_Y$ if and only if $M_X=M_Y$ on $(-\epsilon,\epsilon)$. The same holds with the CGFs $K_X,K_Y$.
-
-:::
-
-The idea is to extend the MGFs to the complex plane, apply the inversion formula ([Thm. 3.17](3.qmd#thm-mc-3-17)) to get equal probabilities on every interval, and conclude with @thm-mc-4-2. Beyond the finite case, the MGF may be infinite everywhere except at $0$. Then one uses the characteristic function $M_X(it)$, which always exists and also determines the distribution.
-
-::: {.callout-note title="Example: Poisson and Exponential Distributions" collapse="true"}
-
-The **Poisson distribution** $\mathrm{Poisson}(\lambda)$ has $p(k)=\frac{\lambda^k}{k!}e^{-\lambda}$ for $k\in\mathbb N$. It sums to $1$ by the series of $e^\lambda$. Its PGF is $G(z)=e^{\lambda(z-1)}$, so $\mathbb E[X]=G'(1)=\lambda$. For independent $X_i\sim\mathrm{Poisson}(\lambda_i)$, $G_{X_1+X_2}=e^{(\lambda_1+\lambda_2)(z-1)}$, so $X_1+X_2\sim\mathrm{Poisson}(\lambda_1+\lambda_2)$.
-
-The **exponential distribution** $\mathrm{Exp}(\lambda)$ has density $\lambda e^{-\lambda x}$ for $x\ge0$, mean $1/\lambda$, MGF $M(t)=\frac\lambda{\lambda-t}$ for $t<\lambda$, and CGF $K(t)=-\log(1-t/\lambda)$. For independent $X_i\sim\mathrm{Exp}(\lambda_i)$, $M_{X_1+X_2}(t)=\frac{\lambda_1\lambda_2}{(\lambda_1-t)(\lambda_2-t)}$ has either two poles or a double pole, so it is not of the form $\frac\lambda{\lambda-t}$, and $X_1+X_2$ is not exponential.
-
-:::
-
-::: {.callout-note title="Example: Sampling via the Quantile Function" collapse="true"}
-
-A computer can easily sample $U$ uniformly from $[0,1)$. To sample from a distribution $\mathcal D$ on $\mathbb R$ with CDF $F$, define the **quantile function** $F^{-1}(p):=\inf\{x:F(x)\ge p\}$. Since $F$ is non-decreasing and right-continuous, $F^{-1}(p)\le x$ if and only if $p\le F(x)$. Hence
-
-$$
-\Pr[F^{-1}(U)\le x]=\Pr[U\le F(x)]=F(x),
-$$
-
-so $F^{-1}(U)\sim\mathcal D$ by @thm-mc-4-2. For $\mathrm{Exp}(\lambda)$, $F(x)=1-e^{-\lambda x}$, so $-\frac1\lambda\log(1-U)\sim\mathrm{Exp}(\lambda)$.
-
-:::
-
+<!-- Lyu, Chapter 5, PDF pp. 264–280 -->
 ## The Gaussian Distribution
-
-At first glance the Gaussian looks complicated. Once familiar, it turns out to be the easiest continuous distribution to compute with, and it appears everywhere in statistics and machine learning.
 
 ### The Standard Gaussian
 
-::: {#def-mc-4-7 name="Standard Gaussian Distribution"}
-
-The **standard Gaussian distribution** $\mathcal N(0,1)$ is the continuous distribution with density
-
-$$
-\varphi(x):=\frac1{\sqrt{2\pi}}e^{-x^2/2}.
-$$
-
-:::
-
-The density is bell-shaped, symmetric about $0$, maximal at $0$ with value $\frac1{\sqrt{2\pi}}$, and decays very quickly. Why is the normalizing constant $\sqrt{2\pi}$, when there is no circle in sight? The antiderivative of $e^{-x^2/2}$ is not elementary, and complex analysis would only make life more complex. The trick: integrating one Gaussian is hard, but integrating two is easy.
-
-::: {#prp-mc-4-1 name="Polar Coordinates"}
-
-For a continuous $f$ on $\mathbb R^2$,
-
-$$
-\int_{-\infty}^\infty\!\int_{-\infty}^\infty f(x,y)\,dx\,dy=\int_0^{2\pi}\!\!\int_0^\infty f(r\cos\theta,r\sin\theta)\,r\,dr\,d\theta.
-$$
-
-:::
-
-::: {.callout-note title="Proof Sketch" collapse="true"}
-
-Cut the plane by a polar grid instead of a Cartesian one. A polar cell at radius $r$ is the difference of two sectors, with area $\frac12(r+\Delta r)^2\Delta\theta-\frac12r^2\Delta\theta\approx r\,\Delta r\,\Delta\theta$. Summing $f\cdot r\,\Delta r\,\Delta\theta$ over cells and refining the grid gives the right-hand side.
-
-:::
+A symmetric bell curve proportional to $e^{-x^2/2}$ is largest at zero. What constant makes its area one? Squaring its integral turns the exponent into a squared radius.
 
 ::: {#thm-mc-4-4 name="The Gaussian Integral"}
 
+For $I=\int_{\mathbb R}e^{-x^2/2}\,dx$, switch to polar coordinates $x=r\cos\theta$, $y=r\sin\theta$. A small sector has area $r\,dr\,d\theta$, so
+
 $$
-\int_{-\infty}^\infty e^{-x^2/2}\,dx=\sqrt{2\pi}.
+I^2=\int_{\mathbb R^2}e^{-(x^2+y^2)/2}\,dx\,dy
+=2\pi\int_0^\infty re^{-r^2/2}\,dr=2\pi.
 $$
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+::: {#def-mc-4-7 name="Standard Gaussian Distribution"}
 
-Let $I$ be the integral. Since the inner integral does not depend on $y$,
-
-$$
-I^2=\int\!\!\int e^{-x^2/2}e^{-y^2/2}\,dx\,dy=\int_0^{2\pi}\!\!\int_0^\infty e^{-r^2/2}\,r\,dr\,d\theta=\int_0^{2\pi}\Bigl[-e^{-r^2/2}\Bigr]_0^\infty d\theta=2\pi.
-$$
-
-The $\pi$ comes from the rotational symmetry of $e^{-(x^2+y^2)/2}$.
+Write $Z\sim\mathcal N(0,1)$ when its density is $\varphi(x)=e^{-x^2/2}/\sqrt{2\pi}$. Write $\Phi(x)=\Pr[Z\le x]$ and $\bar\Phi(x)=\Pr[Z>x]=1-\Phi(x)$.
 
 :::
 
-::: {.callout-note title="Example: The Box–Muller Transform" collapse="true"}
-
-The same computation shows how to sample Gaussians from uniform samples. In polar coordinates, the density of $\mathcal N(0,I)$ on $\mathbb R^2$ is $\frac1{2\pi}e^{-r^2/2}\,r\,dr\,d\theta$, which factorizes: the angle $\Theta$ is uniform on $[0,2\pi)$, and the radius $R$ satisfies $\Pr[R>r]=\int_r^\infty se^{-s^2/2}ds=e^{-r^2/2}$, independently of $\Theta$. Inverting this tail with the quantile method gives, for independent uniform $U_1,U_2\in[0,1)$,
+Symmetry gives $\mathbb E[Z]=0$. Since $\varphi'(x)=-x\varphi(x)$, integration by parts yields
 
 $$
-(Z_1,Z_2)=\sqrt{-2\log(1-U_1)}\,\bigl(\cos2\pi U_2,\ \sin2\pi U_2\bigr)\sim\mathcal N(0,I).
+\mathbb E[Z^2]=-\int_{\mathbb R}x\varphi'(x)\,dx
+=[-x\varphi(x)]_{-\infty}^{\infty}+\int_{\mathbb R}\varphi(x)\,dx=1.
 $$
 
-Variants of this transform are used in standard libraries to generate Gaussian samples.
+The boundary term vanishes because Gaussian decay dominates any fixed power.
 
-:::
-
-::: {#thm-mc-4-5 name="Mean and Variance of the Standard Gaussian"}
-
-If $X\sim\mathcal N(0,1)$, then $\mathbb E[X]=0$ and $\mathrm{Var}(X)=1$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-**Mean.** The density is symmetric. Substituting $u=-x$ on $(-\infty,0]$ shows that the negative half of $\int x\,e^{-x^2/2}dx$ cancels the positive half.
-
-**Variance.** $\mathrm{Var}(X)=\mathbb E[X^2]$. Integrate by parts with $x\,e^{-x^2/2}=-(e^{-x^2/2})'$:
-
-$$
-\int_{-T}^Tx^2e^{-x^2/2}dx=\Bigl[-xe^{-x^2/2}\Bigr]_{-T}^T+\int_{-T}^Te^{-x^2/2}dx\to0+\sqrt{2\pi},
-$$
-
-since $xe^{-x^2/2}\to0$. Dividing by $\sqrt{2\pi}$ gives $\mathbb E[X^2]=1$.
-
-:::
-
-### General Gaussians
-
-If $Z\sim\mathcal N(0,1)$, then $\mu+\sigma Z$ has mean $\mu$ and variance $\sigma^2$, and its distribution still "looks like" a standard Gaussian. Linearity of expectation and the rules for variance, proved earlier in the finite case, hold for all random variables.
+### General Gaussians and Their MGFs
 
 ::: {#def-mc-4-8 name="General Gaussian Distribution"}
 
-For $\mu\in\mathbb R$ and $\sigma\ge0$, the **Gaussian distribution** $\mathcal N(\mu,\sigma^2)$ is the distribution of $\mu+\sigma Z$, where $Z\sim\mathcal N(0,1)$. For $\sigma=0$ it is the point mass at $\mu$.
-
-:::
-
-::: {#thm-mc-4-6 name="Shifting and Scaling a Density"}
-
-If $X$ has PDF $f_X$, $\alpha\ne0$, and $\beta\in\mathbb R$, then $\alpha X+\beta$ has PDF $\frac1{|\alpha|}f_X\bigl(\frac{x-\beta}\alpha\bigr)$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-For the shift, $\Pr[a<X+\beta<b]=\int_{a-\beta}^{b-\beta}f_X(x)\,dx=\int_a^bf_X(u-\beta)\,du$. For the scaling with $\alpha>0$, $\Pr[a<\alpha X<b]=\int_{a/\alpha}^{b/\alpha}f_X(x)\,dx=\int_a^b\frac1\alpha f_X(\frac u\alpha)\,du$ by $u=\alpha x$. For $\alpha<0$ the limits swap, which produces $\frac1{-\alpha}$. Composing the two gives the claim.
-
-:::
-
-::: {#thm-mc-4-7 name="Gaussian Density"}
-
-For $\sigma>0$, $\mathcal N(\mu,\sigma^2)$ has density
+For $\sigma>0$, $X=\mu+\sigma Z$ follows $\mathcal N(\mu,\sigma^2)$. Its mean is $\mu$, variance $\sigma^2$ and density
 
 $$
-f(x)=\frac1{\sigma\sqrt{2\pi}}\exp\Bigl(-\frac{(x-\mu)^2}{2\sigma^2}\Bigr).
+f_X(x)=\frac1\sigma\varphi\left(\frac{x-\mu}{\sigma}\right).
 $$
 
 :::
 
-This is $\frac1\sigma\varphi(\frac{x-\mu}\sigma)$ by @thm-mc-4-6, the density from [Ch. 3](3.qmd) that should now feel less mysterious.
+The factor $1/\sigma$ keeps the area unchanged when the horizontal axis stretches by $\sigma$. More generally $aX+b$ has density $f_X((y-b)/a)/|a|$ at $y$ for $a\ne0$.
 
 ::: {#thm-mc-4-8 name="Gaussian MGF and CGF"}
 
-If $X\sim\mathcal N(\mu,\sigma^2)$, then
+Completing the square gives $tz-z^2/2=-(z-t)^2/2+t^2/2$. The shifted density still integrates to one, so
 
 $$
-M_X(t)=e^{\mu t+\sigma^2t^2/2},\qquad K_X(t)=\mu t+\frac{\sigma^2t^2}2.
+M_Z(t)=e^{t^2/2},\qquad
+M_X(t)=e^{\mu t}M_Z(\sigma t)=e^{\mu t+\sigma^2t^2/2}.
 $$
 
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-For $Z\sim\mathcal N(0,1)$, complete the square, $tx-\frac{x^2}2=\frac{t^2}2-\frac{(x-t)^2}2$:
-
-$$
-M_Z(t)=e^{t^2/2}\int\frac1{\sqrt{2\pi}}e^{-(x-t)^2/2}dx=e^{t^2/2},
-$$
-
-because the integrand is the density of $\mathcal N(t,1)$. Then $M_{\mu+\sigma Z}(t)=e^{\mu t}M_Z(\sigma t)$.
-
-:::
-
-This explains why the Gaussian CGF is quadratic, which was left open in the first look at the CLT in [Ch. 3](3.qmd): all cumulants beyond the variance vanish.
-
-::: {.callout-note title="Example: Moments of a Gaussian" collapse="true"}
-
-For $X\sim\mathcal N(0,\sigma^2)$, expand the MGF, which is the EGF of the moments:
-
-$$
-e^{\sigma^2t^2/2}=\sum_{k\ge0}\frac{\sigma^{2k}t^{2k}}{2^kk!}\quad\Longrightarrow\quad\mathbb E[X^{2k}]=\frac{(2k)!}{2^kk!}\sigma^{2k}=(2k-1)!!\,\sigma^{2k},\qquad\mathbb E[X^{2k+1}]=0.
-$$
-
-For instance, $\mathbb E[X^4]=3\sigma^4$, consistent with $\kappa_4=\mu_4-3\sigma^4=0$.
+The logarithm $K_X(t)=\mu t+\sigma^2t^2/2$ has no terms above degree two.
 
 :::
 
 ### Sums of Independent Gaussians
 
-The mean and variance of a sum are easy, but the distribution of a sum is usually not: the sum of two independent uniforms on $[-1,1]$ has a triangular density on $[-2,2]$. Gaussians are far more rigid.
+::: {#thm-mc-4-9 name="Linear Combinations of Independent Gaussians"}
 
-::: {#thm-mc-4-9 name="Sum of Independent Gaussians"}
-
-If $X_1\sim\mathcal N(\mu_1,\sigma_1^2)$ and $X_2\sim\mathcal N(\mu_2,\sigma_2^2)$ are independent, then $X_1+X_2\sim\mathcal N(\mu_1+\mu_2,\sigma_1^2+\sigma_2^2)$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-CGFs of independent variables add ([Thm. 3.18](3.qmd#thm-mc-3-18)), so $K_{X_1+X_2}(t)=(\mu_1+\mu_2)t+\frac12(\sigma_1^2+\sigma_2^2)t^2$. This is the CGF of the claimed Gaussian, and the CGF determines the distribution (@thm-mc-4-3).
-
-:::
-
-::: {#cor-mc-4-1 name="Linear Combinations of Independent Gaussians"}
-
-If $X_i\sim\mathcal N(\mu_i,\sigma_i^2)$ are independent and $c_i\in\mathbb R$, then
+For independent $X_i\sim\mathcal N(\mu_i,\sigma_i^2)$ and fixed real $a_i$,
 
 $$
-\sum_{i=1}^nc_iX_i\sim\mathcal N\Bigl(\sum_ic_i\mu_i,\ \sum_ic_i^2\sigma_i^2\Bigr).
+\sum_i a_i X_i\sim\mathcal N\left(\sum_i a_i\mu_i,\sum_i a_i^2\sigma_i^2\right).
 $$
 
 :::
 
-A linear combination of independent Gaussians is Gaussian, so knowing its mean and variance means knowing everything.
+Their log-MGFs add, giving the displayed Gaussian parameters. Uniqueness of the MGF identifies the law. In particular, the mean of $n$ i.i.d. Gaussian samples is **exactly** $\mathcal N(\mu,\sigma^2/n)$ at every sample size.
 
 ### Gaussian Tail Bounds
 
-How sharply does the average $\bar X$ of $n$ i.i.d. $\mathcal N(\mu,\sigma^2)$ samples concentrate? By @cor-mc-4-1, $\bar X\sim\mathcal N(\mu,\sigma^2/n)$ exactly, so the answer reduces to the standard Gaussian tail
-
-$$
-\bar\Phi(x):=\int_x^\infty\varphi(u)\,du.
-$$
+For $x>0$, the Chernoff bound gives $\bar\Phi(x)\le\inf_{t>0}e^{t^2/2-tx}=e^{-x^2/2}$ by choosing $t=x$. The exponent is accurate, but how much probability does this estimate leave out?
 
 ::: {#lem-mc-4-1 name="Gaussian Tail Asymptotics"}
 
-For every $x>0$,
+As $x\to\infty$,
 
 $$
-\Bigl(\frac1x-\frac1{x^3}\Bigr)\varphi(x)\le\bar\Phi(x)\le\frac{\varphi(x)}x,\qquad\text{so}\qquad\bar\Phi(x)\sim\frac1{\sqrt{2\pi}}\frac{e^{-x^2/2}}x\quad(x\to\infty).
-$$
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-On $[x,\infty)$, $u/x\ge1$, so $\bar\Phi(x)\le\int_x^\infty\frac ux\varphi(u)\,du=\frac{\varphi(x)}x$, using $u\varphi(u)=-\varphi'(u)$. For the lower bound, integrate by parts: $\bar\Phi(x)=\int_x^\infty\frac1u\cdot u\varphi(u)\,du=\frac{\varphi(x)}x-\int_x^\infty\frac{\varphi(u)}{u^2}du$, and the last integral is at most $\int_x^\infty\frac u{x^3}\varphi(u)\,du=\frac{\varphi(x)}{x^3}$.
-
-:::
-
-::: {#thm-mc-4-10 name="Exact Tail of Gaussian Sample Averages"}
-
-Let $\bar X$ be the average of $n$ i.i.d. $\mathcal N(\mu,\sigma^2)$ samples. For every $\epsilon>0$, as $n\to\infty$,
-
-$$
-\Pr[\bar X\ge\mu+\epsilon]=\Pr[\bar X\le\mu-\epsilon]=\bar\Phi\Bigl(\frac{\epsilon\sqrt n}\sigma\Bigr)\sim\frac\sigma{\epsilon\sqrt{2\pi n}}\,e^{-n\epsilon^2/(2\sigma^2)}.
+\bar\Phi(x)=\varphi(x)\left(\frac1x-\frac1{x^3}+O(x^{-5})\right).
 $$
 
 :::
 
-::: {#lem-mc-4-2 name="Gaussian Chernoff Bound"}
-
-If $X\sim\mathcal N(\mu,\sigma^2)$, its rate function is $I_X(\mu\pm\epsilon)=\frac{\epsilon^2}{2\sigma^2}$, and therefore
+Replace $\varphi(u)$ by $-\varphi'(u)/u$ and integrate by parts twice,
 
 $$
-\Pr[X\ge\mu+\epsilon]\le e^{-\epsilon^2/(2\sigma^2)},\qquad\Pr[X\le\mu-\epsilon]\le e^{-\epsilon^2/(2\sigma^2)}.
+\begin{aligned}
+\bar\Phi(x)
+&=\frac{\varphi(x)}x-\int_x^\infty\frac{\varphi(u)}{u^2}\,du\\
+&=\varphi(x)\left(\frac1x-\frac1{x^3}\right)
++3\int_x^\infty\frac{\varphi(u)}{u^4}\,du.
+\end{aligned}
 $$
 
-:::
+The first line proves that $\varphi(x)/x$ overestimates the tail. The positive remainder in the second line is at most $3\bar\Phi(x)/x^4\le3\varphi(x)/x^5$.
 
-::: {.callout-note title="Proof" collapse="true"}
-
-For $G=X-\mu$, $K_G(t)=\frac{\sigma^2t^2}2$, and $\sup_t\{ta-\frac{\sigma^2t^2}2\}=\frac{a^2}{2\sigma^2}$, attained at $t=a/\sigma^2$. Apply [Thm. 2.5](2.qmd#thm-mc-2-5).
-
-:::
-
-::: {#cor-mc-4-2 name="Gaussian Chernoff Bound for Sample Averages"}
-
-For the average $\bar X$ of $n$ i.i.d. $\mathcal N(\mu,\sigma^2)$ samples, $\Pr[\bar X\ge\mu+\epsilon]\le e^{-n\epsilon^2/(2\sigma^2)}$, and likewise for the lower tail.
-
-:::
-
-The Chernoff bound gets the exponent exactly right, as Cramér's theorem ([Thm. 2.7](2.qmd#thm-mc-2-7)) predicts. It loses only the prefactor $\frac\sigma{\epsilon\sqrt{2\pi n}}=\Theta(\frac1{\sqrt n})$, which the exponential decay dominates. So Chernoff bounds are accurate enough for Gaussians.
+For $M_n=\max_{i\le n}Z_i$ with independent standard Gaussian samples, $\Pr[M_n\le x]=(1-\bar\Phi(x))^n$. The transition occurs where $n\bar\Phi(x)$ is of order one. The leading term $e^{-x^2/2}$ puts the maximum near $\sqrt{2\ln n}$. Precise centering also needs the factor $1/x$.
 
 ### Gaussian Vectors
 
-::: {#def-mc-4-9 name="Random Vector"}
-
-A **random vector** in $\mathbb R^d$ is a vector $\mathbf x=(X_1,\dots,X_d)$ of random variables on the same space. Its distribution, the **joint distribution** of $X_1,\dots,X_d$, is $P_{\mathbf x}(A)=\Pr[\mathbf x\in A]$ for regions $A\subseteq\mathbb R^d$. The distribution of a single $X_i$ is its **marginal distribution**. The vector is continuous if $P_{\mathbf x}(A)=\int_Af_{\mathbf x}$ for a density $f_{\mathbf x}$ on $\mathbb R^d$.
-
-:::
+A pair of model errors can each look Gaussian and still move together. A covariance matrix records how each pair varies around its means.
 
 ::: {#def-mc-4-10 name="Mean Vector and Covariance Matrix"}
 
-The **mean** of $\mathbf x$ is the vector $\mathbb E[\mathbf x]=(\mathbb E X_1,\dots,\mathbb E X_d)$. Its **covariance matrix** is
+For a vector $\mathbf x\in\mathbb R^d$ with finite second moments, set
 
 $$
-\mathrm{Cov}(\mathbf x):=\mathbb E\bigl[(\mathbf x-\mathbb E\mathbf x)(\mathbf x-\mathbb E\mathbf x)^\top\bigr],\qquad\mathrm{Cov}(\mathbf x)_{ij}=\mathrm{Cov}(X_i,X_j):=\mathbb E\bigl[(X_i-\mathbb EX_i)(X_j-\mathbb EX_j)\bigr].
+\boldsymbol\mu=\mathbb E[\mathbf x],\qquad
+\boldsymbol\Sigma=\mathbb E[(\mathbf x-\boldsymbol\mu)(\mathbf x-\boldsymbol\mu)^\top].
 $$
+
+Entry $(i,j)$ is the covariance of coordinates $i,j$. Diagonal entries are variances. The variance in direction $\mathbf u$ is $\mathbf u^\top\boldsymbol\Sigma\mathbf u$.
 
 :::
-
-The diagonal entries are the variances $\mathrm{Cov}(X_i,X_i)=\mathrm{Var}(X_i)$. The off-diagonal entries record correlations. For i.i.d. $X_1,\dots,X_d$, the vectors $(X_1,X_1,\dots,X_1)$ and $(X_1,X_2,\dots,X_d)$ have the same variances, but the first has a constant covariance matrix and the second a diagonal one. Independent coordinates have zero covariance, but zero covariance does not in general imply independence.
 
 ::: {#def-mc-4-11 name="Gaussian Vector"}
 
-A **standard Gaussian vector** $\mathbf z\sim\mathcal N(0,I)$ in $\mathbb R^r$ has i.i.d. $\mathcal N(0,1)$ coordinates; its mean is $0$ and its covariance is $I$. A random vector $\mathbf x\in\mathbb R^d$ is a **Gaussian vector** if $\mathbf x=\boldsymbol\mu+A\mathbf z$ for some $\boldsymbol\mu\in\mathbb R^d$, $A\in\mathbb R^{d\times r}$, and standard Gaussian $\mathbf z\in\mathbb R^r$. Its distribution is denoted $\mathcal N(\boldsymbol\mu,\Sigma)$ with $\Sigma=AA^\top$.
+Let $\mathbf z$ have independent standard Gaussian coordinates. Any $\mathbf x=\boldsymbol\mu+\mathbf A\mathbf z$ is jointly Gaussian, written $\mathbf x\sim\mathcal N(\boldsymbol\mu,\boldsymbol\Sigma)$ with $\boldsymbol\Sigma=\mathbf A\mathbf A^\top$.
 
 :::
 
-Is the notation justified, that is, do $\boldsymbol\mu+A_1\mathbf z_1$ and $\boldsymbol\mu+A_2\mathbf z_2$ have the same distribution whenever $A_1A_1^\top=A_2A_2^\top$? Define the MGF and CGF of a random vector as $M_{\mathbf x}(\mathbf t)=\mathbb E[e^{\mathbf t^\top\mathbf x}]$ and $K_{\mathbf x}=\log M_{\mathbf x}$ for $\mathbf t\in\mathbb R^d$.
-
-::: {#thm-mc-4-11 name="The MGF Determines a Random Vector's Distribution"}
-
-If $M_{\mathbf x}$ and $M_{\mathbf y}$ are finite on a neighborhood of the origin, then $P_{\mathbf x}=P_{\mathbf y}$ if and only if $M_{\mathbf x}=M_{\mathbf y}$ on that neighborhood. The same holds for CGFs.
-
-:::
-
-::: {#thm-mc-4-12 name="MGF and CGF of a Gaussian Vector"}
-
-If $\mathbf x\sim\mathcal N(\boldsymbol\mu,\Sigma)$, then
+Every projection $\mathbf t^\top\mathbf x$ is Gaussian. Applying the scalar MGF gives
 
 $$
-M_{\mathbf x}(\mathbf t)=e^{\mathbf t^\top\boldsymbol\mu+\mathbf t^\top\Sigma\mathbf t/2},\qquad K_{\mathbf x}(\mathbf t)=\mathbf t^\top\boldsymbol\mu+\frac12\mathbf t^\top\Sigma\mathbf t.
+\mathbb E[e^{\mathbf t^\top\mathbf x}]
+=\exp\left(\mathbf t^\top\boldsymbol\mu+\tfrac12\mathbf t^\top\boldsymbol\Sigma\mathbf t\right).
 $$
 
-In particular the distribution depends only on $\boldsymbol\mu$ and $\Sigma$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-For $\mathbf z\sim\mathcal N(0,I)$, $\mathbf t^\top\mathbf z\sim\mathcal N(0,\|\mathbf t\|_2^2)$ by @cor-mc-4-1, so $K_{\mathbf z}(\mathbf t)=\frac12\|\mathbf t\|_2^2$. Then
+A linear map $\mathbf B$ changes the mean to $\mathbf B\boldsymbol\mu$ and covariance to $\mathbf B\boldsymbol\Sigma\mathbf B^\top$. If $\boldsymbol\Sigma$ is invertible, changing coordinates from independent standard normals gives the density
 
 $$
-K_{\mathbf x}(\mathbf t)=\log\mathbb E\bigl[e^{\mathbf t^\top\boldsymbol\mu}e^{(A^\top\mathbf t)^\top\mathbf z}\bigr]=\mathbf t^\top\boldsymbol\mu+\frac12\|A^\top\mathbf t\|_2^2=\mathbf t^\top\boldsymbol\mu+\frac12\mathbf t^\top AA^\top\mathbf t.
+f(\mathbf x)=
+\frac{\exp\left(-\tfrac12(\mathbf x-\boldsymbol\mu)^\top
+\boldsymbol\Sigma^{-1}(\mathbf x-\boldsymbol\mu)\right)}
+{(2\pi)^{d/2}\sqrt{\det\boldsymbol\Sigma}}.
 $$
 
-:::
+A singular covariance confines the vector to a lower-dimensional affine space.
 
-::: {#thm-mc-4-13 name="Density of a Gaussian Vector"}
+**Does zero covariance imply independence?** For jointly Gaussian coordinates, zero covariance removes their cross term in the two-variable MGF. It factors into the marginal MGFs, proving independence. Gaussian marginals alone are insufficient. Let $Y=SZ$ with $Z$ standard Gaussian and $S$ an independent fair sign. Symmetry makes $Y$ standard Gaussian too, and $\mathbb E[ZY]=\mathbb E[S]\mathbb E[Z^2]=0$. Yet $|Y|=|Z|$ always.
 
-If $\mathbf x\sim\mathcal N(\boldsymbol\mu,\Sigma)$ with $\det\Sigma>0$, then $\mathbf x$ has density
-
-$$
-f(\mathbf x)=\frac1{\sqrt{(2\pi)^d\det\Sigma}}\exp\Bigl(-\frac12(\mathbf x-\boldsymbol\mu)^\top\Sigma^{-1}(\mathbf x-\boldsymbol\mu)\Bigr).
-$$
-
-:::
-
-The formula is rarely used directly. An important special case is $\mathcal N(0,\sigma^2I)$, with density $(2\pi\sigma^2)^{-d/2}e^{-\|\mathbf x\|_2^2/(2\sigma^2)}$, which depends only on the norm.
-
-::: {#thm-mc-4-14 name="Linear Maps of Gaussian Vectors"}
-
-If $\mathbf x\sim\mathcal N(\boldsymbol\mu,\Sigma)$ and $S\in\mathbb R^{r\times d}$, then $S\mathbf x\sim\mathcal N(S\boldsymbol\mu,S\Sigma S^\top)$. In particular, each marginal is $X_i\sim\mathcal N(\mu_i,\Sigma_{ii})$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-Write $\mathbf x=\boldsymbol\mu+A\mathbf z$. Then $S\mathbf x=S\boldsymbol\mu+(SA)\mathbf z$ is Gaussian by definition, with covariance $SAA^\top S^\top=S\Sigma S^\top$.
-
-:::
-
-::: {#cor-mc-4-3 name="Sum of Independent Gaussian Vectors"}
-
-If $\mathbf x_1\sim\mathcal N(\boldsymbol\mu_1,\Sigma_1)$ and $\mathbf x_2\sim\mathcal N(\boldsymbol\mu_2,\Sigma_2)$ are independent, then $\mathbf x_1+\mathbf x_2\sim\mathcal N(\boldsymbol\mu_1+\boldsymbol\mu_2,\Sigma_1+\Sigma_2)$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-Stacking gives a Gaussian vector $(\mathbf x_1,\mathbf x_2)=(\boldsymbol\mu_1,\boldsymbol\mu_2)+\mathrm{diag}(A_1,A_2)(\mathbf z_1,\mathbf z_2)$ in $\mathbb R^{2d}$, and $\mathbf x_1+\mathbf x_2$ is a linear map of it. Its mean is $\boldsymbol\mu_1+\boldsymbol\mu_2$, and by independence its covariance is $\Sigma_1+\Sigma_2$.
-
-:::
-
-Moving from Gaussian variables to Gaussian vectors, the mean becomes a vector and the variance a matrix: real arithmetic is upgraded to linear algebra.
-
-::: {.callout-note title="Example: Uncorrelated Gaussians Are Independent" collapse="true"}
-
-If $(X,Y)$ is a Gaussian vector with $\mathrm{Cov}(X,Y)=0$, then its covariance matrix is $\mathrm{diag}(\sigma_X^2,\sigma_Y^2)$. So it has the same mean and covariance, and hence the same distribution, as $(\mu_X+\sigma_XZ_1,\ \mu_Y+\sigma_YZ_2)$ with $Z_1,Z_2$ independent. Therefore $X$ and $Y$ are independent.
-
-For instance, if $(X,Y)\sim\mathcal N(0,I)$, then $(X+Y,X-Y)$ is a Gaussian vector with $\mathrm{Cov}(X+Y,X-Y)=\mathrm{Var}X-\mathrm{Var}Y=0$, so $X+Y$ and $X-Y$ are independent. Joint Gaussianity is essential: if $X\sim\mathcal N(0,1)$ and $Y=sX$ for an independent random sign $s$, then $X$ and $Y$ are each Gaussian and uncorrelated, but $|X|=|Y|$.
-
-:::
-
-## The Strange Geometry of High Dimensions
+<!-- Lyu, Chapter 5, PDF pp. 281–295 -->
+## The Geometry of High Dimensions
 
 ### Embedding Vectors
 
-Search engines and recommendation systems compare a query with millions of documents, notes, or videos, which to a computer are just byte sequences. A common approach is to train an **embedding model** $f$ that maps each item $x$ to an **embedding vector** $f(x)\in\mathbb R^d$, so that items similar to humans get nearby vectors: $\|f(x)-f(x')\|_2$ is small. A query is embedded as $\mathbf q$, and the items whose embeddings are closest to $\mathbf q$ are retrieved by **nearest neighbor search**. To capture topics, entities, and claims, $d$ is in the hundreds or thousands. Is our three-dimensional intuition still valid there?
+A search system represents each document by a vector. For unit vectors $\mathbf u,\mathbf v$,
 
-### Gaussians, Spheres, and Balls
+$$
+\|\mathbf u-\mathbf v\|_2^2=2-2\langle\mathbf u,\mathbf v\rangle.
+$$
 
-Consider three distributions on $\mathbb R^d$:
+A large inner product means a short distance. How many unrelated documents can have nearly zero pairwise inner products in $d$ coordinates? Exact orthogonality allows only $d$. Approximate orthogonality allows exponentially many.
 
-- the Gaussian $G=\mathcal N(0,I/d)$, scaled so that $\mathbb E\|\mathbf x\|_2^2=d\cdot\frac1d=1$;
-- the uniform distribution $U_S$ on the unit sphere $\mathbb S^{d-1}=\{\mathbf x:\|\mathbf x\|_2=1\}$;
-- the uniform distribution $U_B$ on the unit ball $B^d=\{\mathbf x:\|\mathbf x\|_2\le1\}$.
+### Gaussians, Spheres and Balls
 
-::: {#def-mc-4-12 name="Isotropic Distribution"}
+The unit ball $B^d$ contains points of norm at most one. The unit sphere $S^{d-1}$ is its boundary. A uniform draw in the ball weights volume, while a uniform draw on the sphere weights surface area.
 
-A distribution on $\mathbb R^d$ is **isotropic** if $\mathbf x\sim\mathcal D$ implies $A\mathbf x\sim\mathcal D$ for every orthogonal matrix $A$.
+::: {#def-mc-4-12 name="Rotational Invariance"}
+
+A rotationally invariant distribution, called isotropic in these lectures, is unchanged by every orthogonal transformation. Standard Gaussian density depends only on length, so $\mathbf z/\|\mathbf z\|_2$ is uniform on the sphere for $\mathbf z\sim\mathcal N(\mathbf0,\mathbf I)$.
 
 :::
-
-All three are isotropic. $U_S$ and $U_B$ are, because orthogonal maps preserve norms. $G$ is, because $A\mathbf x\sim\mathcal N(0,AA^\top/d)=\mathcal N(0,I/d)$. Radially they look completely different in $\mathbb R^2$ and $\mathbb R^3$: the Gaussian fills space, the sphere distribution is a shell, and the ball distribution fills the ball. In high dimensions this picture is very misleading. Write $\mu(A)=\int_Adx$ for volume and $rA=\{r\mathbf x:\mathbf x\in A\}$.
 
 #### Concentration near the Surface
 
 ::: {#thm-mc-4-15 name="Volume Concentrates near the Surface"}
 
-For every $A\subseteq\mathbb R^d$ with $\mu(A)>0$ and every $\epsilon\in(0,1)$,
+If $\mathbf x$ is uniform in $B^d$ and $0<\epsilon<1$, then
 
 $$
-\frac{\mu((1-\epsilon)A)}{\mu(A)}=(1-\epsilon)^d\le e^{-\epsilon d}.
+\Pr[\|\mathbf x\|_2\le1-\epsilon]
+=\frac{\operatorname{vol}((1-\epsilon)B^d)}{\operatorname{vol}(B^d)}
+=(1-\epsilon)^d\le e^{-d\epsilon}.
 $$
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+Scaling each axis by $1-\epsilon$ multiplies volume by that factor $d$ times. A shell of thickness $c/d$ thus captures at least $1-e^{-c}$ of the volume for $0<c<d$.
 
-Substitute $\mathbf x=(1-\epsilon)\mathbf u$, so $d\mathbf x=(1-\epsilon)^dd\mathbf u$.
-
-:::
-
-If $A$ is star-shaped ($rA\subseteq A$ for $r\in[0,1]$), all but an $e^{-\epsilon d}$ fraction of its volume lies in the thin shell $A\setminus(1-\epsilon)A$.
-
-::: {#cor-mc-4-4 name="The Uniform Ball Concentrates near the Sphere"}
-
-If $\mathbf x\sim U_B$, then $\Pr\bigl[1-\epsilon<\|\mathbf x\|_2\le1\bigr]\ge1-e^{-\epsilon d}$ for every $\epsilon\in(0,1)$.
-
-:::
-
-**The orange.** If your mom peels a high-dimensional orange for you, almost nothing is left inside.
-
-#### Concentration of the Norm
+#### Concentration of the Gaussian Norm
 
 ::: {#thm-mc-4-16 name="The Gaussian Norm Concentrates"}
 
-If $\mathbf x\sim\mathcal N(0,I/d)$ and $\epsilon\in(0,1)$, then
+For $\mathbf x=\mathbf z/\sqrt d$ with $\mathbf z$ standard Gaussian in $d$ dimensions and $0<\epsilon<1$,
 
 $$
-\Pr\bigl[\,\bigl|\|\mathbf x\|_2^2-1\bigr|\ge\epsilon\bigr]\le2e^{-d\epsilon^2/8},\qquad\Pr\bigl[1-\epsilon<\|\mathbf x\|_2<1+\epsilon\bigr]\ge1-2e^{-d\epsilon^2/8}.
+\Pr\left[\left|\|\mathbf x\|_2^2-1\right|\ge\epsilon\right]\le2e^{-d\epsilon^2/8}.
 $$
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+The squared norm is $d^{-1}\sum_i z_i^2$. Integrating the Gaussian density gives $\mathbb E[e^{t z_i^2}]=(1-2t)^{-1/2}$ for $t<1/2$. The Chernoff objective for a target average $a>0$ is $ta+\frac12\ln(1-2t)$, maximized at $t=(1-1/a)/2$. Thus the rate is $(a-1-\ln a)/2$.
 
-Write $\mathbf x=\frac1{\sqrt d}(Z_1,\dots,Z_d)$ with $Z_i$ i.i.d. $\mathcal N(0,1)$, so $\|\mathbf x\|_2^2$ is the sample average of the $Z_i^2$, which have mean $1$. Comparing with the density of $\mathcal N(0,\frac1{1-2t})$,
-
-$$
-M_{Z^2}(t)=\int\frac1{\sqrt{2\pi}}e^{-(1-2t)x^2/2}dx=\frac1{\sqrt{1-2t}}\quad(t<\tfrac12),
-$$
-
-and $M_{Z^2}(t)=+\infty$ for $t\ge\frac12$. Setting the derivative of $ta+\frac12\log(1-2t)$ to zero gives $t=\frac12(1-\frac1a)$ and the rate function
-
-$$
-I_{Z^2}(a)=\frac12(a-1-\log a).
-$$
-
-Using $\log(1+x)\le x-\frac{x^2}4$ for $x\in(-1,1)$, we get $I_{Z^2}(1\pm\epsilon)\ge\frac{\epsilon^2}8$. The Chernoff bound for sample averages ([Thm. 2.6](2.qmd#thm-mc-2-6)) and a union bound give the first claim. For the second, $\bigl|\|\mathbf x\|_2^2-1\bigr|=\bigl|\|\mathbf x\|_2-1\bigr|\cdot(\|\mathbf x\|_2+1)\ge\bigl|\|\mathbf x\|_2-1\bigr|$.
-
-:::
-
-A high-dimensional Gaussian vector has an almost deterministic norm, so $G$ is close to $U_S$. The same proof applies to $\frac1{\sqrt d}(Z_1,\dots,Z_d)$ for any i.i.d. $Z_i$ whose squares have a good concentration bound.
+For $a=1+\epsilon$, $\epsilon-\ln(1+\epsilon)=\int_0^\epsilon u/(1+u)\,du\ge\epsilon^2/4$. For $a=1-\epsilon$, the corresponding integrand $u/(1-u)$ is larger. Adding the two tails gives the bound.
 
 #### Concentration near the Equator
 
-Fix a unit vector $\mathbf u$. The **equator** is the set of unit vectors with $\langle\mathbf u,\mathbf x\rangle=0$. For intuition, take $\mathbf x\sim G$. Then $\langle\mathbf u,\mathbf x\rangle\sim\mathcal N(0,\frac1d)$ by @thm-mc-4-14, and @lem-mc-4-2 gives $\Pr[|\langle\mathbf u,\mathbf x\rangle|<\epsilon]\ge1-2e^{-d\epsilon^2/2}$. The ball behaves the same way.
-
-::: {#lem-mc-4-3 name="One-Sided Slab Bound"}
-
-Let $d\ge3$, $\mathbf u$ a unit vector, and $\mathbf x\sim U_B$. For every $\epsilon\in(0,1)$,
+Fix a unit vector $\mathbf u$ as a north pole. Slice the ball at height $t=\langle\mathbf u,\mathbf x\rangle$. The slice is a $(d-1)$-dimensional ball of radius $\sqrt{1-t^2}$, so its volume relative to the central slice is
 
 $$
-\Pr[\langle\mathbf u,\mathbf x\rangle\ge\epsilon]\le3e^{-(d-1)\epsilon^2/2},\qquad\Pr[\langle\mathbf u,\mathbf x\rangle\le-\epsilon]\le3e^{-(d-1)\epsilon^2/2}.
+(1-t^2)^{(d-1)/2}\le e^{-(d-1)t^2/2}.
 $$
 
-:::
+![A slice at height $t$ has radius $\sqrt{1-t^2}$ in every dimension. Compare the same height across the three curves. At dimension 101 almost all the volume comes from slices near zero. Adapted from Lyu, Fig. 5.8.](images/04-slices.svg){.notes-slide-fig width="94%" fig-align="center" loading="lazy" fig-alt="A right triangle in the unit ball determines the slice radius. Relative slice volumes narrow as the dimension grows."}
 
-::: {.callout-note title="Proof" collapse="true"}
+Even a small reduction in radius is raised to a large power. Most volume lies in a narrow slab around the equatorial plane. Together with the thin shell result, this puts most points near the equator itself.
 
-The slice $\{\mathbf x\in B^d:\langle\mathbf u,\mathbf x\rangle=t\}$ is a $(d-1)$-dimensional ball of radius $\sqrt{1-t^2}$, with volume $(1-t^2)^{(d-1)/2}V_{d-1}$. So $\langle\mathbf u,\mathbf x\rangle$ has density $f(t)=\frac1I(1-t^2)^{(d-1)/2}$ on $[-1,1]$, where $I=\int_{-1}^1(1-t^2)^{(d-1)/2}dt$.
+::: {#thm-mc-4-17 name="Concentration near the Equatorial Plane"}
 
-- **Upper bound on the density.** Since $1-t^2\le e^{-t^2}$, we have $f(t)\le\frac1Ie^{-(d-1)t^2/2}=\frac{\sqrt{2\pi}}{I\sqrt{d-1}}\tilde\varphi(t)$, where $\tilde\varphi$ is the density of $\mathcal N(0,\frac1{d-1})$. By @lem-mc-4-2, $\int_\epsilon^\infty\tilde\varphi\le e^{-(d-1)\epsilon^2/2}$.
-- **Lower bound on $I$.** Bernoulli's inequality $(1-x)^\alpha\ge1-\alpha x$ for $\alpha=\frac{d-1}2\ge1$ gives $(1-t^2)^{(d-1)/2}\ge1-\frac{d-1}2t^2\ge\frac12$ for $|t|\le\frac1{\sqrt{d-1}}$. Hence $I\ge\frac1{\sqrt{d-1}}$.
-
-Together, $\Pr[\langle\mathbf u,\mathbf x\rangle\ge\epsilon]\le\sqrt{2\pi}\,e^{-(d-1)\epsilon^2/2}<3e^{-(d-1)\epsilon^2/2}$. The lower tail follows by symmetry.
-
-:::
-
-::: {#thm-mc-4-17 name="The Uniform Ball Concentrates near the Equatorial Plane"}
-
-Under the assumptions of @lem-mc-4-3, $\Pr[|\langle\mathbf u,\mathbf x\rangle|<\epsilon]\ge1-6e^{-(d-1)\epsilon^2/2}$.
-
-:::
-
-Cutting a ball at even a small distance from the middle gives one piece with almost all the volume and one with an exponentially small share. Combining with @cor-mc-4-4 (with $\frac12\epsilon^2$ in place of $\epsilon$) by a union bound:
-
-::: {#thm-mc-4-18 name="The Uniform Ball Concentrates near the Equator"}
-
-Under the assumptions of @lem-mc-4-3,
+For a uniform point $\mathbf x$ in $B^d$ and $0<\epsilon<1$,
 
 $$
-\Pr\Bigl[1-\tfrac12\epsilon^2<\|\mathbf x\|_2\le1\ \text{ and }\ |\langle\mathbf u,\mathbf x\rangle|<\epsilon\Bigr]\ge1-7e^{-(d-1)\epsilon^2/2}.
+\Pr[|\langle\mathbf u,\mathbf x\rangle|\ge\epsilon]
+\le 2e^{-(d-1)\epsilon^2/2}.
 $$
 
 :::
 
-The Gaussian $G$ similarly concentrates near the equator of the unit sphere. **The watermelon.** If your mom cuts a high-dimensional watermelon in half and a slice of thickness $\epsilon$ is lost in the cut, then almost all of the watermelon is lost.
+To compare **volumes** rather than individual slices, write $t=s+\epsilon$ in the upper cap. Since $1-(s+\epsilon)^2\le(1-s^2)(1-\epsilon^2)$ for $s\ge0$, its slices are each at most $(1-\epsilon^2)^{(d-1)/2}$ times the corresponding slice at $s$. Integrate and apply symmetry to the lower cap.
 
-#### Exponentially Many Nearly Orthogonal Directions
+#### Nearly Orthogonal Directions
 
 ::: {#thm-mc-4-19 name="Random Directions Are Nearly Orthogonal"}
 
-Let $d\ge3$ and $\epsilon\in(0,1)$. If $\mathbf x_1,\dots,\mathbf x_n$ are i.i.d. from $U_S$ and $n\le\frac1{27}e^{(d-1)\epsilon^2/16}$, then
+For independent uniform directions $\mathbf v_1,\ldots,\mathbf v_n$ in $S^{d-1}$, the probability that some pair satisfies $|\langle\mathbf v_i,\mathbf v_j\rangle|\ge\epsilon$ is at most
 
 $$
-\Pr\bigl[|\langle\mathbf x_i,\mathbf x_j\rangle|<\epsilon\text{ for all }i\ne j\bigr]\ge0.99.
+\binom n2\left(2e^{-(d-1)\epsilon^2/8}+2^{-d}\right).
 $$
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-Sample $\mathbf z_i,\mathbf z_j\sim U_B$ independently and set $\mathbf y_i=\mathbf z_i/\|\mathbf z_i\|_2$, $\mathbf y_j=\mathbf z_j/\|\mathbf z_j\|_2$. Directions of uniform points in the ball are uniform on the sphere, so $(\mathbf y_i,\mathbf y_j)$ has the same distribution as $(\mathbf x_i,\mathbf x_j)$. Condition on $\mathbf y_j$ and apply @thm-mc-4-18 to $\mathbf z_i$ with $\mathbf u=\mathbf y_j$ and $\epsilon_0=\epsilon/2$. With probability at least $1-7e^{-(d-1)\epsilon^2/8}$, both $\|\mathbf z_i\|_2>1-\frac12\epsilon_0^2$ and $|\langle\mathbf z_i,\mathbf y_j\rangle|<\epsilon_0$ hold, and then
-
-$$
-|\langle\mathbf y_i,\mathbf y_j\rangle|=\frac{|\langle\mathbf z_i,\mathbf y_j\rangle|}{\|\mathbf z_i\|_2}<\frac{\epsilon_0}{1-\frac12\epsilon_0^2}<2\epsilon_0=\epsilon.
-$$
-
-A union bound over fewer than $n^2$ pairs bounds the failure probability by $n^2\cdot7e^{-(d-1)\epsilon^2/8}\le\frac7{729}<0.01$.
-
-:::
-
-So $e^{\Theta(d\epsilon^2)}$ random unit vectors are pairwise nearly orthogonal, and pairwise far apart: $\|\mathbf x_i-\mathbf x_j\|_2^2=2-2\langle\mathbf x_i,\mathbf x_j\rangle>2-2\epsilon$. By the probabilistic method, such families exist. In $\mathbb R^2$, by contrast, at most two directions can have pairwise $|\cos|\le\cos80^\circ$. **The durian.** A high-dimensional durian with exponentially many spikes is harmless, because its spikes point in nearly perpendicular directions.
+Fix the first vector of a pair. Generate the second by normalizing an independent uniform ball point $\mathbf x$. Unless $\|\mathbf x\|_2<1/2$, a large normalized inner product requires $|\langle\mathbf v_i,\mathbf x\rangle|\ge\epsilon/2$. Use the slab and shell bounds, then a union bound over pairs. For fixed $\epsilon$ this still allows $n$ exponential in $d$ with a sufficiently small exponent.
 
 ### Random Projection and the Johnson–Lindenstrauss Lemma
 
-Return to embeddings $\mathbf x_1,\dots,\mathbf x_n\in\mathbb R^d$. Can we map them to a much smaller dimension $k$ while roughly preserving all pairwise distances? Many points in 3D cannot be flattened into 2D this way, but in high dimensions the answer is yes, and a random Gaussian matrix does it.
+A database has $n$ vectors of dimension $d$. Can we store much shorter vectors while preserving **all** pairwise distances? First analyze a single displacement $\mathbf v$ chosen before the projection.
 
 ::: {#lem-mc-4-4 name="Gaussian Random Projection"}
 
-Let $A\in\mathbb R^{k\times d}$ have i.i.d. $\mathcal N(0,\frac1k)$ entries. For every fixed $\mathbf x\in\mathbb R^d$, $A\mathbf x\sim\mathcal N(0,\frac{\|\mathbf x\|_2^2}kI)$. If $\mathbf x\ne0$, then for every $\epsilon\in(0,1)$,
+Let $\mathbf A\in\mathbb R^{k\times d}$ have independent $\mathcal N(0,1/k)$ entries. For fixed $\mathbf v\ne\mathbf0$,
 
 $$
-\Pr\Bigl[\,\Bigl|\frac{\|A\mathbf x\|_2^2}{\|\mathbf x\|_2^2}-1\Bigr|\ge\epsilon\Bigr]\le2e^{-k\epsilon^2/8}.
+\frac{\|\mathbf A\mathbf v\|_2^2}{\|\mathbf v\|_2^2}
+\ \stackrel{d}{=}\ \frac1k\sum_{i=1}^k Z_i^2
 $$
+
+for independent standard Gaussians $Z_i$. Here $\stackrel{d}{=}$ means equality in distribution.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-The rows $\mathbf a_1,\dots,\mathbf a_k$ are i.i.d. $\mathcal N(0,I/k)$, and $A\mathbf x$ is a linear map of them, hence Gaussian with mean $0$. Its covariance entries are $\mathbb E[(\mathbf a_i^\top\mathbf x)(\mathbf a_j^\top\mathbf x)]=\mathbf x^\top\mathbb E[\mathbf a_i\mathbf a_j^\top]\mathbf x$, which is $\|\mathbf x\|_2^2/k$ if $i=j$ and $0$ otherwise. So $A\mathbf x=\|\mathbf x\|_2\,\mathbf z$ with $\mathbf z\sim\mathcal N(0,I/k)$, and @thm-mc-4-16 in dimension $k$ finishes the proof.
-
-:::
-
-::: {.callout-note title="Example: He Initialization" collapse="true"}
-
-An $L$-layer ReLU network computes $\mathbf x^{(\ell)}=[W_\ell\mathbf x^{(\ell-1)}]_+$ for $\ell<L$ and outputs $W_L\mathbf x^{(L-1)}$, where $\mathbf x^{(0)}=\mathbf x\in\mathbb R^d$ and the hidden widths are $m$. How should the weights be initialized so that hidden activations neither vanish nor explode with depth? Suppose the entries of $W_\ell$ are i.i.d. $\mathcal N(0,c\,d_{\ell-1}^{-\alpha})$, where $d_{\ell-1}$ is the input dimension of layer $\ell$.
-
-Given $\mathbf x^{(\ell-1)}$, each coordinate of $W_\ell\mathbf x^{(\ell-1)}$ is $\mathcal N(0,c\,d_{\ell-1}^{-\alpha}\|\mathbf x^{(\ell-1)}\|_2^2)$, as in the lemma. For $X$ symmetric about $0$, $\mathbb E[[X]_+^2]=\frac12\mathbb E[X^2]$. Hence
-
-$$
-\mathbb E\|\mathbf x^{(\ell)}\|_2^2=\frac{cm}2d_{\ell-1}^{-\alpha}\,\mathbb E\|\mathbf x^{(\ell-1)}\|_2^2,\qquad\mathbb E\bigl[(x^{(L-1)}_i)^2\bigr]=\frac{c\,d^{-\alpha}}2\Bigl(\frac{c\,m^{1-\alpha}}2\Bigr)^{L-2}\|\mathbf x\|_2^2.
-$$
-
-For this to tend to a non-zero constant as $m,L\to\infty$, we need $\alpha=1$ and $c=2$, which gives $\|\mathbf x\|_2^2/d$. Thus the weights should be $\mathcal N(0,2/\text{fan-in})$, known as **He** (or Kaiming) **initialization**. The factor $2$ compensates for ReLU zeroing half of the signal.
-
-:::
+Each row dotted with $\mathbf v$ is Gaussian with variance $\sum_j v_j^2/k$. The rows are independent, giving the formula. Gaussian norm concentration bounds the probability of relative squared-length error above $\epsilon$ by $2e^{-k\epsilon^2/8}$.
 
 ::: {#thm-mc-4-20 name="Johnson–Lindenstrauss Lemma"}
 
-Let $\mathbf x_1,\dots,\mathbf x_n\in\mathbb R^d$ with $n\ge2$, let $\epsilon\in(0,1)$, and let $k\ge\frac{16\log n}{\epsilon^2}$. Then there is a linear map $F:\mathbb R^d\to\mathbb R^k$ such that for all $i,j$,
+For fixed $\mathbf x_1,\ldots,\mathbf x_n$, $n\ge2$, and $0<\epsilon,\delta<1$, it suffices to choose
 
 $$
-(1-\epsilon)\|\mathbf x_i-\mathbf x_j\|_2^2\le\|F(\mathbf x_i)-F(\mathbf x_j)\|_2^2\le(1+\epsilon)\|\mathbf x_i-\mathbf x_j\|_2^2.
+k\ge\frac8{\epsilon^2}\ln\frac{n(n-1)}{\delta}
+$$
+
+to have, with probability at least $1-\delta$, simultaneously for every pair,
+
+$$
+(1-\epsilon)\|\mathbf x_i-\mathbf x_j\|_2^2
+\le\|\mathbf A\mathbf x_i-\mathbf A\mathbf x_j\|_2^2
+\le(1+\epsilon)\|\mathbf x_i-\mathbf x_j\|_2^2.
 $$
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+Apply the one-vector estimate to each difference $\mathbf v=\mathbf x_i-\mathbf x_j$. Zero differences stay zero. The union bound gives failure probability at most $n(n-1)e^{-k\epsilon^2/8}$. Reusing the same matrix makes the events dependent, which the union bound permits.
 
-Let $F(\mathbf x)=A\mathbf x$ with $A$ as in @lem-mc-4-4, applied to each difference $\mathbf x_i-\mathbf x_j$. By a union bound, the probability that some pair fails is less than $\binom n2\cdot2e^{-k\epsilon^2/8}<n^2e^{-k\epsilon^2/8}\le n^2\cdot n^{-2}=1$. So some $A$ works for all pairs.
+**Finding a far-apart pair.** If the original diameter is $D$, its endpoints project at least $\sqrt{1-\epsilon}\,D$ apart. The farthest projected pair does at least this well. Returning to the original space, that pair has distance at least $\sqrt{(1-\epsilon)/(1+\epsilon)}\,D\ge(1-\epsilon)D$. We needed the simultaneous guarantee because the returned pair depends on $\mathbf A$.
 
-:::
-
-The target dimension $k=O(\log n/\epsilon^2)$ does not depend on $d$, which makes random projection a standard tool for **dimension reduction**. Taking $k\ge\frac8{\epsilon^2}\log\frac{n^2}\delta$ makes a random $A$ work with probability at least $1-\delta$.
-
-::: {.callout-note title="Example: Approximating the Diameter of a Point Cloud" collapse="true"}
-
-The diameter $\max_{i,j}\|\mathbf x_i-\mathbf x_j\|_2$ of $n$ points in $\mathbb R^d$ takes $O(n^2d)$ time naively. Instead, project with $k=\lceil\frac8{\epsilon^2}\log\frac{n^2}\delta\rceil$, sampling the Gaussian entries by Box–Muller, and return the pair $(i,j)$ farthest apart after projection. With probability at least $1-\delta$, all squared distances are preserved within $1\pm\epsilon$. Then, with $(p,q)$ the true diameter pair $D$,
-
-$$
-\|\mathbf x_i-\mathbf x_j\|_2^2\ge\frac{\|A(\mathbf x_i-\mathbf x_j)\|_2^2}{1+\epsilon}\ge\frac{\|A(\mathbf x_p-\mathbf x_q)\|_2^2}{1+\epsilon}\ge\frac{1-\epsilon}{1+\epsilon}D^2\ge(1-\epsilon)^2D^2.
-$$
-
-Projection costs $O(ndk)$ and the pairwise search $O(n^2k)$, for a total of $O\bigl(\frac{n(n+d)}{\epsilon^2}\log\frac n\delta\bigr)$.
-
-:::
-
-Four high-dimensional surprises:
-
-- high-dimensional oranges are all peel,
-- high-dimensional watermelons are all middle,
-- high-dimensional durians have harmless, nearly orthogonal spikes,
-- and random projections keep distances intact.
-
+<!-- Lyu, Chapter 5, PDF pp. 296–307 -->
 ## Probability Distances
 
-We argued that $G$, $U_S$, and $U_B$ are similar in high dimensions. To make "similar" precise, we need distances between distributions. Throughout, $P$ and $Q$ are distributions on $\mathbb R^d$. Write $P(A)=\Pr_{\mathbf x\sim P}[\mathbf x\in A]$ and $P(\phi)=\mathbb E_{\mathbf x\sim P}[\phi(\mathbf x)]$ for a test function $\phi$. The map $\phi\mapsto P(\phi)$ is linear, a **linear functional**: a function that takes a function and returns a number.
+Suppose a generator should output zero but always outputs a small number $a$. A test for exact equality detects every error. A test of the displacement sees a small error. Which notion of distance supplies a useful improvement signal?
 
 ### Total Variation Distance
 
-The duck test says that if it looks, swims, and quacks like a duck, it probably is a duck. The Turing test applies the same philosophy to intelligence. Distributions are defined by their probabilities on sets, so we compare them through those probabilities.
-
 ::: {#def-mc-4-13 name="Total Variation Distance"}
 
-The **total variation distance** between $P$ and $Q$ is
-
-$$
-d_{\mathrm{TV}}(P,Q):=\sup_{A\subseteq\mathbb R^d}|P(A)-Q(A)|.
-$$
+The largest discrepancy on any measurable event is $d_{\mathrm{TV}}(P,Q)=\sup_A|P(A)-Q(A)|$.
 
 :::
 
 ::: {#thm-mc-4-21 name="Total Variation from Mass and Density Functions"}
 
-If $P,Q$ have mass functions $p,q$ on a countable set $\mathcal X$, then $d_{\mathrm{TV}}(P,Q)=\frac12\sum_{x\in\mathcal X}|p(x)-q(x)|$. If they have densities $f,g$, then $d_{\mathrm{TV}}(P,Q)=\frac12\int|f(\mathbf x)-g(\mathbf x)|\,d\mathbf x$.
-
-:::
-
-::: {.callout-note title="Proof of the Discrete Case" collapse="true"}
-
-Let $\delta=p-q$. For every $A$, $-I_-\le P(A)-Q(A)=\sum_{x\in A}\delta(x)\le I_+$, where $I_\pm=\sum_x[\delta(x)]_\pm$. Equality holds for $A=\{\delta\ge0\}$ and $A=\{\delta\le0\}$ respectively. Since $I_+-I_-=\sum_x\delta(x)=1-1=0$, $d_{\mathrm{TV}}=I_+=I_-=\frac12(I_++I_-)=\frac12\sum_x|\delta(x)|$.
-
-:::
-
-For example, $d_{\mathrm{TV}}(\mathrm{Bernoulli}(p),\mathrm{Bernoulli}(q))=|p-q|$, and
+For densities $p,q$ relative to the same measure,
 
 $$
-d_{\mathrm{TV}}(U_{[0,1]},U_{[0,2]})=\frac12\Bigl(\int_0^1\bigl|1-\tfrac12\bigr|dx+\int_1^2\bigl|0-\tfrac12\bigr|dx\Bigr)=\frac12.
+d_{\mathrm{TV}}(P,Q)=\frac12\int|p-q|.
 $$
 
-Since $P(A)=P(\mathbf 1_A)$, the total variation is the largest gap between expectations of indicator test functions. Allowing all bounded test functions changes nothing, up to scaling. The proof uses the tail-sum formula in general form.
-
-::: {#thm-mc-4-22 name="Tail-Sum Formula"}
-
-If $X\ge0$, then $\mathbb E[X]=\int_0^\infty\Pr[X\ge t]\,dt$.
+For discrete laws, replace the integral by a sum of absolute mass differences.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-Write $X=\int_0^\infty\mathbf 1[X\ge t]\,dt$ and swap expectation and integral (linearity of expectation, which holds for general random variables).
-
-:::
-
-::: {#thm-mc-4-23 name="Variational Form of Total Variation"}
-
-For $\ell<u$, let $\mathcal F_{\ell,u}$ be the set of all functions $\phi:\mathbb R^d\to[\ell,u]$. Then
-
-$$
-d_{\mathrm{TV}}(P,Q)=\frac1{u-\ell}\sup_{\phi\in\mathcal F_{\ell,u}}|P(\phi)-Q(\phi)|.
-$$
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-By rescaling $\phi\mapsto(\phi-\ell)/(u-\ell)$, take $[\ell,u]=[0,1]$. Indicators lie in $\mathcal F_{0,1}$, so the supremum is at least $d_{\mathrm{TV}}$. Conversely, for $\phi:\mathbb R^d\to[0,1]$, let $A_t=\{\phi\ge t\}$. By the tail-sum formula, $P(\phi)-Q(\phi)=\int_0^1(P(A_t)-Q(A_t))\,dt$, whose absolute value is at most $\int_0^1d_{\mathrm{TV}}\,dt=d_{\mathrm{TV}}$.
-
-:::
+Take the event where $p\ge q$. It collects every positive difference, and the negative differences have equal total magnitude since both laws have mass one. Equivalently, maximizing $|\mathbb E_P[f]-\mathbb E_Q[f]|$ over $0\le f\le1$ gives the same result. For point masses $\delta_0,\delta_a$, the event $\{0\}$ gives distance one whenever $a\ne0$.
 
 ### Wasserstein Distance
 
-Total variation ignores geometry. For point masses $\delta_\mathbf a,\delta_\mathbf b$ with $\mathbf a\ne\mathbf b$, $d_{\mathrm{TV}}(\delta_\mathbf a,\delta_\mathbf b)=1$ via $A=\{\mathbf a\}$, even if $\|\mathbf a-\mathbf b\|_2=10^{-100}$. In the variational form, the culprit is that a bounded test function may jump between nearby points. The fix is to restrict to test functions that vary slowly.
-
 ::: {#def-mc-4-14 name="Lipschitz Function"}
 
-A function $\phi:\mathbb R^d\to\mathbb R$ is **$L$-Lipschitz** if $|\phi(\mathbf x)-\phi(\mathbf y)|\le L\|\mathbf x-\mathbf y\|_2$ for all $\mathbf x,\mathbf y$.
+A function $f$ is $1$-Lipschitz when $|f(\mathbf x)-f(\mathbf y)|\le\|\mathbf x-\mathbf y\|_2$. Nearby inputs must give nearby outputs.
 
 :::
 
 ::: {#def-mc-4-15 name="Wasserstein-1 Distance"}
 
-The **Wasserstein-1 distance** between $P$ and $Q$ is
+For distributions with finite first moments on Euclidean space,
 
 $$
-W_1(P,Q):=\sup_{\phi\in\mathrm{Lip}_1}|P(\phi)-Q(\phi)|,
+W_1(P,Q)=\sup_{f\ \text{1-Lipschitz}}
+|\mathbb E_P[f]-\mathbb E_Q[f]|
+=\inf_{(\mathbf X,\mathbf Y)}\mathbb E\|\mathbf X-\mathbf Y\|_2.
 $$
 
-where $\mathrm{Lip}_1$ is the set of all $1$-Lipschitz functions $\phi:\mathbb R^d\to\mathbb R$.
+The infimum ranges over couplings, joint laws with marginals $P,Q$.
 
 :::
 
-A tiny movement of mass now causes only a tiny change in each $P(\phi)$. For point masses, $|\phi(\mathbf a)-\phi(\mathbf b)|\le\|\mathbf a-\mathbf b\|_2$, with equality for $\phi(\mathbf x)=\langle\frac{\mathbf a-\mathbf b}{\|\mathbf a-\mathbf b\|_2},\mathbf x\rangle$, so $W_1(\delta_\mathbf a,\delta_\mathbf b)=\|\mathbf a-\mathbf b\|_2$.
-
-::: {.callout-note title="Example: A Gaussian and the Uniform Sphere" collapse="true"}
-
-$G=\mathcal N(0,I/d)$ and $U_S$ are always maximally far in total variation: $A=\mathbb S^{d-1}$ has $G(A)=0$ and $U_S(A)=1$. In Wasserstein distance they become close. Write $\mathbf x\sim G$ as $r\boldsymbol\theta$ with $r=\|\mathbf x\|_2$; by isotropy $\boldsymbol\theta\sim U_S$. For $\phi\in\mathrm{Lip}_1$,
-
-$$
-|G(\phi)-U_S(\phi)|\le\mathbb E|\phi(r\boldsymbol\theta)-\phi(\boldsymbol\theta)|\le\mathbb E|r-1|=\mathbb E\frac{|r^2-1|}{r+1}\le\sqrt{\mathbb E(r^2-1)^2}=\sqrt{\mathrm{Var}(r^2)}=\sqrt{\frac2d},
-$$
-
-since $r^2$ is the average of $d$ i.i.d. $Z_i^2$ with $\mathrm{Var}(Z_i^2)=\mathbb E Z^4-1=2$. Hence $W_1(G,U_S)=O(1/\sqrt d)\to0$.
-
-:::
-
-The same contrast appears when learning from samples. The empirical distribution $\hat P^{(n)}$ of $n$ i.i.d. samples from a continuous $P$ always has $d_{\mathrm{TV}}(\hat P^{(n)},P)=1$ (take $A$ to be the sample points). But for $P$ on $[0,1]$, $W_1(\hat P^{(n)},P)\le\epsilon$ with probability at least $1-2e^{-2n\epsilon^2}$, by the Dvoretzky–Kiefer–Wolfowitz inequality.
-
-**Optimal transport.** A **coupling** of $P$ and $Q$ is a joint distribution $\gamma$ of $(\mathbf x,\mathbf y)$ with $\mathbf x\sim P$ and $\mathbf y\sim Q$, and $\Gamma(P,Q)$ is the set of couplings. Think of $\mathbf x$ as where a unit of mass starts and $\mathbf y$ as where it is sent. Then
-
-$$
-W_1(P,Q)=\inf_{\gamma\in\Gamma(P,Q)}\mathbb E_{(\mathbf x,\mathbf y)\sim\gamma}\|\mathbf x-\mathbf y\|_2,
-$$
-
-the least average distance needed to move a pile of dirt shaped like $P$ into one shaped like $Q$. This is why $W_1$ is also called the **earth mover's distance**. The equivalence with @def-mc-4-15 (Kantorovich–Rubinstein duality) needs the duality theory of infinite-dimensional linear programming. More generally, $W_p(P,Q)=\bigl(\inf_\gamma\mathbb E\|\mathbf x-\mathbf y\|_2^p\bigr)^{1/p}$ for $p\ge1$.
+Each test difference is bounded by the transport cost of every coupling. The reverse inequality is a duality theorem. In the point-mass example, the only coupling moves zero to $a$, and $f(x)=x$ attains the same value $|a|$.
 
 ### GANs and Wasserstein GANs
 
-Around 2014 it was unclear how a program could generate realistic images. An image with $w\times h$ pixels and 3 color channels is a point in $\mathbb R^d$ with $d=3wh$, and real images are samples from an unknown **data distribution** $\mathcal D_{\text{data}}$. A **generative model** draws $\mathbf z$ from an easy distribution and outputs $\mathbf x=G(\mathbf z)$, where $G$ is a neural network with anywhere from thousands to over $10^{12}$ parameters; let $P_G$ be the distribution of its outputs. Training needs a signal of how far $P_G$ is from $\mathcal D_{\text{data}}$, that is, a distance between distributions.
-
-A **generative adversarial network** (GAN) sets up a zero-sum game between the generator $G$ and a **discriminator** $D:\mathbb R^d\to(0,1)$, which tries to tell real images from generated ones:
+A generator $G$ maps random inputs to samples with law $Q$. A discriminator $D$ estimates the probability that a sample came from the real law $P$. The original minimax GAN maximizes over $D$ and minimizes over $G$ the objective
 
 $$
-\min_G\max_DL(G,D),\qquad L(G,D):=\mathbb E_{\mathbf x\sim\mathcal D_{\text{data}}}[\log D(\mathbf x)]+\mathbb E_{\mathbf x\sim P_G}[\log(1-D(\mathbf x))].
+L(G,D)=\mathbb E_P[\ln D(\mathbf X)]+\mathbb E_Q[\ln(1-D(\mathbf X))].
 $$
 
-::: {#def-mc-4-16 name="Jensen–Shannon Divergence"}
+For densities $p,q$ relative to a common measure, maximize $p\ln D+q\ln(1-D)$ at each point. The optimal discriminator is $p/(p+q)$ wherever the denominator is positive.
 
-For distributions $P,Q$ with densities $f,g$ and $m=\frac{f+g}2$, the **Jensen–Shannon divergence** is
+::: {#thm-mc-4-24 name="Optimal GAN Discriminator"}
+
+Writing $m=(p+q)/2$, substitution gives
 
 $$
-\mathrm{JSD}(P\|Q):=\frac12\int\Bigl(f(\mathbf x)\log\frac{f(\mathbf x)}{m(\mathbf x)}+g(\mathbf x)\log\frac{g(\mathbf x)}{m(\mathbf x)}\Bigr)d\mathbf x,
+\sup_D L(G,D)=-\ln4+2\,\mathrm{JSD}(P,Q),\qquad
+\mathrm{JSD}(P,Q)=\tfrac12\int\left(p\ln\frac p m+q\ln\frac q m\right).
 $$
 
-with $0\log0=0$, and with sums for mass functions.
+Here $\mathrm{JSD}$ is the Jensen–Shannon divergence and zero-mass terms contribute zero.
 
 :::
 
-The JSD is symmetric, vanishes for $P=Q$, and is positive otherwise by Jensen's inequality ([Prp. 2.3](2.qmd#prp-mc-2-3)). But it is not a **metric**, because it violates the triangle inequality. With $P=\mathrm{Bernoulli}(0)$, $Q=\mathrm{Bernoulli}(1)$, and $R=\mathrm{Bernoulli}(\frac12)$,
-
-$$
-\mathrm{JSD}(P\|Q)=\log2\approx0.693>\mathrm{JSD}(P\|R)+\mathrm{JSD}(R\|Q)=2\cdot\tfrac34\log\tfrac43\approx0.432.
-$$
-
-It behaves like a squared distance: $\sqrt{\mathrm{JSD}}$, the **Jensen–Shannon distance**, is a metric.
-
-::: {#thm-mc-4-24 name="Variational Form of the Jensen–Shannon Divergence"}
-
-For continuous $\mathcal D_{\text{data}}$ and $P_G$,
-
-$$
-\sup_{D:\mathbb R^d\to(0,1)}L(G,D)=-\log4+2\,\mathrm{JSD}(\mathcal D_{\text{data}}\|P_G).
-$$
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-Let $f,g$ be the densities, so $L=\int\bigl(f\log D+g\log(1-D)\bigr)d\mathbf x$, which can be maximized separately at each point. For $a,b\ge0$, $h(t)=a\log t+b\log(1-t)$ is maximized at $t=\frac a{a+b}$, where $h'(t)=\frac at-\frac b{1-t}=0$. So
-
-$$
-\sup_DL=\int\Bigl(f\log\frac f{2m}+g\log\frac g{2m}\Bigr)d\mathbf x=-\log2\int(f+g)\,d\mathbf x+2\,\mathrm{JSD}=-\log4+2\,\mathrm{JSD}.
-$$
-
-:::
-
-With an optimal discriminator, GAN training therefore minimizes $\mathrm{JSD}(\mathcal D_{\text{data}}\|P_G)$. This also reveals a weakness. Like total variation, the JSD ignores geometry: two distinct point masses are perfectly distinguishable however close they are, yet a slightly perturbed real image should still look real. The discriminator needs **regularization** that stops it from separating nearby inputs.
-
-The **Wasserstein GAN** (WGAN) uses $L(G,D)=\mathbb E_{\mathbf x\sim\mathcal D_{\text{data}}}[D(\mathbf x)]-\mathbb E_{\mathbf y\sim P_G}[D(\mathbf y)]$ with a real-valued discriminator that is required to be Lipschitz. If $D$ ranges over $\mathrm{Lip}_1$, which is closed under negation, then $\max_DL=W_1(\mathcal D_{\text{data}},P_G)$, and the generator minimizes the Wasserstein distance, arguably a more sensible objective. WGAN itself was soon superseded, but its idea of carefully regularizing the discriminator inspired gradient penalties (WGAN-GP) and spectral normalization. These do not make the discriminator exactly Lipschitz, which is typical of how rigorous ideas enter machine learning: they are adopted with engineering tricks, lose their rigor, and the models get better. Since around 2020, **diffusion models** have replaced GANs as the dominant generative paradigm; see [Ch. 7](7.qmd).
-
-## Supplementary Notes {.supplementary-notes}
-
-### Key Results
-
-- On countable spaces, probabilities are order-independent sums. Expectations can be $\pm\infty$ or undefined, as for $(-2)^T$ (@def-mc-4-2, @def-mc-4-3).
-- A density gives $\Pr[A]=\int_Af$ and $\mathbb E[X]=\int Xf$. A distribution is a map from sets to probabilities, determined by intervals or by the MGF near $0$ (@def-mc-4-4, @def-mc-4-6, @thm-mc-4-2, @thm-mc-4-3).
-- $\int e^{-x^2/2}dx=\sqrt{2\pi}$ via polar coordinates. $\mathcal N(\mu,\sigma^2)$ has density $\frac1{\sigma\sqrt{2\pi}}e^{-(x-\mu)^2/(2\sigma^2)}$ and CGF $\mu t+\frac12\sigma^2t^2$ (@thm-mc-4-4, @thm-mc-4-7, @thm-mc-4-8).
-- Independent Gaussians sum to a Gaussian; $\sum c_iX_i\sim\mathcal N(\sum c_i\mu_i,\sum c_i^2\sigma_i^2)$ (@thm-mc-4-9, @cor-mc-4-1).
-- $\bar\Phi(x)\sim\frac{e^{-x^2/2}}{x\sqrt{2\pi}}$. The Gaussian Chernoff bound $e^{-n\epsilon^2/(2\sigma^2)}$ has the exact exponent but loses a $\Theta(1/\sqrt n)$ factor (@lem-mc-4-1, @thm-mc-4-10, @cor-mc-4-2).
-- Gaussian vectors $\boldsymbol\mu+A\mathbf z\sim\mathcal N(\boldsymbol\mu,AA^\top)$ have CGF $\mathbf t^\top\boldsymbol\mu+\frac12\mathbf t^\top\Sigma\mathbf t$, and $S\mathbf x\sim\mathcal N(S\boldsymbol\mu,S\Sigma S^\top)$ (@thm-mc-4-12, @thm-mc-4-14).
-- In high dimensions, volume concentrates near the surface ($(1-\epsilon)^d\le e^{-\epsilon d}$), the norm of $\mathcal N(0,I/d)$ concentrates at $1$ ($2e^{-d\epsilon^2/8}$), and the ball concentrates near every equator (@thm-mc-4-15, @thm-mc-4-16, @thm-mc-4-18).
-- $e^{\Theta(d\epsilon^2)}$ random unit vectors are pairwise $\epsilon$-orthogonal (@thm-mc-4-19).
-- Johnson–Lindenstrauss: a Gaussian matrix with $k=O(\log n/\epsilon^2)$ rows preserves all pairwise squared distances within $1\pm\epsilon$, independent of $d$ (@lem-mc-4-4, @thm-mc-4-20).
-- $d_{\mathrm{TV}}=\frac12\sum|p-q|=\frac1{u-\ell}\sup_{\phi\in\mathcal F_{\ell,u}}|P(\phi)-Q(\phi)|$ ignores geometry. $W_1=\sup_{\phi\in\mathrm{Lip}_1}|P(\phi)-Q(\phi)|$ respects it, with $W_1(\delta_\mathbf a,\delta_\mathbf b)=\|\mathbf a-\mathbf b\|_2$ (@thm-mc-4-21, @thm-mc-4-23, @def-mc-4-15).
-- With an optimal discriminator, GANs minimize $\mathrm{JSD}$ and WGANs minimize $W_1$ (@thm-mc-4-24).
+Disjoint supports give $\mathrm{JSD}=\ln2$ regardless of their separation. For the two point masses this optimized objective is flat for every $a\ne0$. A Wasserstein GAN instead trains a $1$-Lipschitz critic to maximize the difference of mean scores. Its ideal objective $W_1=|a|$ decreases as the generated point approaches zero. The distinction concerns the ideal optimized objectives. Actual training also depends on how closely the networks approximate these tests.

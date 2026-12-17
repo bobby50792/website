@@ -1,0 +1,271 @@
+---
+title: "World Models"
+description: "Plan with a known transition law, learn dynamics from data and train a policy inside a latent model."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [8]
+
+crossref:
+  chapters: true
+---
+
+<!-- File 08, pp. 2–10 -->
+## Prediction and Dynamics {#what-a-world-model-predicts}
+
+A robot must catch a part leaving a conveyor. The same photograph could show a stationary part or one moving quickly. The robot needs a recent history to infer velocity. More importantly, it needs to predict **what would happen under each possible command**.
+
+The phrase *world model* can include knowledge of objects, common sense and long-term consequences. Here we focus on the predictive component used for control.
+
+::: {#def-eai-8-1 name="Action-Conditioned Dynamics Model"}
+
+An **action-conditioned dynamics model** predicts what follows state $s_t$ when the agent applies action $a_t$. A deterministic model returns a successor $f(s_t,a_t)$. A stochastic model returns a law
+
+$$
+s_{t+1}\sim p(\cdot\mid s_t,a_t).
+$$
+
+A model for control may also predict immediate reward and whether the episode ends.
+
+:::
+
+Game rules can supply an exact transition. A cart and pole can be modeled with mechanics, and a simulator can return samples from a transition law. In all three cases a planner can ask a counterfactual question before acting. An agent that only collects simulated experience to fit a policy can still use a model-free learning algorithm.
+
+<!-- File 08, pp. 11–16 -->
+## Planning with a Known Model {#planning-with-a-model}
+
+### Deterministic and Stochastic Objectives
+
+For a known initial state $s_0$, choose $H$ commands $U=(a_0,\ldots,a_{H-1})$. Let $r(s,a)$ be immediate reward and $\gamma\in[0,1]$ a discount factor. A deterministic model gives one trajectory per sequence. A stochastic model gives a distribution, so maximize
+
+$$
+J(U)=\mathbb E\!\left[\sum_{t=0}^{H-1}\gamma^t r(s_t,a_t)\right].
+$$
+
+The expectation is over transitions under $U$. Repeated simulations estimate it. A single lucky trajectory can make a poor plan appear attractive.
+
+### Open and Closed Loops
+
+Suppose a divider sends the part into either bin with equal probability. A fixed reach succeeds half the time. A robot that sees the split in time can catch the part in either bin. The dynamics and rewards stayed the same. The **information available when choosing the action** changed.
+
+- **Open loop** fixes the action sequence before execution.
+- **Closed loop** uses a policy $a_t=\pi_t(s_t)$, or an estimate of state from observations. It can respond to the actual outcome.
+
+::: {.callout-note title="Why Observing the Bin Helps" collapse="true"}
+
+Let $S$ be the observed bin and $r(S,a)$ the success indicator for a reach. With perfect observations and no waiting cost,
+
+$$
+\mathbb E_S\max_a r(S,a)
+\ge\max_a\mathbb E_S r(S,a).
+$$
+
+The left side allows a different reach after each observation and can always imitate the best fixed action. Here the two sides are $1$ and $1/2$. Their difference is the [value of information](5.qmd#def-eai-5-3) before any delay or sensing cost.
+
+:::
+
+### Shooting, Cross-Entropy and Tree Search
+
+**Random shooting** samples complete sequences, simulates each and chooses the best. It wastes many samples if each of several coordinated commands must lie in a narrow range.
+
+The **cross-entropy method (CEM)** fits a new proposal to the best sequences and repeats. If the best samples pass on opposite sides of an obstacle, the fitted mean may run straight into it. Evaluate the proposed action sequence before execution.
+
+::: {.callout-note title="Extension — Refit One CEM Iteration" collapse="true"}
+
+Draw $N$ action sequences and keep the best $K<N$ in an elite set $E$. Fitting a diagonal Gaussian by maximum likelihood gives, for coordinate $j$,
+
+$$
+\begin{aligned}
+\mu_j&=\frac1K\sum_{U\in E}U_j,\\
+v_j&=\frac1K\sum_{U\in E}(U_j-\mu_j)^2 .
+\end{aligned}
+$$
+
+Use a small positive variance floor to keep exploring when elites agree.
+
+:::
+
+**Monte Carlo tree search (MCTS)** is useful for discrete actions. Select a promising branch using its estimated value and visit count, expand the tree, estimate a return and back it up to the root. Sequences with a common prefix share the evidence gathered for its first action.
+
+<!-- File 08, pp. 17–21 -->
+## Trajectory Optimization
+
+### Gradients Through Dynamics
+
+For smooth dynamics, an early action influences every later state. With $s_1=f(s_0,a_0)$ and $s_2=f(s_1,a_1)$, hold $a_1$ fixed. Write $f_s$ and $f_a$ for the state and action Jacobians. The chain rule gives
+
+$$
+\frac{\partial s_2}{\partial a_0}
+=f_s(s_1,a_1)f_a(s_0,a_0).
+$$
+
+Backpropagate the reward through these factors to update the sequence. A switch in contact mode can break differentiability, making sampling more attractive.
+
+### Linear Quadratic Regulator
+
+Suppose the gripper is offset by $x$ and a command $u$ leaves offset $x+u$. Minimizing effort plus final squared error gives
+
+$$
+u^2+(x+u)^2=2(u+x/2)^2+x^2/2.
+$$
+
+The optimal command corrects half the error. The remaining half is worth tolerating because motion costs effort.
+
+For a **linear quadratic regulator** (LQR), the state obeys $x_{t+1}=Ax_t+Bu_t$. Charge $c(x,u)=x^\top Qx+u^\top Ru$ per step. The lecture indexes the remaining horizon by $i$, so $J_0(x)=x^\top P_0 x$ is the terminal cost. Assume symmetric $Q,P_0\succeq0$, $R\succ0$ and unconstrained controls.
+
+::: {#prp-eai-8-1 name="Finite-Horizon Riccati Recursion"}
+
+Given $J_i(x)=x^\top P_i x$, the optimal cost with one more step is
+$$
+J_{i+1}(x)=\min_u\{c(x,u)+J_i(Ax+Bu)\}.
+$$
+The minimizing action is $u^*=-K_{i+1}x$, and $J_{i+1}(x)=x^\top P_{i+1}x$ with
+$$
+\begin{aligned}
+K_{i+1}&=(B^\top P_iB+R)^{-1}B^\top P_i A,\\
+P_{i+1}&=Q+A^\top P_iA-A^\top P_iB K_{i+1}.
+\end{aligned}
+$$
+
+:::
+
+::: {.callout-note title="Derive the Riccati Update" collapse="true"}
+
+Substitute $Ax+Bu$ in the future cost of the [Bellman equation](../artificial-intelligence/9.qmd#policies-and-bellman-equations). Write $M=B^\top P_iB+R$ and $N=B^\top P_iA$. The terms involving $u$ are
+$$
+u^\top Mu+2u^\top Nx.
+$$
+Since $MK_{i+1}=N$, completing the square gives
+$$
+\begin{aligned}
+& (u+K_{i+1}x)^\top M(u+K_{i+1}x)\\
+&\quad-x^\top N^\top K_{i+1} x .
+\end{aligned}
+$$
+Positive definiteness of $M$ makes the first term smallest at $u=-K_{i+1}x$. Combine the remaining term with $x^\top(Q+A^\top P_i A)x$ to obtain $P_{i+1}$. Starting from $P_0$ proves the recursion.
+
+:::
+
+The backward calculation produces gains before execution. The forward controller still reads the current error each time. A sensor correction immediately changes the command.
+
+<!-- File 08, pp. 22–29 -->
+## Model-Based Reinforcement Learning
+
+### Learning Transitions
+
+When friction is unknown, the robot can record triples $(s_i,a_i,s'_i)$ of state, action and successor. Fit a deterministic predictor by squared error or a probabilistic one by negative log-likelihood,
+
+$$
+\mathcal L(\theta)=-\sum_i\log p_\theta(s'_i\mid s_i,a_i).
+$$
+
+For squared error the best unrestricted prediction is the conditional mean. In the two-bin example it can place the part on the divider, where it never lands. A distribution with two modes can represent both outcomes.
+
+### Replanning and Data Collection
+
+::: {#def-eai-8-2 name="Model Predictive Control"}
+
+**Model predictive control** (MPC) repeatedly estimates the current state, solves a finite-horizon planning problem from that state and executes the first action. The next observation starts a fresh optimization with the horizon moved forward.
+
+:::
+
+The inner optimization can be open loop while the executed controller uses feedback. Replanning corrects drift, though an optimizer that assumes future actions are fixed may still undervalue actions that gather information.
+
+A model-based learner alternates **fit, plan, act and refit**. The model can support many imagined trials per real transition, and the same dynamics can serve a different reward. Two failures recur. Search can exploit an error that inflates predicted return, and a small prediction error can drive the next input outside the training distribution.
+
+<!-- File 08, pp. 30–38 -->
+## Uncertainty and Rollout Error
+
+### What Would More Data Resolve?
+
+::: {#def-eai-8-3 name="Aleatoric and Epistemic Uncertainty"}
+
+**Aleatoric uncertainty** is outcome variation left after conditioning on the available inputs and the true model. **Epistemic uncertainty** arises from incomplete knowledge of that model and can decrease with relevant evidence.
+
+:::
+
+A known fair coin and an unknown coin chosen once from a two-headed and a two-tailed coin give the same first-toss probabilities. Only in the second case does one observation settle all future predictions. Predictive entropy alone cannot distinguish them.
+
+![The right side has many scattered black observations. In the middle, even the shape of the red curve is poorly constrained by available observations.](images/08-uncertainty.webp){.notes-slide-fig width="74%" fig-align="center" loading="lazy" fig-alt="Training points closely follow a curve on the left, are absent in the middle and spread around the curve on the right."}
+
+::: {.callout-note title="Extension — Two Contributions to Variance" collapse="true"}
+
+Fix an input and training data. Let $\Theta$ denote a model drawn from its posterior and $Y$ a scalar outcome. The law of total variance gives
+
+$$
+\begin{aligned}
+\mathrm{Var}(Y)
+&=\mathbb E_\Theta\mathrm{Var}(Y\mid\Theta)\\
+&\quad+\mathrm{Var}_\Theta(\mathbb E[Y\mid\Theta]).
+\end{aligned}
+$$
+
+The first term averages within-model noise. The second measures disagreement of model means. An ensemble can approximate this distinction, though ordinary network training need not produce exact posterior samples.
+
+:::
+
+### Model Ensembles
+
+Train models with different initializations or data resamples. Roll a candidate sequence through each and compare the returns. Sampling a model for an entire rollout keeps an unknown quantity such as mass consistent across steps.
+
+For conservative planning, penalize disagreement on poorly supported transitions. During exploration the same disagreement can justify an informative experiment. All members can share a bias. An ensemble can also help by smoothing the estimated value as the state changes, even if its uncertainty estimates are imperfect.
+
+### Short Rollouts
+
+::: {#prp-eai-8-2 name="A Bound on Rollout Error"}
+
+Compare deterministic dynamics $f_*$ and the learned model $f$ starting from the same state under **identical actions**. Suppose $f_*$ is $L$-Lipschitz in state and one-step error is bounded by $\epsilon$ at all visited model inputs. Write $s_{t+1}=f_*(s_t,a_t)$ and $\hat s_{t+1}=f(\hat s_t,a_t)$. After $h$ steps,
+
+$$
+e_h=\|\hat s_h-s_h\|\le
+\epsilon\sum_{j=0}^{h-1}L^j .
+$$
+
+:::
+
+Insert $f_*(\hat s_t,a_t)$ between the two predicted successors. Model error contributes at most $\epsilon$, and state mismatch contributes at most $Le_t$. Iterating $e_{t+1}\le\epsilon+Le_t$ from zero proves the result. For $L<1$ the bound is at most $\epsilon/(1-L)$. For $L=1$ it grows linearly and for $L>1$ geometrically.
+
+Start short imagined rollouts from recorded states and mix them with real transitions for policy learning. This repeatedly resets prediction error while retaining much of the benefit of a learned model.
+
+<!-- File 08, pp. 39–50 -->
+## Learning from Images
+
+### Latent Dynamics and Dreamer
+
+Most pixels describe the room. A few reveal the part's velocity. A useful latent state retains the information needed to predict consequences and rewards. Missing observations make memory especially valuable.
+
+**Dreamer** trains a recurrent world model from real sequences, then trains an actor and a value estimator on trajectories sampled from the model.
+
+![Start at the real observations on the left. The middle panel trains an actor and critic in imagination. Executing the actor on the right brings back fresh observations.](images/08-dreamer.webp){.notes-slide-fig width="86%" fig-align="center" loading="lazy" fig-alt="Three panels show images encoded into latent states, actor and value learning from those states, and new frames collected in the environment."}
+
+### Prediction and Correction {#predict-before-looking-correct-after-looking}
+
+Let $h_t$ be recurrent memory and $z_t$ a stochastic latent. A transition updates memory by $h_t=f(h_{t-1},z_{t-1},a_{t-1})$. The prior $p(z_t\mid h_t)$ predicts the unseen state. The posterior $q(z_t\mid h_t,o_t)$ incorporates image $o_t$.
+
+Reconstruction and reward prediction teach the state what to retain. A [KL penalty](../machine-learning/3.qmd#def-kl-divergence) encourages agreement between the corrected posterior and predictive prior. During imagination no future image arrives. Sample the prior and let the actor choose the next action from $b_t=(h_t,z_t)$.
+
+![The first five frames supply context. Compare each later prediction to the matching true frame. The runner's pose can drift substantially by step 50.](images/08-rollout.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="Paired true and predicted frames show a running body and a corridor with colored spheres. Five input frames precede predictions sampled through step 50."}
+
+The predicted image can remain plausible after the pose has drifted. Check the part's arrival time and the reward under changed commands. These can fail well before the background visibly deteriorates.
+
+### Actor and Critic in Imagination
+
+::: {.callout-note title="Extension — Bootstrap at the End of a Short Rollout" collapse="true"}
+
+Let $V(b)$ estimate remaining return and $\hat r_t$ predict reward. For a nonterminal imagined horizon $H$ set $G_H^\lambda=V(b_H)$. With $0\le\lambda\le1$, work backward,
+
+$$
+\begin{aligned}
+G_t^\lambda&=\hat r_t+\gamma(1-\lambda)V(b_{t+1})\\
+&\quad+\gamma\lambda G_{t+1}^\lambda .
+\end{aligned}
+$$
+
+At zero the target uses one predicted reward and the next value. At one it uses the whole imagined horizon before bootstrapping. The critic fits these targets and the actor seeks high predicted return.
+
+:::
+
+DreamerV3 illustrates long-horizon behavior in games. **DayDreamer** applies the same idea to physical robots, where imagined rollouts save real trials. The cost of learning and sampling the model still matters. Compare catch rate at equal real interaction budgets and again at equal elapsed time. A method can win one comparison and lose the other.
+
+*Figures from Huazhe Xu, Embodied Artificial Intelligence, World Models for Embodied AI, PDF pages 32, 42 and 44.*

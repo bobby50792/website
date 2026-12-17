@@ -1,356 +1,264 @@
 ---
 title: "Structural Intelligence"
-description: "Category theory basics and the Yoneda lemma, learning categories instead of labeled sets, the categories induced by SimCLR and LLMs, and what prompt tuning can solve."
+description: "What does a learned representation preserve? Use the Yoneda lemma to study relations, contrastive objectives and the limits of prompt tuning."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [5]
 
 crossref:
   chapters: true
 ---
 
-## Why a New Theory
+<!-- Lecture 11, slides 3–5. -->
+A model learns to recognize two crops of the same image. Can its features also answer where the dog stands relative to a tree? If every crop removes the tree, a good score on the training task tells us little about that relation. To study transfer we need a way to describe **which relations survive** a change of representation.
 
-Supervised learning theory ([Ch. 2](2.qmd)) does not describe modern AI well:
+<!-- Lecture 11, slides 6–12. -->
+## Categories and Maps Between Them
 
-- Pretraining uses no labels, so it is unsupervised. The theory does not say why unsupervised learning is more effective than supervised learning, or why it is useful at all.
-- The [no-free-lunch theorem](2.qmd#thm-1) says that no learner succeeds on every task. If that were the whole story, there would be no hope of solving something like the Riemann hypothesis.
-
-A new theory should provide:
-
-- **Language:** describe precisely what has been observed since GPT-3.5.
-- **Boundary:** say which part of the supervised framework fails, and where the new theory takes over.
-- **Prediction:** say what the limits of AI will be, as no free lunch does for supervised learning.
-
-Structural intelligence builds this theory on category theory: a model learns the relations between objects, not labels of isolated points.
-
-## Category Theory Basics
-
-### Categories
+A subway network can record individual routes or just whether one station can be reached from another. In both descriptions a trip from $X$ to $Y$ followed by one from $Y$ to $Z$ must give a trip from $X$ to $Z$. The choice of what counts as the same trip changes the structure.
 
 ::: {#def-category name="Category"}
 
-A category $C$ consists of
+A category $C$ has objects $\operatorname{Ob}(C)$ and, for each pair $X,Y$, a set $\operatorname{Hom}_C(X,Y)$ of **morphisms** or arrows. For $f:X\to Y$ and $g:Y\to Z$, composition gives $g\circ f:X\to Z$. Read the rightmost arrow first.
 
-- a set $\operatorname{Ob}(C)$ of objects;
-- for any $X,Y\in\operatorname{Ob}(C)$, a set $\operatorname{Hom}_C(X,Y)$ of morphisms from $X$ to $Y$;
-- for any $X,Y,Z\in\operatorname{Ob}(C)$, a composition map
-
-  $$
-  \operatorname{Hom}_C(X,Y)\times\operatorname{Hom}_C(Y,Z)\to\operatorname{Hom}_C(X,Z),
-  \qquad (f,g)\mapsto g\circ f,
-  $$
-
-such that
-
-- composition is associative: $(h\circ g)\circ f=h\circ(g\circ f)$ for $f\in\operatorname{Hom}_C(X,Y)$, $g\in\operatorname{Hom}_C(Y,Z)$, $h\in\operatorname{Hom}_C(Z,W)$;
-- every $X$ has an identity $\mathrm{id}_X\in\operatorname{Hom}_C(X,X)$ with $f\circ\mathrm{id}_X=f$ for all $f\in\operatorname{Hom}_C(X,Y)$ and $\mathrm{id}_X\circ g=g$ for all $g\in\operatorname{Hom}_C(Y,X)$.
+- Each $X$ has an identity $\mathrm{id}_X$ with $f\circ\mathrm{id}_X=f=\mathrm{id}_Y\circ f$.
+- For a further arrow $h$ starting at $Z$, associativity gives $h\circ(g\circ f)=(h\circ g)\circ f$.
 
 :::
-
-- Write $X\in C$ for $X\in\operatorname{Ob}(C)$, and $f\colon X\to Y$ for $f\in\operatorname{Hom}_C(X,Y)$.
-- Example: $\mathrm{SET}$ has sets as objects and functions as morphisms.
-- A **diagram** draws objects as nodes and morphisms as arrows. It **commutes** if any two paths with the same start and end compose to the same morphism. This square commutes iff $g\circ f=k\circ h$:
-
-  $$
-  \begin{CD}
-  X @>{f}>> Y\\
-  @V{h}VV @VV{g}V\\
-  V @>>{k}> Z
-  \end{CD}
-  $$
 
 ::: {#def-opposite-category name="Opposite Category"}
 
-The opposite category $C^{\mathrm{op}}$ has the same objects with every arrow reversed:
-
-$$
-\operatorname{Ob}(C^{\mathrm{op}})=\operatorname{Ob}(C),
-\qquad \operatorname{Hom}_{C^{\mathrm{op}}}(X,Y)=\operatorname{Hom}_C(Y,X),
-\qquad g\circ^{\mathrm{op}}f=f\circ g.
-$$
-
-:::
-
-::: {#def-isomorphism name="Isomorphism"}
-
-A morphism $f\colon X\to Y$ is an isomorphism if there is a $g\colon Y\to X$ with $f\circ g=\mathrm{id}_Y$ and $g\circ f=\mathrm{id}_X$. Then $X$ and $Y$ are isomorphic, written $X\simeq Y$, and $g=f^{-1}$ is the inverse of $f$.
-
-:::
-
-- The inverse is unique: if $g$ and $g'$ are both inverses, then $g=g\circ(f\circ g')=(g\circ f)\circ g'=g'$.
-
-### Functors and Natural Transformations
-
-::: {#def-functor name="Functor"}
-
-A functor $F\colon C\to C'$ consists of a map $F\colon\operatorname{Ob}(C)\to\operatorname{Ob}(C')$ and maps $F\colon\operatorname{Hom}_C(X,Y)\to\operatorname{Hom}_{C'}(F(X),F(Y))$ for all $X,Y\in C$, such that
-
-$$
-F(\mathrm{id}_X)=\mathrm{id}_{F(X)},
-\qquad F(g\circ f)=F(g)\circ F(f)
-\quad\text{for all }f\colon X\to Y,\ g\colon Y\to Z.
-$$
-
-:::
-
-- A **contravariant** functor from $C$ to $C'$ is a functor from $C^{\mathrm{op}}$ to $C'$, so it reverses composition: $F(g\circ f)=F(f)\circ F(g)$. An ordinary functor is called **covariant**.
-
-::: {#def-natural-transformation name="Natural Transformation"}
-
-Given functors $F_1,F_2\colon C\to C'$, a natural transformation $\theta\colon F_1\to F_2$ assigns to every $X\in C$ a morphism $\theta_X\colon F_1(X)\to F_2(X)$ in $C'$, such that for every $f\colon X\to Y$ this diagram commutes:
-
-$$
-\begin{CD}
-F_1(X) @>{\theta_X}>> F_2(X)\\
-@V{F_1(f)}VV @VV{F_2(f)}V\\
-F_1(Y) @>>{\theta_Y}> F_2(Y)
-\end{CD}
-$$
-
-:::
-
-- Natural transformations are the morphisms between functors, so the functors from $C$ to $C'$ form a category. In it, $F_1\simeq F_2$ iff there is a $\theta$ for which every $\theta_X$ is an isomorphism.
-- Example: Let $X$ be a real-world location, $F_1(X)$ its place on a street map, and $F_2(X)$ its place on the subway map. $\theta_X$ matches the two places. Riding from one station to the next on the street map and then switching maps gives the same result as switching maps first and then riding on the subway map.
-
-### Yoneda Lemma
-
-::: {#def-yoneda-embedding name="Yoneda Embeddings"}
-
-Let $C^\wedge$ be the category of functors $C^{\mathrm{op}}\to\mathrm{SET}$, and let $C^\vee$ be the opposite of the category of functors $C\to\mathrm{SET}$. The Yoneda embeddings are the functors
+To ask about all ways **into** a station using a map of all ways **out**, reverse the arrows of $C$. The resulting **opposite category** has the same objects and
 
 $$
 \begin{aligned}
-h_C&\colon C\to C^\wedge, & X&\mapsto\operatorname{Hom}_C(-,X),\\
-\bar h_C&\colon C\to C^\vee, & X&\mapsto\operatorname{Hom}_C(X,-).
+\operatorname{Hom}_{C^{\mathrm{op}}}(X,Y)
+ &=\operatorname{Hom}_C(Y,X),\\
+(b\circ a)^{\mathrm{op}}&=a^{\mathrm{op}}\circ b^{\mathrm{op}}.
 \end{aligned}
 $$
 
 :::
 
-- $h_C(X)$ collects all morphisms into $X$, and $\bar h_C(X)$ all morphisms out of $X$.
-- $\bar h_C$ is also written $k_C$. Here $k$ is kept for the kernel function below.
+A one-way route acquires a formal reverse in $C^{\mathrm{op}}$. To go back in the original network we would still have to find an actual route.
 
-::: {.callout-note title="Why the Opposite Categories? (Not Required for the Exam)" collapse="true"}
+::: {#def-isomorphism name="Isomorphism"}
 
-- $\operatorname{Hom}_C(-,X)$ is contravariant. A morphism $f\colon A\to B$ turns $g\colon B\to X$ into $g\circ f\colon A\to X$, which gives $\operatorname{Hom}_C(B,X)\to\operatorname{Hom}_C(A,X)$. The other direction fails, since $f\colon A\to B$ and $g\colon A\to X$ do not compose to a morphism $B\to X$. So $\operatorname{Hom}_C(-,X)$ is a functor on $C^{\mathrm{op}}$.
-- $\operatorname{Hom}_C(X,-)$ is covariant. A morphism $f\colon A\to B$ turns $g\colon X\to A$ into $f\circ g\colon X\to B$, so it is a functor on $C$.
-- The assignment $X\mapsto\operatorname{Hom}_C(X,-)$ reverses arrows. A morphism $f\colon X\to Y$ turns $g\colon Y\to Z$ into $g\circ f\colon X\to Z$, which gives $\operatorname{Hom}_C(Y,-)\to\operatorname{Hom}_C(X,-)$. Taking the opposite in $C^\vee$ flips this arrow back, so $\bar h_C\colon C\to C^\vee$ is an ordinary functor.
+An arrow $f:X\to Y$ is an **isomorphism** if $g:Y\to X$ satisfies $g\circ f=\mathrm{id}_X$ and $f\circ g=\mathrm{id}_Y$. Then $X\simeq Y$ and $g=f^{-1}$.
 
 :::
+
+The inverse is unique. If $g'$ is another inverse, then $g=g\circ(f\circ g')=(g\circ f)\circ g'=g'$. A **diagram** shows objects and arrows. It commutes if any two indicated paths with the same endpoints have the same composite. For routes, reaching the same station can be weaker than taking the same route.
+
+### Functors and Natural Transformations
+
+::: {#def-functor name="Functor"}
+
+A **functor** $F:C\to C'$ sends objects $X$ to $F(X)$ and arrows $f:X\to Y$ to $F(f):F(X)\to F(Y)$. It preserves identities and composition,
+$$
+\begin{aligned}
+F(\mathrm{id}_X)&=\mathrm{id}_{F(X)},\\
+F(g\circ f)&=F(g)\circ F(f).
+\end{aligned}
+$$
+A **contravariant** functor is a functor on $C^{\mathrm{op}}$. It reverses the arrows and the order of composition.
+
+:::
+
+::: {#def-natural-transformation name="Natural Transformation"}
+
+Given $F_1,F_2:C\to C'$, a **natural transformation** $\theta:F_1\Rightarrow F_2$ gives an arrow $\theta_X:F_1(X)\to F_2(X)$ at every object. For every $f:X\to Y$ the square commutes,
+$$
+F_2(f)\circ\theta_X=\theta_Y\circ F_1(f).
+$$
+If each component $\theta_X$ is invertible, this is a natural isomorphism $F_1\simeq F_2$.
+
+:::
+
+![Either route converts and moves an answer once. Naturality says the order makes no difference.](images/05-naturality.png){.notes-slide-fig width="57%" fig-align="center" loading="lazy" fig-alt="A commuting square compares F1 and F2 at X and Y. Horizontal arrows are the two components of theta and vertical arrows apply the two versions of f."}
+
+Think of a detailed subway map and a schematic one. Following a connection and then changing maps must give the same result as changing maps at the departure station and following the corresponding connection. To test naturality, specify **both** routes around the square for arbitrary $f$.
+
+<!-- Lecture 11, slides 13–18. -->
+## Yoneda Embeddings
+
+Can we describe a station completely by how other stations reach it? Fix $X$. A route $Y\to X$ can be extended backward along $Z\to Y$. This explains why the input of $\operatorname{Hom}_C(-,X)$ is contravariant.
+
+::: {#def-yoneda-embedding name="Yoneda Embeddings"}
+
+For an object $X$ of a small category $C$, keep a structured description of its incoming or outgoing arrows. Evaluating at a test object $Y$ gives
+
+$$
+\begin{aligned}
+h_C(X)(Y)&=\operatorname{Hom}_C(Y,X),\\
+k_C(X)(Y)&=\operatorname{Hom}_C(X,Y).
+\end{aligned}
+$$
+
+Here *small* means the objects and arrows form sets. Write $[C,D]$ for the category of functors $C\to D$ with natural transformations as arrows. In the lecture's notation the **Yoneda embeddings** have targets
+
+$$
+\begin{aligned}
+h_C&\colon C\to C^\wedge,\\
+C^\wedge&=[C^{\mathrm{op}},\mathrm{Set}],\\
+k_C&\colon C\to C^\vee,\\
+C^\vee&=[C,\mathrm{Set}]^{\mathrm{op}}.
+\end{aligned}
+$$
+
+:::
+
+Use $k_C$ for the outgoing embedding, also written $\bar h_C$. The opposite in $C^\vee$ matters. For $f:X\to Y$, precomposition takes an arrow $Y\to Z$ to one $X\to Z$. This gives an ordinary natural transformation $k_C(Y)\Rightarrow k_C(X)$, hence an arrow $k_C(X)\to k_C(Y)$ in $C^\vee$.
+
+### One Value Determines a Natural Transformation
 
 ::: {#thm-yoneda name="Yoneda Lemma"}
 
-For $A\in C^\wedge$, $B\in C^\vee$, and $X\in C$,
-
+For $A\in C^\wedge$, $B\in C^\vee$ and $X\in C$, evaluation at $\mathrm{id}_X$ gives natural bijections
 $$
-\operatorname{Hom}_{C^\wedge}\bigl(h_C(X),A\bigr)\simeq A(X),
-\qquad
-\operatorname{Hom}_{C^\vee}\bigl(B,\bar h_C(X)\bigr)\simeq B(X).
+\begin{aligned}
+\operatorname{Hom}_{C^\wedge}(h_C(X),A)&\simeq A(X),\\
+\operatorname{Hom}_{C^\vee}(B,k_C(X))&\simeq B(X).
+\end{aligned}
 $$
 
 :::
 
-- An object is determined, up to isomorphism, by its relations to all objects. The lecture compares this to Marx: "The essence of man is no abstraction inherent in each single individual. In its reality it is the ensemble of the social relations."
+For example, let $A(Y)$ be the set of colorings of a set $Y$. A coloring $a$ of $X$ gives a way to color **every** $Y$ equipped with a map $g:Y\to X$. Give $y$ the color $a(g(y))$. Conversely, applying any such natural rule to $\mathrm{id}_X$ recovers its original coloring. The [two inverse constructions](#yoneda-proof) work for arbitrary functors.
 
-::: {.callout-note title="Proof" collapse="true"}
+### WeChat Distance
 
-**First isomorphism.** Send $\theta\colon h_C(X)\to A$ to the element $\theta_X(\mathrm{id}_X)\in A(X)$. In the other direction, send $a\in A(X)$ to the transformation
+In the lecture's WeChat example, one link costs one step. Let $X$ be the person we want to reach, $A(Y)$ our shortest distance to contact $Y$, and $d(Y,X)$ the shortest directed distance from that contact to $X$.
 
-$$
-\theta^a_Y\colon\operatorname{Hom}_C(Y,X)\to A(Y),\qquad g\mapsto A(g)(a).
-$$
+| Contact | $A(Y)$ | $d(Y,X)$ | Total |
+|---|---:|---:|---:|
+| Teacher | 2 | 5 | 7 |
+| Friend | 1 | 1 | 2 |
+| Boss | 6 | 4 | 10 |
+| $X$ | 2 | 0 | 2 |
 
-- $\theta^a$ is natural: for $u\colon Y'\to Y$, contravariance gives $A(u)\bigl(A(g)(a)\bigr)=A(g\circ u)(a)$.
-- Starting from $a$: $\theta^a_X(\mathrm{id}_X)=A(\mathrm{id}_X)(a)=a$.
-- Starting from $\theta$: naturality for $g\colon Y\to X$ gives $\theta_Y(g)=\theta_Y(\mathrm{id}_X\circ g)=A(g)\bigl(\theta_X(\mathrm{id}_X)\bigr)$, so $\theta=\theta^a$ with $a=\theta_X(\mathrm{id}_X)$. The whole transformation is fixed by where it sends $\mathrm{id}_X$.
+Going through the friend takes two steps. The last row adds the zero-length path at $X$. It plays the role of an identity in this metric analogy.
 
-**Second isomorphism.** Because $C^\vee$ is an opposite category, a morphism $B\to\bar h_C(X)$ in $C^\vee$ is a natural transformation $\operatorname{Hom}_C(X,-)\to B$ of functors $C\to\mathrm{SET}$. The same argument applies, with $b\in B(X)$ corresponding to $g\mapsto B(g)(b)$ for $g\colon X\to Y$.
+This is a distance analogy. The two-step route through the friend recovers the distance to $X$ from distances to other contacts. The [directed case](#directed-bounds) distinguishes paths into $X$ from paths out of it.
 
-:::
+### Full Faithfulness
 
 ::: {#def-fully-faithful name="Faithful and Fully Faithful Functors"}
 
-A functor $F\colon C\to C'$ is faithful if $\operatorname{Hom}_C(X,Y)\to\operatorname{Hom}_{C'}(F(X),F(Y))$ is injective for all $X,Y\in C$, and fully faithful if it is bijective for all $X,Y\in C$.
+For every pair $X,Y$, a functor $F\colon C\to D$ induces a map from arrows $X\to Y$ to arrows $F(X)\to F(Y)$. It is **faithful** if every such map is injective and **fully faithful** if every such map is bijective.
 
 :::
 
 ::: {#thm-yoneda-fully-faithful name="Yoneda Embeddings Are Fully Faithful"}
 
-$h_C$ and $\bar h_C$ are fully faithful.
-
-:::
-
-- Proof: Take $A=h_C(Y)$ and $B=\bar h_C(X)$ in @thm-yoneda.
-
-  $$
-  \begin{aligned}
-  \operatorname{Hom}_{C^\wedge}\bigl(h_C(X),h_C(Y)\bigr)&\simeq h_C(Y)(X)=\operatorname{Hom}_C(X,Y),\\
-  \operatorname{Hom}_{C^\vee}\bigl(\bar h_C(X),\bar h_C(Y)\bigr)&\simeq\bar h_C(X)(Y)=\operatorname{Hom}_C(X,Y).
-  \end{aligned}
-  $$
-
-#### Example: WeChat Distance
-
-Let $\operatorname{Hom}_C(Y,X)$ be a distance $d(Y,X)\ge0$ instead of a set. Composition becomes the triangle inequality, and the identity becomes $d(X,X)=0$. I want to add a VIP $X$ on WeChat, and $A$ is my "WeChat distance" to each person:
-
-| $Y$ | Teacher | Friend | Boss | $X$ |
-| :--- | :---: | :---: | :---: | :---: |
-| $h_C(X)(Y)=d(Y,X)$ | 5 | 1 | 4 | 0 |
-| $A(Y)$ | 2 | 1 | 6 | 2 |
-| $A(Y)+d(Y,X)$ | 7 | 2 | 10 | 2 |
-
-The Yoneda lemma recovers my distance to $X$ from $h_C(X)$ and $A$:
-
-$$
-A(X)=\min_Y\bigl(A(Y)+d(Y,X)\bigr)=2.
-$$
-
-- Apart from $X$ itself, the minimum is attained at the friend, so ask the friend for an introduction.
-- The minimum is the dual form of the lemma. The distance that plays the role of $\operatorname{Hom}_{C^\wedge}(h_C(X),A)$ is $\max_Y\max\bigl(A(Y)-d(Y,X),0\bigr)=\max(0,0,2,2)=2$. Both equal $A(X)$ because $A$ satisfies the triangle inequality $A(Y)\le d(Y,Z)+A(Z)$.
-
-## Learning Sets vs. Learning Categories
-
-### Learning a Set
-
-A set is only a collection of elements, so there is nothing to learn. Supervised learning adds structure to make the question interesting:
-
-1. Labels: learn a function between two sets.
-2. A probability distribution on the set: to tell whether the function is learned well, observe the training set and make a claim about the test error.
-3. A restriction: by [no free lunch](2.qmd#thm-1), nothing can be learned without one, even after seeing half of the points. A set itself cannot be restricted, so the only option is to restrict the functions to a hypothesis class $H$.
-
-We must then assume that $H$ contains the ground truth, or at least a good enough function ([PAC learning](2.qmd#def-pac-learning)). Labels are hard to learn, and this assumption is too strong.
-
-### Learning a Category
-
-Learning a category means learning the objects and the morphisms at the same time. No label set has to be added, because the Yoneda embedding $X\mapsto\operatorname{Hom}_C(X,-)$ already maps each object to its morphisms. There are two ways to represent it:
-
-| | Record and Query | Lift and Compute |
-| :--- | :--- | :--- |
-| Object $X$ | All of its morphisms, $\operatorname{Hom}_C(X,-)$ | One point $p_X$ |
-| $\operatorname{Hom}_C(X,Y)$ | Look it up in the record of $X$ | Compute $k(p_X,p_Y)$ |
-
-The first way looks like another supervised task, with $\operatorname{Hom}_C(X,-)$ as the label of $X$. The difference is that these labels are not independent, since one category determines all of them. The second way uses this. By @thm-yoneda-fully-faithful,
-
-$$
-\operatorname{Hom}_C(X,Y)\simeq\operatorname{Hom}_{C^\vee}\bigl(\operatorname{Hom}_C(X,-),\operatorname{Hom}_C(Y,-)\bigr),
-$$
-
-so the two embeddings determine the morphisms between $X$ and $Y$. Taken literally this is useless: if all morphisms of $X$ and $Y$ are known, there is no need to compute $\operatorname{Hom}_C(X,Y)$. It becomes useful once we accept an approximation:
-
-- Replace $\operatorname{Hom}_C(X,-)$ with a single point $p_X$ whose position encodes everything about $X$.
-- Replace $\operatorname{Hom}_{C^\vee}(-,-)$ with a function $k(-,-)$, so that $k(p_X,p_Y)$ approximates $\operatorname{Hom}_C(X,Y)$.
-
-The points and $k$ now represent the whole category without storing any morphism. In short, **intelligence is positioning**.
-
-#### Example: Classroom Seats
-
-Position decides relation. If Alice sits at (row 1, column 1), Bob at (1, 2), and Dave at (2, 1), then
-
-$$
-k\bigl((1,1),(1,2)\bigr)=\text{deskmates},
-\qquad
-k\bigl((1,1),(2,1)\bigr)=\text{front and back}.
-$$
-
-The names Alice, Bob, and Dave do not say who is the teacher or who are deskmates. Positions give consistent and complete information about the whole classroom.
-
-### Training as a Sequence of Categories
-
-Listing the positions of all objects is infeasible, so learn a map from $X$ to $p_X$: a neural network $f_W$ with $f_W(X)=p_X$. Every $W$ gives positions, and hence a category, whether or not it is trained. The weights $W_0,\ldots,W_T$ of a training run give
-
-$$
-C_0\to C_1\to C_2\to\cdots\to C_T.
-$$
-
-- In the usual view, training minimizes a loss. Here, it moves $C_T$ toward a target category defined by the dataset.
-- The target is only a **pseudo-category**, because the data need not be consistent. For example, $d(x_1,x_2)=d(x_1,x_3)=1$ and $d(x_2,x_3)=100$ violate the triangle inequality, so no positions can realize them exactly.
-
-## Model-Induced Categories
-
-::: {#def-induced-category name="Model-Induced Category"}
-
-Let $f\colon C\to\mathcal H$ be the representation function of a foundation model. Define $X\sim_f X'$ iff $f(X)=f(X')$, and let $\mathcal H_f=f(C)\subseteq\mathcal H$ be the set of reachable representation states. The model $f$ induces a category $C_f$ if there are a data-oblivious function and composition maps
+Both Yoneda embeddings give exactly the original set of arrows between any two objects, up to canonical bijection.
 
 $$
 \begin{gathered}
-k_f\colon\mathcal H_f\times\mathcal H_f\to\mathrm{SET},\\
-\circ\colon k_f\bigl(f(Y),f(Z)\bigr)\times k_f\bigl(f(X),f(Y)\bigr)\to k_f\bigl(f(X),f(Z)\bigr),
+\operatorname{Hom}_{C^\wedge}(h_C(X),h_C(Y))\\
+\simeq\operatorname{Hom}_C(X,Y)\\
+\simeq\operatorname{Hom}_{C^\vee}(k_C(X),k_C(Y)).
 \end{gathered}
 $$
 
-such that the following satisfies the axioms of @def-category:
+:::
 
+**Proof.** Put $A=h_C(Y)$ in the incoming identity. For the outgoing identity take $B=k_C(X)$ and evaluate at $Y$. Both evaluations give $\operatorname{Hom}_C(X,Y)$. An isomorphism between two images and its inverse lift to unique arrows in $C$. Their composites lift the identities, so these arrows are inverses. A representative is consequently unique up to isomorphism.
+
+<!-- Lecture 11, slides 19–33. -->
+## Learning Relations
+
+Memorizing the set of people in a classroom answers who is present. To decide who sits together, we need a relation. One way is to store, for each student, a list of answers for every possible classmate. Another is to store a seat $p_X$ for each student and compute the answer using a shared rule $k(p_X,p_Y)$.
+
+If Alice sits at $(1,1)$ and Bob at $(1,2)$, a rule for adjacent seats in the same row recognizes them as neighbors. A permutation of names that leaves the seats fixed changes who sits next to whom. The coordinates are useful because they support a specific comparison.
+
+![The left panel collects answers by destination. The right panel computes an answer from the two encoded endpoints.](images/05-relations.png){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="Arrows from X reach four destinations on the left. On the right F maps two inputs into a shared space, where k compares their positions."}
+
+Learning a map $f_{W_t}:X\mapsto p_X$ with parameters $W_t$ at step $t$ gives a sequence of represented structures $C_0,C_1,\ldots,C_T$. The training data often describe only part of the desired structure. Some observations may even disagree.
+
+The lecture calls the target a **pseudo-category**. For example, lengths $1,1,100$ cannot be the three pairwise distances of a metric triangle. Similarly, a graph connecting points at distance at most one contains $0\to1$ and $1\to2$ yet may lack $0\to2$. A list of similar pairs alone does not supply composition.
+
+<!-- Lecture 11, slides 34–42. -->
+### The Category Induced by a Model
+
+::: {#def-induced-category name="Model-Induced Category"}
+
+Let $f:C\to H$ encode inputs as feature states. Write
 $$
-\operatorname{Ob}(C_f)=\operatorname{Ob}(C)/{\sim_f},
-\qquad
-\operatorname{Hom}_{C_f}(X,Y)=k_f\bigl(f(X),f(Y)\bigr).
+X\sim_f X'\iff f(X)=f(X'),\qquad H_f=f(C).
 $$
+The objects of $C_f$ are the equivalence classes, identified with reachable states in $H_f$. For representatives $X,Y$ define
+$$
+\operatorname{Hom}_{C_f}(X,Y)=k_f(f(X),f(Y)).
+$$
+The rule $k_f$ must supply arrow sets, identities and associative composition using only the represented states. Equal states then give identical answers regardless of the representative chosen.
 
 :::
 
-- Data-oblivious means that $k_f$ and the composition law are fixed before seeing the data distribution. $k_f$ may still use $f$ in its computation.
-- An object $X$ is identified with its state $f(X)$, so $\operatorname{Hom}_{C_f}$ is well defined.
-- To check the axioms, verify that morphisms compose, that composition is associative, and that every object has a unique identity.
+### Contrastive Learning
 
-### SimCLR
+**SimCLR** takes two independently augmented views of each of $N$ images. Each of the $2N$ views serves as an anchor once. The other view of that image is its positive. The remaining $2N-2$ views are treated as negatives. Cropping, color jitter and flipping specify what the representation is encouraged to ignore.
 
-SimCLR (Chen et al., 2020) is **contrastive learning**. It samples two augmentations of each image, such as a crop and a flip of the same dog, and trains $f$ to map them close together and different images far apart.
-
-::: {#def-infonce name="InfoNCE Loss"}
-
-For a query $q$, a positive $p_1$ (the other augmentation of the same image), negatives $p_2,\ldots,p_N$, and a temperature $\tau>0$,
-
-$$
-L\bigl(q,p_1,\{p_i\}_{i=2}^N\bigr)
-=-\log\frac{\exp\bigl(-\|f(q)-f(p_1)\|^2/2\tau\bigr)}{\sum_{i=1}^N\exp\bigl(-\|f(q)-f(p_i)\|^2/2\tau\bigr)}.
-$$
-
-:::
+![The transformation determines which clues remain available. Cropping removes parts of the dog, dropping color preserves shape, and flipping changes left and right.](images/05-augmentations.png){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="One dog photograph and nine variations showing two crops, color removal, color jitter, rotation, masking, noise, blur and edge detection."}
 
 ::: {#thm-simclr-category name="SimCLR Induces a Category"}
 
-Let $k_f(f(X),f(Y))=\{f(Y)-f(X)\}$, and define composition by vector addition, $h\circ g=g+h$. Then $f$ induces a category $C_f$.
+For the feature map $f$ define one arrow for each ordered pair,
+$$
+k_f(f(X),f(Y))=\{f(Y)-f(X)\}.
+$$
+Remember the endpoints. For $g=f(Y)-f(X)$ and $h=f(Z)-f(Y)$ define $h\circ g=g+h=f(Z)-f(X)$.
 
 :::
 
-- Proof: For $g=f(Y)-f(X)$ and $h=f(Z)-f(Y)$, $h\circ g=f(Z)-f(X)\in\operatorname{Hom}_{C_f}(X,Z)$. Vector addition is associative, and the identity is the zero vector.
-- The proof does not use training, so even a random $f$ induces a category, but not necessarily a good one.
+**Proof.** Vector addition is associative, zero is the identity at each object, and the displayed sum gives the arrow with the required endpoints. The inverse reverses the displacement.
 
-#### Similarity Graph
+Even a random encoder passes this test. Every pair has one arrow, so counting arrows alone says nothing about similarity. What training changes is the **geometry** of the displacement vectors.
 
-In $C_f$, positions determine all relations through a fixed $k$, such as $k(Z_i,Z_j)=\exp\bigl(-\|Z_i-Z_j\|^2/2\tau\bigr)$. To find a good $f$, we need to know something about the true similarities. Knowing all similarities between all images is not realistic. SimCLR works with partial, noisy similarities of some of the images, which come from prior knowledge about which operations keep an image similar to itself.
+<!-- Lecture 11, slides 43–53. -->
+## From Similarity Graphs to InfoNCE
+
+An encoder produces a feature vector. A projection head maps it to a unit vector $z_i$ used during training. The encoder features before projection are often kept for downstream tasks. For the graph analysis, let $\tau>0$ be a temperature controlling how rapidly similarity decreases with distance.
 
 ::: {#def-similarity-graph name="Similarity Graph and Gram Matrix"}
 
-Let $X_1,\ldots,X_n$ be all the objects, including every augmented image, and let $Z_i=f(X_i)$.
+Consider a finite collection of $n$ views. The **similarity graph** supplied by augmentation gives edge $i\to j$ weight $\pi_{ij}$, the probability of drawing that ordered pair as a positive pair.
 
-- The similarity graph has weights $\pi_{ij}$, the probability that $X_i$ and $X_j$ are sampled together as an augmentation pair.
-- The Gram matrix of the induced category has entries $(K_Z)_{ij}=k(Z_i,Z_j)$.
+Let $Z$ have row $z_i^\top$. A Gaussian kernel gives the model's **Gram matrix** $K_Z$, with entries
+
+$$
+(K_Z)_{ij}=\exp\!\left(-\frac{\|z_i-z_j\|_2^2}{2\tau}\right).
+$$
 
 :::
 
-- $\pi$ plays the role of labels, but for morphisms. $X_i$ and $X_j$ are semantically similar even when they are far apart in pixel space.
-- The ideal loss compares $\pi$ with $K_Z$ directly. For huge $n$ there are too many edges, so sample a subgraph from each and compare the samples (@fig-simclr-mrf).
+Each observed positive contributes information about one edge. The other edges may be unknown, and some observed edges can be misleading if a crop contains only grass. In contrast, the model can compute a weight for any two views. We need a way to compare these two graphs using the pairs we actually observe.
+
+### A Distribution over Subgraphs
+
+Let $W$ record one round of choices. In the upper row of the figure, follow the edge out of the purple vertex. It ends at red. In the lower row ask how likely the model was to choose that **same** destination. Do this for every vertex.
 
 ```{python}
 #| echo: false
 #| label: fig-simclr-mrf
-#| fig-cap: "SimCLR as matching two categories. Top: the similarity graph $\\pi$ given by augmentations, which is partial and noisy. Bottom: the induced category, where every pair has a similarity. Comparing $\\pi$ with $K_Z$ directly is infeasible, so a subgraph with out-degree 1 is sampled from each, and the samples are compared by cross-entropy."
+#| fig-cap: "Draw one outgoing edge per row from the augmentation graph. Score those same edges under the model distribution. Averaging the negative log scores gives the graph cross-entropy."
+#| fig-alt: "The observed graph and Gaussian similarity graph use the same four vertices. One edge per anchor is sampled from the first graph and evaluated under the second."
 #| out-width: 88%
 #| fig-align: center
 
 import matplotlib.pyplot as plt
 
 plt.rcParams["figure.dpi"] = 200
-ink, muted, accent = "#5c6670", "#85909b", "#c9822b"
+ink, muted, accent = "#263f59", "#58708a", "#b45c18"
 nodes = {"a": ((0.0, 0.62), "#c0504d"), "b": ((0.72, 0.18), "#3b78b0"),
          "c": ((0.2, -0.55), "#4f9a6b"), "d": ((-0.68, -0.1), "#8e6bb0")}
 
 fig, ax = plt.subplots(figsize=(7.2, 3.7))
-fig.patch.set_alpha(0.0)
+fig.patch.set_facecolor("#f8fafc")
+fig.patch.set_alpha(1.0)
 ax.set_facecolor("none")
-
 
 def graph(cx, cy, edges):
     for u, v, style, lw in edges:
@@ -360,36 +268,30 @@ def graph(cx, cy, edges):
     for (x, y), color in nodes.values():
         ax.scatter(cx + x, cy + y, s=62, color=color, zorder=4, linewidths=0)
 
-
 def arrow(start, end, color=ink, style="-|>", ls="-", lw=1.4):
     ax.annotate("", xy=end, xytext=start,
                 arrowprops=dict(arrowstyle=style, color=color, lw=lw, linestyle=ls, mutation_scale=11))
-
 
 top, bottom = 2.9, 0.0
 graph(3.6, top, [("d", "a", "-|>", 0.8), ("a", "c", "-|>", 1.6), ("a", "b", "<|-|>", 1.6), ("b", "c", "<|-|>", 0.8)])
 graph(3.6, bottom, [(u, v, "<|-|>", lw) for u, v, lw in
                     [("a", "b", 1.4), ("a", "c", 1.4), ("a", "d", 0.8), ("b", "c", 1.0), ("b", "d", 0.6), ("c", "d", 0.8)]])
-graph(7.6, top, [("d", "a", "-|>", 1.2), ("a", "c", "-|>", 1.2), ("b", "c", "<|-|>", 1.2)])
-graph(7.6, bottom, [("a", "b", "-|>", 1.2), ("b", "c", "-|>", 1.2), ("c", "a", "-|>", 1.2), ("d", "c", "-|>", 1.2)])
+observed = [("d", "a", "-|>", 1.3), ("a", "c", "-|>", 1.3), ("b", "c", "<|-|>", 1.3)]
+graph(7.6, top, observed)
+graph(7.6, bottom, observed)
 
-for y, left, right in [(top, r"$\pi$", r"$W_X$"), (bottom, r"$K_Z$", r"$W_Z$")]:
-    ax.text(0.5, y, left, ha="center", va="center", color=ink, fontsize=14)
-    ax.text(10.2, y, right, ha="center", va="center", color=ink, fontsize=14)
-    arrow((2.6, y), (1.0, y))
+for y, weights, law, operation in [(top, r"$\pi$", r"$W\sim P_\pi$", "sample"),
+                                    (bottom, r"$K_Z$", r"$P_{K_Z}(W)$", "score")]:
+    ax.text(1.3, y, weights, ha="center", va="center", color=ink, fontsize=15)
+    ax.text(9.9, y, law, ha="center", va="center", color=ink, fontsize=12)
     arrow((4.7, y), (6.6, y), ls=":")
-    arrow((8.6, y), (9.7, y))
-    ax.text(5.65, y + 0.16, "sample", ha="center", va="bottom", color=muted, fontsize=8.5)
+    ax.text(5.65, y + 0.16, operation, ha="center", va="bottom", color=ink, fontsize=10)
 
-arrow((3.6, top - 0.8), (3.6, bottom + 0.9))
-ax.text(3.75, (top + bottom) / 2 + 0.05, r"$Z=f(X)$", ha="left", va="center", color=ink, fontsize=10)
-arrow((0.5, top - 0.4), (0.5, bottom + 0.4), color=accent, style="<|-|>", lw=2)
-ax.text(0.7, (top + bottom) / 2 + 0.05, "ideal loss\n(infeasible)", ha="left", va="center", color=accent, fontsize=9)
-arrow((10.2, top - 0.4), (10.2, bottom + 0.4), color=accent, style="<|-|>", lw=2)
-ax.text(10.0, (top + bottom) / 2 + 0.05, "cross-entropy\n= InfoNCE", ha="right", va="center", color=accent, fontsize=9)
-ax.text(3.6, top + 0.95, "objects", ha="center", va="bottom", color=ink, fontsize=9.5, fontweight="bold")
-ax.text(7.6, top + 0.95, "subgraphs", ha="center", va="bottom", color=ink, fontsize=9.5, fontweight="bold")
-ax.set_xlim(0, 10.8)
+arrow((7.6, top - 0.85), (7.6, bottom + 0.92), color=accent)
+ax.text(7.85, 1.45, "same edges", ha="left", va="center", color=accent, fontsize=10)
+ax.text(3.6, top + 0.95, "Pair weights", ha="center", va="bottom", color=ink, fontsize=11, fontweight="bold")
+ax.text(7.6, top + 0.95, "Observed graph", ha="center", va="bottom", color=ink, fontsize=11, fontweight="bold")
+ax.set_xlim(0.4, 11.25)
 ax.set_ylim(-0.8, 4.3)
 ax.set_aspect("equal")
 ax.axis("off")
@@ -397,226 +299,330 @@ plt.tight_layout()
 plt.show()
 ```
 
-#### Sampling Subgraphs
-
 ::: {#def-mrf-subgraph name="Markov Random Field on Subgraphs"}
 
-For a graph with weights $\pi_{ij}\ge0$, the Markov random field (MRF) samples an unweighted subgraph $W\in\{0,1\}^{n\times n}$ with probability
-
+Let $W_{ij}\in\{0,1\}$ indicate a selected edge $i\to j$. Given nonnegative edge weights $\pi$ and an indicator $\Omega(W)$ for allowed graphs, set
 $$
-P(W;\pi)\propto\Omega(W)\prod_{(i,j)\in[n]^2}\pi_{ij}^{W_{ij}}.
+\begin{aligned}
+s(W,\pi)&=\prod_{(i,j):W_{ij}=1}\pi_{ij},\\
+P(W;\pi)&=\frac{\Omega(W)s(W,\pi)}
+{\sum_{W'}\Omega(W')s(W',\pi)}.
+\end{aligned}
 $$
+This defines a probability law when the denominator is positive. Replacing $\pi$ by $K_Z$ gives a second law on the same graphs.
 
 :::
 
-- The product is the score of $W$: it multiplies the weights of the chosen edges.
-- $\Omega(W)$ checks the shape of $W$. For SimCLR, $\Omega(W)=1$ if every node has out-degree 1, and $0$ otherwise.
+Require exactly one outgoing edge per vertex and no self-loops. For either weight matrix $A$ let $c_i(A)=\sum_{r\ne i}A_{ir}>0$, $\bar A_{ij}=A_{ij}/c_i(A)$ for $j\ne i$ and $\bar A_{ii}=0$. Each row can choose a destination $j(i)$ independently, so the denominator factors as $\prod_i c_i(A)$ and $P(W;A)=\prod_i\bar A_{i,j(i)}$.
 
-Sample $W_X\sim P(\cdot\,;\pi)$ and $W_Z\sim P(\cdot\,;K_Z)$, and compare them with the [cross-entropy](3.qmd#def-entropy-cross-entropy)
+### Cross-Entropy and the Contrastive Loss
 
+Draw $W_X$ using $\pi$, then score the same edges under the model. The [cross-entropy](3.qmd#def-entropy-cross-entropy) is
 $$
-H_\pi^k(Z)=-\mathbb E_{W_X\sim P(\cdot;\pi)}\bigl[\log P(W_Z=W_X;K_Z)\bigr].
+H_\pi^k(Z)=-\mathbb E_{W_X\sim P(\cdot;\pi)}\log P(W_X;K_Z).
 $$
+The log of the product gives a sum of negative log probabilities, one per anchor.
 
-This is $\mathrm{XE}(y,p)=-\sum_i y_i\log p_i$ with $i$ ranging over all subgraphs.
+::: {#def-infonce name="InfoNCE Loss"}
 
-::: {#thm-simclr-spectral name="SimCLR Is Spectral Clustering"}
-
-Let $\Omega$ enforce out-degree 1 and let $k(Z_i,Z_j)=\exp\bigl(-\|Z_i-Z_j\|^2/2\tau\bigr)$. Then minimizing $H_\pi^k(Z)$ is equivalent to minimizing the InfoNCE loss, and to running spectral clustering on the similarity graph $\pi$.
-
-:::
-
-::: {.callout-note title="Proof Sketch" collapse="true"}
-
-Exclude self-loops, so $\pi_{ii}=(K_Z)_{ii}=0$, and let $\bar\pi_{ij}=\pi_{ij}/\sum_l\pi_{il}$.
-
-**InfoNCE.** With out-degree 1, each node picks its single outgoing edge independently, so $P(W;\pi)$ is a product of the probabilities $\bar\pi_{ij}$ of the chosen edges, and likewise for $K_Z$. The cross-entropy splits over nodes:
-
-$$
-H_\pi^k(Z)=-\sum_{i,j}\bar\pi_{ij}\log\frac{\exp\bigl(-\|Z_i-Z_j\|^2/2\tau\bigr)}{\sum_{l\ne i}\exp\bigl(-\|Z_i-Z_l\|^2/2\tau\bigr)}.
-$$
-
-This is the expected InfoNCE loss with query $X_i$, positive $X_j$, and all other objects as negatives. In practice, a batch supplies the negatives.
-
-**Spectral clustering.** Expand the logarithm. Let $L$ be the [graph Laplacian](4.qmd#def-graph-laplacian) of the weights $\frac12(\bar\pi_{ij}+\bar\pi_{ji})$, and let $Z$ have rows $Z_i^\top$. Then
-
-$$
-H_\pi^k(Z)
-=\frac1\tau\operatorname{tr}(Z^\top LZ)
-+\sum_i\log\sum_{l\ne i}\exp\bigl(-\|Z_i-Z_l\|^2/2\tau\bigr).
-$$
-
-The first term is the relaxed [RatioCut](4.qmd#def-ratio-cut) objective of spectral clustering, which pulls similar objects together. The second term pushes objects apart. It prevents the collapse $Z_1=\cdots=Z_n$, as the constraint $H^\top H=I$ does in spectral clustering.
-
-:::
-
-### Rotary Position Embedding
-
-A [positional encoding](../deep-learning/9.qmd#def-dl-9-2) tells the model where each token is. For a query at position $m$ and a key at position $n$, let $q_m=f_q(x_m,m)$ and $k_n=f_k(x_n,n)$. We want $\langle q_m,k_n\rangle$ to carry the relative position $n-m$. In categorical terms, the relation $n-m$ between two positions in $C$ should equal the relation $\langle\cdot,\cdot\rangle$ between their representations.
-
-The complex plane has this property. With $\langle x,y\rangle=\bar x\,y$ and polar forms $x=R_xe^{i\theta_x}$, $y=R_ye^{i\theta_y}$,
-
-$$
-\langle x,y\rangle=R_xR_y\,e^{i(\theta_y-\theta_x)},
-$$
-
-so the inner product depends on the angles only through their difference.
-
-::: {#def-rope name="Rotary Position Embedding (RoPE)"}
-
-View $W_qx_m,W_kx_n\in\mathbb R^2$ as complex numbers and rotate each by its position:
-
-$$
-f_q(x_m,m)=(W_qx_m)\,e^{im\theta},
-\qquad
-f_k(x_n,n)=(W_kx_n)\,e^{in\theta}.
-$$
-
-:::
-
-- Multiplying by $e^{im\theta}$ is a rotation by $m\theta$, so in real coordinates
-
-  $$
-  f_q(x_m,m)=R(m\theta)\,W_qx_m,
-  \qquad
-  R(\varphi)=\begin{bmatrix}\cos\varphi&-\sin\varphi\\ \sin\varphi&\cos\varphi\end{bmatrix}.
-  $$
-
-- Since $R(m\theta)^\top R(n\theta)=R((n-m)\theta)$, the real inner product depends on the positions only through $n-m$:
-
-  $$
-  \langle f_q(x_m,m),f_k(x_n,n)\rangle=x_m^\top W_q^\top R\bigl((n-m)\theta\bigr)W_kx_n.
-  $$
-
-- In dimension $d>2$, split the coordinates into $d/2$ pairs and rotate pair $i$ with its own frequency $\theta_i=10000^{-2(i-1)/d}$.
-
-### Large Language Models
-
-Let $V$ be the token vocabulary and $V^*$ the set of finite token strings under concatenation, with the empty string $\epsilon$ as unit. Reading more tokens moves the model from state to state:
-
-$$
-\begin{gathered}
-\alpha_f\colon\mathcal H_f\times V^*\to\mathcal H_f,
-\qquad \alpha_f(f(X),u)=f(Xu),\\
-\alpha_f\bigl(\alpha_f(f(X),u),v\bigr)=f(Xuv)=\alpha_f(f(X),uv).
-\end{gathered}
-$$
-
-Here $f(X)$ is the full state that the model continues from, so equal states have equal continuations.
-
-Let $o_f\colon\mathcal H_f\to\Delta(V)$ be the next-token prediction. Generating from $f(Y)$ gives a distribution $P_Y$ over future continuations. The probability of a prefix $w=w_1\cdots w_m$ is the product of its next-token probabilities, where $w_{<i}=w_1\cdots w_{i-1}$:
-
-$$
-P_Y(w)=\prod_{i=1}^m o_f\bigl(\alpha_f(f(Y),w_{<i})\bigr)(w_i).
-$$
-
-::: {#thm-llm-category name="LLMs Induce a Category"}
-
-Let
-
-$$
-k_f(f(X),f(Y))=\begin{cases}
-\{(X,Y,P_Y)\}, & \text{if }\alpha_f(f(X),u)=f(Y)\text{ for some }u\in V^*,\\
-\emptyset, & \text{otherwise},
-\end{cases}
-$$
-
-and define composition by $(Y,Z,P_Z)\circ(X,Y,P_Y)=(X,Z,P_Z)$. Then $f$ induces a category $C_f$.
-
-:::
-
-- There is a morphism $X\to Y$ when $X$ can be continued to $Y$. It records the distribution of continuations available after reading $Y$.
-- Proof: If $u$ takes $X$ to $Y$ and $v$ takes $Y$ to $Z$, then $\alpha_f(f(X),uv)=f(Z)$, so morphisms compose. Both ways of composing $X\to Y\to Z\to W$ give $(X,W,P_W)$. The identity is $\mathrm{id}_X=(X,X,P_X)$, given by the empty string $u=\epsilon$.
-- For both SimCLR and LLMs, a Hom-set has at most one element, so the information is in what that element records: a vector or a distribution. As bare sets, any two one-element sets are isomorphic, so $\simeq$ between Hom-sets below must also respect this record.
-
-## Power of Foundation Models
-
-### The Model as a Yoneda Embedding
-
-The state $f(X)$ is a point in $\mathcal H_f$, not a functor, but it can be mapped to one:
-
-$$
-\Phi_f\colon\mathcal H_f\to C_f^\vee,
-\qquad \Phi_f(f(X))=\bar h_{C_f}(X).
-$$
-
-This is well defined because objects are taken modulo $\sim_f$. By the Yoneda lemma (@thm-yoneda),
+Let $\mathcal A_i$ be the candidate indices, all views except the anchor. A score $s_{ir}$ rates candidate $r$. The **temperature** $\tau>0$ controls how sharply distances affect the softmax probabilities $q_{ir}$. The **InfoNCE loss** penalizes low probability on the positive $j$.
 
 $$
 \begin{aligned}
-k_f(f(X),f(Y))
-&=\operatorname{Hom}_{C_f}(X,Y)=\bar h_{C_f}(X)(Y)\\
-&\simeq\operatorname{Hom}_{C_f^\vee}\bigl(\bar h_{C_f}(X),\bar h_{C_f}(Y)\bigr)
-=\operatorname{Hom}_{C_f^\vee}\bigl(\Phi_f(f(X)),\Phi_f(f(Y))\bigr).
+s_{ir}&=-\frac{\|z_i-z_r\|_2^2}{2\tau},\\
+q_{ir}&=\frac{\exp(s_{ir})}
+{\sum_{a\in\mathcal A_i}\exp(s_{ia})},\\
+\ell_{ij}&=-\log q_{ij}.
 \end{aligned}
 $$
 
-So $k_f$ implements $\operatorname{Hom}_{C_f^\vee}$. Below, write $C$ for $C_f$, omit $\Phi_f$, and treat $f(X)$ as the functor $\bar h_C(X)\in C^\vee$.
+For a single batch the graph has $n=2N$ vertices. Each anchor has $2N-1$ candidates. Average the loss over the $2N$ anchors.
 
-### Downstream Tasks
+:::
+
+Expanding the square for unit vectors gives $s_{ir}=(z_i^\top z_r-1)/\tau$. A constant added to all scores in one row cancels from the softmax. We can therefore score by **cosine similarity** $z_i^\top z_r/\tau$. Lower temperature magnifies score differences, including the advantage of a wrong candidate that happens to be closest.
+
+### The Spectral Term
+
+Pair order matters for a conditional probability. Squared distance is symmetric. To collect the contributions from both directions, form $S=(\bar\pi+\bar\pi^\top)/2$. Let $D$ be diagonal with $D_{ii}=\sum_j S_{ij}$. The [graph Laplacian](4.qmd#def-graph-laplacian) is $L=D-S$.
+
+::: {#thm-simclr-spectral name="Spectral Form of the SimCLR Objective"}
+
+With Gaussian weights, one outgoing edge per row and every other view as a candidate,
+$$
+\begin{aligned}
+H_\pi^k(Z)&=\sum_i\mathbb E_{j\sim\bar\pi_{i\cdot}}\ell_{ij}\\
+&=\frac{\operatorname{tr}(Z^\top LZ)}{\tau}
+  +\sum_i\log c_i(K_Z).
+\end{aligned}
+$$
+Divide by $n$ for the mean loss per anchor.
+
+:::
+
+**Attraction.** The trace sums the energy of all feature coordinates. It is small when frequently paired views sit close together. By itself this term would allow a constant embedding.
+
+**Competition.** The log sum grows when many candidates are close to the anchor. If all vectors coincide then $c_i(K_Z)=n-1$, recovering the loss $\log(n-1)$ per anchor.
+
+The [RatioCut relaxation](4.qmd#def-ratio-cut) imposes orthogonality on columns. SimCLR normalizes rows, uses a shared encoder and samples batches. The shared Laplacian term explains why paired images move together. It does not force the network to return the Laplacian eigenvectors.
+
+<!-- Lecture 11, slides 54–59. -->
+## Rotary Position Embedding
+
+A language model needs a relation between positions. A query at position $m$ and a key at position $n$ should be able to interact through their displacement. How can separate operations on the two tokens produce a difference?
+
+Encode each pair of coordinates as a complex number. The dot product of $q=a+ib$ and $k=c+id$ as real vectors is $\operatorname{Re}(\bar qk)=ac+bd$. Multiplication by $e^{im\theta}$ rotates the query through $m\theta$. In the product with the key, conjugation reverses this rotation,
+$$
+\overline{q e^{im\theta}}(k e^{in\theta})
+=\bar qk\,e^{i(n-m)\theta}.
+$$
+
+::: {#def-rope name="Rotary Position Embedding (RoPE)"}
+
+**RoPE** divides the $d$ coordinates of an even-dimensional attention head into pairs $q_j,k_j$. Each pair has a frequency $\theta_j$ in radians per token. With $R(\phi)$ denoting a counterclockwise planar rotation through angle $\phi$, use
+
+$$
+\begin{aligned}
+R(\phi)&=\begin{pmatrix}
+\cos\phi&-\sin\phi\\
+\sin\phi&\cos\phi
+\end{pmatrix},\\
+q'_j&=R(m\theta_j)q_j,\\
+k'_j&=R(n\theta_j)k_j.
+\end{aligned}
+$$
+
+One common schedule takes $\theta_j=10000^{-2j/d}$ for $0\le j<d/2$. The base $10000$ sets the spread of frequencies.
+
+:::
+
+Moving the query's rotation to the other side of the dot product transposes it, which reverses its angle. Thus $R(a)^\top R(b)=R(b-a)$. Summing over pairs gives the unscaled score
+
+$$
+(q')^\top k'=\sum_j q_j^\top R((n-m)\theta_j)k_j.
+$$
+
+With fixed content vectors, shifting both positions equally preserves this score. Adding a prompt can still alter the content vectors in later layers.
+
+<!-- Lecture 11, slides 60–62. -->
+## The Category Induced by a Language Model
+
+Let $V$ be a token vocabulary. Write $V^*$ for all finite strings of tokens, $Xu$ for concatenation, and $\epsilon$ for the empty string. Append two suffixes $u,v$ to $X$ separately or append $uv$ in one step. Both routes read the same tokens. Concatenation with its identity $\epsilon$ makes $V^*$ a **monoid**.
+
+Write $f(X)$ for the state after processing $X$. To treat $f(X)$ as a starting point for future computation, we need
+
+$$
+\begin{gathered}
+f(X)=f(Y)\\
+\Longrightarrow f(Xu)=f(Yu)
+\quad\text{for every }u.
+\end{gathered}
+$$
+
+Agreement on the next token alone does not ensure this condition. A Transformer may need the attention cache and position to determine future states.
+
+For reachable states $H_f$, the forward computation $\alpha_f:H_f\times V^*\to H_f$ is a right action,
+$$
+\begin{aligned}
+\alpha_f(f(X),u)&=f(Xu),\\
+\alpha_f(s,\epsilon)&=s,\\
+\alpha_f(\alpha_f(s,u),v)&=\alpha_f(s,uv).
+\end{aligned}
+$$
+
+Let $o_f(s)$ be the next-token distribution in state $s$. The continuation law $P_Y$ after prefix $Y$ assigns a proposed reply prefix $w=w_1\cdots w_m$ probability
+$$
+P_Y(w)=\prod_{i=1}^m
+o_f\!\left(\alpha_f(f(Y),w_{<i})\right)(w_i).
+$$
+Here $w_{<i}$ contains the tokens before $i$. To require the reply to end at a particular token, include the end-of-sequence token in $w$.
+
+::: {#thm-llm-category name="LLMs Induce a Category"}
+
+In the arrow labels, $X$ and $Y$ abbreviate the state equivalence classes $[X]$ and $[Y]$. We say $Y$ is reachable from $X$ when some suffix $u\in V^*$ satisfies $\alpha_f(f(X),u)=f(Y)$. Set
+$$
+k_f(f(X),f(Y))=
+\begin{cases}
+\{(X,Y,P_Y)\} & Y\text{ reachable from }X,\\
+\varnothing & \text{otherwise}.
+\end{cases}
+$$
+Composition retains the final continuation law,
+$$
+(Y,Z,P_Z)\circ(X,Y,P_Y)=(X,Z,P_Z).
+$$
+
+:::
+
+**Proof.** Concatenate the two witnessing suffixes to reach $Z$. Both groupings of three steps keep the same endpoints and final law. The empty string supplies the identity. Several strings can witness the same arrow. Reachability concerns what can be supplied as input, regardless of how likely the model is to generate it.
+
+<!-- Lecture 11, slides 63–67. -->
+## Downstream Tasks and Prompt Tuning
+
+The state $f(X)$ determines a functor through its outgoing relations,
+$$
+\begin{aligned}
+\Phi_f &: H_f\to C_f^\vee,\\
+\Phi_f(f(X))&= k_{C_f}(X).
+\end{aligned}
+$$
+This is well defined because equal states identify the same object in $C_f$. Full faithfulness recovers the relations of $C_f$ from these functors. A distinction already erased by $f$ remains lost.
 
 ::: {#def-downstream-task name="Downstream Task"}
 
-A task is a functor $T\in C^\vee$. A model solves $T$ if the functor it induces is isomorphic to $T$. That is, for every input $X\in C$, its output is isomorphic to $T(X)$, naturally in $X$.
+A **downstream task** in this framework is a covariant functor $T\colon C\to\mathrm{Set}$. Each $T(X)$ gives the possible answers at $X$. Each $T(u)$ transports answers along the input change $u$. Solving the task means matching the answers and how they move, up to a consistent relabeling.
 
 :::
 
 ::: {#def-representable-functor name="Representable Functor"}
 
-A functor $F\in C^\vee$ is representable if $F\simeq\bar h_C(X)$ for some $X\in C$. Such an $X$ is a representative of $F$.
+A task $T\colon C\to\mathrm{Set}$ is **representable** if one object $P$ gives a natural isomorphism
+
+$$
+\operatorname{Hom}_C(P,-)\simeq T.
+$$
+
+The dash is a slot for a varying input $X$. At each $X$, arrows from $P$ correspond bijectively to valid answers in $T(X)$. The correspondence must also commute with every change of input.
 
 :::
 
-- $X$ is a representative of $\operatorname{Hom}_C(X,-)$.
-- $C^\vee$ is much bigger than $C$, so many functors have no representative. One example is $F(X)=\emptyset$ for all $X$, since $\operatorname{Hom}_C(X,X)$ always contains $\mathrm{id}_X$.
-
-### Prompt Tuning
-
-Prompt tuning keeps $f$ fixed and only chooses a prompt $P\in C$. On input $X$, the model outputs $k_f(f(P),f(X))$.
+Imagine a checkpoint on a one-way line with stops $1\to2\to3$. The task returns a singleton at stops reachable from 2, and the empty set elsewhere. It is represented by 2. The always-empty task has no representative because $\mathrm{id}_P$ exists at every candidate $P$.
 
 ::: {#thm-prompt-tuning name="Power of Prompt Tuning"}
 
-A model $f$ can solve a task $T\in C^\vee$ with prompt tuning if and only if $T$ is representable. In that case, the optimal prompt is the representative of $T$.
+Work in $C=C_f$ and allow every object as a prompt. Fix the readout at $X$ to be $k_f(f(P),f(X))$ with postcomposition on arrows. A downstream task $T\in C^\vee$ is solvable by prompt tuning exactly when it is representable. A representative supplies the prompt $P$.
 
 :::
 
-- Proof ($\Leftarrow$): Let $P$ be a representative of $T$, so $T\simeq\bar h_C(P)$. By the Yoneda lemma, the model solves $T$ with prompt $P$:
-
-  $$
-  T(X)\simeq\operatorname{Hom}_{C^\vee}\bigl(T,\bar h_C(X)\bigr)
-  \simeq\operatorname{Hom}_{C^\vee}\bigl(\bar h_C(P),\bar h_C(X)\bigr)
-  \simeq k_f(f(P),f(X)).
-  $$
-
-- Proof ($\Rightarrow$): With prompt $P$, the model outputs $k_f(f(P),f(X))\simeq\bar h_C(P)(X)$ for every $X$, so it induces the functor $\bar h_C(P)$. If it solves $T$, then $T\simeq\bar h_C(P)$ is representable.
-
-Even an ideal foundation model can therefore solve only representable tasks by prompt tuning:
-
-- Rotation prediction (Gidaris et al., 2018): the pretext task is to predict how an image was rotated, so every object has only 4 morphisms. Prompt tuning cannot solve complicated downstream tasks such as segmentation or classification.
-- SimCLR: all morphisms of an image connect to the same cluster of images, so it can only do classification.
-
-### Prompting an LLM
-
-For an LLM, a task $T$ takes $X$ as input and outputs the distribution of sentences that are correct answers. The model reads the prompt and the input as one string $PX$, so define the prompted task $T_P$ by
-
+**Proof.** If $T\simeq k_C(P)$, Yoneda and full faithfulness give
 $$
-T_P(PX)=T(X),
-\qquad T_P(X')=\emptyset\ \text{ if }X'\text{ does not start with }P.
+\begin{aligned}
+T(X)&\simeq\operatorname{Hom}_{C^\vee}(T,k_C(X))\\
+&\simeq\operatorname{Hom}_{C^\vee}(k_C(P),k_C(X))\\
+&\simeq k_f(f(P),f(X)).
+\end{aligned}
 $$
+Conversely, the stipulated readout is $k_C(P)$, so any successful prompt represents $T$.
 
-For example, let $T$ be "count the number of words in $X$" and $P$ be "repeat the following sentence:". Then $T_P$("repeat the following sentence: hello") should be "1", not "hello". An LLM would answer "hello", so this $P$ is a bad prompt for $T$.
+The restriction to this readout matters. A fixed output with four rotation labels can distinguish at most four answers under deterministic relabeling. A learned segmentation decoder accessing hidden features has different capabilities. If only certain prompts are allowed, one of them must represent the task.
+
+<!-- Lecture 11, slides 68–69. -->
+### What Counts as Solving a Text Task?
+
+Suppose the task counts words. The prefix “Repeat the following sentence” followed by “hello” may produce “hello”. The required reply is “1”. The model can reach the input state and still return the wrong distribution.
+
+First work with token strings themselves. In the **prefix category** $C$, an arrow $U\to Y$ exists exactly when $Y=Uu$ for a suffix $u$, and is unique when it exists. Record the continuation law $P_Y$ on that arrow.
+
+The lecture writes $P+X$ for concatenation and identifies the state $f(P)$ with its outgoing relations. We write $PX$ for the same string and keep the continuation law explicit.
+
+Let $T(X)$ specify the desired distribution of replies to input $X$. For a fixed text prompt $P$, define a task $T_P$ on whole strings. At a string $PX$, it gives a singleton carrying the target law $T(X)$. At a string without prefix $P$, it gives the empty set. Extensions of $PX$ still start with $P$, so there is a unique map of the underlying sets along each arrow.
 
 ::: {#thm-llm-prompt-tuning name="Power of Prompt Tuning for LLMs"}
 
-An LLM $f$ can solve the task $T$ with prompt tuning if and only if there is a prompt $P$ such that $T_P\simeq f(P)$.
+Require a natural isomorphism of the underlying set-valued functors **that preserves the recorded laws at each string**. Write this strengthened comparison as $\simeq_{\mathrm{law}}$. Then
+
+$$
+\begin{gathered}
+T_P\simeq_{\mathrm{law}}k_C(P)\\
+\Longleftrightarrow\\
+P_{PX}(w)=T(X)(w)
+\end{gathered}
+$$
+
+for every input $X$ and every finite continuation prefix $w$. Exact prompt solvability means that a single allowed prompt $P$ satisfies this test for all of them.
 
 :::
 
-- Proof ($\Leftarrow$): Identify $f(P)$ with $\bar h_C(P)$. Then $k_f(f(P),f(PX))\simeq\bar h_C(P)(PX)\simeq T_P(PX)=T(X)$, so sending $PX$ to the model gives the correct distribution of sentences.
-- Proof ($\Rightarrow$): If prompt $P$ solves $T$, then $T_P(PX)=T(X)\simeq k_f(f(P),f(PX))\simeq\bar h_C(P)(PX)$ for every $X$. If $X'$ does not start with $P$, it is not a continuation of $P$, so $\bar h_C(P)(X')=\emptyset=T_P(X')$. The two functors agree, so $T_P\simeq\bar h_C(P)\simeq f(P)$.
-- This is @thm-prompt-tuning applied to $T_P$: the prompt works exactly when it is a representative of the prompted task.
+**Proof.** Outside the prompt prefix the two sets are empty. At $PX$ each has one element. The underlying bijections commute with extension because there is at most one map with the given endpoints. Preserving the records at $PX$ requires precisely equality of the two laws, which is equivalent to equality on all finite continuation prefixes.
 
+**Why add the condition?** Two singleton sets are always isomorphic even if one carries a distribution concentrated on “hello” and the other on “1.” Requiring equal laws prevents this false positive. It also requires more than merely getting the most probable word right.
 
-<!-- ## Supplementary Notes {.supplementary-notes}
+## Extensions
 
-### Key Results -->
+### Both Yoneda Bijections {#yoneda-proof}
+
+**Outgoing case.** Choose $b\in B(X)$ and define $\theta_Y(a)=B(a)(b)$ for $a\colon X\to Y$. For $u\colon Y\to Z$,
+
+$$
+\begin{aligned}
+B(u)(\theta_Y(a))
+ &=B(u)B(a)(b)\\
+ &=B(u\circ a)(b)\\
+ &=\theta_Z(u\circ a).
+\end{aligned}
+$$
+
+This is naturality. Evaluating at $\mathrm{id}_X$ returns $b$. Starting from any natural $\theta$ and putting $b=\theta_X(\mathrm{id}_X)$ recovers $\theta_Y(a)$ by the same equation.
+
+**Incoming case.** Choose $a\in A(X)$. For $g\colon Y\to X$ define $\eta_Y(g)=A(g)(a)$. An arrow $v\colon Z\to Y$ extends $g$ backward. Contravariance gives
+
+$$
+\begin{aligned}
+A(v)(\eta_Y(g))
+ &=A(v)A(g)(a)\\
+ &=A(g\circ v)(a)\\
+ &=\eta_Z(g\circ v).
+\end{aligned}
+$$
+
+Again evaluation returns the chosen element. For an arbitrary natural $\eta$, the equality $g=\mathrm{id}_X\circ g$ forces $\eta_Y(g)=A(g)(\eta_X(\mathrm{id}_X))$. Both constructions therefore have two-sided inverses.
+
+### Directed Distance Bounds {#directed-bounds}
+
+The triangle inequality bounds $A(X)$ from above by a route through $Y$. Reversing the roles of the destinations gives a lower bound using $d(X,Y)$. Both become equalities at $Y=X$. For finite distances,
+
+$$
+\begin{aligned}
+A(X)&=\min_Y\{A(Y)+d(Y,X)\}\\
+&=\max_Y\{A(Y)-d(X,Y)\}.
+\end{aligned}
+$$
+
+The table supports the first calculation. The reverse distances needed for the second can differ on a directed network.
+
+### The Gradient on a Negative Example
+
+Write the loss as a log sum minus the correct score. The derivative of the log sum is the softmax probability.
+
+$$
+\begin{aligned}
+\ell_{ij}&=\log\sum_{r\in\mathcal A_i}e^{s_{ir}}-s_{ij},\\
+\frac{\partial\ell_{ij}}{\partial s_{ir}}
+&=q_{ir}-\mathbf 1\{r=j\}.
+\end{aligned}
+$$
+
+In score space the correct match receives derivative $q_{ij}-1$. Every negative receives $q_{ir}$. The more probability an incorrect match attracts, the larger its downward update. For two negatives whose logits differ by one, the larger receives $e$ times the correction.
+
+### From Edge Probabilities to the Laplacian
+
+The expectation of a sum is the sum of the row expectations. Write $d_{ij}^2=\|z_i-z_j\|_2^2$. In row $i$ we have
+
+$$
+-\log q_{ij}=\frac{d_{ij}^2}{2\tau}+\log c_i(K_Z).
+$$
+
+The second term is independent of the selected $j$. Average the first over $\bar\pi_{ij}$, then sum over rows. Because $d_{ij}^2=d_{ji}^2$, replacing $\bar\pi$ by its symmetric part $S$ changes nothing. Expand the squared distance. The two norm terms give equal contributions after interchanging $i$ and $j$.
+
+$$
+\begin{aligned}
+&\frac12\sum_{i,j} S_{ij}d_{ij}^2\\
+&=\sum_i D_{ii}\|z_i\|_2^2
+ -\sum_{i,j}S_{ij}z_i^\top z_j\\
+&=\operatorname{tr}(Z^\top(D-S)Z).
+\end{aligned}
+$$
+
+Restoring $1/\tau$ gives the spectral term. The row sums inside the logarithms still depend on $Z$, so dropping them would change the optimization problem.
+
+### Ruling Out a Prompt by a State Collision
+
+If two strings $PX$ and $PY$ reach the same state, every future reply has the same probability. Exact success requires
+$$
+f(PX)=f(PY)\quad\Longrightarrow\quad T(X)=T(Y).
+$$
+For word counts, a prompt merging “red” and “dark red” fails immediately. Distinct states only clear this first test. The output laws could still be wrong.
+
+This also explains why we started the proof with strings. After identifying strings that reach the same state, a state reached through $P$ might also be reached through a string with a different prefix. Prompt membership need not be a well-defined property of that state.
+
+*Yang Yuan, Machine Learning, Lecture 11. The naturality square, classroom representations and image transformations come from slides 11, 28 and 37. The WeChat distances are from slide 17.*

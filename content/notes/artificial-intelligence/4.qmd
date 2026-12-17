@@ -1,7 +1,8 @@
 ---
-title: "Probabilistic Inference"
-description: "Variable elimination, BN sampling and MCMC, Markov chains, HMMs, particle filtering, DBNs, and Viterbi."
+title: "Probabilistic Models"
+description: "How a joint distribution encodes possible explanations, which dependencies a graph implies and how to update a prediction from evidence."
 page-layout: article
+lightbox: true
 search: true
 toc-depth: 3
 number-offset: [4]
@@ -10,120 +11,195 @@ crossref:
   chapters: true
 ---
 
-## Exact Inference: Variable Elimination
+<!-- Artificial Intelligence, Lecture 4, slides 2–11 -->
+## Joint, Marginal and Conditional Distributions
 
-Variable Elimination (VE) exploits distributivity ($\sum uwy + \cdots = (u+v)(w+x)(y+z)$) by interleaving joins and marginalization:
+A wet road left room for more than one explanation in [the logic example](3.qmd). Heavy traffic also leaves dry days possible. This time the question is **how much more likely rain becomes**.
 
-1. Restrict all local CPTs to observed evidence $e$.
-2. For each hidden variable $H_k$ (in chosen elimination order): join all factors mentioning $H_k$, then eliminate (sum out) $H_k$.
-3. Join remaining factors over $Q$ and normalize.
+A **random variable** maps an outcome to a value in its domain. Use $R$ for rain and $T$ for heavy traffic. The symbols $+r,-r$ mean rain and no rain, and $+t,-t$ mean heavy and light traffic. $P(R)$ is a distribution over both values, while $P(+r)$ selects one entry.
 
-![Variable elimination interleaves factor joins and early marginalization to avoid forming the full joint table.](images/bn-variable-elimination.png){.notes-slide-fig width="78%" fig-align="center"}
+Imagine 100 days in the traffic model of slide 57. Ten are rainy, eight of them with heavy traffic. Of the ninety dry days, nine have heavy traffic.
 
-- Complexity & ordering example: Cost is governed by the largest intermediate factor—on a star graph ($Z$ connected to $X_1,\dots,X_n$), eliminating hub $Z$ *first* creates one $O(2^n)$ factor $P(X_1,\dots,X_n)$, whereas eliminating leaves $X_i$ first keeps all intermediate factors of size $2$.
-- Hardness: Exact BN inference is **NP-hard** (reduces from 3-SAT), but runs in linear time on **polytrees** (singly connected DAGs with no undirected cycles).
+- The **joint** $P(R,T)$ gives a nonnegative probability to each complete assignment. In order $(+r,+t),(+r,-t),(-r,+t),(-r,-t)$ the probabilities are $0.08,0.02,0.09,0.81$. Together they sum to one.
+- The **marginal** $P(T)$ sums away weather. In general $P(t)=\sum_r P(r,t)$, where $r$ ranges over both rain values. Here $P(+t)=0.08+0.09=0.17$.
+- The **conditional** $P(R\mid +t)$ retains only the two heavy-traffic entries. Divide by their sum to get $(8/17,9/17)$. Only eight of the seventeen jam days were rainy.
 
-## Approximate Inference via Sampling
+For variables $X,Y$ and observed value $y$ with $P(y)>0$,
 
-Draw $N$ discrete outcomes (via inverse-CDF intervals on $u \sim \operatorname{Uniform}[0,1)$) to approximate $P(Q \mid e)$:
+$$
+P(x\mid y)=\frac{P(x,y)}{P(y)}
+=\frac{P(x,y)}{\sum_{x'}P(x',y)}.
+$$
 
-| Method | Target | Evidence Handling | Trade-off |
-| :--- | :--- | :--- | :--- |
-| Prior Sampling | $P(X)$ | Ignored ($S_{\mathrm{PS}}(x) = \prod_i P(x_i \mid \mathrm{pa})$) | Unbiased for $P(X)$, cannot condition on rare $e$ |
-| Rejection Sampling | $P(Q \mid e)$ | Discard samples violating $e$ | Consistent, rejects $\approx 1 - P(e)$ of samples |
-| Likelihood Weighting | $P(Q \mid e)$ | Clamp $e$, weight $w = \prod_i P(e_i \mid \mathrm{pa})$ | Uses all samples, upstream ignores downstream $e$ |
-| Gibbs Sampling | $P(Q \mid e)$ | Clamp $e$, resample via Markov blanket | Uses upstream & downstream $e$, correlated MCMC |
+**Normalization** turns a collection of nonnegative weights into probabilities by dividing by their positive total. A joint table sums to one over all assignments. A conditional table sums to one separately for each fixed assignment after the bar.
 
-### Sampling Algorithms and Consistency Derivations
+<!-- Artificial Intelligence, Lecture 4, slides 12–20 -->
+## Product Rule, Bayes' Rule and Independence
 
-```python
-def rejection_sample(network, evidence):
-    x = {}
-    for X_i in topological_order(network):
-        x[X_i] = sample(P(X_i | x[Parents(X_i)]))
-        if X_i in evidence and x[X_i] != evidence[X_i]:
-            return REJECT
-    return x
+Rearrange the definition of conditioning to get $P(x,y)=P(x)P(y\mid x)$. Repeated use of this product rule gives the **chain rule** for any variable order,
 
-def weighted_sample(network, evidence):
-    x, w = {}, 1.0
-    for X_i in topological_order(network):
-        if X_i in evidence:
-            x[X_i] = evidence[X_i]
-            w *= P(X_i = evidence[X_i] | x[Parents(X_i)])
-        else:
-            x[X_i] = sample(P(X_i | x[Parents(X_i)]))
-    return x, w
+$$
+P(x_1,\ldots,x_n)
+=\prod_{i=1}^n P(x_i\mid x_1,\ldots,x_{i-1}).
+$$
 
-def gibbs_sampling(Q, evidence, network, N):
-    counts = {v: 0 for v in domain(Q)}
-    x = initialize_randomly_with_clamped(evidence)
-    for _ in range(N):
-        for Z_i in non_evidence_vars(network):
-            x[Z_i] = sample(P(Z_i | x[MarkovBlanket(Z_i)]))
-            counts[x[Q]] += 1
-    return normalize(counts)
-```
+The first factor is simply $P(x_1)$. Factoring the same pair in opposite orders yields **Bayes' rule**,
 
-- Likelihood weighting consistency: Proposal probability times weight reconstructs the exact joint:
+$$
+P(x\mid y)=\frac{P(y\mid x)P(x)}{P(y)}.
+$$
 
-  $$
-  S_{\mathrm{WS}}(\mathbf{z}, \mathbf{e}) \cdot w(\mathbf{z}, \mathbf{e})
-  = \Bigl(\prod_j P(z_j \mid \operatorname{Parents}(Z_j))\Bigr)\Bigl(\prod_i P(e_i \mid \operatorname{Parents}(E_i))\Bigr)
-  = P(\mathbf{z}, \mathbf{e}).
-  $$
+The **prior** $P(+r)=0.10$ is the rain probability before seeing traffic. The **likelihood** $P(+t\mid +r)=0.80$ asks how often rain produces heavy traffic. The **posterior** $P(+r\mid +t)=0.80(0.10)/0.17=8/17$ uses the evidence in the opposite direction. The many dry days explain the gap.
 
-- Gibbs **Markov blanket** cancellation & MCMC guarantee:
-  - In $P(Z_i \mid x_{-i}) = \frac{P(z_i, x_{-i})}{\sum_{z_i'} P(z_i', x_{-i})}$, every CPT not mentioning $Z_i$ cancels out:
+### When Does One Observation Suffice?
 
-    $$
-    P(Z_i \mid x_{-i}) \propto_{Z_i} P\bigl(Z_i \mid \operatorname{Parents}(Z_i)\bigr) \prod_{Y_j \in \operatorname{Children}(Z_i)} P\bigl(Y_j \mid \operatorname{Parents}(Y_j)\bigr),
-    $$
+**Independence** $X\perp Y$ means $P(x,y)=P(x)P(y)$ for every pair of values. **Conditional independence** $X\perp Y\mid Z$ means $P(x,y\mid z)=P(x\mid z)P(y\mid z)$ for every $z$ of positive probability.
 
-    depending only on parents, children, and children's co-parents.
-  - Transition kernel $q(x \to x') = P(x_i' \mid x_{-i}, e)$ satisfies **detailed balance** $\pi(x)q(x \to x') = \pi(x')q(x' \to x)$ with $\pi(x) = P(x \mid e)$ (Metropolis–Hastings with acceptance $1$).
+Let $L$ indicate arriving late. The chain rule always gives
 
-## Probabilistic Reasoning over Time
+$$
+P(R,T,L)=P(R)P(T\mid R)P(L\mid R,T).
+$$
 
-### Markov Chains and Stationary Distributions
+Suppose traffic explains all the effect of weather on lateness. Then $L\perp R\mid T$ and the last factor simplifies to $P(L\mid T)$. Rain and lateness can still be dependent before we observe traffic.
 
-- Markov chain: Prior $P(X_1)$ and stationary transition $P(X_t \mid X_{t-1})$ with $X_t \perp\!\!\!\perp X_{1:t-2} \mid X_{t-1}$; marginals evolve via $P(x_t) = \sum_{x_{t-1}} P(x_t \mid x_{t-1})P(x_{t-1})$.
+<!-- Artificial Intelligence, Lecture 4, slides 21–35 -->
+## Bayesian Networks
 
-::: {#def-ai-4-1 name="Stationary Distribution"}
+A full joint over many variables can be enormous. The chain rule identifies exactly where a smaller model can help. For each variable, which earlier variables are enough to predict it?
 
-Ergodic chains converge to a unique $P_\infty$ invariant under transitions: $P_\infty(x') = \sum_x P(x' \mid x)P_\infty(x)$.
+::: {#def-ai-3-1 name="Bayesian Network Joint Factorization"}
 
-- PageRank: Surfer jumps uniformly to a random page with probability $c$ and follows an outlink with probability $1-c$; $P_\infty$ ranks page authority.
+A **Bayesian network** consists of a directed acyclic graph and a conditional distribution for each node $X_i$ given its parents. For a complete assignment $(x_1,\ldots,x_n)$, write $\mathit{parents}(X_i)$ for the assigned values of its immediate parents. Then
+
+$$
+P(x_1,\ldots,x_n)
+=\prod_{i=1}^n P(x_i\mid\mathit{parents}(X_i)).
+$$
+
+A root contributes its marginal. For discrete variables, a **conditional probability table** (CPT) stores one distribution for each parent assignment.
 
 :::
 
-### Hidden Markov Models and Filtering
+![Follow the arrows into PropertyCost at the bottom. The many upstream factors affect the final prediction through only two immediate parents.](images/bn-insurance.png){.notes-slide-fig width="94%" fig-align="center" loading="lazy" fig-alt="A car insurance network connects driver and vehicle attributes to accident, theft and damage variables. OtherCost and OwnCost feed into PropertyCost."}
 
-::: {#def-ai-4-2 name="Hidden Markov Model (HMM)"}
+### Why the Product Works
 
-Hidden states $X_{1:T}$ emit noisy observations $E_{1:T}$ via $P(X_1)$, $P(X_t \mid X_{t-1})$, and $P(E_t \mid X_t)$, satisfying $X_t \perp\!\!\!\perp X_{1:t-2}, E_{1:t-1} \mid X_{t-1}$ and $E_t \perp\!\!\!\perp X_{1:t-1}, E_{1:t-1} \mid X_t$.
+In a topological order every parent appears before its children. The **local Markov assumption** says each variable is independent of its other non-descendants given its parents. This reduces every chain-rule term to the corresponding local conditional.
+
+Conversely, choose an order placing a node's non-descendants first, then the node, then its descendants. In the factorized joint, summing out the descendants in reverse order removes their normalized factors. Conditioning on the non-descendants cancels their factors, leaving exactly the node's CPT. This gives back the local assumption.
+
+::: {.callout-note title="Why Is the Product Normalized and When Is It Small?" collapse="true"}
+
+Sum the product over variables in reverse topological order. The final node has no children, so its value occurs only in its own CPT. Summing that row gives one. Repeat until no factors remain. The total probability is one.
+
+With $n$ binary variables, a full joint needs $2^n-1$ free numbers. A binary node with $k$ binary parents needs $2^k$ numbers, one per parent assignment, because the second probability in each row is the complement. With at most $k$ parents per node, the whole network needs at most $n2^k$ numbers. Sparsity matters when $k$ stays small.
 
 :::
 
-- Online filtering (Forward Algorithm) updates belief $B_t(x_t) = P(x_t \mid e_{1:t})$ in $O(|X|^2)$ time and $O(|X|)$ space per step (*Kalman filter* for linear-Gaussian systems):
-  1. Time elapse: $B'_t(x_t) = P(x_t \mid e_{1:t-1}) = \sum_{x_{t-1}} P(x_t \mid x_{t-1}) B_{t-1}(x_{t-1})$.
-  2. Observe: $B_t(x_t) = P(x_t \mid e_{1:t}) \propto_{X_t} P(e_t \mid x_t) B'_t(x_t)$.
-- Particle filtering ($O(N)$ per step for $N \ll |X|$ particles, when $|X|$ is huge or continuous):
-  1. Elapse: Propagate $x_t^{(i)} \sim P(X_t \mid x_{t-1}^{(i)})$.
-  2. Weight: Assign $w_i = P(e_t \mid x_t^{(i)})$.
-  3. Resample: Draw $N$ unweighted particles with replacement proportional to $\{w_i\}$.
-  - SLAM: Jointly filters robot pose and map (e.g., FastSLAM).
+### Can an Arrow Establish Cause?
 
-### DBNs, Viterbi, and Probabilistic Programming
+Both $P(R)P(T\mid R)$ and $P(T)P(R\mid T)$ reproduce the same joint table. A causal model may encode rain as a cause of traffic. The joint distribution alone cannot choose between the two directions. Changing an observed traffic report and physically reducing traffic are different operations.
 
-- Dynamic Bayes Nets (DBNs): Multi-variable BN slice repeated across $t-1 \to t$; exact online inference eliminates slice $t-1$, while DBN particle filtering propagates full tuple particles.
-- Viterbi algorithm ($\arg\max_{x_{1:T}} P(x_{1:T} \mid e_{1:T})$): Replaces the Forward sum over trellis paths with `max` (storing backpointers):
+<!-- Artificial Intelligence, Lecture 4, slides 36–53 -->
+## D-Separation
 
-  $$
-  \begin{aligned}
-  \text{Forward (sum):}\quad f_t[x_t] &= P(x_t, e_{1:t}) = P(e_t \mid x_t)\sum_{x_{t-1}} P(x_t \mid x_{t-1})\,f_{t-1}[x_{t-1}], \\
-  \text{Viterbi (max):}\quad m_t[x_t] &= \max_{x_{1:t-1}} P(x_{1:t}, e_{1:t}) = P(e_t \mid x_t)\max_{x_{t-1}} P(x_t \mid x_{t-1})\,m_{t-1}[x_{t-1}].
-  \end{aligned}
-  $$
+Can a new observation change our prediction once the current evidence is known? To answer from the graph, examine the middle node of every three-node segment on a path.
 
-- Probabilistic programming (PyMC, Stan, Edward): Expresses generative models as code with automated MCMC/variational posterior inference.
+- **Chain** $R\to T\to L$. Knowing traffic blocks the path between rain and lateness.
+- **Common cause** $X\leftarrow M\to Y$. Knowing $M$ blocks this path between its effects. For example, once the cavity status is known, toothache gives no additional information about a dental probe catching through this path.
+
+![The two arrows out of Cavity allow a toothache to inform the prediction of Catch. Once we know the cavity status, that path is blocked. Weather has no path to either symptom.](images/bn-graphical-notation.png){.notes-slide-fig width="56%" fig-align="center" loading="lazy" fig-alt="Weather is isolated. Cavity points to Toothache and Catch, with no edge between the symptoms."}
+
+The opposite happens at a **collider** $X\to M\leftarrow Y$. A burglary and an earthquake can independently trigger an alarm. Once the alarm sounds, learning of an earthquake can reduce suspicion of burglary. This is **explaining away**. Even observing a downstream phone call may open the path.
+
+::: {#def-ai-3-2 name="D-Separation Rule"}
+
+For **d-separation**, trace paths ignoring edge direction but keep the arrowheads to classify each internal node. Relative to observed nodes $Z$, a path is active exactly when
+
+1. every noncollider on it is outside $Z$, and
+2. every collider on it is in $Z$ or has a descendant in $Z$.
+
+If all paths between two unobserved variables are blocked, the graph implies their conditional independence given $Z$. One active path allows dependence. Particular parameter choices can still cancel it.
+:::
+
+::: {.callout-note title="Why Is a Collider Different?" collapse="true"}
+
+Consider an isolated collider $X\to M\leftarrow Y$. Without evidence, summing over the common effect makes its table disappear,
+
+$$
+\begin{aligned}
+P(x,y)&=P(x)P(y)\sum_m P(m\mid x,y)\\
+      &=P(x)P(y).
+\end{aligned}
+$$
+
+Observing $m$ keeps one entry from each row. Now $P(x,y\mid m)\propto P(x)P(y)P(m\mid x,y)$. The last term can tie the two explanations together.
+
+Suppose a report $D$ depends only on $M$. Observing a report $d$ replaces the last term by $\sum_m P(d\mid m)P(m\mid x,y)$. The weights now depend on $m$, so the sum need not equal one. This explains the descendant rule.
+
+:::
+
+::: {.callout-note title="Can One Node Be Both a Fork and a Collider?" collapse="true"}
+
+In the lecture's alarm network, a burglary $B$ and an earthquake $E$ are independent possible causes of an alarm $A$. John and Mary may call, represented by $J$ and $M$. Each call depends only on the alarm.
+
+- On $B\to A\leftarrow E$, the alarm is a **collider**. Observing either the alarm or a call opens this path between the causes.
+- On $J\leftarrow A\to M$, the alarm is a **fork**. Observing it blocks this path between the calls.
+
+The role of a node depends on the two edges used by the path. Marking every observed node as a barrier would give the wrong answer for the causes.
+
+:::
+
+<!-- Artificial Intelligence, Lecture 4, slides 54–67 -->
+## Posterior Queries by Enumeration
+
+Separate the variables into a query $Q$, evidence $E=e$ and hidden variables $H$. Each possible answer $q$ may have many hidden explanations $h$. Add all their probabilities before comparing answers.
+
+$$
+P(q\mid e)=
+\frac{\sum_h P(q,h,e)}{\sum_{q'}\sum_h P(q',h,e)}.
+$$
+
+**Enumeration** selects assignments consistent with the evidence, sums out the hidden variables, then normalizes over $Q$. The most probable *complete* explanation instead maximizes a single joint term. Its value of $Q$ may lose after the alternatives are summed.
+
+### Joining Factors
+
+A **factor** is a table of numbers indexed by its variables. Its **scope** is the set of variables indexing that table. Restricting a factor to observed values fixes those entries in every compatible row.
+
+To **join** factors, multiply entries that agree on shared variables. The result uses the union of the two scopes. In the commute model the chain assumption gives
+
+$$
+P(L\mid T)P(T\mid R)=P(L,T\mid R).
+$$
+
+Joining with $P(R)$ gives $P(R,T,L)$. A factor after fixing evidence may no longer be normalized. Its entries still have the correct relative weights.
+
+### Summing Out a Hidden Variable
+
+We hear only that the commuter arrived late. Under heavy traffic $P(+l\mid +t)=0.30$. Under light traffic $P(+l\mid -t)=0.10$. **Eliminate** $T$ by summing the joined entries along the traffic dimension.
+
+$$
+P(R,+l)=\sum_t P(R)P(t\mid R)P(+l\mid t).
+$$
+
+::: {.callout-note title="How Much Does a Late Arrival Tell Us?" collapse="true"}
+
+Each first term below is a heavy-traffic day and each second term a light-traffic day.
+
+$$
+\begin{aligned}
+P(+r,+l)&=0.08(0.30)+0.02(0.10)\\
+        &=0.026,\\
+P(-r,+l)&=0.09(0.30)+0.81(0.10)\\
+        &=0.108.
+\end{aligned}
+$$
+
+Thus $P(+l)=0.134$ and $P(+r\mid +l)=0.026/0.134\approx 0.19$. A delay raises the chance of rain, but less than a direct report of heavy traffic does in this model.
+
+:::
+
+The expensive part of enumeration is building a table containing every hidden variable at once. [Variable elimination](5.qmd) exploits the same arithmetic in a different order.
+
+*Figures from Yang Gao, Artificial Intelligence, Lecture 4 (Probabilistic Models), slides 23 and 25.*

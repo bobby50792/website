@@ -1,13 +1,58 @@
 ```{=html}
-<div class="course-grid list">
-<% for (const item of items) { %>
-  <% const description = item["home-description"] || item.description; %>
-  <article class="course" <%= metadataAttrs(item) %>>
-    <div class="course-main">
-      <h3 class="course-title"><a class="listing-title" href="<%- item.path %>"><%- item["home-title"] || item.title %></a></h3>
-      <% if (description) { %><p class="course-desc listing-description"><%- description %></p><% } %>
-    </div>
-  </article>
+<%
+const limit = 5;
+const groups = {
+  math: { title: "Mathematics & physics", courses: [] },
+  cs: { title: "Computer science", courses: [] }
+};
+const mathCourses = ["calculus", "linear-algebra", "math-for-cs-and-ai", "general-physics", "advanced-applied-probability"];
+
+// Match the full catalog. Count numbered chapters in every part of a course.
+const dirOf = (item) => item.path.slice(0, item.path.lastIndexOf("/"));
+const indexes = items.filter(item => item.filename === "0.qmd");
+const depth = Math.min(...indexes.map(item => dirOf(item).split("/").length));
+const order = (item) => Number(item["home-order"] ?? Infinity);
+const courses = indexes.filter(item => dirOf(item).split("/").length === depth)
+  .sort((a, b) => order(a) - order(b) || a.title.localeCompare(b.title));
+const chapters = items.filter(item =>
+  item.filename !== "0.qmd" && !Number.isNaN(parseInt(item.filename, 10)) &&
+  parseInt(String(item["word-count"] || "0").replace(/\D/g, ""), 10) >= 30
+);
+let total = 0;
+for (const item of courses) {
+  const dir = dirOf(item);
+  const slug = dir.slice(dir.lastIndexOf("/") + 1);
+  const count = chapters.filter(chapter => chapter.path.startsWith(dir + "/")).length;
+  total += count;
+  const subject = item["home-group"] ?? (mathCourses.includes(slug) ? "math" : "cs");
+  const group = subject === "math" ? groups.math : groups.cs;
+  group.courses.push({ item, count });
+}
+let visible = 0;
+for (const group of Object.values(groups)) {
+  group.featured = group.courses.filter(({ item }) => item["home-featured"] !== false).slice(0, limit);
+  visible += group.featured.length;
+}
+const limited = visible < courses.length;
+%>
+<section class="home-section">
+  <div class="home-aside">
+    <h2>Notes</h2>
+    <p class="home-meta"><%= limited ? visible + " of " + courses.length + " courses" : courses.length + " courses · " + total + " chapters" %></p>
+    <a class="home-link" href="content/notes/index.html"><%= limited ? "View all " + courses.length + " courses" : "Full catalog" %> <span aria-hidden="true">→</span></a>
+  </div>
+  <div class="home-columns list">
+<% for (const group of Object.values(groups)) { %>
+    <div class="home-group">
+      <h3><%= group.title %> <span><%= group.courses.length %></span></h3>
+<% for (const { item, count } of group.featured) { %>
+      <a class="home-course" href="<%- item.path %>" <%= metadataAttrs(item) %>>
+        <span class="listing-title"><%- item["home-title"] || item.title %></span>
+        <span class="home-count"><%= count %> ch.</span>
+      </a>
 <% } %>
-</div>
+    </div>
+<% } %>
+  </div>
+</section>
 ```

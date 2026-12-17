@@ -2,8 +2,9 @@
 title: "Machine Learning"
 output-file: index.html
 home-order: 7
-description: "Optimization, generalization theory, supervised and unsupervised learning, and structural intelligence."
+description: "How to choose a loss, learn from incomplete evidence and test which information a model can carry into a new task."
 page-layout: article
+lightbox: true
 search: true
 listing:
   id: chapters
@@ -15,5 +16,63 @@ listing:
   filter-ui: false
 ---
 
+A scanner reads a handwritten 8 with a broken loop as a 3. We could add a special rule for broken loops. **Machine learning** takes a different route. Give a learner examples of digits and a way to measure mistakes. Ask it to find a rule that also works on handwriting it has never seen.
+
+A **foundation model** learns a representation from broad data that can support many tasks. The same image encoder might help read digits, retrieve similar scans and detect damaged pages. The last chapter asks what such a representation must preserve for another task to be possible.
+
+## Chapters {#course-chapters .unnumbered .course-section}
+
 ::: {#chapters}
 :::
+
+<!-- Lecture 1, slides 29–35. -->
+## Supervised Learning {.unnumbered .course-section}
+
+In MNIST the input $x$ is a $28\times28$ grayscale image and the label $y$ is one of ten digits. In a sentiment task the input is a review and the label might be positive or negative. **Supervised learning** fits a prediction rule $f$ from paired examples. Write $X=(x_1,\ldots,x_N)$ and $Y=(y_1,\ldots,y_N)$ for the inputs and labels of $N$ examples.
+
+The **loss** $\ell(f,x_i,y_i)$ measures one error. Its units depend on the task.
+
+- In classification, $\mathbf 1\{f(x_i)\ne y_i\}$ counts a mistake as one. This score is easy to interpret but gives no gradient when a score changes without changing the decision.
+- In regression, $(f(x_i)-y_i)^2$ penalizes a numerical error. Doubling the error quadruples the loss.
+
+The empirical loss averages over the sample. A **hypothesis class** $\mathcal H$ gives the candidate rules. Empirical risk minimization chooses any minimizer
+$$
+\begin{aligned}
+L(f,X,Y)&=\frac1N\sum_{i=1}^N\ell(f,x_i,y_i),\\
+\hat f&\in\arg\min_{f\in\mathcal H}L(f,X,Y).
+\end{aligned}
+$$
+
+[Optimization](1.qmd) asks how to find such a rule. [Generalization](2.qmd) asks how well it predicts a fresh example. A lookup table can fit every distinct training image perfectly and still fail on the first new writer.
+
+<!-- Lecture 1, slides 36–47. -->
+## Training and Evaluation {.unnumbered .course-section}
+
+Let $\mathcal D$ describe future input–label pairs. The target is the population loss $L_{\mathcal D}(f)=\mathbb E_{(x,y)\sim\mathcal D}\ell(f,x,y)$. We can estimate it on independent examples. To test performance on **new writers**, split by writer before doing any fitting.
+
+1. Fit the parameters on the **training** writers.
+2. Use **validation** writers to choose features, model complexity and decision thresholds. Even repeated tuning to public leaderboard feedback makes those examples part of selection.
+3. Estimate final performance once on **test** writers independent of all those choices. The estimate targets new writers drawn from the same population.
+
+For $K$-fold cross-validation, keep the test set aside. Split development data into $K$ groups. For each setting, train on all but one group and score the held-out group. Average by the number of validation examples. Refit the selected procedure on the full development set.
+
+![Gray marks the held-out group in each run. Every example receives a prediction from a fit that excluded it.](images/02-folds.png){.notes-slide-fig width="84%" fig-align="center" loading="lazy" fig-alt="Successive rows hold out different gray portions of a dataset. The remaining white portions are used for fitting."}
+
+Fit preprocessing separately in each fold. For example, a mean used to center images must be estimated from the training portion of that fold. Otherwise the validation images influence the representation used to score them.
+
+**Underfitting** shows up when the model misses a pattern even on the training set. **Overfitting** occurs when changes that improve training loss make predictions on fresh data worse. A low training loss alone settles neither question.
+
+![Each panel uses the same labeled points in two features. The left boundary follows individual exceptions. The right misses a broad trend. Only held-out data can test which fit transfers.](images/02-fitting.png){.notes-slide-fig width="98%" fig-align="center" loading="lazy" fig-alt="Orange points and green crosses with a highly curved boundary on the left, a smooth curve in the center and a nearly straight line on the right."}
+
+**Regularization** favors some solutions over others. Minimize $L_{\rm train}(f)+\lambda\Omega(f)$, where $\Omega$ penalizes complexity and $\lambda\ge0$ controls its importance. For a linear rule, penalizing the squared weight norm gives [ridge regression](3.qmd). Choose the penalty on validation data.
+
+<!-- Lecture 1, slides 48–54. -->
+## Building a Dataset {.unnumbered .course-section}
+
+A photograph with two dogs can have one class label, two boxes or two pixel masks. Each annotation answers a different question. **MS COCO** illustrates the extra work needed to locate and separate individual objects. Decide which objects count, instruct annotators how to handle occlusion and check disagreements before treating the labels as ground truth.
+
+Early **reCAPTCHA** paired a word with a known answer and a scanned word that optical character recognition could not read reliably. The known word checked the response. Agreement across people supplied evidence for the uncertain word. Such examples concentrate on difficult scans, so their error rate need not represent all printed text.
+
+## References {.unnumbered .unlisted .course-section}
+
+Yang Yuan, *Machine Learning*, Tsinghua University, Lectures 1–11. The fold and fitting diagrams are from Lecture 1, slides 38 and 43.

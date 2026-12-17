@@ -1,8 +1,10 @@
 ---
 title: "Supervised Learning"
-description: "Linear, logistic, ridge, and LASSO regression, compressed sensing, support vector machines, decision trees, and random forests."
+description: "How linear models fit and select features, how sparse signals can be recovered, and how margins, trees and ensembles guide prediction."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [3]
 
 crossref:
@@ -11,694 +13,692 @@ crossref:
 
 ## Linear Regression
 
+Suppose we know a flat's area, age and distance to the station. A price predictor must output a number. A decision about whether the flat will sell this month needs a class or probability. The same weighted sum can support all three tasks.
+
 ::: {#def-linear-regression name="Linear Regression"}
 
-Linear regression predicts a real target $y$ from $x\in\mathbb R^d$ with $f_{w,b}(x)=w^\top x+b$. Ordinary least squares fits the model by minimizing the sum of squared losses.
-
+Given $N$ examples $(x_i,y_i)$ with $x_i\in\mathbb R^d$ and $y_i\in\mathbb R$, predict $f_{w,b}(x)=w^\top x+b$. Absorb the intercept $b$ into $w$ by appending a 1 to $x$. With design matrix $X$ of rows $x_i^\top$ and target vector $Y=(y_1,\ldots,y_N)^\top$, minimize
 $$
-L(f,x_i,y_i)=\frac12\bigl(f(x_i)-y_i\bigr)^2.
+L(w,X,Y)=\frac1{2N}\sum_{i=1}^N(w^\top x_i-y_i)^2
+=\frac1{2N}\|Xw-Y\|_2^2 .
 $$
 
 :::
 
-- Absorb $b$ into $w$ by appending a constant 1 to $x$.
-- Exact minimizer, when $X^\top X$ is invertible:
-
+A residual $w^\top x_i-y_i$ measures signed prediction error. Differentiating the square cancels the factor $1/2$,
 $$
-w^*=(X^\top X)^{-1}X^\top y.
+\begin{aligned}
+\nabla_w L&=\frac1N X^\top(Xw-Y),\\
+w_{t+1}&=w_t-\frac{\eta}{N}\sum_{i=1}^N(w_t^\top x_i-y_i)x_i .
+\end{aligned}
 $$
+A positive residual moves the prediction down on that example. A single uniformly sampled summand without the $1/N$ is an unbiased stochastic gradient. The Hessian $X^\top X/N$ is positive semidefinite, so solving $\nabla_w L=0$ gives a global minimum.
 
-- Requires matrix inversion; alternatively, use gradient descent.
+### The Perceptron
 
-### Perceptron
+For labels $y_i\in\{-1,+1\}$, the sign of a score is enough to classify. The sign function is flat almost everywhere. Instead, correct each mistake directly.
 
 ::: {#def-perceptron name="Perceptron"}
 
-A perceptron is a binary linear classifier with prediction $f(x)=\operatorname{sign}(w^\top x)$, with the bias absorbed into $w$.
+Initialize $w_0=0$. Predict $\operatorname{sign}(w_t^\top x)$. On a mistake or tie $y_t w_t^\top x_t\le0$, update
+$$
+w_{t+1}=w_t+y_t x_t .
+$$
+Here $t$ counts updates. The signed score on the triggering example rises by $\|x_t\|_2^2$.
 
 :::
-
-- The hard sign output cannot be optimized directly with ordinary gradient descent.
-- Let $P$ and $N$ be the positive and negative training examples:
-
-```text
-initialize w randomly
-repeat until all examples are classified correctly:
-    pick a random x from P union N
-    if x in P and dot(w, x) < 0:
-        w = w + x
-    elif x in N and dot(w, x) >= 0:
-        w = w - x
-```
-
-- Adding $x$ increases $w^\top x$; subtracting $x$ decreases it.
-- Learns only linear decision boundaries; does not converge on non-linearly separable data.
-
-#### Convergence
 
 ::: {#thm-perceptron-convergence name="Perceptron Mistake Bound"}
 
-Use labels $y_i\in\{-1,+1\}$ and initialize $w_0=0$. Suppose there exist $w^*$ with $\|w^*\|=1$ and $\gamma>0$ such that, for every $i$,
-
-$$
-y_i\langle w^*,x_i\rangle\ge\gamma,
-\qquad \|x_i\|\le R.
-$$
-
-Then the perceptron makes at most $R^2/\gamma^2$ mistakes.
+Suppose $\|x_i\|_2\le R$ and some unit vector $w^*$ separates all examples with margin $\gamma>0$, meaning $y_i\langle w^*,x_i\rangle\ge\gamma$. Then the perceptron makes at most $R^2/\gamma^2$ updates.
 
 :::
 
-- $\gamma$ is a lower bound on the distance to the separating hyperplane; $R$ bounds the input norms.
-- Proof sketch: Each mistake increases $\langle w,w^*\rangle$ by at least $\gamma$, while $\|w\|^2$ increases by at most $R^2$. After $M$ mistakes:
-
+**Proof.** Each mistake increases alignment with $w^*$ by at least $\gamma$, while the cross term in the squared norm is nonpositive,
 $$
-M\gamma\le\langle w_M,w^*\rangle\le\|w_M\|\le R\sqrt M
-\quad\Longrightarrow\quad M\le\frac{R^2}{\gamma^2}.
+\begin{aligned}
+\langle w_{t+1},w^*\rangle&\ge \langle w_t,w^*\rangle+\gamma,\\
+\|w_{t+1}\|_2^2
+&=\|w_t\|_2^2+2y_t\langle w_t,x_t\rangle+\|x_t\|_2^2
+\le\|w_t\|_2^2+R^2 .
+\end{aligned}
 $$
+After $t$ updates, $t\gamma\le\langle w_t,w^*\rangle\le\|w_t\|_2\le R\sqrt t$. Squaring gives the bound. Without a separating direction, repeated passes may never stop.
 
 ## Logistic Regression
 
+Two flats can receive the same predicted class with very different confidence. A probability lets us change the decision threshold without retraining.
+
 ::: {#def-logistic-regression name="Logistic Regression"}
 
-Binary logistic regression models the probability of the positive class by applying the sigmoid to a linear score.
-
+For binary labels $y\in\{0,1\}$, pass the score $z=w^\top x$ through the sigmoid
 $$
-P(y=1\mid x)=\sigma(w^\top x+b),
-\qquad \sigma(z)=\frac{1}{1+e^{-z}}.
+g(z)=\frac1{1+e^{-z}},\qquad f(x)=\Pr(y=1\mid x)=g(w^\top x).
 $$
+The decision $f(x)\ge1/2$ is equivalent to $w^\top x\ge0$, so the decision boundary remains a hyperplane.
 
 :::
 
-### Entropy and Cross-Entropy
+### Cross-Entropy and Feature Learning
+
+Two classifiers give the correct digit probability $0.51$ and $0.99$. They can agree on the label, but observing that digit costs the first classifier more log loss. Let $y_i$ denote the target probability of class $i$ and $p_i$ the forecast. Use natural logarithms.
 
 ::: {#def-entropy-cross-entropy name="Entropy and Cross-Entropy"}
 
-For distributions $y$ and $p$ on the same outcomes, entropy measures uncertainty as the ideal expected encoding length for $y$. Cross-entropy is the expected length when using $p$ to encode outcomes from $y$.
-
+**Entropy** is expected log loss under the true probabilities. **Cross-entropy** measures the same expectation using the forecast.
 $$
-H(y)=-\sum_{i:\,y_i>0} y_i\log y_i,
-\qquad \mathrm{XE}(y,p)=-\sum_{i:\,y_i>0} y_i\log p_i.
+\begin{aligned}
+H(y)&=-\sum_{i:y_i>0}y_i\log y_i,\\
+\operatorname{XE}(y,p)&=-\sum_{i:y_i>0}y_i\log p_i .
+\end{aligned}
 $$
+If $y_i>0$ and $p_i=0$, the cost is infinite.
 
 :::
-
-### KL Divergence
 
 ::: {#def-kl-divergence name="KL Divergence"}
 
+The **KL divergence** is the excess expected log loss,
 $$
-D_{\mathrm{KL}}(y\|p)=\sum_{i:\,y_i>0} y_i\log\frac{y_i}{p_i}
-=\mathrm{XE}(y,p)-H(y).
+\begin{aligned}
+D_{\mathrm{KL}}(y\|p)&=\operatorname{XE}(y,p)-H(y)\\
+&=\sum_{i:y_i>0}y_i\log\frac{y_i}{p_i}\ge0 .
+\end{aligned}
 $$
+Equality holds exactly when $y=p$. Interchanging the two distributions generally changes the divergence.
 
 :::
 
-- $D_{\mathrm{KL}}(y\|p)\ge0$, so $\mathrm{XE}(y,p)\ge H(y)$. Equality holds exactly when $y=p$.
-- For fixed $y$, minimizing cross-entropy also minimizes KL divergence, making it a useful loss function.
-- KL divergence and cross-entropy are asymmetric.
+::: {.callout-note title="Why Honest Probabilities Minimize Log Loss" collapse="true"}
 
-### Representation Learning
+For a finite loss, concavity of the logarithm gives
+$$
+-D_{\mathrm{KL}}(y\|p)
+\le\log\sum_{i:y_i>0}y_i\frac{p_i}{y_i}
+=\log\sum_{i:y_i>0}p_i\le0.
+$$
+Equality requires a constant ratio $p_i/y_i$ on the support of $y$ and no mass elsewhere. Both distributions sum to one, so the ratio is one.
 
-- Deep learning is also called representation learning because it learns features automatically.
-- The learned features are commonly passed to a final linear regression/classification layer.
+:::
 
-## Ridge Regression
+The formula accepts soft targets as well as class labels. For one binary example, write $p=f(x)$ and let $y$ denote its scalar label. Its negative log-likelihood is
+$$
+\ell(y,p)=-y\log p-(1-y)\log(1-p).
+$$
+A confidently wrong prediction assigns tiny probability to the true class and incurs a large loss.
+
+A linear predictor is linear in its **features**. For example, $5x_1^3+6x_2x_6+12x_4$ is a linear combination of the coordinates of $\phi(x)=(x_1^3,x_2x_6,x_4)$. **Feature learning** estimates a useful map $\phi$ from data. The output layer can then remain linear in $\phi(x)$.
+
+## Regularization and Feature Selection
+
+### Ridge Regression
+
+When two features almost duplicate one another, large coefficients of opposite signs may cancel on the training set. Slight input changes can then produce large prediction changes. Restricting $\|w\|_2^2\le c$ controls this sensitivity.
 
 ::: {#def-ridge-regression name="Ridge Regression"}
 
-Ridge regression fits a linear model with a squared $\ell_2$ penalty on the weights, where $\lambda\ge0$.
-
+For $\lambda>0$, ridge regression minimizes
 $$
-\min_w\frac{1}{2N}\sum_i(w^\top x_i-y_i)^2
-+\frac{\lambda}{2}\|w\|_2^2.
+L_{\mathrm{ridge}}(w)=\frac1{2N}\|Xw-Y\|_2^2+\frac\lambda2\|w\|_2^2 .
 $$
+The formulas here penalize all coordinates. A separate intercept can be left unpenalized by centering the features and responses.
 
 :::
 
-- The penalty corresponds to bounding the weight norm for an appropriate choice of $c$, which helps reduce overfitting:
-
+The gradient adds $\lambda w$, and the Hessian becomes $X^\top X/N+\lambda I\succeq\lambda I$. It is invertible even when the columns of $X$ are dependent. Setting the gradient to zero gives
 $$
-\min_w\frac{1}{2N}\sum_i(w^\top x_i-y_i)^2
-\quad\text{subject to}\quad\|w\|_2^2\le c.
+w^*=(X^\top X+N\lambda I)^{-1}X^\top Y.
 $$
+A GD step is $w_{t+1}=(1-\eta\lambda)w_t-\eta\nabla_w L(w_t,X,Y)$. This **weight decay** shrinks the old coefficients toward zero for $0<\eta\lambda<1$. A very large $\lambda$ can erase useful signal. Choose the penalty on validation data.
 
-- $\lambda=0$ gives no penalty; increasing $\lambda$ shrinks the optimal weight norm. As $\lambda\to\infty$, $w\to0$.
-- Update in two parts: a gradient step on the loss, then a shrink of the weights:
+### LASSO
 
-$$
-\begin{aligned}
-\widehat w_{t+1}&=w_t-\frac{\eta}{N}\sum_i(w_t^\top x_i-y_i)\,x_i, \\
-w_{t+1}&=(1-\eta\lambda)\,\widehat w_{t+1}.
-\end{aligned}
-$$
-
-## LASSO Regression
+Suppose we have thousands of candidate features and want a short list to measure on future inputs. Constraining the number of nonzero weights directly requires searching over subsets. A convex substitute is to constrain $\|w\|_1=\sum_j|w_j|$.
 
 ::: {#def-lasso-regression name="LASSO Regression"}
 
-LASSO regression fits a linear model with an $\ell_1$ penalty on the weights, where $\lambda\ge0$.
-
+The penalized form of LASSO is
 $$
-\min_w\frac{1}{2N}\sum_i(w^\top x_i-y_i)^2+\lambda\|w\|_1.
+\min_w\ \frac1{2N}\|Xw-Y\|_2^2+\lambda\|w\|_1 .
 $$
 
 :::
 
-- The convex $\ell_1$ penalty encourages sparse weights for feature selection. Directly constraining the number of nonzero weights with $\|w\|_0\le c$ is hard to optimize.
-- Update in two parts: the same gradient step as linear regression, then a threshold on every coordinate $j$:
+![A circular budget has a smooth edge. A diamond budget has corners on the axes, so a range of first contacts can put one weight exactly at zero.](images/03-penalties.png){.notes-slide-fig width="91%" fig-align="center" loading="lazy" fig-alt="Loss contours touch the circular ridge region away from the axes and the LASSO diamond at a vertex."}
 
-$$
-\widehat w_{t+1}=w_t-\frac{\eta}{N}\sum_i(w_t^\top x_i-y_i)\,x_i,
-$$
-
-$$
-(w_{t+1})_j=
-\begin{cases}
-(\widehat w_{t+1})_j-\eta\lambda & \text{if } (\widehat w_{t+1})_j>\eta\lambda,\\
-(\widehat w_{t+1})_j+\eta\lambda & \text{if } (\widehat w_{t+1})_j<-\eta\lambda,\\
-0 & \text{if } (\widehat w_{t+1})_j\in[-\eta\lambda,\eta\lambda].
-\end{cases}
-$$
-
-- Essentially: <span style="color:red">pulling to 0</span>
+For a nonzero coefficient the penalty contributes $\lambda\operatorname{sign}(w_j)$ to the gradient. At zero it admits any subgradient in $[-\lambda,\lambda]$. This interval can cancel a small data gradient **exactly**, allowing a coordinate to stay zero. Ridge has a single penalty derivative of zero there. Feature scaling affects both penalties, so compare coefficients after putting the features on comparable scales.
 
 ## Compressed Sensing
 
-### Sparsity Assumption
+In regression we observe $X,Y$ and learn $w$. In compressed sensing we can often design the measurements $y=Ax$ and want the unknown signal $x$ itself. Each extra measurement can cost scanner time or transmission capacity. What makes recovery possible with fewer readings than unknowns?
+
+### Sparse Signals and Restricted Isometry
 
 ::: {#def-sparsity name="Sparsity"}
 
-A vector $x\in\mathbb R^n$ is $k$-sparse if $\|x\|_0\le k$, where $\|x\|_0$ counts its nonzero entries.
+A vector $x$ is **$s$-sparse** if $\|x\|_0\le s$, where $\|x\|_0$ counts nonzero coordinates. A signal may have many nonzero pixels but few large Fourier or wavelet coefficients.
 
 :::
 
-- For $k\ll n$ and suitable $A$, sparsity enables recovery from $m\ll n$ measurements $y=Ax$.
-
-### Restricted Isometry Property (RIP)
+The recovery theorems write the measurement matrix as $W\in\mathbb R^{n\times d}$, with $n<d$, and the signal as $x\in\mathbb R^d$. A nonzero null vector always exists. We only need to keep **differences of plausible signals** out of the null space.
 
 ::: {#def-rip name="Restricted Isometry Property"}
 
-A matrix $W\in\mathbb R^{n\times d}$ with $n<d$ is $(\epsilon,s)$-RIP if, for every $s$-sparse $x\in\mathbb R^d$,
-
+A matrix $W$ has **$(\epsilon,s)$-RIP** if for every $s$-sparse $x$,
 $$
-(1-\epsilon)\|x\|_2^2\le\|Wx\|_2^2\le(1+\epsilon)\|x\|_2^2.
+(1-\epsilon)\|x\|_2^2\le\|Wx\|_2^2\le(1+\epsilon)\|x\|_2^2 .
+$$
+The distortion $\epsilon$ measures how well the matrix preserves squared lengths on sparse vectors.
+
+:::
+
+::: {#thm-rip-sparse-recovery name="Uniqueness of Sparse Recovery"}
+
+If $W$ has $(\epsilon,2s)$-RIP with $0\le\epsilon<1$, $\|x\|_0\le s$ and $y=Wx$, then
+$$
+\tilde x\in\arg\min_{v:\,Wv=y}\|v\|_0
+\quad\Longrightarrow\quad \tilde x=x .
 $$
 
 :::
 
-- Thus, $W$ approximately preserves the lengths of sparse vectors.
-- Without sparsity condition, this is impossible.
+**Proof.** Feasibility of $x$ implies $\|\tilde x\|_0\le s$. The difference $h=\tilde x-x$ can occupy both supports, so $\|h\|_0\le2s$. Since $Wh=0$, RIP gives $(1-\epsilon)\|h\|_2^2\le0$. This forces $h=0$ and explains the factor **two** in the order of RIP.
 
-::: {#thm-rip-sparse-recovery name="Sparse Recovery via RIP"}
+### Convex Recovery and Approximation Error
 
-Let $W$ be $(\epsilon,2s)$-RIP with $0\le\epsilon<1$. If $\|x\|_0\le s$ and $y=Wx$, then
+The uniqueness proof still asks for a combinatorial search. **Basis pursuit** replaces the count by a sum of absolute values. It is a linear program after splitting each coordinate into its positive and negative parts.
 
-$$
-\widetilde x\in\arg\min_{v:\,Wv=y}\|v\|_0
-\quad\Longrightarrow\quad\widetilde x=x.
-$$
+::: {#thm-rip-l1-recovery name="Exact Recovery by Basis Pursuit"}
 
-:::
-
-- Thus, $x$ is the unique $s$-sparse solution to $Wv=y$.
-- Proof: $h=\widetilde x-x$ is $2s$-sparse and $Wh=0$. RIP gives $(1-\epsilon)\|h\|_2^2\le0$, hence $h=0$.
-
-\
-
-::: {#thm-rip-l1-recovery name="Exact Recovery via ℓ1 Minimization"}
-
-Let $W$ be $(\epsilon,2s)$-RIP with $0\le\epsilon<\frac{1}{1+\sqrt2}$. If $\|x\|_0\le s$ and $y=Wx$, then
-
+Let $W$ have $(\epsilon,2s)$-RIP with $0\le\epsilon<1/(1+\sqrt2)$. If $\|x\|_0\le s$ and $y=Wx$, then
 $$
 \arg\min_{v:\,Wv=y}\|v\|_0
-=\arg\min_{v:\,Wv=y}\|v\|_1
-=\{x\}.
+=\arg\min_{v:\,Wv=y}\|v\|_1=\{x\}.
 $$
 
 :::
-
-- Thus, convex $\ell_1$ minimization recovers the same unique solution as $\ell_0$ minimization.
-
-\
 
 ::: {#thm-rip-approximate-recovery name="Recovery of Approximately Sparse Signals"}
 
-Let $W$ be $(\epsilon,2s)$-RIP with $0\le\epsilon<\frac{1}{1+\sqrt2}$. For arbitrary $x$, let $x_s$ retain its $s$ largest entries in magnitude (zero elsewhere). With $y=Wx$, reconstruct
-
+Under the same RIP condition, take any $x$ and let $x_s$ keep its $s$ largest coordinates in magnitude. For $y=Wx$ and $x^*\in\arg\min_{v:\,Wv=y}\|v\|_1$, set $\rho=\sqrt2\epsilon/(1-\epsilon)<1$. Then
 $$
-x^*\in\arg\min_{v:\,Wv=y}\|v\|_1.
-$$
-
-Then, with $\rho=\frac{\sqrt2\epsilon}{1-\epsilon}<1$,
-
-$$
-\|x^*-x\|_2\le\frac{2(1+\rho)}{(1-\rho)\sqrt s}\|x-x_s\|_1.
+\|x^*-x\|_2
+\le\frac{2(1+\rho)}{1-\rho}\,\frac{\|x-x_s\|_1}{\sqrt s}.
 $$
 
 :::
 
-- Recovery error is controlled by the non-sparse tail; $x=x_s$ gives exact recovery.
+The tail $x-x_s$ measures the error in the **sparsity model**. An exactly sparse target makes the bound zero. Measurement noise is a different error source. Given $y=Wx+e$ with $\|e\|_2\le\tau$, use the feasible constraint $\|Wv-y\|_2\le\tau$. The reconstruction error now obeys $\|W(x^*-x)\|_2\le2\tau$ in measurement space.
 
-\
+::: {.callout-note title="Why the Discarded Tail Controls Basis Pursuit" collapse="true"}
 
-::: {#thm-rip-random-matrix name="Random Gaussian Matrix Is RIP"}
-
-Let $\epsilon,\delta\in(0,1)$, let $s\in[d]$, and let $n$ be an integer satisfying
-
+Let $h=x^*-x$, let $S$ index the largest $s$ coordinates of $x$, and put $E=\|x_{S^c}\|_1$. Optimality $\|x+h\|_1\le\|x\|_1$ and the triangle inequality yield
 $$
-n\ge 216\,\frac{s\log\!\left(\dfrac{120d}{\delta\epsilon}\right)}{\epsilon^2}.
+\|h_{S^c}\|_1\le\|h_S\|_1+2E .
 $$
+Divide $S^c$ into blocks $S_1,S_2,\ldots$ of size $s$ in decreasing order of $|h_i|$, allowing a shorter last block. Each entry of a block is at most the preceding block's average magnitude. Thus
+$\sum_{j\ge2}\|h_{S_j}\|_2\le\|h_{S^c}\|_1/\sqrt s$.
 
-If $W\in\mathbb R^{n\times d}$ has i.i.d. entries $W_{ij}\sim\mathcal N(0,1/n)$, then with probability at least $1-\delta$, $W$ is $(\epsilon,s)$-RIP.
+For disjoint $s$-sparse vectors $u,v$, RIP applied to the sum and difference of their unit normalizations gives $|\langle Wu,Wv\rangle|\le\epsilon\|u\|_2\|v\|_2$. Write $T=S\cup S_1$. Since $Wh=0$,
+$$
+\begin{aligned}
+(1-\epsilon)\|h_T\|_2^2
+&\le\|Wh_T\|_2^2\\
+&=-\sum_{j\ge2}\langle Wh_T,Wh_{S_j}\rangle\\
+&\le\sqrt2\epsilon\|h_T\|_2\sum_{j\ge2}\|h_{S_j}\|_2 .
+\end{aligned}
+$$
+The last step splits $h_T$ into its two blocks. Consequently $\|h_T\|_2\le\rho(\|h_T\|_2+2E/\sqrt s)$. Solving and using $\|h\|_2\le2\|h_T\|_2+2E/\sqrt s$ gives the stated bound.
 
 :::
 
-- Thus, the required number of measurements $n$ grows linearly with sparsity $s$ and only logarithmically with ambient dimension $d$.
-- Orthogonal invariance. For any orthonormal $U$, each row $A_i=W_iU$ remains Gaussian with mean $0$ and covariance $U^\top\operatorname{Cov}(W_i^\top)U=\frac1n I$, so $WU$ still has i.i.d. $\mathcal N(0,1/n)$ entries and is still $(\epsilon,s)$-RIP.
-- Transform sparsity. Even if $x$ is not sparse itself, if $x=Ua$ is sparse in an orthonormal basis $U$ (e.g., Fourier or wavelet), then $y=Wx=(WU)a$ can still be recovered via $\ell_1$ minimization without knowing $U$ when choosing $W$.
+### Random Measurements and Bases
 
-### Generative Models
+::: {#thm-rip-random-matrix name="Gaussian RIP Matrix"}
 
-::: {#def-generative-model name="Generative Model"}
-
-In compressed sensing, a generative model represents candidate signals as $G(z)$ for a map $G\colon\mathbb R^k\to\mathbb R^n$. The latent vector $z$ typically has far fewer coordinates than the output signal.
-
-:::
-
-::: {#thm-generative-recovery name="Recovery with a ReLU Generative Model"}
-
-Suppose $G\colon\mathbb R^k\to\mathbb R^n$ is the generator given by a $d$-layer ReLU network. Use $m=O(kd\log n)$ measurements with a sensing matrix $A\in\mathbb R^{m\times n}$ whose entries are i.i.d. $\mathcal N(0,1/m)$.
-
-For any signal $x^*\in\mathbb R^n$ and noisy measurements $y=Ax^*+\eta$, choose $\widehat z\in\mathbb R^k$ whose measurement residual $\|y-AG(\widehat z)\|_2$ is within $\epsilon$ of the smallest possible residual. Then, with probability $1-e^{-\Omega(m)}$ over the draw of $A$,
-
+For $1\le s\le d$ and $\epsilon,\delta\in(0,1)$, let $W_{ij}$ be independent $\mathcal N(0,1/n)$ entries. A sufficient condition for $(\epsilon,s)$-RIP with probability at least $1-\delta$ is
 $$
-\|G(\widehat z)-x^*\|_2
-\le 6\min_{z^*\in\mathbb R^k}\|G(z^*)-x^*\|_2+3\|\eta\|_2+2\epsilon.
+n\ge216\,\frac{s\log(120d/(\delta\epsilon))}{\epsilon^2}.
 $$
 
 :::
 
-- This is Theorem 1.1 of Bora et al. (2017). [Compressed Sensing using Generative Models](https://proceedings.mlr.press/v70/bora17a/bora17a.pdf)
+Use order $2s$ in this theorem for the recovery results above. At fixed confidence and distortion the measurement budget grows linearly with sparsity and only logarithmically with ambient dimension.
 
+Suppose $x=Ua$ with sparse coefficients $a$ in a fixed orthogonal basis $U$. The transformed observations are $y=(WU)a$. Each row of $WU$ is Gaussian with covariance $U^\top(I/n)U=I/n$, so $WU$ has the same law as $W$. We can design the random measurement process before choosing a fixed signal basis. The basis must be independent of the draw. A basis chosen to contain a null vector of the realized $W$ would lose that coordinate.
 
-## Support Vector Machine
+### Nonlinear Structure and Generative Priors
 
-A linear classifier $\operatorname{sign}(w^\top x+b)$ with labels $y_i\in\{-1,1\}$ that separates the two classes with the largest possible margin.
+A digit can move one pixel and change many coefficients while a single latent variable describes the displacement. The lecture switches to $n$ signal coordinates, $m$ measurements, and a matrix $A\in\mathbb R^{m\times n}$.
 
-### Hard Margin
+::: {#def-generative-model name="Generative Model for Recovery"}
+
+A generator $G\colon\mathbb R^k\to\mathbb R^n$ maps a short code $z$ to a candidate signal. Given readings $y$, search for a code whose predicted measurements $AG(z)$ match them.
+
+:::
+
+![Follow one column. The first row is the original digit, the second uses a pixel sparsity penalty, and the third restricts predictions to generated handwriting. Check the stroke differences as well as readability.](images/03-reconstruction.png){.notes-slide-fig width="84%" fig-align="center" loading="lazy" fig-alt="Across ten handwritten digits a sparsity reconstruction gives scattered dots and a generator produces plausible digit shapes."}
+
+::: {#thm-generative-recovery name="Recovery with a ReLU Generator"}
+
+Fix a target $x^*\in\mathbb R^n$ and a $d$-layer ReLU generator $G$ with widths at most $n$. Take $A_{ij}$ independently from $\mathcal N(0,1/m)$ and observe $y=Ax^*+\eta$. Let $\hat z$ satisfy
+$$
+\|y-AG(\hat z)\|_2\le\inf_z\|y-AG(z)\|_2+\epsilon .
+$$
+For $m$ at least a sufficiently large constant times $kd\log n$, with probability at least $1-e^{-\Omega(m)}$ over $A$,
+$$
+\|G(\hat z)-x^*\|_2
+\le6\inf_z\|G(z)-x^*\|_2+3\|\eta\|_2+2\epsilon .
+$$
+
+:::
+
+The three terms in the [recovery theorem of Bora et al.](https://proceedings.mlr.press/v70/bora17a/bora17a.pdf) separate what the generator cannot express, noise in the measurements, and error in the optimization. Plausible handwriting can still differ from the original if any of these terms is large.
+
+## Support Vector Machines
+
+A perceptron can find many separating lines depending on the order of examples. Which line gives a point the most room to move before its label changes? The **support vector machine** (SVM) chooses the widest gap.
+
+### Hard Margin, Hinge Loss and Soft Margin
+
+Use $y_i\in\{-1,+1\}$. The first margin slides write the score as $w^\top x-b$. The dual derivation writes $w^\top x+b$, which replaces the old intercept by its negative. We use the latter convention in the formulas below.
 
 ::: {#def-svm-hard-margin name="Hard-Margin SVM"}
 
-For linearly separable examples $(x_i,y_i)$ with $y_i\in\{-1,1\}$, the hard-margin SVM solves
-
+For separable data with both classes present, scale the score so the closest signed score is 1. Then solve
 $$
-\begin{aligned}
-\min_{w,b}\quad&\|w\|_2 \\
-\text{subject to}\quad&y_i(w^\top x_i+b)\ge1\ \text{ for all } i.
-\end{aligned}
+\min_{w,b}\frac12\|w\|_2^2
+\quad\text{subject to}\quad y_i(w^\top x_i+b)\ge1\quad\text{for all }i .
 $$
 
 :::
 
-- The margin boundaries are $w^\top x+b=\pm1$. Margin length is $\frac{1}{\|w\|_2}$, so we want $\|w\|_2$ small.
-- The constraint puts every example on the correct side of its boundary:
+A point's distance to the boundary is $|w^\top x_i+b|/\|w\|_2$. At the chosen scale the nearest example is $1/\|w\|_2$ away. The two supporting planes are $2/\|w\|_2$ apart. Points on them can determine the separator.
 
-$$
-w^\top x_i+b\ge1\ \text{ if } y_i=1,
-\qquad
-w^\top x_i+b\le-1\ \text{ if } y_i=-1.
-$$
-
-### Soft Margin
+When classes overlap, count how far each example falls short. For score $t$, the **hinge loss** is $\max(0,1-yt)$. It vanishes beyond the margin, charges a correctly classified point inside the margin, and is at least one on a mistake.
 
 ::: {#def-svm-soft-margin name="Soft-Margin SVM"}
 
-For examples that may not be linearly separable, the soft-margin SVM relaxes the constraints with slack variables $\xi_i$ and a penalty $\lambda>0$:
-
+Introduce one slack $\xi_i$ per example and a penalty $\lambda>0$. In the quadratic form used for duality,
 $$
 \begin{aligned}
-\min_{w,b,\xi}\quad&\|w\|_2+\lambda\sum_i\xi_i \\
-\text{subject to}\quad&y_i(w^\top x_i+b)\ge1-\xi_i,\quad \xi_i\ge0\ \text{ for all } i.
+\min_{w,b,\xi}\quad&\tfrac12\|w\|_2^2+\lambda\sum_i\xi_i\\
+\text{subject to}\quad &y_i(w^\top x_i+b)\ge1-\xi_i,\qquad \xi_i\ge0 .
 \end{aligned}
 $$
 
 :::
 
-- $\xi_i$ is how far example $i$ falls short of the margin; violating the constraint a little is OK.
-- A larger $\lambda$ allows less slack and moves closer to the hard margin.
-- The optimal slack is $\xi_i=\max\bigl(0,\,1-y_i(w^\top x_i+b)\bigr)$, so soft-margin SVM is just minimizing the **hinge loss** with a norm penalty:
-
-$$
-\min_{w,b}\|w\|_2+\lambda\sum_i\max\bigl(0,\,1-y_i(w^\top x_i+b)\bigr).
-$$
+For fixed $w,b$ the smallest allowed slack is exactly the hinge loss. A larger $\lambda$ makes violations more expensive. A slack of 1 puts the point on the decision boundary, and a larger optimal slack indicates a wrong sign.
 
 ### Lagrangian Duality
 
+A lower bound is useful when the best feasible point is unknown. For example, when $x\ge b$ and $\alpha\ge0$, the expression $x^2-\alpha(x-b)$ never exceeds $x^2$. Minimizing this expression over all $x$ still gives a lower bound on the constrained minimum.
+
 ::: {#def-lagrangian name="Lagrangian"}
 
-For the primal problem of minimizing $f(x)$ under the constraints $g_i(x)\le0$, the Lagrangian is
-
+For $\min_x f(x)$ subject to $g_i(x)\le0$, introduce nonnegative multipliers $\alpha_i$. Define the Lagrangian and dual function by
 $$
-L(x,\alpha)=f(x)+\sum_i\alpha_i g_i(x),\qquad \alpha_i\ge0.
+L(x,\alpha)=f(x)+\sum_i\alpha_i g_i(x),\qquad
+d(\alpha)=\inf_x L(x,\alpha).
 $$
+The dual problem seeks the best lower bound $d^*=\sup_{\alpha\ge0}d(\alpha)$.
 
 :::
-
-- $\max_{\alpha\ge0}L(x,\alpha)$ equals $f(x)$ if $x$ is feasible and $+\infty$ otherwise, so the primal optimal value is $p^*=\min_x\max_{\alpha\ge0}L(x,\alpha)$. The dual problem swaps the order:
-
-$$
-d^*=\max_{\alpha\ge0}\min_xL(x,\alpha).
-$$
 
 ::: {#thm-lagrangian-duality name="Weak and Strong Duality"}
 
-Weak duality $d^*\le p^*$ always holds. If $f$ and every $g_i$ are convex and Slater's condition holds, that is, some $x$ has $g_i(x)<0$ for all $i$, then strong duality $d^*=p^*$ holds.
+Let $p^*$ denote the primal infimum. **Weak duality** gives $d^*\le p^*$. For finite convex $f,g_i$ on $\mathbb R^d$, strict feasibility of some $x$ with every $g_i(x)<0$ (Slater's condition) gives **strong duality**, $d^*=p^*$.
 
 :::
 
-- Proof of weak duality: for feasible $x$ and $\alpha\ge0$, $\min_{x'}L(x',\alpha)\le L(x,\alpha)\le f(x)$.
+For feasible $x,\alpha$, $d(\alpha)\le L(x,\alpha)\le f(x)$. This proves weak duality. If the optimal values agree and both optima are attained, equality must hold at both steps.
 
-\
+::: {#thm-kkt name="Karush–Kuhn–Tucker Conditions"}
 
-::: {#thm-kkt name="KKT Conditions"}
-
-Let $f$ and every $g_i$ be differentiable. If strong duality holds and $x^*$, $\alpha^*$ are primal and dual optimal, then
-
+For differentiable objectives and constraints, primal and dual optima $x^*,\alpha^*$ under strong duality satisfy
 $$
 \begin{aligned}
-\nabla f(x^*)+\sum_i\alpha_i^*\nabla g_i(x^*)&=0 &&\text{(stationarity)},\\
-g_i(x^*)&\le0 &&\text{(primal feasibility)},\\
-\alpha_i^*&\ge0 &&\text{(dual feasibility)},\\
-\alpha_i^*g_i(x^*)&=0 &&\text{(complementary slackness)}.
+\nabla_x L(x^*,\alpha^*)&=0 &&\text{stationarity},\\
+g_i(x^*)&\le0,\qquad\alpha_i^*\ge0 &&\text{feasibility},\\
+\alpha_i^*g_i(x^*)&=0 &&\text{complementary slackness}.
 \end{aligned}
 $$
-
-Conversely, if $f$ and every $g_i$ are convex, any $x^*$ and $\alpha^*$ satisfying these conditions are primal and dual optimal.
+For convex $f,g_i$ these conditions also suffice for optimality.
 
 :::
 
-### Dual Form
+In the example $\min_{x\ge b}x^2$, stationarity gives $x=\alpha/2$. Substitution gives $d(\alpha)=b\alpha-\alpha^2/4$. Maximizing over $\alpha\ge0$ yields $\alpha^*=\max(2b,0)$ and $x^*=\max(b,0)$. If $b<0$, the constraint is inactive and its multiplier vanishes.
 
-::: {#thm-svm-dual name="Dual of the SVM"}
+### The SVM Dual
 
-Write the norm term in @def-svm-hard-margin and @def-svm-soft-margin as $\frac12\|w\|_2^2$. Both problems then have the dual
-
+For the hard-margin primal without an intercept, the Lagrangian is
 $$
-\begin{aligned}
-\max_\alpha\quad&\sum_i\alpha_i-\frac12\sum_{i,j}\alpha_i\alpha_jy_iy_j\,x_i^\top x_j \\
-\text{subject to}\quad&\sum_i\alpha_iy_i=0,\qquad
+L(w,\alpha)=\tfrac12\|w\|_2^2-\sum_i\alpha_i(y_iw^\top x_i-1).
+$$
+Stationarity gives $w=\sum_i\alpha_i y_i x_i$. Substitution turns the squared norm into a sum of inner products. A free intercept and slacks modify the constraints on the multipliers.
+
+::: {#thm-svm-dual name="Hard- and Soft-Margin SVM Duals"}
+
+With a free intercept, both quadratic SVMs maximize
+$$
+\sum_i\alpha_i-\frac12\sum_{i,j}
+\alpha_i\alpha_j y_i y_j\langle x_i,x_j\rangle
+$$
+subject to $\sum_i\alpha_i y_i=0$ and
+$$
 \begin{cases}
-\alpha_i\ge0 & \text{(hard margin)},\\
-0\le\alpha_i\le\lambda & \text{(soft margin)},
+\alpha_i\ge0 & \text{hard margin},\\
+0\le\alpha_i\le\lambda & \text{soft margin}.
 \end{cases}
-\end{aligned}
 $$
-
-and the optimal weights are $w=\sum_i\alpha_iy_ix_i$.
+With the intercept fixed at zero, omit the equality constraint.
 
 :::
 
-- Proof sketch: give each margin constraint a multiplier $\alpha_i\ge0$. Stationarity in $w$ and $b$ gives $w=\sum_i\alpha_iy_ix_i$ and $\sum_i\alpha_iy_i=0$; stationarity in $\xi_i$ gives the bound $\alpha_i\le\lambda$.
-- Thus, the soft margin only adds the upper bound $\lambda$ on each $\alpha_i$.
-- Examples with $\alpha_i>0$ are the support vectors, and the data enters only through the inner products $x_i^\top x_j$.
+::: {.callout-note title="Derivation of the Equality and Box Constraints" collapse="true"}
 
-### Kernel Method
+For the relaxed problem assign multipliers $\alpha_i\ge0$ to the margin constraints and $\kappa_i\ge0$ to $\xi_i\ge0$. Then
+$$
+\begin{aligned}
+L&=\tfrac12\|w\|_2^2+\lambda\sum_i\xi_i-\sum_i\kappa_i\xi_i\\
+&\quad-\sum_i\alpha_i[y_i(w^\top x_i+b)-1+\xi_i].
+\end{aligned}
+$$
+Stationarity in $w,b,\xi_i$ gives
+$$
+w=\sum_i\alpha_i y_i x_i,\qquad
+\sum_i\alpha_i y_i=0,\qquad
+\lambda-\alpha_i-\kappa_i=0 .
+$$
+Since $\kappa_i\ge0$, $\alpha_i\le\lambda$. The terms in $b,\xi$ disappear and the terms in $w$ combine to $-\tfrac12\|\sum_i\alpha_i y_i x_i\|_2^2$. Removing the slacks removes the upper bound.
+
+:::
+
+Examples with $\alpha_i>0$ are **support vectors**. Complementary slackness shows what each coefficient says.
+
+- $\alpha_i=0$ gives $\kappa_i>0$ and hence $\xi_i=0$. The signed score is at least 1.
+- $0<\alpha_i<\lambda$ makes both constraints active. The signed score equals 1.
+- $\alpha_i=\lambda$ makes the margin constraint active and permits $\xi_i>0$. The signed score is at most 1.
+
+### Feature Maps and the Kernel Trick
+
+A circular boundary in two dimensions can become a plane after adding squared coordinates. The challenge is the cost of forming many new features.
+
+![The left panel shows the decision boundary in the input plane. The gray plane on the right makes the same decisions after the feature map.](images/03-feature-space.png){.notes-slide-fig width="87%" fig-align="center" loading="lazy" fig-alt="A curved boundary separates blue and green points. The feature map sends the blue group above a plane and the green group below it."}
 
 ::: {#def-kernel name="Kernel"}
 
-$K$ is a kernel if there is a feature map $\phi$ such that
-
+A **kernel** evaluates an inner product in a feature space,
 $$
-K(x,z)=\phi(x)^\top\phi(z)\ \text{ for all } x,z.
+K(x,z)=\langle \phi(x),\phi(z)\rangle .
 $$
+The feature map $\phi$ may have infinitely many coordinates.
 
 :::
 
-- For a nonlinear boundary, run the linear SVM on the features $\phi(x)$. The dual needs only inner products, so replace $x_i^\top x_j$ with $K(x_i,x_j)$, without ever computing $\phi$.
-- Prediction needs only the kernel as well:
-
+The dual uses the data only through inner products. Replace each $\langle x_i,x_j\rangle$ by $K(x_i,x_j)$ and predict
 $$
-f(x)=\operatorname{sign}\Bigl(\sum_i\alpha_iy_iK(x_i,x)+b\Bigr).
+\operatorname{sign}\left(\sum_i\alpha_i y_i K(x_i,x)+b\right).
 $$
+For any free support vector $x_s$ with $0<\alpha_s<\lambda$, the active margin gives $b=y_s-\sum_i\alpha_i y_i K(x_i,x_s)$. With $r$ nonzero multipliers a prediction needs only $r$ kernel evaluations.
 
-- $b$ comes from any support vector $x_s$ on the margin, where $y_s\bigl(w^\top\phi(x_s)+b\bigr)=1$:
-
+**Quadratic example.** For $x\in\mathbb R^2$ take
 $$
-b=y_s-w^\top\phi(x_s)=y_s-\sum_i\alpha_iy_iK(x_i,x_s).
+\phi(x)=(1,\sqrt2x_1,\sqrt2x_2,x_1^2,x_2^2,\sqrt2x_1x_2).
 $$
+Expanding its inner product yields $(1+x^\top z)^2$. In dimension $d$ the explicit quadratic map has $\Theta(d^2)$ entries, while the kernel takes $O(d)$ operations. The **Gaussian kernel** $K(x,z)=\exp(-\|x-z\|_2^2/(2\sigma^2))$ uses a bandwidth $\sigma>0$ to control how rapidly similarity decays.
 
-- Polynomial kernel $(x^\top z+c)^p$: the features are all monomials of degree at most $p$.
-- Gaussian kernel $\exp\bigl(-\|x-z\|_2^2/(2\sigma^2)\bigr)$: similarity decays with distance, and the feature space is infinite-dimensional.
+::: {#thm-mercer name="Mercer's Kernel Condition"}
 
-
-::: {#thm-mercer name="Mercer's Condition"}
-
-$K$ is a kernel if and only if it is symmetric and, for every finite set of points $x_1,\dots,x_n$, the matrix $\bigl[K(x_i,x_j)\bigr]_{i,j}$ is positive semidefinite.
+A real symmetric function $K$ admits a feature-space inner product precisely when every finite Gram matrix $[K(x_i,x_j)]_{i,j=1}^n$ is positive semidefinite.
 
 :::
 
-::: {#thm-kernel-closure name="Product and Sum of Kernels"}
+Necessity follows because the quadratic form at coefficients $c_i$ is $\|\sum_i c_i\phi(x_i)\|^2\ge0$. The converse allows one to specify a kernel without computing its feature map.
 
-If $K_1$ and $K_2$ are kernels, then $aK_1(x,y)+bK_2(x,y)$ ($a,b\ge0$) and the product $K(x,y)=K_1(x,y)K_2(x,y)$ are also kernels.
+::: {#thm-kernel-closure name="Sums and Products of Kernels"}
+
+For kernels $K_1,K_2$ and $a,b\ge0$, both $aK_1+bK_2$ and $K_1K_2$ are kernels.
 
 :::
 
-- Proof sketch for $K_1K_2$: Write $K_1(x,y)=\phi(x)^\top\phi(y)$ and $K_2(x,y)=\psi(x)^\top\psi(y)$, and set $\Phi_{ab}(x)=\phi_a(x)\psi_b(x)$. Then
+For the sum, concatenate $\sqrt a\,\phi_1(x)$ and $\sqrt b\,\phi_2(x)$. For the product use all pairwise features $\phi_{1,i}(x)\phi_{2,j}(x)$. Their inner product factors into the product of the original two inner products.
 
-  $$
-  K_1(x,y)K_2(x,y)
-  =\Bigl(\sum_a\phi_a(x)\phi_a(y)\Bigr)\Bigl(\sum_b\psi_b(x)\psi_b(y)\Bigr)
-  =\sum_{a,b}\Phi_{ab}(x)\Phi_{ab}(y)
-  =\Phi(x)^\top\Phi(y)
-  $$
-
-  (or by @thm-mercer, since the Hadamard product of positive semidefinite matrices is positive semidefinite).
-
-## Decision Tree
+## Decision Trees
 
 ::: {#def-decision-tree name="Decision Tree"}
 
-A decision tree is a rooted tree whose internal nodes test features and route inputs based on the results. Each input follows a path to a leaf that predicts a class or numerical value.
+A decision tree recursively splits the input space by feature tests. At a leaf it predicts a class, class proportions or a mean response from the training examples that reached it.
 
 :::
 
-- A small tree explains each prediction through its path, making it easier to interpret than a deep neural network.
-- Trees can grow large and deep.
-- Hard routing can abruptly change the prediction when an input crosses a split threshold.
-- Deep trees can easily overfit training noise.
+![A penguin and a hawk follow the same branch until the flight test. On the other branch the tree asks about fins.](images/03-animal-tree.png){.notes-slide-fig width="70%" fig-align="center" loading="lazy" fig-alt="An animal tree first asks about feathers. Flight distinguishes a hawk from a penguin, and fins distinguish a dolphin from a bear."}
 
-### Gini Index
+A prediction has a short explanation along one path. Training must decide **which question to ask first**. A greedy tree compares candidate splits at the current node, commits to the best one and repeats separately in the children.
 
-::: {#def-gini-index name="Gini Index"}
+### Gini Impurity and a Worked Split
 
-The Gini index measures class impurity in a node. If $p_c$ is the fraction of samples at node $S$ belonging to class $c$ out of $K$ classes, then
+::: {#def-gini-index name="Gini Impurity"}
 
+For class proportions $p_1,\ldots,p_K$ in a node $S$, define
 $$
-I(S)=1-\sum_{c=1}^K p_c^2.
+\operatorname{Gini}(S)=1-\sum_{i=1}^K p_i^2.
 $$
-
-The index is zero when all samples belong to one class.
+A split into children $S_j$ has score $\sum_j (|S_j|/|S|)\operatorname{Gini}(S_j)$. Minimize this score, equivalently maximize the drop from the parent's impurity.
 
 :::
 
-For a binary split into $S_L$ and $S_R$, choose the split with the smallest weighted child impurity
+Gini is the probability that two independent labels drawn from the node distribution disagree. It is zero for a pure node and at most $1-1/K$.
 
+In the lecture's ten trading records, the target is whether the return goes **Up** or **Down**. Six rows have a positive past trend, four of them Up and two Down. The four rows with negative trend are all Down. Splitting on past trend gives
 $$
-\frac{|S_L|}{|S|}I(S_L)+\frac{|S_R|}{|S|}I(S_R).
+\frac6{10}\left[1-\left(\frac46\right)^2-\left(\frac26\right)^2\right]
++\frac4{10}(0)=\frac4{15}.
 $$
+The negative branch is finished. On the positive branch, splitting by open interest leaves one pure child of size two and one balanced child of size four, scoring $(4/6)(1/2)=1/3$. Trading volume separates all four Up rows from the two Down rows, scoring zero. Choose volume.
 
-## Random Forest and Boosting
+A deep tree can isolate individual records and memorize noise. A small change near a split can then change the entire prediction path. Limit depth, require enough examples per leaf or prune using validation data.
+
+### Random Forests
 
 ::: {#def-random-forest name="Random Forest"}
 
-A random forest is an ensemble of decision trees. Each tree trains on a bootstrap sample of the training data (drawn with replacement) and considers a random subset of features at each split. For classification, the forest picks the class with the most votes. For regression, it averages the trees' predictions.
+Train $B$ randomized trees on bootstrap samples from $n$ training examples. Average their numerical predictions,
+$$
+f(x)=\frac1B\sum_{b=1}^B f_b(x),
+$$
+or combine class votes or probabilities in classification.
 
 :::
 
-- **Feature bagging** (Bootstrap Aggregating). At each split, sample $m$ of the $p$ features without replacement and choose the best split among those features. This helps decorrelate the trees and makes their combined predictions less variable.
+- **Data bagging.** Make $n$ draws with replacement per tree. A particular row is omitted with probability $(1-1/n)^n\approx e^{-1}$. Trees that omitted it can give an out-of-bag prediction.
+- **Feature bagging.** Restrict candidate features to a random subset, often resampled at each split. Different trees then rely less often on the same dominant predictor.
 
-### Boosting Framework
+If each tree has prediction variance $\sigma^2$ and pairwise correlation $\rho$ at a fixed input, the variance of their mean is $\sigma^2[\rho+(1-\rho)/B]$. More trees reduce the independent part. Feature randomization aims to lower the shared part.
+
+## Boosting
+
+Selecting the best of several weak rules can still leave many mistakes. A fixed average can repeat the same mistakes. **Stacking** trains a second predictor on the base outputs. Boosting instead changes which examples receive attention as the ensemble grows.
 
 ::: {#def-boosting name="Boosting"}
 
-Boosting trains weak classifiers in sequence and combines them into a final classifier.
+For $S=((x_i,y_i))_{i=1}^m$ with $y_i\in\{-1,+1\}$, round $t$ constructs a distribution $D_t$ over training indices. Train a weak classifier $h_t$ with weighted error
+$$
+\epsilon_t=\Pr_{i\sim D_t}[h_t(x_i)\ne y_i]=\tfrac12-\gamma_t.
+$$
+The **edge** $\gamma_t$ measures the advantage over a random guess on this round's distribution.
 
 :::
-
-Given training examples $(x_i,y_i)_{i=1}^m$ with $x_i\in\mathcal X$ and $y_i\in\{-1,+1\}$, repeat for $t=1,\ldots,T$:
-
-1. Construct a distribution $D_t$ over training indices, where $D_t(i)$ is the weight of example $i$.
-2. Find a weak classifier $h_t\colon\mathcal X\to\{-1,+1\}$ with low weighted error.
-
-   $$
-   \epsilon_t=\Pr_{i\sim D_t}\bigl[h_t(x_i)\ne y_i\bigr]
-   =\sum_{i:\,h_t(x_i)\ne y_i}D_t(i).
-   $$
-
-After $T$ rounds, combine $h_1,\ldots,h_T$ into $H_{\mathrm{final}}$, often using a weighted vote.
 
 ### AdaBoost
 
 ::: {#def-adaboost name="AdaBoost"}
 
-AdaBoost starts with uniform sample weights $D_1(i)=1/m$. In each round, train $h_t$ under $D_t$ and compute its weighted error $\epsilon_t$. For $0<\epsilon_t<1/2$, set
-
+Initialize $D_1(i)=1/m$. Given $h_t$ with $0<\epsilon_t<1/2$, set
 $$
 \begin{aligned}
-\alpha_t &= \frac12\log\frac{1-\epsilon_t}{\epsilon_t}, \\
-D_{t+1}(i) &= \frac{D_t(i)\exp\!\bigl(-\alpha_t y_i h_t(x_i)\bigr)}{Z_t}.
+\alpha_t&=\tfrac12\log\frac{1-\epsilon_t}{\epsilon_t},\\
+D_{t+1}(i)&=\frac{D_t(i)\exp(-\alpha_t y_i h_t(x_i))}{Z_t},
 \end{aligned}
 $$
-
-$Z_t$ normalizes the weights to sum to 1. The update increases the weights of misclassified examples. The final prediction is the weighted vote
-
+where $Z_t$ normalizes the weights to sum to one. The final decision is
 $$
-H_{\mathrm{final}}(x)=\operatorname{sign}\!\left(\sum_{t=1}^T\alpha_t h_t(x)\right).
+H_{\mathrm{final}}(x)=\operatorname{sign}\left(\sum_{t=1}^T\alpha_t h_t(x)\right).
 $$
 
 :::
+
+A mistake multiplies the unnormalized weight by $e^{\alpha_t}$, a correct prediction by $e^{-\alpha_t}$. Their relative weight changes by $(1-\epsilon_t)/\epsilon_t$. A perfect weak rule lets training stop. A rule at chance has zero coefficient.
+
+### Training Error
 
 ::: {#thm-adaboost-training-error name="AdaBoost Training Error Bound"}
 
-Write the weighted error in round $t$ as $\epsilon_t=\tfrac12-\gamma_t$. Then the fraction of training examples misclassified by $H_{\mathrm{final}}$ satisfies
-
+For the weighted vote above, counting ties as errors,
 $$
 \begin{aligned}
-\operatorname{err}_{\mathrm{train}}(H_{\mathrm{final}})
-&\le \prod_{t=1}^T 2\sqrt{\epsilon_t(1-\epsilon_t)} \\
-&= \prod_{t=1}^T \sqrt{1-4\gamma_t^2}
-\le \exp\!\left(-2\sum_{t=1}^T\gamma_t^2\right).
+\operatorname{err}_S(H_{\mathrm{final}})
+&\le\prod_{t=1}^T2\sqrt{\epsilon_t(1-\epsilon_t)}\\
+&=\prod_{t=1}^T\sqrt{1-4\gamma_t^2}
+\le\exp\left(-2\sum_{t=1}^T\gamma_t^2\right).
 \end{aligned}
 $$
-
-If $\gamma_t\ge\gamma>0$ in every round, then $\operatorname{err}_{\mathrm{train}}(H_{\mathrm{final}})\le e^{-2\gamma^2T}$.
+If $\gamma_t\ge\gamma>0$ every round, this is at most $e^{-2\gamma^2T}$.
 
 :::
 
-**Proof.** Let $f(x)=\sum_{t=1}^T\alpha_t h_t(x)$, so $H_{\mathrm{final}}(x)=\operatorname{sign}(f(x))$.
+::: {.callout-note title="Proof and the Choice of Vote Weights" collapse="true"}
 
-Unrolling the updates from $D_1(i)=1/m$ gives
-
+Write $f(x)=\sum_t\alpha_t h_t(x)$ for the unnormalized score. Unroll the weight update,
 $$
-D_{T+1}(i)
-=\frac{e^{-y_i f(x_i)}}{m\prod_{t=1}^T Z_t}.
+D_{T+1}(i)=\frac{\exp(-y_i f(x_i))}{m\prod_t Z_t}.
 $$
-
-On each mistake, $y_i f(x_i)\le0$, so the exponential loss is at least 1.
-
+A mistake has $y_i f(x_i)\le0$, so its indicator is bounded by $e^{-y_i f(x_i)}$. Averaging and using $\sum_i D_{T+1}(i)=1$ yields
 $$
-\begin{aligned}
-\operatorname{err}_{\mathrm{train}}(H_{\mathrm{final}})
-&\le\frac{1}{m}\sum_i e^{-y_i f(x_i)} \\
-&=\left(\prod_{t=1}^T Z_t\right)\sum_i D_{T+1}(i)
-=\prod_{t=1}^T Z_t.
-\end{aligned}
+\operatorname{err}_S(H_{\mathrm{final}})\le\frac1m\sum_i e^{-y_i f(x_i)}=\prod_t Z_t .
 $$
+Grouping correct and incorrect examples gives $Z_t(\alpha)=(1-\epsilon_t)e^{-\alpha}+\epsilon_t e^\alpha$. Setting its derivative to zero gives the stated $\alpha_t$ and $Z_t=2\sqrt{\epsilon_t(1-\epsilon_t)}$. Apply $1-u\le e^{-u}$ with $u=4\gamma_t^2$ and take square roots.
 
-To compute $Z_t$, group the wrong and correct predictions, which contribute weights $\epsilon_t$ and $1-\epsilon_t$.
+:::
 
-$$
-Z_t=\epsilon_t e^{\alpha_t}+(1-\epsilon_t)e^{-\alpha_t}.
-$$
+### Voting Margins and Generalization
 
-Setting the derivative to zero gives $\alpha_t=\tfrac12\log((1-\epsilon_t)/\epsilon_t)$ and $Z_t=2\sqrt{\epsilon_t(1-\epsilon_t)}$. Since $\sqrt{1-4\gamma_t^2}\le e^{-2\gamma_t^2}$, multiplying over the rounds gives the bound.
-
-### Margin-Based Analysis
+Two correct votes can be very different. A 51–49 majority is easy to reverse, while a unanimous vote is stable. The margin analysis in the slides **normalizes** the previous score to make such comparisons meaningful.
 
 ::: {#def-voting-margin name="Voting Margin"}
 
-For the margin analysis, normalize AdaBoost's vote as $f(x)=\sum_t\alpha_t h_t(x)/\sum_t\alpha_t$. The margin $yf(x)$ measures how much the weighted vote favors the true label.
+With $A_T=\sum_t\alpha_t>0$, define
+$$
+f(x)=\frac{\sum_{t=1}^T\alpha_t h_t(x)}{A_T},\qquad
+\text{margin}=yf(x)\in[-1,1].
+$$
+The prediction sign is unchanged. The margin equals the fraction of vote weight supporting the true class minus the opposing fraction.
 
 :::
 
 ::: {#thm-boosting-margin-generalization name="Margin-Based Generalization Bound"}
 
-Let $S$ contain $m$ independent examples drawn from a distribution $D$ on $\mathcal X\times\{-1,+1\}$. Let $\mathcal H$ be a finite class of binary base classifiers and $\mathcal C=\operatorname{conv}(\mathcal H)$ the class of their weighted averages. Write $P_D$ for population probability and $P_S$ for the fraction of training examples satisfying an event.
-
-For $0<\delta<1$, with probability at least $1-\delta$ over $S$, the following holds simultaneously for every $f\in\mathcal C$ and every $\theta>0$.
-
+Let $S$ contain $m$ independent samples from a distribution $D$. Let $H$ be a finite class of base classifiers and $C=\operatorname{conv}(H)$ its weighted averages. Write $P_S$ for a fraction of the sample and $P_D$ for population probability. With probability at least $1-\delta$ over $S$, simultaneously for every $f\in C$ and $\theta>0$,
 $$
-P_D[yf(x)\le0]
-\le P_S[yf(x)\le\theta]
-+O\!\left(\sqrt{\frac{1}{m}\left(
-\frac{\log m\,\log|\mathcal H|}{\theta^2}
-+\log\frac{1}{\delta}\right)}\right).
+\begin{aligned}
+P_D[yf(x)\le0]&\le P_S[yf(x)\le\theta]\\
+&\quad+O\!\left(\sqrt{\frac1m\left(
+\frac{\log m\,\log|H|}{\theta^2}+\log\frac1\delta
+\right)}\right).
+\end{aligned}
 $$
 
 :::
 
-- This is Theorem 1 of Schapire et al. (1998). [Boosting the Margin](https://cseweb.ucsd.edu/~yfreund/papers/BoostingtheMargin.pdf#page=7)
+Raising $\theta$ includes more training points in the first term but decreases the complexity term. The number of rounds does not enter explicitly. Even after training error reaches zero, moving more examples away from a tie can improve this bound.
 
 ::: {#thm-adaboost-margin name="AdaBoost Training Margin Bound"}
 
-Let $\epsilon_1,\ldots,\epsilon_T$ be the weighted training errors of the base classifiers in AdaBoost, and let $f$ be the normalized vote above. For any threshold $\theta$,
-
+For the normalized AdaBoost vote and any threshold $\theta$,
 $$
-P_S[yf(x)\le\theta]
-\le 2^T\prod_{t=1}^T\sqrt{\epsilon_t^{1-\theta}(1-\epsilon_t)^{1+\theta}}.
+P_S[yf(x)\le\theta]\le
+2^T\prod_{t=1}^T\sqrt{\epsilon_t^{1-\theta}(1-\epsilon_t)^{1+\theta}} .
 $$
-
-If $\epsilon_t\le\tfrac12-\gamma$ in every round for some fixed $\gamma>0$, then this upper bound decays exponentially in $T$ whenever $\theta<\gamma$.
 
 :::
 
-**Proof sketch.** Let $A_T=\sum_t\alpha_t$. If $yf(x)\le\theta$, then $e^{A_T(\theta-yf(x))}\ge1$. Averaging over the training set and using the weight identity from the proof of @thm-adaboost-training-error gives
-
+**Proof.** On the event $yf(x)\le\theta$, the quantity $\exp(A_T(\theta-yf(x)))$ is at least one. Average over the sample and apply the earlier weight identity,
 $$
-P_S[yf(x)\le\theta]
-\le e^{\theta A_T}\frac1m\sum_i e^{-A_T y_i f(x_i)}
-=\prod_{t=1}^T e^{\theta\alpha_t}Z_t.
+P_S[yf(x)\le\theta]\le e^{\theta A_T}\prod_t Z_t
+=\prod_t e^{\theta\alpha_t}Z_t .
 $$
+Substituting $\alpha_t$ and $Z_t$ gives the product. A uniform edge $\gamma>0$ forces exponential decay for $\theta<\gamma$, as shown in [Extensions](#explicit-margin-bound). The two [margin theorems of Schapire et al.](https://cseweb.ucsd.edu/~yfreund/papers/BoostingtheMargin.pdf) connect this sample quantity to population error.
 
-Substituting $\alpha_t=\tfrac12\log((1-\epsilon_t)/\epsilon_t)$ and $Z_t=2\sqrt{\epsilon_t(1-\epsilon_t)}$ gives the stated product.
+## Gradient Boosting
 
-For exponential decay, use $Z_t=1/\cosh\alpha_t$ and $\tanh\alpha_t=1-2\epsilon_t\ge2\gamma$. Since $\tanh$ is concave on $[0,\infty)$,
+### AdaBoost as Coordinate Descent
 
+Think of every candidate weak learner $g_j$ as a coordinate. Give each a coefficient $\lambda_j$, initially zero, and define
 $$
-\log\cosh\alpha_t=\int_0^{\alpha_t}\tanh u\,du
-\ge\tfrac12\alpha_t\tanh\alpha_t\ge\gamma\alpha_t.
+F_\lambda(x)=\sum_j\lambda_j g_j(x),\qquad
+L(\lambda)=\frac1m\sum_i e^{-y_iF_\lambda(x_i)} .
 $$
+Choosing $h_t=g_j$ selects a coordinate. Increasing $\lambda_j$ by $\alpha$ multiplies the current loss by $Z_t(\alpha)$ because $D_t(i)$ is proportional to the current exponential loss of example $i$. AdaBoost's $\alpha_t$ is the exact line minimizer in that direction.
 
-Thus $e^{\theta\alpha_t}Z_t\le e^{-(\gamma-\theta)\alpha_t}$. Since $\alpha_t\ge\tanh\alpha_t\ge2\gamma$, the product is at most $e^{-2\gamma(\gamma-\theta)T}$ when $\theta<\gamma$.
-
-- This is Theorem 5 of Schapire et al. (1998). [Boosting the Margin](https://cseweb.ucsd.edu/~yfreund/papers/BoostingtheMargin.pdf#page=12)
-
-### Gradient Boosting
-
-#### AdaBoost as Coordinate Descent
-
-Each weak learner $g_j$ has a coefficient $\lambda_j$, initially zero. AdaBoost reduces the average exponential loss
-
-$$
-F_\lambda(x)=\sum_j\lambda_jg_j(x),
-\qquad L(\lambda)=\frac{1}{m}\sum_{i=1}^m e^{-y_i F_\lambda(x_i)}.
-$$
-
-Each round selects a learner $g_j$ with low weighted error and updates one coordinate, $\lambda_j\gets\lambda_j+\alpha_t$, by line search. After $T$ rounds, $L(\lambda)=\prod_{t=1}^T Z_t$ by the proof of @thm-adaboost-training-error.
-
-#### Squared Loss
+### Fitting Residuals
 
 ::: {#def-gradient-boosting name="Gradient Boosting"}
 
-Gradient boosting adds a weak learner each round to approximate the negative loss gradient with respect to the current predictions.
+View the predictions $(F(x_1),\ldots,F(x_n))$ as a vector. Given a differentiable loss $L(Y,F)$, fit a weak regressor $h$ to the negative gradient targets
+$$
+r_i=-\frac{\partial L(Y,F)}{\partial F(x_i)}
+$$
+and update $F(x)\gets F(x)+\eta h(x)$ with learning rate $\eta>0$.
 
 :::
 
-Treat the training predictions $(F(x_1),\ldots,F(x_n))$ as the coordinates of a vector. For squared loss,
+For squared loss, $L(Y,F)=\tfrac12\sum_{i=1}^n(y_i-F(x_i))^2$, so $r_i=y_i-F(x_i)$. A prediction of $0.8$ for a target $0.9$ requests a correction of $+0.1$. A shallow tree fits many such requests with shared leaves. The fitted direction is approximate, which motivates taking a smaller step.
 
+## Extensions
+
+### When Is Least Squares Unique?
+
+The normal equations are $X^\top Xw=X^\top Y$. If $X$ has full column rank, $w^*=(X^\top X)^{-1}X^\top Y$ is unique. Otherwise all solutions have the form $X^\dagger Y+v$ with $v\in\ker X$, where $X^\dagger$ is the Moore–Penrose pseudoinverse. All produce the same fitted values, the orthogonal projection of $Y$ onto the column space of $X$.
+
+### Logistic Loss Gradient
+
+With $p=g(z)$ and $z=w^\top x$, $g'(z)=p(1-p)$. The chain rule cancels the two probability factors,
 $$
-L(Y,F)=\frac12\sum_{i=1}^n\bigl(y_i-F(x_i)\bigr)^2,
-\qquad r_i=-\frac{\partial L}{\partial F(x_i)}=y_i-F(x_i).
+\frac{\partial\ell}{\partial z}
+=\left(-\frac yp+\frac{1-y}{1-p}\right)p(1-p)=p-y,
+\qquad \nabla_w\ell=(p-y)x .
+$$
+The Hessian $p(1-p)xx^\top$ is positive semidefinite, so the logistic loss is convex in $w$ for fixed features.
+
+### LASSO Soft Thresholding
+
+First take the data step $v=w-\eta X^\top(Xw-Y)/N$. In coordinate $j$, minimize
+$$
+\tfrac12(u-v_j)^2+\eta\lambda|u|.
+$$
+For $u>0$ the derivative gives $u=v_j-\eta\lambda$. For $u<0$ it gives $u=v_j+\eta\lambda$. At zero the subgradient contains zero exactly when $|v_j|\le\eta\lambda$. Thus the proximal step is
+$$
+w_j^+=\operatorname{sign}(v_j)\max\{|v_j|-\eta\lambda,0\}.
 $$
 
-Adding the exact residual would give $F(x_i)+r_i=y_i$. Fit a shallow regression tree $h$ to the pairs $(x_i,r_i)$ to approximate that correction. Add the tree with a small learning rate $\eta$ to damp each update.
+### Norm and Scaling Conventions
 
+- The ridge and LASSO formulas average the data loss over $N$ examples. Removing $1/N$ while preserving the same solution requires multiplying the penalty coefficient by $N$.
+- The first SVM slides use $\|w\|_2$ and later use $\tfrac12\|w\|_2^2$. They give the same hard-margin minimizers because squaring is increasing on nonnegative inputs. For the soft margin, the same numerical $\lambda$ can give different solutions. The displayed dual requires the quadratic penalty.
+- In the soft-margin objective $\lambda$ multiplies the **slack sum**, often denoted by $C$ in textbooks. Increasing it penalizes violations more. In ridge and LASSO $\lambda$ multiplies the **weight penalty**.
+
+### Explicit Exponential Margin Bound {#explicit-margin-bound}
+
+Assume $\epsilon_t\le1/2-\gamma$ with $\gamma>0$. Then $\tanh\alpha_t=1-2\epsilon_t\ge2\gamma$ and $Z_t=1/\cosh\alpha_t$. Concavity of $\tanh$ on the positive axis gives
 $$
-F_{\mathrm{new}}(x)=F(x)+\eta h(x).
+\log\cosh\alpha_t=\int_0^{\alpha_t}\tanh u\,du
+\ge\tfrac12\alpha_t\tanh\alpha_t\ge\gamma\alpha_t .
 $$
+Hence each margin factor $e^{\theta\alpha_t}Z_t\le e^{-(\gamma-\theta)\alpha_t}$. Since $\alpha_t\ge\tanh\alpha_t\ge2\gamma$, for $\theta<\gamma$ we obtain
+$$
+P_S[yf(x)\le\theta]\le e^{-2\gamma(\gamma-\theta)T}.
+$$
+At $\theta=0$ this recovers the training error estimate.
 
-
-<!-- ## Supplementary Notes {.supplementary-notes}
-
-### Key Results -->
+*Figures from Yang Yuan, Machine Learning, Lecture 6, slides 28 and 48, Lecture 7, slide 16, and Lecture 8, slide 4.*

@@ -1,0 +1,217 @@
+---
+title: "Tactile Sensing"
+description: "How a fingertip measures contact geometry and loads, how optical sensors recover indentation and how a robot uses touch to correct a grasp."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [6]
+
+crossref:
+  chapters: true
+---
+
+<!-- Embodied AI 06, PDF pp. 2–13 -->
+## Human Touch and Robotic Hands
+
+A robot pinches a small metal nut. As it lifts, the fingers hide the nut from the camera. Joint angles and total grip force remain steady, yet the nut begins to slip at the edge of a fingertip. What can the hand measure before the object falls?
+
+### Touch and Body Ownership
+
+A person can see a cup and plan how to grip it. Numbing the fingertips makes the fine adjustments required to hold it much harder. Touch also helps establish which visible movements belong to one's own body. In the rubber hand illusion, synchronized strokes on a hidden hand and a visible artificial hand can induce a feeling of ownership over the latter. Timing and spatial consistency matter when combining modalities.
+
+::: {#def-eai-6-1 name="Kinesthetic and Cutaneous Sensing"}
+
+**Kinesthetic sensing** gives information about body configuration, movement and effort. A robot can use joint positions, velocities and torques. **Cutaneous sensing** measures events at the skin, such as normal pressure, tangential shear and vibration.
+
+:::
+
+One centered nut and two smaller nuts on either side of the center can produce the same finger opening and net force. A tactile image distinguishes the contact patches.
+
+### What a Fingertip Must Preserve
+
+A **taxel** is one local sensing element. For a flat array let $p_i$ be the mean normal pressure on taxel $i$, $A_i$ its area and $\mathbf r_i$ its center. Its share of normal force is $p_iA_i$. The total normal force $F_n$ and center of pressure $\mathbf r_c$ are
+
+$$
+F_n=\sum_i p_i A_i,\qquad
+\mathbf r_c=\frac{\sum_i p_iA_i\mathbf r_i}{F_n}
+\quad(F_n>0).
+$$
+
+For two equally loaded nuts, $\mathbf r_c$ may lie in empty space between them. Retain the contact map when the contact layout matters.
+
+The lecture suggests a force range of $0.01$ to $10\,\mathrm N$ as a design example. Sensitivity determines whether a light touch emerges above noise. Dynamic range determines whether a stronger load saturates the measurement. Preserve location, direction and rapid changes in stress while accounting for loads from motion of the hand itself.
+
+<!-- Embodied AI 06, PDF pp. 14–21 -->
+## Sensor Requirements and Transduction
+
+### Matching the Sensor to the Task
+
+Fast reactions demand low latency. At 200 samples per second the interval is $1/200$ second, or 5 ms. A new event may wait nearly that long before processing even begins. A system that needs to respond in 1 ms must use a faster signal. Prioritize active contact regions to reduce bandwidth.
+
+Exploration instead may require spatial detail to distinguish an edge, texture or material. A compliant skin conforms to shapes and distributes pressure, but it can smear two neighboring contacts together. More taxels help only if the mechanical layer preserves distinct signals. Also consider curved surfaces, stretch, wiring, weight, replacement and repeatability under repeated loading.
+
+::: {#def-eai-6-2 name="Tactile Transduction"}
+
+**Transduction** converts a contact-induced physical change into a measurable signal. **Calibration** maps that signal to a quantity such as displacement, pressure or force.
+
+:::
+
+| Mechanism | Measured change | Important ambiguity |
+|:---|:---|:---|
+| Resistive | Resistance changes with strain. | Temperature and loading history can shift resistance. |
+| Capacitive | Electrodes change spacing or overlap. | Nearby conductors can add stray capacitance. |
+| Magnetic | A moving magnet changes the sensed field, or coils change coupling. | External fields also affect the reading. |
+| Ultrasonic | The echo travel time changes with pad thickness. | Thickness estimates require the propagation speed. |
+| Optical | Deformation changes brightness, color or marker position. | Lighting changes can mimic deformation. |
+
+### Why Displacement Alone Does Not Give Force
+
+For parallel electrodes with area $A$, permittivity $\varepsilon$ and original spacing $d$, compression $0\le x<d$ gives capacitance $C(x)$. Assuming fixed area and permittivity,
+
+$$
+C(x)=\frac{\varepsilon A}{d-x}
+\quad\Rightarrow\quad
+x=d\left(1-\frac{C(0)}{C(x)}\right).
+$$
+
+To infer force, add a mechanical model. A linear pad with stiffness $k$ gives $F=kx$. Replacing it with a softer pad changes the load associated with the same reading.
+
+<!-- Embodied AI 06, PDF pp. 22–25 -->
+## Vision-Based Touch
+
+### GelSight and Surface Orientation
+
+A camera inside the fingertip observes a coated elastomer under directional lighting. Contact deforms the surface. On a patch tilted toward a red source, the red contribution changes. Calibrated color patterns therefore reveal local surface normals.
+
+![Red and green illumination arrive from opposite sides. Read the local color changes as the effect of tilt in the coated surface. The camera is behind the support plate.](images/06-gelsight.webp){.notes-slide-fig width="69%" fig-align="center" loading="lazy" fig-alt="A contact object sits above a coated elastic layer on a support plate. Two angled banks of LEDs illuminate it and a camera looks up from below."}
+
+Integrate the estimated slopes to recover height. Depending on the sensor, tracking printed markers can also reveal lateral motion. Compact optical designs such as DIGIT bring imaging to smaller fingertips.
+
+::: {.callout-note title="From Normals to Height" collapse="true"}
+
+Let the surface be $z=h(x,y)$. Its upward normal is proportional to $(-h_x,-h_y,1)$, so a measured normal $(n_x,n_y,n_z)$ with $n_z>0$ gives slopes $p=-n_x/n_z$ and $q=-n_y/n_z$.
+
+Noisy slopes can disagree along different integration paths. Minimize the integrated squared slope error $(h_x-p)^2+(h_y-q)^2$. The resulting Poisson equation is
+
+$$
+\nabla^2 h=\partial_xp+\partial_yq.
+$$
+
+Use the unloaded border or another known height to fix the vertical reference.
+
+:::
+
+<!-- Embodied AI 06, PDF pp. 26–40 -->
+## DTact and Depth from Darkness
+
+**DTact** combines a black absorbing elastomer with a semitransparent reflecting layer. Pressing the pad thins the reflecting layer, so the camera receives less light. Deeper indentation produces a darker region.
+
+1. Record unloaded brightness $I_0$ at each pixel and capture brightness $I$ under contact.
+2. Compute the local brightness drop $I_0-I$. The reference removes much of the static illumination pattern.
+3. Apply a calibrated brightness-to-depth mapping and smooth the resulting depth map.
+
+::: {#ea-contact .callout-note title="Calibrating DTact with a Sphere" collapse="true"}
+
+Press a rigid sphere of radius $R$ into a flat pad. Approximate the contact as a shallow spherical cap of radius $a$ measured in physical units. Write $h$ for the center indentation and $z(r)$ for indentation a distance $r$ from the center. A cross section gives
+
+$$
+r^2+(R-h+z(r))^2=R^2.
+$$
+
+Apply $z(a)=0$ to solve for $h$, then recover the depth at each pixel.
+
+$$
+\begin{aligned}
+h&=R-\sqrt{R^2-a^2},\\
+z(r)&=\sqrt{R^2-r^2}-(R-h).
+\end{aligned}
+$$
+
+Check $z(0)=h$. Pair each calculated depth with its observed brightness drop. A single calibration press provides many depths.
+
+:::
+
+![Read one object column downward from the raw contact to the reconstructed surface. The dots, star and screw head give distinct local relief. Only the contacting area appears.](images/06-dtact.webp){.notes-slide-fig width="92%" fig-align="center" loading="lazy" fig-alt="Five contact examples include four raised dots, a star, a USB plug, a screw head and a bolt. The depth maps preserve the outlines of the touching parts."}
+
+The orientation of an elongated imprint can track the pose of a nut during manipulation. A round, featureless contact would leave rotations about its center ambiguous. Direct depth calibration avoids integrating noisy slopes, but requires a stable relationship between indentation and brightness.
+
+<!-- Embodied AI 06, PDF pp. 41–59 -->
+## 9DTact and Six-Axis Load Estimation
+
+**9DTact** uses a compact housing that shields the sensor from ambient light. A durable, repeatably assembled optical stack lets the sensor fit several gripper and hand designs. Alongside shape reconstruction, a learned predictor uses the pattern of gel deformation to estimate load without printed markers.
+
+::: {#def-eai-6-3 name="Contact Wrench"}
+
+A **wrench** combines three force components with three torque components about an origin $O$. Given contact forces $\mathbf f_i$ in a common frame at offsets $\mathbf r_i$ from $O$,
+
+$$
+\mathbf F=\sum_i\mathbf f_i,\qquad
+\boldsymbol\tau_O=\sum_i\mathbf r_i\times\mathbf f_i.
+$$
+
+:::
+
+Pressing near the edge changes the moment about the center even if the applied force stays fixed. Conversely, opposite offsets under equal normal forces can cancel each other's moments. A six-component wrench does not uniquely determine the contact image.
+
+::: {.callout-note title="Comparing Loads Measured at Different Origins" collapse="true"}
+
+Suppose a sensor uses parallel axes at $O'=O+\mathbf d$. Each lever arm becomes $\mathbf r_i-\mathbf d$, hence
+
+$$
+\boldsymbol\tau_{O'}=\boldsymbol\tau_O-\mathbf d\times\mathbf F.
+$$
+
+The net force is unchanged. Align axes and origins before evaluating torque errors.
+
+:::
+
+The lecture reports 100,471 images paired with reference loads. Holding out object identities tests whether the predictor transfers to new objects. Compare each force component in newtons and each torque component in newton meters, using its own axis scale.
+
+![Reference load is horizontal and prediction vertical. Points near the diagonal agree. The lateral components have more relative spread than the normal component, especially in the object split.](images/06-force.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="Two rows of six scatter plots. Lateral force predictions spread farther from the diagonal relative to the axis range than normal force predictions, particularly in the object-based split."}
+
+A low normal-force error alone cannot establish that the sensor detects small lateral slips.
+
+<!-- Embodied AI 06, PDF pp. 60–65 -->
+## Active Touch and Tactile Processing
+
+**DTactive** adds a moving contact surface. Rolling a knob changes the contact patch while turning the knob. This is [active perception](5.qmd#def-eai-5-1) at the fingertip.
+
+A processing library such as **PyTouch** can normalize frames and run contact, slip or contact-area estimators. **Tactile instance segmentation** separates multiple objects in an imprint, allowing a gripper to distinguish a single screw from a cluster.
+
+### Cross-Modal Prediction
+
+Pair an external image with a fingertip pose and a synchronized tactile frame. These pairs train a model to predict an expected imprint from vision or plausible visual content from contact.
+
+![A raised stud leaves a round GelSight mark. In the paired predictions from Li and colleagues, compare vision-to-touch on the left with touch-to-vision on the right.](images/06-vision-touch.webp){.notes-slide-fig width="92%" fig-align="center" loading="lazy" fig-alt="A robot collects paired camera views and GelSight images. Two examples compare predictions with actual observations in the other modality."}
+
+Many objects leave similar circular marks. A camera provides context and a likely approach pose. Touch confirms the local geometry once the fingers block the view.
+
+<!-- Embodied AI 06, PDF pp. 66–75 -->
+## Tactile Manipulation and Feedback
+
+Touch can guide a movement, motivate an exploratory action or trigger a rapid correction. The same contact signal serves different purposes at different times.
+
+### Grasp Stability and Incipient Slip
+
+::: {#prp-eai-6-1 name="Static Friction Bound for a Symmetric Pinch"}
+
+A stationary object of mass $m$ is supported symmetrically between two vertical pads. Each applies normal force $N$. With static friction coefficient $\mu>0$, gravitational acceleration $g$ and no other support or external moment, vertical equilibrium requires
+
+$$
+2\mu N\ge mg,\qquad N\ge\frac{mg}{2\mu}.
+$$
+
+:::
+
+Each pad must support $mg/2$ and can supply at most $\mu N$ of friction. Even if this whole-grasp test passes, low pressure near the contact boundary can let that region slide while the center still sticks. This **incipient slip** can appear in local shear or marker motion before the net load changes appreciably. The robot can increase grip within the object's limits or regrasp.
+
+### In-Hand and Multimodal Control
+
+For **in-hand rotation**, the DIGIT example compresses each contact image to a location and intensity. A learned dynamics model predicts these features for candidate action sequences. Execute the first command of the best sequence and observe again. Replanning corrects prediction errors before they accumulate.
+
+Distributed contacts can guide coordinated actuators in ArrayBot. A cable's position and orientation on the finger guide a sliding grasp. SwingBot instead uses an exploratory movement to infer how an object will respond during a swing.
+
+During **insertion**, vision brings a part to the opening. A rise in lateral load can reveal a misaligned edge after the gripper obscures the camera. The robot can back off, adjust alignment and try again. A multimodal policy can use this feedback even when neither sensor can reconstruct the entire scene.
+
+*Figures from Huazhe Xu, Embodied Artificial Intelligence, Tactile Sensing for Embodied AI, PDF pages 23, 31, 56 and 65.*

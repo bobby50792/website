@@ -1,398 +1,335 @@
 ---
 title: "Simulation I"
-description: "Physical simulation overview, particle systems and collisions, mass-spring systems, and numerical ODE solvers."
+description: "Model a flying particle, resolve a bounce and connect particles into cloth. Check whether a solver adds energy to the motion."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [9]
 
 crossref:
   chapters: true
 ---
 
-## Physical Simulation Overview
+<!-- ACG Lecture 10, slides 5–24 -->
+## Physical Simulation
 
-**Physical simulation** (physically based animation) generates motion by numerically solving equations of motion—starting from Newton's second law, $\mathbf{F} = m\mathbf{a}$—rather than hand-authoring keyframes. Over a small step $\Delta t$ with constant acceleration,
+Freeze a video as a tablecloth leaves someone's hands. [NeRF and 3D Gaussian splatting](8.qmd) can reconstruct how the scene looks from another camera. To predict where the cloth lands after a gust of wind, we need its velocity, the forces on it and a model of contact with the table.
 
-$$
-\mathbf{x}^{t+\Delta t} = \mathbf{x}^t + \Delta t\,\mathbf{v}^t + \frac{1}{2}(\Delta t)^2 \mathbf{a}^t.
-$$
+**Physical simulation** generates motion by advancing a state through time. For mass $m$ under net force $\mathbf F$, Newton's law gives the acceleration $\mathbf a=\mathbf F/m$. The challenge is deciding which parts can move independently and how they interact.
 
-Simulation produces realistic motion automatically, but is difficult to control artistically.
+- A **point mass** has a position and a velocity. One point might represent a drop of water.
+- A **rigid body** can also rotate. A tumbling table keeps all distances within it fixed.
+- A **deformable body** changes shape. Different parts of the cloth can touch the table at different times.
 
-### Types of Dynamics and Discretizations
+A **mesh** records the connections in a sheet. Free **particles** can change neighbors in a splash. A **grid** samples fields such as air velocity at fixed locations. [Hybrid methods](10.qmd#hybrid-lagrangianeulerian-methods) combine these representations. **Two-way coupling** means that each system affects the other, as when a block displaces water and the water pushes the block up.
 
-Dynamics fall into three categories: point dynamics, rigid bodies, and deformable bodies (cloth, hair, elastic/plastic solids, fluids, and smoke). Spatial discretization depends on the phenomenon:
-
-| Method | Rigid Bodies | Cloth & Hair | Soft Bodies | Fluids |
-| :--- | :--- | :--- | :--- | :--- |
-| Mesh | Contacts, fracture | Cloth, hair | Elastic, plastic | Drops & waves (real-time) |
-| Particle | Fracture (meshless) | — | — | Smoke (real-time), splashes |
-| Grid | — | Contact simplification | — | Smoke, drops & waves, splashes |
-
-In practice, **hybrid methods** combine meshes, particles, and grids, while **coupling** models two-way interaction across domains (e.g., rigid–fluid coupling).
-
+<!-- ACG Lecture 10, slides 25–38 -->
 ## Particle Systems
 
-A **particle** approximates a body as a point carrying physical attributes (mass $m$, position $\mathbf{x}$, velocity $\mathbf{v}$, force $\mathbf{F}$) and auxiliary attributes (age, color, agent type).
+### From One Drop to a Spray
 
-A **particle system** evolves a collection of such particles under external fields and inter-particle forces:
+A sprinkler emits many drops with slightly different speeds and directions. One simulation step creates new drops, evaluates their forces, advances them through time, handles collisions and retires expired drops. A renderer can draw the survivors as points or small textured images. Age, color and size can change independently of the trajectory.
 
-- Spawned by emitters with controlled randomness, typically with finite lifetimes.
-- Often independent of one another, making simulation fast and simple.
-- Decoupled from rendering—can be drawn as points, sprites, fluid surfaces, or agents.
+For a particle at position $\mathbf x$ with velocity $\mathbf v$, a dot denotes differentiation with respect to time $t$,
 
-```python
-for each frame in animation:
-    create_new_particles()                 # if needed
-    calculate_forces(particles)
-    update_positions_and_velocities(particles, dt)
-    remove_dead_particles()                # if needed
-    render(particles)
-```
+$$
+\dot{\mathbf x}=\mathbf v,\qquad
+\dot{\mathbf v}=\frac{\mathbf F(\mathbf x,\mathbf v,t)}{m}.
+$$
 
-### Forces
+If acceleration stays constant during a time step of length $h$, the exact displacement is $h\mathbf v+\tfrac12 h^2\mathbf a$, using the starting velocity. A drop crossing a gust experiences changing acceleration.
 
-Classified by state dependence:
+### What Determines the Force?
 
-- Constant forces: gravity $\mathbf{f} = m\mathbf{g}$.
-- Time-dependent forces: unsteady wind $\mathbf{f}_{\text{wind}} = \mathbf{f}(\mathbf{x}, t)$.
-- Position-dependent forces: force fields, spatially varying wind.
-- Velocity-dependent forces: drag $\mathbf{f}_{\text{drag}} = -k_{\text{drag}}\mathbf{v}_{\text{rel}}$, friction.
-- Position- and velocity-dependent forces: damped springs $\mathbf{f}_{\text{spring}} = -k\mathbf{x} - k_d\dot{\mathbf{x}}$.
+**Gravity** gives $m\mathbf g$ for gravitational acceleration $\mathbf g$. A **wind field** specifies air velocity $\mathbf u(\mathbf x,t)$ at each place and time. With drag coefficient $k\geq 0$, linear **drag** gives
 
-Alternatively, grouped by physical role:
+$$
+\mathbf F_{\rm drag}=-k(\mathbf v-\mathbf u).
+$$
 
-- Attraction and repulsion: gravity, electromagnetism, springs, propulsion.
-- Damping: friction, air drag, viscosity.
-- Collisions: walls, containers, dynamic objects, and character body parts.
+A stationary drop accelerates in the wind. A drop moving with the wind feels no drag. **Interaction forces** also depend on other particles. Gravity between two masses depends on separation, while a damped spring responds to both separation and relative velocity.
+
+<!-- ACG Lecture 10, slides 39–54 -->
+## Collisions and Friction
 
 ### Collision Detection
 
-Testing whether a particle has entered an obstacle reduces to a signed inside–outside test $s$:
+A renderer shows a drop above the table in one frame and below it in the next. Did it pass through the tabletop? A test at the two frame times can miss a collision with a thin object. A **swept test** considers the whole path between samples.
 
-- Plane (point $\mathbf{p}$, outward unit normal $\mathbf{n}$): $s = (\mathbf{x} - \mathbf{p}) \cdot \mathbf{n}$; outside if $s > 0$, inside if $s < 0$.
-- Box or convex polyhedron: inside if the particle lies on the interior side of all face planes.
-- Sphere (center $\mathbf{c}$, radius $r$): $s = \|\mathbf{q} - \mathbf{c}\| - r$; outside if $s > 0$, inside if $s < 0$.
+For an instantaneous test, a signed distance $s$ is positive outside a solid, zero at contact and negative inside.
 
-### Collision Response and Friction
+- A **plane** through $\mathbf p$ with outward unit normal $\mathbf n$ gives $s=(\mathbf x-\mathbf p)\cdot\mathbf n$.
+- A point is inside a **box** if it lies on the inner side of all six face planes.
+- A **sphere** with center $\mathbf c$ and radius $r$ gives $s=\|\mathbf x-\mathbf c\|-r$.
 
-Collision response returns colliding bodies to a non-colliding state while satisfying four goals:
+An overlapping particle might already be moving out. Correct any penetration, and apply a bounce only if the particle is approaching the surface.
 
-- Remove interpenetration.
-- Conserve linear and angular momentum.
-- Produce post-impact relative velocities consistent with material properties.
-- Look physically plausible.
+### Impulse and Restitution
+
+A collision can change velocity in a tiny fraction of a frame. Its **impulse** is the integral of the contact force over that interval, equal to the change in momentum from contact.
 
 ::: {#def-acg-9-1 name="1D Impulse-Based Collision Response"}
 
-For two bodies with masses $m_a, m_b$, pre-impact velocities $u_a, u_b$, post-impact velocities $v_a, v_b$, and **coefficient of restitution** $c_R \in [0, 1]$ ($0$ completely inelastic; $1$ completely elastic), restitution and momentum conservation give
+Place body $a$ to the left of body $b$ on a line. Their masses are $m_a,m_b$ and their incoming velocities satisfy $u_a>u_b$. Write $v_a,v_b$ for the outgoing velocities. The coefficient of restitution $c_R$ satisfies
 
 $$
-c_R = -\frac{v_b - v_a}{u_b - u_a},
-\qquad
-m_a u_a + m_b u_b = m_a v_a + m_b v_b.
+v_b-v_a=c_R(u_a-u_b).
 $$
 
-Solving for the post-impact velocities yields
+At $c_R=0$ the bodies leave with the same normal velocity. At $c_R=1$ the relative speed is fully restored. An impulse of magnitude $j$ pushes the bodies apart,
 
 $$
-\begin{aligned}
-v_a &= \frac{m_a u_a + m_b u_b - m_b c_R (u_a - u_b)}{m_a + m_b}, \\
-v_b &= \frac{m_a u_a + m_b u_b - m_a c_R (u_b - u_a)}{m_a + m_b}.
-\end{aligned}
+\begin{gathered}
+j=\frac{(1+c_R)(u_a-u_b)}{1/m_a+1/m_b},\\
+v_a=u_a-\frac{j}{m_a},\qquad v_b=u_b+\frac{j}{m_b}.
+\end{gathered}
 $$
-
-Equivalently, body $a$ receives impulse $j = m_a(v_a - u_a)$ and body $b$ receives $-j$.
 
 :::
 
-For an infinitely heavy kinematic obstacle ($m_b \to \infty$):
+::: {.callout-note title="Deriving the Contact Impulse" collapse="true"}
 
-- Moving obstacle: $v_b = u_b$ and $v_a = u_b - c_R(u_a - u_b)$.
-- Stationary obstacle ($u_b = 0$): $v_a = -c_R u_a$.
-
-#### Point–Plane Collision in 3D
-
-Because surfaces are locally planar, 3D collisions apply the 1D law along the normal $\mathbf{N}$ and leave tangential velocity unchanged (without friction).
-
-1. Confirm the particle is approaching the plane rather than separating: $\mathbf{V} \cdot \mathbf{N} < 0$.
-2. Split velocity into normal and tangential components:
-
-   $$
-   \mathbf{V}_N = (\mathbf{V} \cdot \mathbf{N})\mathbf{N},
-   \qquad
-   \mathbf{V}_T = \mathbf{V} - \mathbf{V}_N.
-   $$
-
-3. Update the normal component (and project the position back to the plane if penetrating):
-
-   $$
-   \mathbf{V}' = \mathbf{V}_T - c_R \mathbf{V}_N.
-   $$
-
-#### Collisional Friction
-
-With normal collision impulse $\mathbf{j}_n$ and kinetic friction coefficient $\mu$, friction opposes tangential motion and is clamped at zero so it never reverses velocity:
+Equal and opposite impulses conserve the pair's momentum. Subtract the velocity updates to find the new separation speed,
 
 $$
-\mathbf{V}' = \max\!\left(0,\; 1 - \frac{\mu \|\mathbf{j}_n\|}{m \|\mathbf{V}_T\|}\right)\mathbf{V}_T - c_R \mathbf{V}_N.
+v_b-v_a=u_b-u_a+j\left(\frac1{m_a}+\frac1{m_b}\right).
 $$
 
-To include static friction, evaluate the formula first with the larger static coefficient $\mu_s$:
+Set this equal to $c_R(u_a-u_b)$ and solve for $j$. For a prescribed wall velocity $u_b$, set the inverse mass $1/m_b$ to zero. Then $v_a=u_b-c_R(u_a-u_b)$. A stationary wall gives $v_a=-c_Ru_a$.
 
-- If the $\max$ clamps to $0$, static friction halts tangential slip.
-- Otherwise, recompute using the smaller kinetic coefficient $\mu_k$.
+:::
 
-#### Inter-Particle Interactions and Sphere–Sphere Collisions
+### Point–Plane Collision in 3D
 
-- Detection: Point particles almost never collide; treating particles as spheres allows collision detection whenever center distance $\le r_1 + r_2$.
-- Continuous resolution: Given distances at $t^n$ and $t^n + \Delta t$, linearly solve for the contact time $t \in (t^n, t^n + \Delta t)$ where center distance equals $r_1 + r_2$, apply momentum-conserving response along the line of centers, and re-evolve positions over the remainder of $\Delta t$.
-- Non-contact forces: Pairwise distance-dependent forces also model gravitation, magnetism, and fluid pressure toward constant density.
+Let $\mathbf V$ be the particle's velocity **relative to the surface**. At contact, $\mathbf V\cdot\mathbf n<0$ means the particle is approaching. For a smooth plane, only motion along the normal contributes to the impact.
 
-### Crowds and Emergent Behavior
+$$
+\underbrace{\mathbf V_N}_{\text{normal}}
+=(\mathbf V\cdot\mathbf n)\mathbf n,\qquad
+\underbrace{\mathbf V_T}_{\text{tangent}}
+=\mathbf V-\mathbf V_N.
+$$
 
-Particles can represent autonomous agents (flocks, herds, pedestrians), producing collective group motion from local rules.
+<!-- Slide 50 -->
+![A smooth plane preserves the sideways component. The incoming normal component reverses and shrinks according to the restitution coefficient.](images/acg09-bounce.webp){.notes-slide-fig width="83%" fig-align="center" loading="lazy" fig-alt="Incoming and outgoing velocities have identical horizontal arrows. The downward arrow becomes a shorter upward arrow."}
 
-- Flocking (Boids, Reynolds): Each agent responds to attraction toward neighbors' center, repulsion from overly close neighbors, and alignment with neighbors' average trajectory.
-- Social force model (pedestrians): The force on pedestrian $\alpha$ combines four terms:
+The outgoing relative velocity is $\mathbf V'=\mathbf V_T-c_R\mathbf V_N$. Add the surface velocity back to get world velocity. Even at $c_R=0$, the particle can slide along the surface.
 
-  $$
-  \begin{aligned}
-  \mathbf{F}_\alpha(t)
-  &= \underbrace{\mathbf{F}_\alpha^0(\mathbf{v}_\alpha, v_\alpha^0 \mathbf{e}_\alpha)}_{\text{Desired motion}}
-   + \underbrace{\sum_\beta \mathbf{F}_{\alpha\beta}(\mathbf{e}_\alpha, \mathbf{r}_\alpha - \mathbf{r}_\beta)}_{\text{Social force}} \\
-  &\quad + \underbrace{\sum_B \mathbf{F}_{\alpha B}(\mathbf{e}_\alpha, \mathbf{r}_\alpha - \mathbf{r}_B^\alpha)}_{\text{Obstacle avoidance}}
-   + \underbrace{\sum_i \mathbf{F}_{\alpha i}(\mathbf{e}_\alpha, \mathbf{r}_\alpha - \mathbf{r}_i, t)}_{\text{Attractive forces}}.
-  \end{aligned}
-  $$
+### Collisional Friction {#collisional-friction}
 
-Key design details of pedestrian social forces:
+For a particle hitting a prescribed surface, the normal impulse magnitude is $j_n=m(1+c_R)\|\mathbf V_N\|$. Stopping the slide takes a tangential impulse of magnitude $m\|\mathbf V_T\|$. Can friction supply it?
 
-- Social repulsion uses an elliptical personal-space shape to leave room ahead, applied only to visible agents unobstructed by obstacles.
-- Obstacle avoidance strengthens potential fields or thickens collision geometry; attractive forces (inverted repulsion) model friends, performers, or displays.
-- Emergent behaviors include door oscillation and lane formation.
+- **Stick** if $m\|\mathbf V_T\|\leq\mu_s j_n$, where $\mu_s$ is the static friction coefficient. The outgoing tangential velocity is zero.
+- **Slide** otherwise. Kinetic friction with coefficient $\mu_k\leq\mu_s$ reduces the tangential speed by $\mu_k j_n/m$, down to a minimum of zero.
 
-## Mass-Spring Systems
+### Sphere–Sphere Contact
 
-Coupling particles into a network of pairwise springs models connected deformable objects such as strings, hair, cloth, and soft bodies. Using dot notation for position $\mathbf{x}$, velocity is $\dot{\mathbf{x}} = \mathbf{v}$ and acceleration is $\ddot{\mathbf{x}} = \mathbf{a}$.
+Two ideal points rarely collide. Giving particles radii $r_a,r_b$ means they touch when their centers are $r_a+r_b$ apart. At impact, project the velocities onto the line of centers and use @def-acg-9-1 along that line. For smooth spheres, leave tangential velocities unchanged.
 
-### Spring and Damping Forces
+::: {.callout-note title="Finding the First Contact Between Frames" collapse="true"}
+
+Let $\mathbf d$ be the initial vector from the first center to the second, and $\mathbf w$ the second velocity minus the first. With constant velocities, solve the quadratic
+
+$$
+\|\mathbf d+\tau\mathbf w\|^2=(r_a+r_b)^2
+$$
+
+for the earliest approaching contact time $\tau$ in $[0,h]$. Move to that instant, apply the impulse and advance through the remaining $h-\tau$. Interpolating only the two endpoint distances can miss a glancing collision.
+
+:::
+
+<!-- ACG Lecture 10, slides 55–66 -->
+## Crowds and Emergent Behavior
+
+How do pedestrians form lanes without anyone assigning them a lane? Each particle can represent an agent that steers in response to its neighbors.
+
+**Flocking** combines three local rules. Separation keeps nearby birds apart, alignment steers toward their average velocity and cohesion steers toward their center.
+
+**Social forces** steer a pedestrian toward a desired velocity. Other people and obstacles repel the pedestrian. A friend or shop window can attract them. Allowing more personal space ahead than behind makes the response directional. Lanes and alternating flows through a doorway can emerge from these local interactions.
+
+A galaxy uses the same particle update loop with mutual gravitational attraction. The choice of interaction determines which collective behavior emerges.
+
+<!-- ACG Lecture 10, slides 67–87 -->
+## Mass–Spring Systems {#mass-spring-systems}
+
+Pull a string at one end. The nearest segment stretches, pulls on the next mass and sends a disturbance along the chain. Connecting many such chains gives us a model for hair or cloth.
+
+### Spring and Damping Forces {#spring-and-damping-forces}
+
+A zero-length spring pulls its endpoints together. A fabric thread should exert no force at its natural length.
 
 ::: {#def-acg-9-2 name="Hookean Spring with Rest Length"}
 
-For particles at $\mathbf{a}$ and $\mathbf{b}$ connected by a spring of stiffness $k_s$ and rest length $l$, Hooke's law gives
+Let $\mathbf a,\mathbf b$ be two endpoint positions. Write $L=\|\mathbf b-\mathbf a\|$ for the current length and $\mathbf n=(\mathbf b-\mathbf a)/L$ for the unit direction from $a$ to $b$, assuming $L>0$. With rest length $\ell$ and stiffness $k_s$, the elastic forces are
 
 $$
-\mathbf{f}_{a \to b} = k_s \frac{\mathbf{b} - \mathbf{a}}{\|\mathbf{b} - \mathbf{a}\|}\bigl(\|\mathbf{b} - \mathbf{a}\| - l\bigr),
-\qquad
-\mathbf{f}_{b \to a} = -\mathbf{f}_{a \to b}.
+\mathbf f_b=-k_s(L-\ell)\mathbf n,\qquad
+\mathbf f_a=-\mathbf f_b.
 $$
 
-Setting $l = 0$ yields the idealized zero-length spring $\mathbf{f}_{a \to b} = k_s(\mathbf{b} - \mathbf{a})$, which collapses to zero length. Without damping, a spring oscillates indefinitely.
+A stretched spring pulls $b$ toward $a$. A compressed spring pushes $b$ away. With zero rest length the force on $b$ reduces to $-k_s(\mathbf b-\mathbf a)$.
 
 :::
 
-Simple motion damping $\mathbf{f} = -k_d \dot{\mathbf{b}}$ acts as global viscous drag—it slows down all motion, including rigid falling and global rotation.
-
-To damp only internal spring oscillation, project the relative velocity onto the spring axis:
+The direction needs a separate degeneracy check at coincident endpoints. For distinct endpoints, a frictionless spring keeps exchanging kinetic and potential energy. Drag can suppress vibration, but also slows the fall of the entire sheet. How do we damp only the stretching motion?
 
 ::: {#def-acg-9-3 name="Internal Spring Damping"}
 
-With damping coefficient $k_d$, the internal damping force on particle $b$ from spring $(a, b)$ is
+The rate of change of length is $\dot L=(\dot{\mathbf b}-\dot{\mathbf a})\cdot\mathbf n$. An internal damper with coefficient $k_d\geq 0$ adds
 
 $$
-\mathbf{f}_b = -k_d \left[(\dot{\mathbf{b}} - \dot{\mathbf{a}}) \cdot \frac{\mathbf{b} - \mathbf{a}}{\|\mathbf{b} - \mathbf{a}\|}\right]\frac{\mathbf{b} - \mathbf{a}}{\|\mathbf{b} - \mathbf{a}\|},
+\mathbf f_b^{\,d}=-k_d\dot L\,\mathbf n,\qquad
+\mathbf f_a^{\,d}=-\mathbf f_b^{\,d}.
 $$
 
-with $\mathbf{f}_a = -\mathbf{f}_b$ on particle $a$. Because it opposes only changes in spring length, global translation and rotation remain undamped.
+Together the endpoints dissipate power $k_d\dot L^2$. Rigid translation and rotation leave $L$ unchanged, so neither activates the damper.
 
 :::
 
-### Structures from Springs
+::: {.callout-note title="Checking Both Force Signs with Energy" collapse="true"}
 
-Macroscopic mechanical behavior is dictated by spring connectivity:
+The spring stores energy $E=\tfrac12 k_s(L-\ell)^2$. Since $\nabla_{\mathbf b}L=\mathbf n$, the force on endpoint $b$ is $-\nabla_{\mathbf b}E=-k_s(L-\ell)\mathbf n$. The total power delivered by both damping forces is
 
-- Strings and hair: Structural springs along a chain preserve segment lengths (with slight elastic oscillation). Bending resistance uses angular forces or weaker bending springs linking mass $n$ to $n+2$ with rest length $2L_0$.
-- Cloth sheets:
-  - Structural springs (grid edges) resist stretching, but neither shearing nor bending.
-  - Shear springs (diagonals) resist shearing; using both diagonals removes anisotropic bias.
-  - Bending springs (weaker skip-one links connecting vertices two steps apart) resist out-of-plane bending.
-- Volumetric blocks: 3D spring lattices model elastic soft bodies.
+$$
+\mathbf f_b^{\,d}\cdot(\dot{\mathbf b}-\dot{\mathbf a})=-k_d\dot L^2\leq 0.
+$$
 
-::: {.callout-note collapse="true"}
-
-## Practical Limitations of Mass-Spring Cloth
-
-- Discretization dependence: Refining the mesh can alter macroscopic stiffness unless parameters are carefully scaled.
-- Collisions: Dense external contacts and self-contacts require fast collision detection and robust numerical treatment.
+A positive sign here would make oscillations grow.
 
 :::
 
-## ODE Solvers
+For a single mass moving along the spring axis with extension $x=L-\ell$ and the other end fixed, the equation becomes $m\ddot x+k_d\dot x+k_s x=0$. The same relationship appears when a [joint controller](12.qmd#joint-tracking-and-whole-body-balance) pulls an angle back toward a target.
 
-Physical simulation solves an ordinary differential equation (ODE) initial value problem: given $\frac{d\mathbf{x}}{dt} = f(\mathbf{x}(t), t)$ and $\mathbf{x}(t_0) = \mathbf{x}_0$, find $\mathbf{x}(t)$ for $t > t_0$.
+### From Hair to Cloth
 
-### Reduction to a First-Order System
+A hair strand uses a chain of springs and a resistance to bending. Now connect the edges of a square with four springs. Slide the top edge sideways until the square becomes a parallelogram. Every side can keep its original length. **Which spring would detect the shear?**
 
-Stacking position and velocity turns second-order Newton's law ($\mathbf{F} = m\frac{d^2\mathbf{x}}{dt^2}$) into a first-order system. For one 3D particle ($\mathbf{X} \in \mathbb{R}^6$),
+<!-- Slide 85 -->
+![Black edge springs resist stretch. Cyan diagonals change length under shear. Red links skip one particle and resist folding. Their arcs show connectivity.](images/acg09-springs.webp){.notes-slide-fig width="51%" fig-align="center" loading="lazy" fig-alt="A square cloth lattice with neighboring, diagonal and two-step spring connections."}
 
-$$
-\mathbf{X} = \begin{pmatrix} \mathbf{x} \\ \mathbf{v} \end{pmatrix},
-\qquad
-\frac{d}{dt}\mathbf{X} = f(\mathbf{X}, t) = \begin{pmatrix} \mathbf{v} \\ \mathbf{F}(\mathbf{x}, \mathbf{v}, t) / m \end{pmatrix}.
-$$
+Both diagonals help reduce directional bias. Weaker bending links allow cloth to fold more easily than it stretches. Refining the mesh can change the effective stiffness, so test the same material at different resolutions. A separate collision solver keeps distant patches of the same sheet from passing through one another.
 
-For $N$ particles, stack all positions and velocities into $\mathbf{X} \in \mathbb{R}^{6N}$:
+<!-- ACG Lecture 10, slides 88–108 -->
+## Solving Ordinary Differential Equations
 
-$$
-\mathbf{X} = \begin{pmatrix} \mathbf{x}_1 \\ \mathbf{v}_1 \\ \vdots \\ \mathbf{x}_N \\ \mathbf{v}_N \end{pmatrix},
-\qquad
-\frac{d}{dt}\mathbf{X} = f(\mathbf{X}, t) = \begin{pmatrix} \mathbf{v}_1 \\ \mathbf{F}^1(\mathbf{X}, t)/m_1 \\ \vdots \\ \mathbf{v}_N \\ \mathbf{F}^N(\mathbf{X}, t)/m_N \end{pmatrix}.
-$$
+### From Forces to a State Update
 
-### Explicit (Forward) Euler Method
-
-Replace $dt$ with a finite step size $h$ and advance along the current tangent:
+A force tells us how fast the velocity changes **now**. To predict the next frame, we need a step through time. Stack position and velocity into a state $\mathbf X$ to obtain a first-order ordinary differential equation (ODE),
 
 $$
-t_{n+1} = t_n + h,
-\qquad
-\mathbf{X}_{n+1} = \mathbf{X}_n + h\,f(\mathbf{X}_n, t_n).
+\mathbf X=\begin{pmatrix}\mathbf x\\\mathbf v\end{pmatrix},\qquad
+\dot{\mathbf X}=f(\mathbf X,t)=
+\begin{pmatrix}\mathbf v\\ \mathbf F(\mathbf x,\mathbf v,t)/m\end{pmatrix}.
 $$
 
-#### Accuracy Analysis
+For $N$ particles in 3D this gives $6N$ state components. Evaluate interacting forces from the same state before moving any particle. Otherwise the result may depend on the order in which we visit the particles.
 
-Expanding the exact solution in a Taylor series,
+### Forward Euler {#explicit-forward-euler-method}
 
-$$
-\mathbf{X}(t_0 + h) = \mathbf{X}(t_0) + h\left.\frac{d\mathbf{X}}{dt}\right|_{t_0} + \frac{h^2}{2!}\left.\frac{d^2\mathbf{X}}{dt^2}\right|_{t_0} + \frac{h^3}{3!}\left.\frac{d^3\mathbf{X}}{dt^3}\right|_{t_0} + \cdots,
-$$
-
-reveals two limitations:
-
-- **First-order** accuracy: Local error is $O(h^2)$ per step; halving $h$ quarters per-step error across twice as many steps, giving $O(h)$ global error ($100\times$ accuracy requires $100\times$ steps).
-- Tangent drift: Stepping along tangents leaves curved trajectories—for $f(\mathbf{X}, t) = (-y, x)^\top$ (exact circles), forward Euler spirals outward for every $h > 0$.
-
-#### Stability Analysis
-
-On the scalar test equation $\frac{dx}{dt} = -kx$ ($k > 0$, exact solution $x(t) = x_0 e^{-kt}$), one forward Euler step gives $x_{t+h} = (1 - hk)x_t$, so
+Write $\mathbf X_n$ for the state at time $t_n$. **Forward Euler** follows the current tangent for time $h$,
 
 $$
-x(t) = x_0(1 - hk)^{t/h}.
+\mathbf X_{n+1}=\mathbf X_n+h f(\mathbf X_n,t_n).
 $$
 
-- $0 \le 1 - hk < 1 \iff h < 1/k$: smooth decay.
-- $-1 \le 1 - hk \le 0 \iff 1/k \le h \le 2/k$: bounded oscillation.
-- $1 - hk < -1 \iff h > 2/k$: exponential explosion.
+This advances position with the old velocity, missing the $\tfrac12 h^2\mathbf a$ displacement under constant acceleration. [Semi-implicit Euler](12.qmd#simulation-and-feedback) advances velocity first and uses the new velocity to update position.
 
-In graphics, moderate accuracy error is often acceptable visually, whereas **instability** causes divergence and cannot be ignored.
+**Accuracy.** Taylor expansion of the exact solution gives
 
-### Higher-Order Explicit Methods
+$$
+\mathbf X(t+h)=\mathbf X(t)+h\dot{\mathbf X}(t)
++\tfrac12 h^2\ddot{\mathbf X}(t)+O(h^3).
+$$
 
-Because $f(\mathbf{X}, t)$ varies across a step, evaluating additional slopes improves accuracy.
+Euler discards terms starting at $h^2$. Over a fixed duration $T$, the $T/h$ steps accumulate a global error of order $h$ for smooth dynamics with bounded error amplification.
 
-- Trapezoid method: Take an Euler step to estimate the arrival slope, then average start and end slopes:
+**Stability.** Consider $\dot x=-kx$ with decay rate $k>0$. The exact solution decays exponentially. Euler gives $x_{n+1}=(1-hk)x_n$. The multiplier tells us when a small disturbance grows.
 
-  $$
-  \begin{aligned}
-  f_0 &= f(\mathbf{X}_0, t_0), \qquad f_1 = f(\mathbf{X}_0 + h f_0,\, t_0 + h), \\
-  \mathbf{X}(t_0 + h) &= \mathbf{X}_0 + \frac{h}{2}(f_0 + f_1) + O(h^3).
-  \end{aligned}
-  $$
+| Step size | Numerical motion |
+|:---|:---|
+| $0<hk\leq 1$ | Decays without changing sign, reaching zero in one step at equality |
+| $1<hk<2$ | Alternates in sign with decreasing amplitude |
+| $hk=2$ | Alternates forever at constant amplitude |
+| $hk>2$ | Grows in magnitude |
 
-- Midpoint method: Take a half Euler step to sample the midpoint slope, then take a full step from $\mathbf{X}_0$:
+A **stiff** system contains fast modes that can force tiny explicit steps even when the visible motion changes slowly.
 
-  $$
-  \begin{aligned}
-  f_0 &= f(\mathbf{X}_0, t_0), \qquad f_1 = f\!\left(\mathbf{X}_0 + \frac{h}{2}f_0,\, t_0 + \frac{h}{2}\right), \\
-  \mathbf{X}(t_0 + h) &= \mathbf{X}_0 + h f_1 + O(h^3).
-  \end{aligned}
-  $$
+::: {.callout-note title="Why Does an Undamped Spring Gain Energy?" collapse="true"}
 
-Both achieve second-order global accuracy $O(h^2)$ with slightly different trajectories, and remain conditionally stable.
+Choose units so the spring equation is $\ddot x=-x$, and write $v=\dot x$. The exact motion keeps $x^2+v^2$ constant. Forward Euler gives
+
+$$
+(x+hv)^2+(v-hx)^2=(1+h^2)(x^2+v^2).
+$$
+
+Every nonzero step increases the energy of a moving or stretched spring. Smaller steps slow the drift. Increasing physical damping to hide it would change the material.
+
+:::
+
+### Trapezoid, Midpoint and Runge–Kutta
+
+The slope changes along the step. With initial slope $f_0=f(\mathbf X_n,t_n)$, two methods use a second evaluation to estimate a better average slope $s$ in $\mathbf X_{n+1}=\mathbf X_n+hs$.
+
+- **Explicit trapezoid** averages the initial slope and the slope at a predicted endpoint, $s=\tfrac12[f_0+f(\mathbf X_n+hf_0,t_n+h)]$.
+- **Explicit midpoint** estimates the slope halfway through the step, $s=f(\mathbf X_n+\tfrac h2 f_0,t_n+\tfrac h2)$.
+
+Both give second-order accuracy for smooth motion. Runge–Kutta methods combine several slope estimates to cancel more error terms.
 
 ::: {#def-acg-9-4 name="Fourth-Order Runge–Kutta (RK4)"}
 
-For $\frac{dy}{dt} = f(t, y)$ with $y(t_0) = y_0$, RK4 combines four slope evaluations per step for strong nonlinear accuracy:
-
-$$
-y_{n+1} = y_n + \frac{h}{6}(k_1 + 2k_2 + 2k_3 + k_4),
-\qquad
-t_{n+1} = t_n + h,
-$$
-
-where
+RK4 samples the start, two estimates of the midpoint and an estimate of the endpoint. Each $k_i$ is a slope,
 
 $$
 \begin{aligned}
-k_1 &= f(t_n,\, y_n), &
-k_2 &= f\!\left(t_n + \frac{h}{2},\, y_n + \frac{h}{2}k_1\right), \\
-k_3 &= f\!\left(t_n + \frac{h}{2},\, y_n + \frac{h}{2}k_2\right), &
-k_4 &= f(t_n + h,\, y_n + h k_3).
+k_1&=f(\mathbf X_n,t_n),\\
+k_2&=f(\mathbf X_n+\tfrac h2 k_1,t_n+\tfrac h2),\\
+k_3&=f(\mathbf X_n+\tfrac h2 k_2,t_n+\tfrac h2),\\
+k_4&=f(\mathbf X_n+h k_3,t_n+h).
 \end{aligned}
+$$
+
+The weighted update is
+
+$$
+\mathbf X_{n+1}=\mathbf X_n+\frac h6(k_1+2k_2+2k_3+k_4).
 $$
 
 :::
 
-#### Adaptive Step Size
+**Adaptive step size.** Compare one step of length $h$ with two steps of length $h/2$ from the same start. Both end at $t_n+h$. A large discrepancy calls for a smaller step and a retry. A small discrepancy permits a larger step within stability limits.
 
-To adapt step size automatically, repeat until the error falls below a threshold:
+<!-- ACG Lecture 10, slides 109–117 -->
+### Backward Euler and Variational Integration
 
-1. Compute one Euler step $\mathbf{X}_T$ of size $T$ and two half steps $\mathbf{X}_{T/2}$ of size $T/2$.
-2. Measure the discrepancy $\|\mathbf{X}_T - \mathbf{X}_{T/2}\|$.
-3. If the discrepancy exceeds the threshold, reduce $T$ and retry.
-
-Practical in general, though stiff systems may still force impractically small steps.
-
-### Implicit (Backward) Euler and Variational Integration
-
-**Implicit (backward) Euler** evaluates the derivative at the unknown next state:
+**Backward Euler** evaluates the slope at the unknown destination. Find the new state whose tangent, traced backward by one step, reaches the old state,
 
 $$
-\frac{\mathbf{X}_{i+1} - \mathbf{X}_i}{h} = f(\mathbf{X}_{i+1}, t + h)
-\iff
-\mathbf{X}_{i+1} - h\,f(\mathbf{X}_{i+1}, t + h) = \mathbf{X}_i.
+\mathbf X_{n+1}=\mathbf X_n+h f(\mathbf X_{n+1},t_n+h).
 $$
 
-Geometrically, it finds the state $\mathbf{X}_{i+1}$ whose tangent points backward to $\mathbf{X}_i$.
+On $\dot x=-kx$, solving $(1+hk)x_{n+1}=x_n$ gives multiplier $1/(1+hk)$. This lies between zero and one for every positive step size. Large steps can still suppress visible oscillations through **numerical damping**.
 
-On the test equation $\frac{dx}{dt} = -kx$,
+| Method | Global error for smooth motion | Work per step |
+|:---|:---|:---|
+| Forward Euler | $O(h)$ | One slope |
+| Explicit trapezoid or midpoint | $O(h^2)$ | Two slopes |
+| RK4 | $O(h^4)$ | Four slopes |
+| Backward Euler | $O(h)$ | Solve for the destination |
 
-$$
-\frac{x_{t+h} - x_t}{h} = -k x_{t+h}
-\implies
-x_{t+h} = \frac{x_t}{1 + hk}
-\implies
-x(t) = x_0(1 + hk)^{-t/h}.
-$$
+For a swinging pendulum, artificial energy gain makes the arc grow and excessive damping makes it die away. **Variational integrators** derive the step from a discrete action principle and can limit long-term energy drift in conservative systems.
 
-Because $0 < (1 + hk)^{-1} \le 1$ for all $h, k > 0$, implicit Euler is **unconditionally stable**.
+### Rigid Body Simulation
 
-- Pros: Unconditional stability permits large time steps on stiff systems.
-- Cons: Requires solving a system of equations each step; accuracy remains $O(h)$; introduces artificial energy loss (**numerical viscosity**).
-
-| Method | Global Order | Stability | Key Trade-off |
-| :--- | :--- | :--- | :--- |
-| Explicit Euler | $O(h)$ | Conditional ($h < 2/k$) | Cheapest; drifts outward / artificial energy gain |
-| Midpoint / Trapezoid | $O(h^2)$ | Conditional | Two $f$ evaluations per step; improved accuracy |
-| RK4 | $O(h^4)$ | Conditional | Four $f$ evaluations; accurate on nonlinear systems |
-| Implicit Euler | $O(h)$ | Unconditional | Requires linear/nonlinear solve; introduces numerical damping |
-
-Compared with explicit methods (artificial driving) and implicit Euler (artificial damping), **variational integrators** preserve energy behavior much more faithfully over long horizons.
-
-### Extension to Rigid Bodies
-
-A planar rigid body extends the same first-order ODE by adding orientation $\theta$ and angular velocity $\omega$:
+Push a board through its center of mass and it translates. Move the same push off center and it also turns. For a planar body with mass $M$ and moment of inertia $I$ about its center, the net force $\mathbf F$ drives the center position $\mathbf x$, and net torque $\Gamma$ about the center drives orientation $\theta$. With linear velocity $\mathbf v$ and angular velocity $\omega$,
 
 $$
-\frac{d}{dt}
-\begin{pmatrix} \mathbf{X} \\ \theta \\ \dot{\mathbf{X}} \\ \omega \end{pmatrix}
-=
-\begin{pmatrix} \dot{\mathbf{X}} \\ \omega \\ \mathbf{F}/M \\ \Gamma/I \end{pmatrix},
+\begin{aligned}
+\dot{\mathbf x}&=\mathbf v,&\dot{\mathbf v}&=\mathbf F/M,\\
+\dot\theta&=\omega,&\dot\omega&=\Gamma/I.
+\end{aligned}
 $$
 
-where $M$ is mass, $\mathbf{F}$ is force, $\Gamma$ is torque, and $I$ is moment of inertia.
+The same time integrators advance this larger state. A [deformable solid](10.qmd#def-acg-10-1) also needs a way to measure how different parts stretch relative to one another.
 
-<!-- ## Supplementary Notes {.supplementary-notes}
-
-### Key Results -->
+*Figures adapted from Li Yi, Advanced Computer Graphics, Lecture 10 (Simulation I), slides 50 and 85.*
