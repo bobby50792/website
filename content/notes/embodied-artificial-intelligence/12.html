@@ -1,0 +1,2676 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="Choose an exploration signal, explain the noisy-TV failure and design a test that separates recall from transfer.">
+
+<title>Exploration and Generalization – Bobby</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../../">
+<link href="../../../content/notes/embodied-artificial-intelligence/exercises.html" rel="next">
+<link href="../../../content/notes/embodied-artificial-intelligence/11.html" rel="prev">
+<link href="../../../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-html/quarto-syntax-highlighting-f4ef0bb9b66ee9bda7ed7d28075c6b0f.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../../site_libs/quarto-html/quarto-syntax-highlighting-dark-b3948cb1c6397878b8228e4b05748312.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../../site_libs/quarto-html/quarto-syntax-highlighting-f4ef0bb9b66ee9bda7ed7d28075c6b0f.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-d692a8d63bfdfb1f14fa7cd959f36942.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../../fonts/fonts.css">
+<link rel="stylesheet" href="../../../styles.css">
+<link rel="stylesheet" href="course.css">
+<meta property="og:title" content="Exploration and Generalization – Bobby">
+<meta property="og:description" content="Choose an exploration signal, explain the noisy-TV failure and design a test that separates recall from transfer.">
+<meta property="og:image" content="https://bobby50792.com/content/notes/embodied-artificial-intelligence/images/12-rnd-targets.webp">
+<meta property="og:site_name" content="Bobby">
+<meta property="og:image:alt" content="Next-state prediction uses the previous observation and action, while RND sends the same next observation to the predictor and frozen target.">
+<meta name="twitter:title" content="Exploration and Generalization – Bobby">
+<meta name="twitter:description" content="Choose an exploration signal, explain the noisy-TV failure and design a test that separates recall from transfer.">
+<meta name="twitter:image" content="https://bobby50792.com/content/notes/embodied-artificial-intelligence/images/12-rnd-targets.webp">
+<meta name="twitter:image:alt" content="Next-state prediction uses the previous observation and action, while RND sends the same next observation to the predictor and frozen target.">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-sidebar floating nav-fixed notes-studio quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          toggle.setAttribute("aria-checked", alternate ? "true" : "false");
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+    }
+    // Hack to workaround the fact that safari doesn't
+    // properly recolor the scrollbar when toggling (#1455).
+    // Not run on load: stylesheets are set before first paint there, and
+    // scrolling would undo the scroll to a URL fragment (#14973).
+    // The one pixel nudge keeps the reader where they were.
+    const refreshSafariScrollbar = () => {
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        const scrollY = window.scrollY;
+        window.scrollTo(0, scrollY > 0 ? scrollY - 1 : 1);
+        setTimeout(() => {
+          window.scrollTo(0, scrollY);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const queryPrefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const darkModeDefault = queryPrefersDark.matches;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      refreshSafariScrollbar();
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    queryPrefersDark.addEventListener("change", e => {
+      if(window.localStorage.getItem("quarto-color-scheme") !== null)
+        return;
+      const alternate = e.matches
+      toggleColorMode(alternate);
+      refreshSafariScrollbar();
+      localAlternateSentinel = e.matches ? 'alternate' : 'default'; // this is used alongside local storage!
+      toggleGiscusIfUsed(alternate, darkModeDefault);
+    });
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../../../bobby.svg" alt="Bobby" class="navbar-logo light-content">
+    <img src="../../../bobby-dark.svg" alt="Bobby" class="navbar-logo dark-content">
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link active" href="../../../content/notes/index.html" aria-current="page"> 
+<span class="menu-text">Notes</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#projects"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../content/explore/index.html"> 
+<span class="menu-text">Explore</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#about"> 
+<span class="menu-text">About</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/bobby50792/website"> <i class="bi bi-github" role="img" aria-label="GitHub repository">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <button type="button" role="switch" aria-checked="false" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode" aria-label="Toggle dark mode"><i class="bi"></i></button>
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/embodied-artificial-intelligence/index.html">Embodied AI</a></li><li class="breadcrumb-item"><a href="../../../content/notes/embodied-artificial-intelligence/12.html">12 · Explore &amp; Generalize</a></li></ol></nav>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-1-label">Notes</span></a>
+            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" aria-controls="quarto-sidebar-section-1" aria-expanded="true" aria-label="Toggle section: Notes">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+ <span class="menu-text">Mathematics &amp; Physics</span>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/calculus/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-2-label">Calculus</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" aria-controls="quarto-sidebar-section-2" aria-expanded="false" aria-label="Toggle section: Calculus">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-2" aria-labelledby="quarto-sidebar-section-2-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/calculus/single-variable/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-3-label">Single Variable</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" aria-controls="quarto-sidebar-section-3" aria-expanded="false" aria-label="Toggle section: Single Variable">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-3" aria-labelledby="quarto-sidebar-section-3-label" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Natural to Real Numbers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Continuity &amp; Limits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Deeper Continuity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Derivatives &amp; Differentials</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Applications of Derivatives</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indefinite Integrals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definite &amp; Improper Integrals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Ordinary Differential Equations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/single-variable/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/calculus/multivariable/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-4-label">Multivariable</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" aria-controls="quarto-sidebar-section-4" aria-expanded="false" aria-label="Toggle section: Multivariable">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-4" aria-labelledby="quarto-sidebar-section-4-label" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Limits &amp; Continuity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Differentiation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Implicit &amp; Inverse Mappings</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Parameter &amp; Improper Integrals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Multiple Integrals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Curve &amp; Surface Integrals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Calculus of Vector Fields</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Series</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Function &amp; Power Series</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Fourier Series</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/calculus/multivariable/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/linear-algebra/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-5-label">Linear Algebra</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" aria-controls="quarto-sidebar-section-5" aria-expanded="false" aria-label="Toggle section: Linear Algebra">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-5" aria-labelledby="quarto-sidebar-section-5-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Vector Spaces</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Linear Maps &amp; Matrices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Matrix Operations &amp; Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Determinants</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Diagonalization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Inner Product Spaces</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Canonical Forms</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/linear-algebra/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/math-for-cs-and-ai/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-6-label">Math for CS and AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" aria-controls="quarto-sidebar-section-6" aria-expanded="false" aria-label="Toggle section: Math for CS and AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-6" aria-labelledby="quarto-sidebar-section-6-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Discrete Probability</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Sampling &amp; Concentration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Generating Functions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Continuous Probability</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Central Limit Theorem</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Optimization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Continuous Approximations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/general-physics/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-7-label">General Physics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" aria-controls="quarto-sidebar-section-7" aria-expanded="false" aria-label="Toggle section: General Physics">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-7" aria-labelledby="quarto-sidebar-section-7-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-8-label">Mechanics &amp; Thermal</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" aria-controls="quarto-sidebar-section-8" aria-expanded="false" aria-label="Toggle section: Mechanics &amp; Thermal">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-8" aria-labelledby="quarto-sidebar-section-8-label" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Kinematics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Newton’s Laws</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Linear Momentum</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Work and Energy</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Angular Momentum</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Collisions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Rigid Body Motion</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Oscillations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Waves</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Analytical Mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Special Relativity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Heat &amp; the First Law</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13 · Kinetic Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14 · Second Law</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/15.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">15 · Statistical Mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/general-physics/electricity-and-magnetism/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-9-label">Electromagnetism</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" aria-controls="quarto-sidebar-section-9" aria-expanded="false" aria-label="Toggle section: Electromagnetism">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-9" aria-labelledby="quarto-sidebar-section-9-label" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Vector Calculus</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Fields and Potential</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Gauss’s Law &amp; Conductors</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Multipoles &amp; Images</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Capacitance &amp; Screening</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Electrostatic Energy</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Dielectrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Magnetostatics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Dipoles and Induction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Maxwell’s Equations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · AC &amp; Transmission Lines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Cylindrical Resonators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/waveguides.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A · Waveguides</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/quantum.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">B · Quantum Information</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">Advanced Applied Probability</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Advanced Applied Probability">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-applied-probability/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Measure Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-applied-probability/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Laws of Large Numbers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-applied-probability/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Central Limit Theorems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-applied-probability/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Martingales</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-applied-probability/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Applications</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-applied-probability/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item">
+ <span class="menu-text">Computer Science</span>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Deep Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Overview</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Supervised Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Supervised Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Energy-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · GANs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Flows and VAEs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Diffusion and Flows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Sequence Modeling I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Sequence Modeling II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Large Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Robot Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Learning Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13 · Learning Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14 · Agents and Safety</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/machine-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-12-label">Machine Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" aria-controls="quarto-sidebar-section-12" aria-expanded="false" aria-label="Toggle section: Machine Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-12" aria-labelledby="quarto-sidebar-section-12-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Optimization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Generalization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Supervised Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Unsupervised Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Structural Intelligence</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/advanced-computer-graphics/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Advanced Computer Graphics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Advanced Computer Graphics">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-13" aria-labelledby="quarto-sidebar-section-13-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Geometry</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Transformation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Learning + Geometry</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Rasterization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Shading</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Ray Tracing I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Ray Tracing II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Rendering + Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Simulation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Simulation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Animation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Animation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-14-label">Artificial Intelligence</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" aria-controls="quarto-sidebar-section-14" aria-expanded="false" aria-label="Toggle section: Artificial Intelligence">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-14" aria-labelledby="quarto-sidebar-section-14-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Introduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Search</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Logic</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Probabilistic Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Probabilistic Inference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Machine Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Deep Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Deep Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · MDPs and RL</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Q-Learning and DQN</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Policy Gradients</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Human–AI Teamwork</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/embodied-artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-15-label">Embodied AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" aria-controls="quarto-sidebar-section-15" aria-expanded="true" aria-label="Toggle section: Embodied AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-15" aria-labelledby="quarto-sidebar-section-15-label" class="collapse list-unstyled sidebar-section depth2 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Embodied Cognition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Child Development</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Basics and Simulators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · 3D Vision</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Active Perception</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Tactile Sensing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Audio &amp; Other Senses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · World Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Imitation Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Sim2Real</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · LLMs and VLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/12.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">12 · Explore &amp; Generalize</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#exploration-and-exploitation" id="toc-exploration-and-exploitation" class="nav-link active" data-scroll-target="#exploration-and-exploitation"><span class="header-section-number">12.1</span> Exploration and Exploitation</a></li>
+  <li><a href="#count-based-exploration" id="toc-count-based-exploration" class="nav-link" data-scroll-target="#count-based-exploration"><span class="header-section-number">12.2</span> Count-Based Exploration</a>
+  <ul class="collapse">
+  <li><a href="#counts-and-optimism" id="toc-counts-and-optimism" class="nav-link" data-scroll-target="#counts-and-optimism"><span class="header-section-number">12.2.1</span> Counts and Optimism</a></li>
+  <li><a href="#density-models-and-pseudo-counts" id="toc-density-models-and-pseudo-counts" class="nav-link" data-scroll-target="#density-models-and-pseudo-counts"><span class="header-section-number">12.2.2</span> Density Models and Pseudo-Counts</a></li>
+  <li><a href="#deep-hashing" id="toc-deep-hashing" class="nav-link" data-scroll-target="#deep-hashing"><span class="header-section-number">12.2.3</span> Deep Hashing</a></li>
+  </ul></li>
+  <li><a href="#curiosity-and-prediction" id="toc-curiosity-and-prediction" class="nav-link" data-scroll-target="#curiosity-and-prediction"><span class="header-section-number">12.3</span> Curiosity and Prediction Error</a>
+  <ul class="collapse">
+  <li><a href="#forward-prediction-and-inverse-dynamics" id="toc-forward-prediction-and-inverse-dynamics" class="nav-link" data-scroll-target="#forward-prediction-and-inverse-dynamics"><span class="header-section-number">12.3.1</span> Forward Prediction and Inverse Dynamics</a></li>
+  <li><a href="#the-noisy-tv-problem" id="toc-the-noisy-tv-problem" class="nav-link" data-scroll-target="#the-noisy-tv-problem"><span class="header-section-number">12.3.2</span> The Noisy TV Problem</a></li>
+  <li><a href="#random-network-distillation" id="toc-random-network-distillation" class="nav-link" data-scroll-target="#random-network-distillation"><span class="header-section-number">12.3.3</span> Random Network Distillation</a></li>
+  <li><a href="#never-give-up" id="toc-never-give-up" class="nav-link" data-scroll-target="#never-give-up"><span class="header-section-number">12.3.4</span> Never Give Up</a></li>
+  </ul></li>
+  <li><a href="#exploration-with-uncertain-action-values" id="toc-exploration-with-uncertain-action-values" class="nav-link" data-scroll-target="#exploration-with-uncertain-action-values"><span class="header-section-number">12.4</span> Exploration with Uncertain Action Values</a>
+  <ul class="collapse">
+  <li><a href="#posterior-sampling" id="toc-posterior-sampling" class="nav-link" data-scroll-target="#posterior-sampling"><span class="header-section-number">12.4.1</span> Posterior Sampling</a></li>
+  <li><a href="#ensembles-and-bootstrapped-dqn" id="toc-ensembles-and-bootstrapped-dqn" class="nav-link" data-scroll-target="#ensembles-and-bootstrapped-dqn"><span class="header-section-number">12.4.2</span> Ensembles and Bootstrapped DQN</a></li>
+  </ul></li>
+  <li><a href="#other-intrinsic-objectives" id="toc-other-intrinsic-objectives" class="nav-link" data-scroll-target="#other-intrinsic-objectives"><span class="header-section-number">12.5</span> Other Intrinsic Objectives</a>
+  <ul class="collapse">
+  <li><a href="#empowerment" id="toc-empowerment" class="nav-link" data-scroll-target="#empowerment"><span class="header-section-number">12.5.1</span> Empowerment</a></li>
+  <li><a href="#skill-diversity-and-diayn" id="toc-skill-diversity-and-diayn" class="nav-link" data-scroll-target="#skill-diversity-and-diayn"><span class="header-section-number">12.5.2</span> Skill Diversity and DIAYN</a></li>
+  <li><a href="#social-influence" id="toc-social-influence" class="nav-link" data-scroll-target="#social-influence"><span class="header-section-number">12.5.3</span> Social Influence</a></li>
+  </ul></li>
+  <li><a href="#evaluating-generalization" id="toc-evaluating-generalization" class="nav-link" data-scroll-target="#evaluating-generalization"><span class="header-section-number">12.6</span> Generalization in Reinforcement Learning</a>
+  <ul class="collapse">
+  <li><a href="#distribution-shifts" id="toc-distribution-shifts" class="nav-link" data-scroll-target="#distribution-shifts"><span class="header-section-number">12.6.1</span> Distribution Shifts</a></li>
+  </ul></li>
+  <li><a href="#improving-generalization" id="toc-improving-generalization" class="nav-link" data-scroll-target="#improving-generalization"><span class="header-section-number">12.7</span> Improving Generalization</a>
+  <ul class="collapse">
+  <li><a href="#data-augmentation-and-pretraining" id="toc-data-augmentation-and-pretraining" class="nav-link" data-scroll-target="#data-augmentation-and-pretraining"><span class="header-section-number">12.7.1</span> Data Augmentation and Pretraining</a></li>
+  <li><a href="#task-relevant-invariance" id="toc-task-relevant-invariance" class="nav-link" data-scroll-target="#task-relevant-invariance"><span class="header-section-number">12.7.2</span> Task-Relevant Invariance</a></li>
+  <li><a href="#rl-specific-methods" id="toc-rl-specific-methods" class="nav-link" data-scroll-target="#rl-specific-methods"><span class="header-section-number">12.7.3</span> RL-Specific Methods</a></li>
+  </ul></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/embodied-artificial-intelligence/index.html">Embodied AI</a></li><li class="breadcrumb-item"><a href="../../../content/notes/embodied-artificial-intelligence/12.html">12 · Explore &amp; Generalize</a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title">Exploration and Generalization</h1>
+</div>
+
+<div>
+  <div class="description">
+    Choose an exploration signal, explain the noisy-TV failure and design a test that separates recall from transfer.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<!-- File 12, pp. 3–10 -->
+<section id="exploration-and-exploitation" class="level2" data-number="12.1">
+<h2 data-number="12.1" class="anchored" data-anchor-id="exploration-and-exploitation"><span class="header-section-number">12.1</span> Exploration and Exploitation</h2>
+<p>A robot earns a point for delivering a mug. It has found one mug in a distant cupboard. A nearby drawer might contain another. Should the robot take the long familiar route or learn what is in the drawer?</p>
+<p><strong>Exploitation</strong> uses the best option under current estimates. <strong>Exploration</strong> collects evidence that may improve future decisions. Trying the drawer is easier to justify early in a long training run than on a final timed delivery.</p>
+<div id="def-eai-12-1" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 12.1 (Intrinsic Reward)</strong></span> An <strong>extrinsic reward</strong> <span class="math inline">\(r_t^{\mathrm{task}}\)</span> evaluates progress on the task. An <strong>intrinsic reward</strong> <span class="math inline">\(b_t\)</span> is computed by the agent to shape its own experience. A typical training signal is</p>
+<p><span class="math display">\[
+r_t^{\mathrm{train}}=r_t^{\mathrm{task}}+\beta b_t,
+\qquad \beta\ge0 .
+\]</span></p>
+</div>
+<p>Three approaches differ in the signal they use. <strong>Optimism</strong> raises the estimated value of poorly explored actions. <strong>Curiosity</strong> rewards unfamiliar observations or surprising transitions. <strong>Value uncertainty</strong> can motivate an entire exploratory route. In every case, evaluate delivery success using the original task reward.</p>
+<!-- File 12, pp. 11–15 -->
+</section>
+<section id="count-based-exploration" class="level2" data-number="12.2">
+<h2 data-number="12.2" class="anchored" data-anchor-id="count-based-exploration"><span class="header-section-number">12.2</span> Count-Based Exploration</h2>
+<section id="counts-and-optimism" class="level3" data-number="12.2.1">
+<h3 data-number="12.2.1" class="anchored" data-anchor-id="counts-and-optimism"><span class="header-section-number">12.2.1</span> Counts and Optimism</h3>
+<p>In a small state space let <span class="math inline">\(N_t(s)\)</span> count earlier visits to <span class="math inline">\(s\)</span>. A bonus <span class="math inline">\(1/\sqrt{N_t(s)+1}\)</span> shrinks with familiarity. For a one-step decision, count trials of each action instead. After trying every action, an upper confidence bound (UCB) policy maximizes</p>
+<p><span class="math display">\[
+\hat Q_t(a)+c\sqrt{\frac{2\log t}{N_t(a)}} ,
+\]</span></p>
+<p>where <span class="math inline">\(\hat Q_t(a)\)</span> is the sample mean reward, <span class="math inline">\(t\)</span> the round and <span class="math inline">\(c&gt;0\)</span> controls optimism. A seldom tried action can beat one with a larger estimated mean.</p>
+<p><strong>MBIE-EB</strong> plans in an estimated Markov decision process with an inverse-square-root bonus on state–action counts. Planning propagates the value of an untried cupboard back to the decision to enter its corridor.</p>
+</section>
+<section id="density-models-and-pseudo-counts" class="level3" data-number="12.2.2">
+<h3 data-number="12.2.2" class="anchored" data-anchor-id="density-models-and-pseudo-counts"><span class="header-section-number">12.2.2</span> Density Models and Pseudo-Counts</h3>
+<p>If every camera image differs by a pixel, a table of exact observations rarely records a second visit. A density model shares information across similar images. Ask how strongly its belief about an image changes after seeing that image once more.</p>
+<div id="def-eai-12-2" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 12.2 (Density-Model Pseudo-Count)</strong></span> For an observation <span class="math inline">\(s_i\)</span>, let <span class="math inline">\(p_\theta(s_i)\)</span> be its probability before learning from it and <span class="math inline">\(p_{\theta'}(s_i)\)</span> its probability afterward. The <strong>pseudo-count</strong> <span class="math inline">\(\hat N(s_i)\)</span> and effective total <span class="math inline">\(\hat n\)</span> mimic adding one ordinary visit,</p>
+<p><span class="math display">\[
+p_\theta(s_i)=\frac{\hat N(s_i)}{\hat n},\qquad
+p_{\theta'}(s_i)=\frac{\hat N(s_i)+1}{\hat n+1}.
+\]</span></p>
+</div>
+<div id="prp-eai-12-1" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 12.1 (Pseudo-Count from a Probability Update)</strong></span> When <span class="math inline">\(0&lt;p_\theta(s_i)&lt;p_{\theta'}(s_i)&lt;1\)</span>, the implied count is</p>
+<p><span class="math display">\[
+\hat N(s_i)=\frac{p_\theta(s_i)\,[1-p_{\theta'}(s_i)]}
+{p_{\theta'}(s_i)-p_\theta(s_i)}.
+\]</span></p>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Recover the Count and Check Its Domain
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Substitute <span class="math inline">\(\hat N(s_i)=p_\theta(s_i)\hat n\)</span> in the second equation. Rearranging gives <span class="math display">\[
+[p_{\theta'}(s_i)-p_\theta(s_i)]\hat n=1-p_{\theta'}(s_i).
+\]</span> Solve for <span class="math inline">\(\hat n\)</span> and multiply by <span class="math inline">\(p_\theta(s_i)\)</span>.</p>
+<p>At fixed <span class="math inline">\(p_\theta(s_i)\)</span> a larger probability increase yields a smaller effective count. Counts can be fractional because evidence generalizes across observations. If probability decreases after the update, the expression becomes negative and no longer behaves like a count.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="deep-hashing" class="level3" data-number="12.2.3">
+<h3 data-number="12.2.3" class="anchored" data-anchor-id="deep-hashing"><span class="header-section-number">12.2.3</span> Deep Hashing</h3>
+<p>An alternative is to encode observation <span class="math inline">\(o\)</span> into a discrete key <span class="math inline">\(h(o)\)</span> and count visits to that key. A coarse hash merges open and closed drawers. A fine hash counts their shadows separately. The right test is whether two observations assigned the same key require the same exploratory decision.</p>
+<!-- File 12, pp. 16–26 -->
+</section>
+</section>
+<section id="curiosity-and-prediction" class="level2" data-number="12.3">
+<h2 data-number="12.3" class="anchored" data-anchor-id="curiosity-and-prediction"><span class="header-section-number">12.3</span> Curiosity and Prediction Error</h2>
+<section id="forward-prediction-and-inverse-dynamics" class="level3" data-number="12.3.1">
+<h3 data-number="12.3.1" class="anchored" data-anchor-id="forward-prediction-and-inverse-dynamics"><span class="header-section-number">12.3.1</span> Forward Prediction and Inverse Dynamics</h3>
+<p>A <a href="../../../content/notes/embodied-artificial-intelligence/8.html#def-eai-8-1">world model</a> predicts what follows an action. Encode observation <span class="math inline">\(o_t\)</span> as <span class="math inline">\(z_t=\phi(o_t)\)</span>. After applying <span class="math inline">\(a_t\)</span> and observing <span class="math inline">\(z_{t+1}\)</span>, a forward predictor <span class="math inline">\(F\)</span> can supply a curiosity bonus before updating its weights,</p>
+<p><span class="math display">\[
+b_t=\|F(z_t,a_t)-z_{t+1}\|^2.
+\]</span></p>
+<p>A surprise might reveal that the cupboard slides instead of swinging. A constant encoder would make prediction trivial, so an <strong>inverse dynamics</strong> head also tries to infer <span class="math inline">\(a_t\)</span> from <span class="math inline">\((z_t,z_{t+1})\)</span>. This encourages features that reveal consequences of the robot’s own actions. It may suppress irrelevant visual changes, but the objective alone cannot guarantee that.</p>
+</section>
+<section id="the-noisy-tv-problem" class="level3" data-number="12.3.2">
+<h3 data-number="12.3.2" class="anchored" data-anchor-id="the-noisy-tv-problem"><span class="header-section-number">12.3.2</span> The Noisy TV Problem</h3>
+<p>A screen showing independent random pixels remains surprising forever. A newly discovered drawer becomes predictable once the agent understands it. A bonus based on raw prediction error can therefore keep the agent watching the screen.</p>
+<div id="prp-eai-12-2" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 12.2 (Irreducible Prediction Error)</strong></span> For one feature of the forward model, take <span class="math inline">\(X=(z_t,a_t)\)</span> and let <span class="math inline">\(Y\)</span> be the corresponding coordinate of <span class="math inline">\(z_{t+1}\)</span>. More generally, for available information <span class="math inline">\(X\)</span> and scalar target <span class="math inline">\(Y\)</span> with finite second moment, define <span class="math inline">\(\mu=\mathbb E[Y\mid X]\)</span> and <span class="math inline">\(\sigma^2=\mathrm{Var}(Y\mid X)\)</span>. Every predictor <span class="math inline">\(g\)</span> satisfies</p>
+<p><span class="math display">\[
+\begin{aligned}
+&amp;\mathbb E[(Y-g(X))^2\mid X]\\
+&amp;\qquad=\sigma^2+(\mu-g(X))^2 .
+\end{aligned}
+\]</span></p>
+</div>
+<p>To see why, write the error as <span class="math inline">\((Y-\mu)+(\mu-g(X))\)</span>. Given <span class="math inline">\(X\)</span>, the second term is fixed and the first has mean zero. The expected cross term vanishes.</p>
+<p>The robot can eliminate the second squared term by learning the conditional mean. An independently flickering pixel keeps the first term large even then. This is the difference between <a href="../../../content/notes/embodied-artificial-intelligence/8.html#def-eai-8-3">randomness and uncertainty about a model</a>.</p>
+<p><strong>Learning progress</strong> measures the reduction in error on comparable examples. <strong>Information gain</strong> measures how much the transition changes the agent’s beliefs about its model. Once the robot understands the static is random, another frame need teach it very little.</p>
+</section>
+<section id="random-network-distillation" class="level3" data-number="12.3.3">
+<h3 data-number="12.3.3" class="anchored" data-anchor-id="random-network-distillation"><span class="header-section-number">12.3.3</span> Random Network Distillation</h3>
+<p>Random network distillation (RND) uses a frozen random network <span class="math inline">\(f\)</span> and a trainable predictor <span class="math inline">\(g_\theta\)</span>. Both receive the newly observed image. Reward disagreement,</p>
+<p><span class="math display">\[
+b_t=\|g_\theta(o_{t+1})-f(o_{t+1})\|^2.
+\]</span></p>
+<p>Train only <span class="math inline">\(g_\theta\)</span> on this error. Each exact input has a fixed target. The robot no longer has to forecast a random future pixel. A stream of entirely new images can nevertheless keep prediction error high.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/12-rnd-targets.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Check which information the predictor receives. On the left the new observation must be anticipated. On the right the RND predictor and target both receive it."><img src="images/12-rnd-targets.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:100.0%" loading="lazy" alt="Next-state prediction uses the previous observation and action, while RND sends the same next observation to the predictor and frozen target."></a></p>
+</figure>
+</div>
+<figcaption>Check which information the predictor receives. On the left the new observation must be anticipated. On the right the RND predictor and target both receive it.</figcaption>
+</figure>
+</div>
+</section>
+<section id="never-give-up" class="level3" data-number="12.3.4">
+<h3 data-number="12.3.4" class="anchored" data-anchor-id="never-give-up"><span class="header-section-number">12.3.4</span> Never Give Up</h3>
+<p>A cupboard seen on many previous days may still need checking today. <strong>Never Give Up</strong> (NGU) combines two time scales.</p>
+<ol type="1">
+<li>Learn an embedding using inverse dynamics. Retrieve nearest neighbors in the current episode’s memory. Many close matches reduce the episodic novelty score.</li>
+<li>Add the current embedding to memory. Multiply the episodic score by a bounded factor derived from normalized RND error.</li>
+<li>Clear the episode memory at reset. Keep the RND predictor so familiarity across episodes survives.</li>
+</ol>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/12-episodic-memory.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="The lower path asks whether the robot has already visited this state today. The upper branch adjusts the answer using experience from earlier searches."><img src="images/12-episodic-memory.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:94.0%" loading="lazy" alt="An inverse model trains features for nearest-neighbor search. Its episodic score is multiplied by a lifelong novelty factor from RND."></a></p>
+</figure>
+</div>
+<figcaption>The lower path asks whether the robot has already visited this state today. The upper branch adjusts the answer using experience from earlier searches.</figcaption>
+</figure>
+</div>
+<!-- File 12, pp. 27–30 -->
+</section>
+</section>
+<section id="exploration-with-uncertain-action-values" class="level2" data-number="12.4">
+<h2 data-number="12.4" class="anchored" data-anchor-id="exploration-with-uncertain-action-values"><span class="header-section-number">12.4</span> Exploration with Uncertain Action Values</h2>
+<section id="posterior-sampling" class="level3" data-number="12.4.1">
+<h3 data-number="12.4.1" class="anchored" data-anchor-id="posterior-sampling"><span class="header-section-number">12.4.1</span> Posterior Sampling</h3>
+<p>At a corridor junction a new room might be several consecutive turns away. Independent random actions can interrupt progress. An action value <span class="math inline">\(Q(s,a)\)</span> estimates return from taking <span class="math inline">\(a\)</span> in <span class="math inline">\(s\)</span> and following a continuation policy. <strong>Posterior sampling</strong> chooses a plausible value function given the data and acts greedily under that hypothesis for an episode.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Extension — Same Turn Frequencies, Different Destinations
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Consider <span class="math inline">\(H\)</span> junctions where only all-left and all-right routes reach unexplored rooms. Independent fair turns give <span class="math inline">\(2^H\)</span> routes. The success probability is <span class="math inline">\(2/2^H\)</span>.</p>
+<p>Instead flip one fair coin at the start to select “always left” or “always right.” Each junction still sees a 50% marginal chance of either decision, but every episode reaches a new room. Dependence between decisions changed the outcome.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="ensembles-and-bootstrapped-dqn" class="level3" data-number="12.4.2">
+<h3 data-number="12.4.2" class="anchored" data-anchor-id="ensembles-and-bootstrapped-dqn"><span class="header-section-number">12.4.2</span> Ensembles and Bootstrapped DQN</h3>
+<p><strong>Bootstrapped DQN</strong> approximates a collection of plausible value functions using several output heads. Pick one head for a rollout and let it guide successive decisions. Different training subsets encourage disagreement. Shared features or systematic errors can make all heads confidently wrong.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Extension — How a Head Learns
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Assign each replay transition a random mask selecting which heads train on it. Head <span class="math inline">\(j\)</span> has a slowly updated target network <span class="math inline">\(Q_j^-\)</span>. Let <span class="math inline">\(d=1\)</span> at termination and zero otherwise, <span class="math inline">\(\gamma\)</span> the discount and <span class="math inline">\(s'\)</span> the successor. Fit <span class="math inline">\(Q_j(s,a)\)</span> to</p>
+<p><span class="math display">\[
+y_j=r+\gamma(1-d)\max_{a'} Q_j^-(s',a').
+\]</span></p>
+<p>The head that generated an action need not be one of the heads trained on the resulting transition.</p>
+</div>
+</div>
+</div>
+<!-- File 12, pp. 31–40 -->
+</section>
+</section>
+<section id="other-intrinsic-objectives" class="level2" data-number="12.5">
+<h2 data-number="12.5" class="anchored" data-anchor-id="other-intrinsic-objectives"><span class="header-section-number">12.5</span> Other Intrinsic Objectives</h2>
+<p>A robot with no delivery instructions can still practice controlling doors, acquiring distinct skills or interacting with a partner. <strong>Mutual information</strong> <span class="math inline">\(I(X;Y)\)</span> measures how much observing one variable reduces uncertainty about the other. Which variables should the agent connect?</p>
+<section id="empowerment" class="level3" data-number="12.5.1">
+<h3 data-number="12.5.1" class="anchored" data-anchor-id="empowerment"><span class="header-section-number">12.5.1</span> Empowerment</h3>
+<p><strong>Empowerment</strong> asks how many future states the robot can reliably select. Starting in <span class="math inline">\(s\)</span>, let <span class="math inline">\(U\)</span> be an action sequence of length <span class="math inline">\(H\)</span>. Choose a distribution over sequences to maximize</p>
+<p><span class="math display">\[
+I(U;S_{t+H}\mid S_t=s).
+\]</span></p>
+<p>If the robot can reliably select any of exactly <span class="math inline">\(m\)</span> possible outcomes, choosing them uniformly achieves <span class="math inline">\(\log m\)</span>. Independent television noise reveals nothing about the chosen action. An easy sliding door, however, can offer many controllable positions without advancing a later delivery task.</p>
+</section>
+<section id="skill-diversity-and-diayn" class="level3" data-number="12.5.2">
+<h3 data-number="12.5.2" class="anchored" data-anchor-id="skill-diversity-and-diayn"><span class="header-section-number">12.5.2</span> Skill Diversity and DIAYN</h3>
+<p><strong>Diversity Is All You Need</strong> (DIAYN) draws a skill label <span class="math inline">\(Z\)</span> and rewards states <span class="math inline">\(S\)</span> from which the skill can be recognized. One skill might open doors and another slide drawers. A limitation is that easily distinguished short behaviors may displace difficult long ones.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Extension — Why Action Entropy Remains
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Let <span class="math inline">\(A\)</span> denote the action and <span class="math inline">\(H\)</span> entropy. Substitute the entropy difference for conditional mutual information in the objective,</p>
+<p><span class="math display">\[
+\begin{aligned}
+J&amp;=I(S;Z)+H(A\mid S)\\
+&amp;\quad-I(A;Z\mid S)\\
+&amp;=I(S;Z)+H(A\mid S,Z).
+\end{aligned}
+\]</span></p>
+<p>States should reveal the skill, while different actions can still realize that skill. Given prior <span class="math inline">\(p(z)\)</span>, train a classifier <span class="math inline">\(q(z\mid s)\)</span> and use the lower bound</p>
+<p><span class="math display">\[
+I(S;Z)\ge\mathbb E\log\frac{q(Z\mid S)}{p(Z)}.
+\]</span></p>
+<p>The gap is the expected KL divergence from the true skill posterior to the classifier. The log ratio supplies a practical intrinsic reward.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="social-influence" class="level3" data-number="12.5.3">
+<h3 data-number="12.5.3" class="anchored" data-anchor-id="social-influence"><span class="header-section-number">12.5.3</span> Social Influence</h3>
+<p><strong>Social influence</strong> asks how another agent would respond to a different choice. For fixed history, let <span class="math inline">\(p_a\)</span> be the predicted distribution of the partner’s next action given our choice <span class="math inline">\(a\)</span>. Average these predictions under our policy <span class="math inline">\(\pi\)</span> and compare,</p>
+<p><span class="math display">\[
+\begin{aligned}
+\bar p&amp;=\sum_a\pi(a)p_a,\\
+b(a)&amp;=\mathrm{KL}(p_a\|\bar p).
+\end{aligned}
+\]</span></p>
+<p>If all choices predict the same response, influence is zero. Influence can be one-way. Disrupting a partner can change its behavior substantially, so a large bonus by itself is weak evidence of cooperation.</p>
+<p>The distinction is easiest to see at a door. A count bonus favors a rarely visited door. Curiosity favors a door that moves unexpectedly. Empowerment favors one that can be moved reliably to many positions. A diversity objective favors door behavior that is easy to distinguish from the agent’s other skills.</p>
+<!-- File 12, pp. 41–45 -->
+</section>
+</section>
+<section id="evaluating-generalization" class="level2" data-number="12.6">
+<h2 data-number="12.6" class="anchored" data-anchor-id="evaluating-generalization"><span class="header-section-number">12.6</span> Generalization in Reinforcement Learning</h2>
+<p>A policy can memorize which cupboard contains the mug in every training kitchen. It may achieve high return even under new random action noise without ever learning to search. Separate the <strong>environment instance</strong> from the random events in a rollout.</p>
+<div id="def-eai-12-3" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 12.3 (Generalization Across Environments)</strong></span> For a fixed policy <span class="math inline">\(\pi\)</span>, let <span class="math inline">\(J_\xi(\pi)\)</span> be expected <strong>task</strong> return in environment <span class="math inline">\(\xi\)</span>. Generalization compares performance on unseen instances with performance in training. For training and test distributions,</p>
+<p><span class="math display">\[
+\begin{aligned}
+J_{\mathrm{train}}&amp;=\mathbb E_{\xi\sim p_{\mathrm{train}}}J_\xi(\pi),\\
+J_{\mathrm{test}}&amp;=\mathbb E_{\xi\sim p_{\mathrm{test}}}J_\xi(\pi).
+\end{aligned}
+\]</span></p>
+<p>New draws under the same law test in-distribution generalization. Changing the law tests out-of-distribution transfer.</p>
+</div>
+<section id="distribution-shifts" class="level3" data-number="12.6.1">
+<h3 data-number="12.6.1" class="anchored" data-anchor-id="distribution-shifts"><span class="header-section-number">12.6.1</span> Distribution Shifts</h3>
+<p>Train on red and blue mugs behind hinged doors and red mugs in drawers. Freeze the policy. Keep separate scores for each of the following changes.</p>
+<ul>
+<li><strong>Repeatability.</strong> Use new starts with familiar color–container pairings.</li>
+<li><strong>Composition.</strong> Put a blue mug in a drawer. Each attribute is familiar but the pair is new.</li>
+<li><strong>Appearance.</strong> Change lighting or camera viewpoint with physical geometry fixed.</li>
+<li><strong>Dynamics.</strong> Change hinge damping. For a structural or action-space change, introduce a sliding panel or a different gripper interface.</li>
+<li><strong>Scale.</strong> Increase the number of cupboards to search.</li>
+</ul>
+<p>Measuring how many cupboards the robot visited assesses exploration. Measuring which mugs it delivers after each change assesses transfer.</p>
+<p>Hold the evaluation budget and success criteria fixed. When adaptation is allowed, measure performance before the first update and again after a stated number of target interactions. Combining the two hides how much new experience the policy needed.</p>
+<!-- File 12, pp. 46–50 -->
+</section>
+</section>
+<section id="improving-generalization" class="level2" data-number="12.7">
+<h2 data-number="12.7" class="anchored" data-anchor-id="improving-generalization"><span class="header-section-number">12.7</span> Improving Generalization</h2>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/12-generalization-methods.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="Read the three columns as distinct interventions. Change the diversity of training cases, the representation of a case or the learning procedure itself."><img src="images/12-generalization-methods.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:85.0%" loading="lazy" alt="Kirk and colleagues group generalization methods into increasing similarity, handling differences and addressing problems specific to reinforcement learning."></a></p>
+</figure>
+</div>
+<figcaption>Read the three columns as distinct interventions. Change the diversity of training cases, the representation of a case or the learning procedure itself.</figcaption>
+</figure>
+</div>
+<section id="data-augmentation-and-pretraining" class="level3" data-number="12.7.1">
+<h3 data-number="12.7.1" class="anchored" data-anchor-id="data-augmentation-and-pretraining"><span class="header-section-number">12.7.1</span> Data Augmentation and Pretraining</h3>
+<p>Broaden the range of training observations with new textures, plausible camera poses or <a href="../../../content/notes/embodied-artificial-intelligence/10.html#def-eai-10-4">simulation settings</a>. A reflected image may require reflecting the steering command as well. Pretrained encoders can reduce the number of demonstrations needed. Compare frozen and fine-tuned features under the same training budget, including how normalization statistics are handled.</p>
+</section>
+<section id="task-relevant-invariance" class="level3" data-number="12.7.2">
+<h3 data-number="12.7.2" class="anchored" data-anchor-id="task-relevant-invariance"><span class="header-section-number">12.7.2</span> Task-Relevant Invariance</h3>
+<p>A robot should ignore the wallpaper but follow a moving handle. <strong>TLDA</strong> protects task-relevant regions during augmentation. <strong>VAI</strong> learns where to attend. A useful check is to change the background alone and then move the handle alone. Only the second change should alter the grasp.</p>
+</section>
+<section id="rl-specific-methods" class="level3" data-number="12.7.3">
+<h3 data-number="12.7.3" class="anchored" data-anchor-id="rl-specific-methods"><span class="header-section-number">12.7.3</span> RL-Specific Methods</h3>
+<p>A visual perturbation can affect both the predicted value and the target used to train it. <strong>DrQ</strong> uses augmented views to regularize value learning. <strong>Phasic Policy Gradient</strong> separates policy updates from auxiliary training so that learning useful features need not disrupt the current policy at every step.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Averaging Value Targets
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>For reward <span class="math inline">\(r\)</span>, discount <span class="math inline">\(\gamma\)</span> and termination indicator <span class="math inline">\(d\)</span>, draw <span class="math inline">\(K\)</span> valid views <span class="math inline">\(o'_i\)</span> of the same next image. Sample action <span class="math inline">\(a'_i\)</span> from the policy at each view. A target critic <span class="math inline">\(Q^-\)</span> gives</p>
+<p><span class="math display">\[
+\begin{aligned}
+\bar V&amp;=\frac1K\sum_{i=1}^K Q^-(o'_i,a'_i),\\
+y&amp;=r+\gamma(1-d)\bar V .
+\end{aligned}
+\]</span></p>
+<p>Fit several views of the current image to this target. Averaging can reduce variance across valid crops. A crop that hides the handle has changed what the agent can know, introducing a separate bias.</p>
+</div>
+</div>
+</div>
+<p><em>Figures from Huazhe Xu, Embodied Artificial Intelligence, Exploration &amp; Generalization for Embodied AI, PDF pages 23, 25 and 46.</em></p>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script>
+(function () {
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
+
+  // The sidebar can use a short label. The current breadcrumb uses the full page title.
+  const pageTitle = content.querySelector("#title-block-header h1.title")?.textContent.trim();
+  document.querySelectorAll(".quarto-page-breadcrumbs .breadcrumb-item:last-child a").forEach((link) => {
+    if (pageTitle) link.textContent = pageTitle;
+    link.setAttribute("aria-current", "page");
+  });
+
+  // Separate a block's type and number from its name so each can be styled.
+  const formatTheoremLabels = (root) => {
+    root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      // A list or display equation can start in a new paragraph after the title.
+      const title = label.closest(".theorem-title");
+      if (title.parentElement.textContent.trim() === title.textContent.trim()) {
+        title.parentElement.classList.add("notes-title-only");
+      }
+      const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
+      if (!match) return;
+      label.textContent = "";
+      const kind = document.createElement("span");
+      kind.className = "notes-kind";
+      kind.textContent = match[1];
+      // Hover previews copy only the block's contents, so the type travels with the label.
+      kind.dataset.type = match[1].split(/\s/)[0].toLowerCase();
+      label.append(kind);
+      if (match[2]) {
+        const name = document.createElement("span");
+        name.className = "notes-name";
+        name.textContent = match[2];
+        label.append(" ", name);
+      }
+    });
+  };
+  formatTheoremLabels(content);
+
+  // Tag each side note by what it adds: a reason, an example, or a remark.
+  content.querySelectorAll(".callout .callout-title-container").forEach((title) => {
+    const text = [...title.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!text) return;
+    let type = "Note";
+    if (/^\s*Why\b/.test(text.textContent)) type = "Reason";
+    if (/^\s*Example\b/.test(text.textContent)) {
+      type = "Example";
+      text.textContent = text.textContent.replace(/^\s*Example:?\s*/, "");
+    }
+    const tag = document.createElement("span");
+    tag.className = "notes-tag";
+    tag.textContent = type + " ";
+    title.querySelector(".screen-reader-only")?.setAttribute("aria-hidden", "true");
+    title.insertBefore(tag, text);
+    const callout = title.closest(".callout");
+    callout.dataset.noteType = type.toLowerCase();
+    callout.removeAttribute("title");
+  });
+
+  // The frame sits on a wrapper so a wide table scrolls inside it.
+  content.querySelectorAll("table").forEach((table) => {
+    const frame = document.createElement("div");
+    frame.className = "notes-table";
+    table.before(frame);
+    frame.append(table);
+  });
+
+  // A list with nothing but links reads as a reference list, with each title split at its colon.
+  content.querySelectorAll("section ul").forEach((list) => {
+    if (list.closest(".theorem, .callout, .supplementary-notes, .results-list")) return;
+    const rows = [...list.children];
+    const onlyLinks = rows.length > 0 && rows.every((row) => {
+      const copy = row.cloneNode(true);
+      const hasLink = copy.querySelector("a");
+      copy.querySelectorAll("a").forEach((link) => link.remove());
+      return hasLink && /^[\s()[\],;:.]*$/.test(copy.textContent);
+    });
+    if (!onlyLinks) return;
+    list.classList.add("notes-link-list");
+    rows.forEach((row) => {
+      const link = row.querySelector("a");
+      const parts = link.textContent.match(/^(.{2,40}?):\s+(.+)$/);
+      if (!parts || link.children.length) return;
+      link.textContent = "";
+      const name = document.createElement("span");
+      name.className = "notes-link-name";
+      name.textContent = parts[1];
+      const description = document.createElement("span");
+      description.className = "notes-link-description";
+      description.textContent = parts[2];
+      link.append(name, description);
+    });
+  });
+
+  // Keep trailing punctuation attached to inline math so it never wraps onto its own line.
+  content.querySelectorAll(".math.inline").forEach((math) => {
+    const next = math.nextSibling;
+    if (!next || next.nodeType !== 3) return;
+    const match = next.nodeValue.match(/^([.,;:!?)\]]+)/);
+    if (!match) return;
+    const group = document.createElement("span");
+    group.className = "notes-math-punct";
+    math.before(group);
+    group.append(math, match[1]);
+    next.nodeValue = next.nodeValue.slice(match[1].length);
+  });
+
+  // Filter the generated Definitions & Theorems index.
+  function setupResultsFilter(slot) {
+    // Only the index rows: hover previews add their own lists inside a row.
+    const rows = [...content.querySelectorAll(".results-list > ul > li")];
+    const sections = [...content.querySelectorAll("section")].filter((s) => s.querySelector(".results-list"));
+    const texts = new Map();
+    const textOf = (row) => {
+      if (!texts.has(row)) {
+        const copy = row.cloneNode(true);
+        copy.querySelectorAll("mjx-container").forEach((el) => el.remove());
+        texts.set(row, copy.textContent.toLowerCase());
+      }
+      return texts.get(row);
+    };
+    slot.innerHTML = `
+      <label>
+        <input type="search" placeholder="Filter, e.g. Fubini or lemma"
+          aria-label="Filter definitions and theorems">
+      </label>
+      <p aria-live="polite"></p>`;
+    const input = slot.querySelector("input");
+    const status = slot.querySelector("p");
+    input.addEventListener("input", () => {
+      const terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      rows.forEach((row) => {
+        const match = terms.every((term) => textOf(row).includes(term));
+        row.hidden = !match;
+        if (match) shown += 1;
+      });
+      sections.forEach((section) => {
+        section.hidden = ![...section.querySelectorAll(".results-list > ul > li")].some((row) => !row.hidden);
+      });
+      status.textContent = terms.length ? `${shown} of ${rows.length}` : "";
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      input.value = "";
+      input.dispatchEvent(new Event("input"));
+    });
+  }
+
+  const resultsSlot = content.querySelector("#results-filter");
+  if (resultsSlot) setupResultsFilter(resultsSlot);
+
+
+  // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
+  if (window.tippy) {
+    const pageCache = new Map();
+    const fetchPage = (url) => {
+      if (!pageCache.has(url)) {
+        pageCache.set(
+          url,
+          fetch(url)
+            .then((res) => (res.ok ? res.text() : ""))
+            .then((html) => (html ? new DOMParser().parseFromString(html, "text/html") : null))
+            .catch(() => null)
+        );
+      }
+      return pageCache.get(url);
+    };
+
+    // Quarto omits MathJax on text-only pages, including many results indexes.
+    // Share one load across hovers and wait for startup before typesetting a clone.
+    let mathReady;
+    const loadMath = async () => {
+      if (!window.MathJax?.startup && !window.MathJax?.typesetPromise) {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="mathjax"][src$="/tex-chtml.js"]');
+          const script = existing || document.createElement("script");
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", () => {
+            script.remove();
+            reject(new Error("MathJax failed to load"));
+          }, { once: true });
+          if (!existing) {
+            script.src = "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js";
+            document.head.append(script);
+          }
+        });
+      }
+      await window.MathJax.startup?.promise;
+      return window.MathJax;
+    };
+
+    const previewCache = new Map();
+    const loadPreview = async (pageUrl, id) => {
+      const key = `${pageUrl}#${id}`;
+      if (previewCache.has(key)) return previewCache.get(key);
+      const doc = await fetchPage(pageUrl);
+      const target = doc?.getElementById(id);
+      if (!target) return null;
+      const clone = target.cloneNode(true);
+      clone.querySelectorAll("a.anchorjs-link").forEach((el) => el.remove());
+      clone.querySelectorAll('a[href^="#"]').forEach((a) => {
+        a.setAttribute("href", pageUrl + a.getAttribute("href"));
+      });
+      formatTheoremLabels(clone);
+      const wrapper = document.createElement("div");
+      while (clone.firstChild) wrapper.append(clone.firstChild);
+      if (wrapper.querySelector(".math")) {
+        if (window.katex && window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(wrapper);
+        } else {
+          mathReady ??= loadMath().catch((error) => {
+            mathReady = null;
+            throw error;
+          });
+          const math = await mathReady;
+          await math.typesetPromise([wrapper]);
+        }
+      }
+      previewCache.set(key, wrapper);
+      return wrapper;
+    };
+
+    // Set up a preview only when a reader hovers over or focuses a link.
+    const prepare = (event) => {
+      const link = event.target.closest('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)');
+      if (!link || link._tippy) return;
+      let parsed;
+      try {
+        parsed = new URL(link.getAttribute("href"), window.location.href);
+      } catch {
+        return;
+      }
+      const id = parsed.hash.replace(/^#/, "");
+      if (!id || parsed.origin !== window.location.origin || parsed.pathname === window.location.pathname) return;
+      if (!/^(thm|def|cor|lem|prp|cnj|exr|exm)-/.test(id)) return;
+      const pageUrl = `${parsed.origin}${parsed.pathname}`;
+      window.tippy(link, {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: () => link.parentElement,
+        interactive: true,
+        interactiveBorder: 10,
+        theme: "quarto",
+        placement: "bottom-start",
+        content: "Loading…",
+        onShow(instance) {
+          const key = `${pageUrl}#${id}`;
+          if (previewCache.has(key)) {
+            instance.setContent(previewCache.get(key));
+            return;
+          }
+          loadPreview(pageUrl, id)
+            .then((node) => {
+              if (node) instance.setContent(node);
+              else instance.hide();
+            })
+            .catch(() => instance.hide());
+        },
+      });
+    };
+    content.addEventListener("mouseenter", prepare, true);
+    content.addEventListener("focus", prepare, true);
+  }
+
+  // Mark each pseudocode function signature.
+  content.querySelectorAll("pre code > span").forEach((line) => {
+    if (/^(?!(?:for|if|while)\b)\S.*\):\s*$/.test(line.textContent)) line.classList.add("notes-code-head");
+  });
+
+  // Opening a section in the sidebar closes its siblings, so the list stays short.
+  document.getElementById("quarto-sidebar")?.addEventListener("show.bs.collapse", (event) => {
+    const item = event.target.parentElement;
+    [...item.parentElement.children].forEach((sibling) => {
+      const section = sibling === item ? null : sibling.querySelector(":scope > .collapse.show");
+      if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
+    });
+  });
+})();
+</script>
+<script>
+(() => {
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
+
+  // Quarto renders collapsible headers as divs. Use the visible title as the button name.
+  content.querySelectorAll('div.callout-header[data-bs-toggle="collapse"]').forEach((header) => {
+    header.setAttribute("role", "button");
+    header.tabIndex = 0;
+    if (header.querySelector(".callout-title-container")) header.removeAttribute("aria-label");
+  });
+
+  // Let Bootstrap handle the expanded state for keyboard activation too.
+  content.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.target.matches('div.callout-header[role="button"]')) return;
+    event.preventDefault();
+    if (!event.repeat) event.target.click();
+  });
+})();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const toggle = window.document.createElement('button');
+      toggle.type = "button";
+      toggle.setAttribute("role", "switch");
+      toggle.setAttribute("aria-checked", "false");
+      toggle.classList.add('top-right');
+      toggle.classList.add('quarto-color-scheme-toggle');
+      toggle.setAttribute("aria-label", "Toggle dark mode");
+      toggle.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      toggle.appendChild(i);
+      // Put the toggle in a landmark of its own, so that landmark navigation
+      // can reach it.
+      //
+      // The container is always a fresh direct child of body, and the toggle is
+      // never moved into page furniture that the theme or the author controls.
+      // The toggle is positioned against the page, so any ancestor that
+      // establishes a containing block captures it: a positioned element or a
+      // grid for position: absolute, and transform, filter, will-change or
+      // contain for position: fixed. A direct child of body has none of these
+      // to inherit, and the shift when one appears is silent and visual.
+      //
+      // ARIA says a document should have at most one banner, and axe reports a
+      // duplicate whether or not the banners carry distinct labels. So use a
+      // header when the page has no banner yet, and a named region otherwise.
+      //
+      // A header is a banner wherever it sits, unless it is inside sectioning
+      // content, so this cannot just look at the children of body: a custom
+      // page layout wraps the title block header in a plain div. An explicit
+      // role="banner" always counts.
+      const sectioning = 'article, aside, main, nav, section, [role="article"], [role="complementary"], [role="main"], [role="navigation"], [role="region"]';
+      const hasBanner = Array.from(
+        window.document.querySelectorAll('header:not([role]), [role="banner"]')
+      ).some(function(el) {
+        return el.hasAttribute("role") || el.closest(sectioning) === null;
+      });
+      const container = window.document.createElement(hasBanner ? "div" : "header");
+      if (hasBanner) {
+        container.setAttribute("role", "region");
+        container.setAttribute("aria-label", "Toggle dark mode");
+      }
+      container.classList.add('quarto-color-scheme-toggle-container');
+      container.appendChild(toggle);
+      window.document.body.appendChild(container);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/bobby50792\.com");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="../../../content/notes/embodied-artificial-intelligence/11.html" class="pagination-link" aria-label="11 · LLMs and VLMs">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">11 · LLMs and VLMs</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../../../content/notes/embodied-artificial-intelligence/exercises.html" class="pagination-link" aria-label="Exercises">
+        <span class="nav-page-text">Exercises</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<script src="../../../reading.js" defer=""></script>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
+
+
+
+
+</body></html>

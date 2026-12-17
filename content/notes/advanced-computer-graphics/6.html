@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Ray casting, Whitted-style ray tracing, ray-object intersections, acceleration structures, and basic radiometry.">
+<meta name="description" content="Follow camera, reflection and shadow rays, accelerate intersection tests and derive the light transport equation from radiance.">
 
 <title>Ray Tracing I – Bobby</title>
 <style>
@@ -26,41 +26,6 @@ ul.task-list li input[type="checkbox"] {
   width: 0.8em;
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
-}
-/* CSS for syntax highlighting */
-html { -webkit-text-size-adjust: 100%; }
-pre > code.sourceCode { white-space: pre; position: relative; }
-pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
-pre > code.sourceCode > span:empty { height: 1.2em; }
-.sourceCode { overflow: visible; }
-code.sourceCode > span { color: inherit; text-decoration: inherit; }
-div.sourceCode { margin: 1em 0; }
-pre.sourceCode { margin: 0; }
-@media screen {
-div.sourceCode { overflow: auto; }
-}
-@media print {
-pre > code.sourceCode { white-space: pre-wrap; }
-pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
-}
-pre.numberSource code
-  { counter-reset: source-line 0; }
-pre.numberSource code > span
-  { position: relative; left: -4em; counter-increment: source-line; }
-pre.numberSource code > span > a:first-child::before
-  { content: counter(source-line);
-    position: relative; left: -1em; text-align: right; vertical-align: baseline;
-    border: none; display: inline-block;
-    -webkit-touch-callout: none; -webkit-user-select: none;
-    -khtml-user-select: none; -moz-user-select: none;
-    -ms-user-select: none; user-select: none;
-    padding: 0 4px; width: 4em;
-  }
-pre.numberSource { margin-left: 3em;  padding-left: 4px; }
-div.sourceCode
-  {   }
-@media screen {
-pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
 }
 </style>
 
@@ -88,8 +53,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-b01338a683c72af67f3cf1b7660a0e6d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-d692a8d63bfdfb1f14fa7cd959f36942.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -151,11 +119,15 @@ window.Quarto = {
 <link rel="stylesheet" href="../../../fonts/fonts.css">
 <link rel="stylesheet" href="../../../styles.css">
 <meta property="og:title" content="Ray Tracing I – Bobby">
-<meta property="og:description" content="Ray casting, Whitted-style ray tracing, ray-object intersections, acceleration structures, and basic radiometry.">
+<meta property="og:description" content="Follow camera, reflection and shadow rays, accelerate intersection tests and derive the light transport equation from radiance.">
+<meta property="og:image" content="https://bobby50792.com/content/notes/advanced-computer-graphics/images/acg06-rays.webp">
 <meta property="og:site_name" content="Bobby">
+<meta property="og:image:alt" content="Primary, reflected and refracted rays form a tree through a scene with a sphere, triangle and rectangle.">
 <meta name="twitter:title" content="Ray Tracing I – Bobby">
-<meta name="twitter:description" content="Ray casting, Whitted-style ray tracing, ray-object intersections, acceleration structures, and basic radiometry.">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:description" content="Follow camera, reflection and shadow rays, accelerate intersection tests and derive the light transport equation from radiance.">
+<meta name="twitter:image" content="https://bobby50792.com/content/notes/advanced-computer-graphics/images/acg06-rays.webp">
+<meta name="twitter:image:alt" content="Primary, reflected and refracted rays form a tree through a scene with a sphere, triangle and rectangle.">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 
 <body class="nav-sidebar floating nav-fixed notes-studio quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
@@ -346,8 +318,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo light-content">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo dark-content">
+    <img src="../../../bobby.svg" alt="Bobby" class="navbar-logo light-content">
+    <img src="../../../bobby-dark.svg" alt="Bobby" class="navbar-logo dark-content">
     </a>
   </div>
           <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
@@ -360,8 +332,16 @@ window.Quarto = {
 <span class="menu-text">Notes</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#projects"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../../../content/explore/index.html"> 
 <span class="menu-text">Explore</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#about"> 
+<span class="menu-text">About</span></a>
   </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
@@ -383,7 +363,7 @@ window.Quarto = {
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/6.html">Ray Tracing I</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Advanced Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/6.html">6 · Ray Tracing I</a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -404,6 +384,9 @@ window.Quarto = {
             </button> 
       </div>
       <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+ <span class="menu-text">Mathematics &amp; Physics</span>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/calculus/index.html" class="sidebar-item-text sidebar-link">
@@ -634,43 +617,49 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Discrete Probability</span></a>
+ <span class="menu-text">1 · Discrete Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sampling and Concentration</span></a>
+ <span class="menu-text">2 · Sampling &amp; Concentration</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generating Functions</span></a>
+ <span class="menu-text">3 · Generating Functions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Probability</span></a>
+ <span class="menu-text">4 · Continuous Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Central Limit Theorem</span></a>
+ <span class="menu-text">5 · Central Limit Theorem</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">6 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Approximations</span></a>
+ <span class="menu-text">7 · Continuous Approximations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -702,91 +691,97 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinematics</span></a>
+ <span class="menu-text">1 · Kinematics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Newton’s Laws</span></a>
+ <span class="menu-text">2 · Newton’s Laws</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Momentum</span></a>
+ <span class="menu-text">3 · Linear Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Work</span></a>
+ <span class="menu-text">4 · Work and Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Angular Momentum</span></a>
+ <span class="menu-text">5 · Angular Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Collision Theory</span></a>
+ <span class="menu-text">6 · Collisions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rigid Body</span></a>
+ <span class="menu-text">7 · Rigid Body Motion</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Oscillation</span></a>
+ <span class="menu-text">8 · Oscillations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waves</span></a>
+ <span class="menu-text">9 · Waves</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Lagrangian &amp; Hamiltonian</span></a>
+ <span class="menu-text">10 · Analytical Mechanics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Special Relativity</span></a>
+ <span class="menu-text">11 · Special Relativity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Heat &amp; the First Law</span></a>
+ <span class="menu-text">12 · Heat &amp; the First Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinetic Theory</span></a>
+ <span class="menu-text">13 · Kinetic Theory</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Second Law</span></a>
+ <span class="menu-text">14 · Second Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/15.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Statistical Mechanics</span></a>
+ <span class="menu-text">15 · Statistical Mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -809,67 +804,91 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Vector Calculus</span></a>
+ <span class="menu-text">1 · Vector Calculus</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Electrostatics</span></a>
+ <span class="menu-text">2 · Fields and Potential</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Boundary-Value Problems</span></a>
+ <span class="menu-text">3 · Gauss’s Law &amp; Conductors</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Dielectrics</span></a>
+ <span class="menu-text">4 · Multipoles &amp; Images</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Magnetostatics</span></a>
+ <span class="menu-text">5 · Capacitance &amp; Screening</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Induction</span></a>
+ <span class="menu-text">6 · Electrostatic Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Maxwell’s Equations</span></a>
+ <span class="menu-text">7 · Dielectrics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">AC Circuits</span></a>
+ <span class="menu-text">8 · Magnetostatics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Resonators</span></a>
+ <span class="menu-text">9 · Dipoles and Induction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waveguides</span></a>
+ <span class="menu-text">10 · Maxwell’s Equations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Quantum Information</span></a>
+ <span class="menu-text">11 · AC &amp; Transmission Lines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Cylindrical Resonators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/waveguides.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A · Waveguides</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/quantum.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">B · Quantum Information</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -884,114 +903,13 @@ window.Quarto = {
   </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-10-label">Deep Learning</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">Advanced Applied Probability</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Advanced Applied Probability">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
       <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 ">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Neural Networks</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">CNNs &amp; Training</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy-Based Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">GANs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Flows &amp; VAEs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Diffusion &amp; Flow Matching</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sequence Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformers &amp; Pretraining</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Large Language Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Robot Learning</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Theory</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Systems</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Agents &amp; Safety</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Definitions &amp; Theorems</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-          <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-11-label">Applied Probability</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Applied Probability">
-              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
-            </button> 
-      </div>
-      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-applied-probability/1.html" class="sidebar-item-text sidebar-link">
@@ -1030,6 +948,116 @@ window.Quarto = {
 </li>
       </ul>
   </li>
+          <li class="sidebar-item">
+ <span class="menu-text">Computer Science</span>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Deep Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Overview</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Supervised Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Supervised Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Energy-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · GANs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Flows and VAEs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Diffusion and Flows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Sequence Modeling I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Sequence Modeling II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Large Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Robot Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Learning Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13 · Learning Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14 · Agents and Safety</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/machine-learning/index.html" class="sidebar-item-text sidebar-link">
@@ -1042,31 +1070,37 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">1 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generalization</span></a>
+ <span class="menu-text">2 · Generalization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Supervised Learning</span></a>
+ <span class="menu-text">3 · Supervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Unsupervised Learning</span></a>
+ <span class="menu-text">4 · Unsupervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Structural Intelligence</span></a>
+ <span class="menu-text">5 · Structural Intelligence</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1080,8 +1114,8 @@ window.Quarto = {
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-computer-graphics/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-13-label">Computer Graphics</span></a>
-            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="true" aria-label="Toggle section: Computer Graphics">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Advanced Computer Graphics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="true" aria-label="Toggle section: Advanced Computer Graphics">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
@@ -1089,67 +1123,79 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Geometry</span></a>
+ <span class="menu-text">1 · Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformations</span></a>
+ <span class="menu-text">2 · Transformation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Geometry</span></a>
+ <span class="menu-text">3 · Learning + Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rasterization</span></a>
+ <span class="menu-text">4 · Rasterization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Shading</span></a>
+ <span class="menu-text">5 · Shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/6.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">Ray Tracing I</span></a>
+ <span class="menu-text">6 · Ray Tracing I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing II</span></a>
+ <span class="menu-text">7 · Ray Tracing II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Advanced Rendering</span></a>
+ <span class="menu-text">8 · Rendering + Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation I</span></a>
+ <span class="menu-text">9 · Simulation I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation II</span></a>
+ <span class="menu-text">10 · Simulation II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Animation I</span></a>
+ <span class="menu-text">11 · Animation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Animation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1172,66 +1218,179 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Search</span></a>
+ <span class="menu-text">1 · Introduction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Logic</span></a>
+ <span class="menu-text">2 · Search</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Models</span></a>
+ <span class="menu-text">3 · Logic</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Inference</span></a>
+ <span class="menu-text">4 · Probabilistic Models</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Machine Learning</span></a>
+ <span class="menu-text">5 · Probabilistic Inference</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning I</span></a>
+ <span class="menu-text">6 · Machine Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning II</span></a>
+ <span class="menu-text">7 · Deep Learning I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">From MDPs to RL</span></a>
+ <span class="menu-text">8 · Deep Learning II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning II</span></a>
+ <span class="menu-text">9 · MDPs and RL</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning III</span></a>
+ <span class="menu-text">10 · Q-Learning and DQN</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Policy Gradients</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Human–AI Teamwork</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/embodied-artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-15-label">Embodied AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" aria-controls="quarto-sidebar-section-15" aria-expanded="false" aria-label="Toggle section: Embodied AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-15" aria-labelledby="quarto-sidebar-section-15-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Embodied Cognition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Child Development</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Basics and Simulators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · 3D Vision</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Active Perception</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Tactile Sensing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Audio &amp; Other Senses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · World Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Imitation Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Sim2Real</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · LLMs and VLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Explore &amp; Generalize</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Definitions &amp; Theorems</span></a>
   </div>
 </li>
@@ -1249,16 +1408,48 @@ window.Quarto = {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#ray-casting" id="toc-ray-casting" class="nav-link active" data-scroll-target="#ray-casting"><span class="header-section-number">6.1</span> Ray Casting</a></li>
-  <li><a href="#whitted-style-ray-tracing" id="toc-whitted-style-ray-tracing" class="nav-link" data-scroll-target="#whitted-style-ray-tracing"><span class="header-section-number">6.2</span> Whitted-Style Ray Tracing</a></li>
-  <li><a href="#ray-object-intersections" id="toc-ray-object-intersections" class="nav-link" data-scroll-target="#ray-object-intersections"><span class="header-section-number">6.3</span> Ray-Object Intersections</a></li>
-  <li><a href="#accelerating-ray-tracing" id="toc-accelerating-ray-tracing" class="nav-link" data-scroll-target="#accelerating-ray-tracing"><span class="header-section-number">6.4</span> Accelerating Ray Tracing</a>
+  <li><a href="#ray-casting" id="toc-ray-casting" class="nav-link active" data-scroll-target="#ray-casting"><span class="header-section-number">6.1</span> Ray Casting</a>
   <ul class="collapse">
-  <li><a href="#uniform-spatial-partitions-grids" id="toc-uniform-spatial-partitions-grids" class="nav-link" data-scroll-target="#uniform-spatial-partitions-grids"><span class="header-section-number">6.4.1</span> Uniform Spatial Partitions (Grids)</a></li>
-  <li><a href="#spatial-partitioning" id="toc-spatial-partitioning" class="nav-link" data-scroll-target="#spatial-partitioning"><span class="header-section-number">6.4.2</span> Spatial Partitioning</a></li>
-  <li><a href="#object-partitions" id="toc-object-partitions" class="nav-link" data-scroll-target="#object-partitions"><span class="header-section-number">6.4.3</span> Object Partitions</a></li>
+  <li><a href="#why-start-at-the-camera" id="toc-why-start-at-the-camera" class="nav-link" data-scroll-target="#why-start-at-the-camera"><span class="header-section-number">6.1.1</span> Why Start at the Camera?</a></li>
+  <li><a href="#ray-casting-algorithm-pseudocode" id="toc-ray-casting-algorithm-pseudocode" class="nav-link" data-scroll-target="#ray-casting-algorithm-pseudocode"><span class="header-section-number">6.1.2</span> Camera and Shadow Rays</a></li>
   </ul></li>
-  <li><a href="#basic-radiometry" id="toc-basic-radiometry" class="nav-link" data-scroll-target="#basic-radiometry"><span class="header-section-number">6.5</span> Basic Radiometry</a></li>
+  <li><a href="#whitted-style-ray-tracing" id="toc-whitted-style-ray-tracing" class="nav-link" data-scroll-target="#whitted-style-ray-tracing"><span class="header-section-number">6.2</span> Whitted-Style Ray Tracing</a>
+  <ul class="collapse">
+  <li><a href="#secondary-rays" id="toc-secondary-rays" class="nav-link" data-scroll-target="#secondary-rays"><span class="header-section-number">6.2.1</span> Secondary Rays</a></li>
+  <li><a href="#recursive-ray-tracing-pseudocode" id="toc-recursive-ray-tracing-pseudocode" class="nav-link" data-scroll-target="#recursive-ray-tracing-pseudocode"><span class="header-section-number">6.2.2</span> Recursive Evaluation</a></li>
+  </ul></li>
+  <li><a href="#rayobject-intersections" id="toc-rayobject-intersections" class="nav-link" data-scroll-target="#rayobject-intersections"><span class="header-section-number">6.3</span> Ray–Object Intersections</a>
+  <ul class="collapse">
+  <li><a href="#ray-intersection-with-sphere-plane-and-triangle" id="toc-ray-intersection-with-sphere-plane-and-triangle" class="nav-link" data-scroll-target="#ray-intersection-with-sphere-plane-and-triangle"><span class="header-section-number">6.3.1</span> Sphere and Implicit Surface</a></li>
+  <li><a href="#ray-intersection-with-planar-polygon" id="toc-ray-intersection-with-planar-polygon" class="nav-link" data-scroll-target="#ray-intersection-with-planar-polygon"><span class="header-section-number">6.3.2</span> Triangle Meshes, Planes and Polygons</a></li>
+  <li><a href="#möller-trumbore-algorithm" id="toc-möller-trumbore-algorithm" class="nav-link" data-scroll-target="#möller-trumbore-algorithm"><span class="header-section-number">6.3.3</span> Möller–Trumbore Algorithm</a></li>
+  </ul></li>
+  <li><a href="#bounding-volumes-and-uniform-grids" id="toc-bounding-volumes-and-uniform-grids" class="nav-link" data-scroll-target="#bounding-volumes-and-uniform-grids"><span class="header-section-number">6.4</span> Bounding Volumes and Uniform Grids</a>
+  <ul class="collapse">
+  <li><a href="#ray-intersection-with-axis-aligned-box" id="toc-ray-intersection-with-axis-aligned-box" class="nav-link" data-scroll-target="#ray-intersection-with-axis-aligned-box"><span class="header-section-number">6.4.1</span> Axis-Aligned Bounding Boxes</a></li>
+  <li><a href="#slab-intersection" id="toc-slab-intersection" class="nav-link" data-scroll-target="#slab-intersection"><span class="header-section-number">6.4.2</span> Slab Intersection</a></li>
+  <li><a href="#build-acceleration-grid" id="toc-build-acceleration-grid" class="nav-link" data-scroll-target="#build-acceleration-grid"><span class="header-section-number">6.4.3</span> Uniform Grid Construction</a></li>
+  <li><a href="#grid-traversal-and-resolution" id="toc-grid-traversal-and-resolution" class="nav-link" data-scroll-target="#grid-traversal-and-resolution"><span class="header-section-number">6.4.4</span> Grid Traversal and Resolution</a></li>
+  </ul></li>
+  <li><a href="#spatial-and-object-partitions" id="toc-spatial-and-object-partitions" class="nav-link" data-scroll-target="#spatial-and-object-partitions"><span class="header-section-number">6.5</span> Spatial and Object Partitions</a>
+  <ul class="collapse">
+  <li><a href="#octrees-bsp-trees-and-kd-trees" id="toc-octrees-bsp-trees-and-kd-trees" class="nav-link" data-scroll-target="#octrees-bsp-trees-and-kd-trees"><span class="header-section-number">6.5.1</span> Octrees, BSP Trees and KD-Trees</a></li>
+  <li><a href="#kd-tree-traversal" id="toc-kd-tree-traversal" class="nav-link" data-scroll-target="#kd-tree-traversal"><span class="header-section-number">6.5.2</span> KD-Tree Traversal</a></li>
+  <li><a href="#bounding-volume-hierarchy" id="toc-bounding-volume-hierarchy" class="nav-link" data-scroll-target="#bounding-volume-hierarchy"><span class="header-section-number">6.5.3</span> Bounding Volume Hierarchy</a></li>
+  </ul></li>
+  <li><a href="#basic-radiometry" id="toc-basic-radiometry" class="nav-link" data-scroll-target="#basic-radiometry"><span class="header-section-number">6.6</span> Basic Radiometry</a>
+  <ul class="collapse">
+  <li><a href="#energy-flux-and-intensity" id="toc-energy-flux-and-intensity" class="nav-link" data-scroll-target="#energy-flux-and-intensity"><span class="header-section-number">6.6.1</span> Energy, Flux and Intensity</a></li>
+  <li><a href="#solid-angle" id="toc-solid-angle" class="nav-link" data-scroll-target="#solid-angle"><span class="header-section-number">6.6.2</span> Solid Angle</a></li>
+  <li><a href="#irradiance" id="toc-irradiance" class="nav-link" data-scroll-target="#irradiance"><span class="header-section-number">6.6.3</span> Irradiance</a></li>
+  <li><a href="#radiance" id="toc-radiance" class="nav-link" data-scroll-target="#radiance"><span class="header-section-number">6.6.4</span> Radiance</a></li>
+  </ul></li>
+  <li><a href="#light-transport" id="toc-light-transport" class="nav-link" data-scroll-target="#light-transport"><span class="header-section-number">6.7</span> Light Transport</a>
+  <ul class="collapse">
+  <li><a href="#bidirectional-reflectance-distribution-function-brdf" id="toc-bidirectional-reflectance-distribution-function-brdf" class="nav-link" data-scroll-target="#bidirectional-reflectance-distribution-function-brdf"><span class="header-section-number">6.7.1</span> Bidirectional Reflectance Distribution Function</a></li>
+  <li><a href="#reflection-equation" id="toc-reflection-equation" class="nav-link" data-scroll-target="#reflection-equation"><span class="header-section-number">6.7.2</span> Reflection Equation</a></li>
+  <li><a href="#the-rendering-equation" id="toc-the-rendering-equation" class="nav-link" data-scroll-target="#the-rendering-equation"><span class="header-section-number">6.7.3</span> Rendering Equation</a></li>
+  </ul></li>
   </ul>
 </nav>
     </div>
@@ -1266,14 +1457,14 @@ window.Quarto = {
 <main class="content" id="quarto-document-content" tabindex="-1">
 
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/6.html">Ray Tracing I</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Advanced Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/6.html">6 · Ray Tracing I</a></li></ol></nav>
 <div class="quarto-title">
 <h1 class="title">Ray Tracing I</h1>
 </div>
 
 <div>
   <div class="description">
-    Ray casting, Whitted-style ray tracing, ray-object intersections, acceleration structures, and basic radiometry.
+    Follow camera, reflection and shadow rays, accelerate intersection tests and derive the light transport equation from radiance.
   </div>
 </div>
 
@@ -1290,284 +1481,458 @@ window.Quarto = {
 </header>
 
 
+<!-- ACG Lecture 7, slides 3–16 -->
 <section id="ray-casting" class="level2" data-number="6.1">
 <h2 data-number="6.1" class="anchored" data-anchor-id="ray-casting"><span class="header-section-number">6.1</span> Ray Casting</h2>
-<section id="light-rays" class="level4" data-number="6.1.0.1">
-<h4 data-number="6.1.0.1" class="anchored" data-anchor-id="light-rays"><span class="header-section-number">6.1.0.1</span> Light Rays</h4>
-<p>Three ideas about light rays:</p>
-<ol type="1">
-<li>Light travels in straight lines (though this is wrong)</li>
-<li>Light rays do not collide with each other if they cross (though this is still wrong)</li>
-<li>Light rays travel from the light sources to the eye (the physics is invariant under path reversal)</li>
-</ol>
+<p>Set a glass sphere on a desk in front of a printed card. Look through the sphere. The card appears distorted, the window is reflected on the curved surface and part of the desk is in shadow. Finding the nearest piece of glass answers only the first question. Where does the light reaching the eye come from?</p>
+<p><a href="../../../content/notes/advanced-computer-graphics/4.html#rasterizing-a-triangle">Rasterization</a> starts with a triangle and finds the samples it covers. <strong>Ray casting</strong> starts with an image sample and finds the nearest surface along its line of sight.</p>
+<section id="why-start-at-the-camera" class="level3" data-number="6.1.1">
+<h3 data-number="6.1.1" class="anchored" data-anchor-id="why-start-at-the-camera"><span class="header-section-number">6.1.1</span> Why Start at the Camera?</h3>
+<p>In geometric optics, light travels along straight segments in a homogeneous medium. Rays can cross independently. For reciprocal propagation, the path between the light and the camera can be followed in reverse.</p>
+<p>If we launch rays from the light in random directions, very few enter the lens. Starting at the camera lets us choose the pixel first. We trace <strong>queries</strong> out into the scene and carry <strong>light values</strong> back to the eye.</p>
 </section>
-<section id="ray-casting-algorithm-pseudocode" class="level4" data-number="6.1.0.2">
-<h4 data-number="6.1.0.2" class="anchored" data-anchor-id="ray-casting-algorithm-pseudocode"><span class="header-section-number">6.1.0.2</span> Ray Casting Algorithm (Pseudocode)</h4>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> each pixel (x, y):</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    ray <span class="op">=</span> eye_ray(x, y)                    <span class="co"># from the eye through the pixel</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    p <span class="op">=</span> closest_intersection(ray, scene)</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> p exists:</span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>        color <span class="op">=</span> ambient</span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> each light L:</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="kw">not</span> in_shadow(p, L):        <span class="co"># shadow ray from p toward L is unblocked</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>                color <span class="op">+=</span> shade(p, L)</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>        framebuffer[x][y] <span class="op">=</span> color</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">else</span>:</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>        framebuffer[x][y] <span class="op">=</span> background_color</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="ray-casting-algorithm-pseudocode" class="level3" data-number="6.1.2">
+<h3 data-number="6.1.2" class="anchored" data-anchor-id="ray-casting-algorithm-pseudocode"><span class="header-section-number">6.1.2</span> Camera and Shadow Rays</h3>
+<ol type="1">
+<li>Cast a <strong>primary ray</strong> from the eye through a point in the pixel. Return the background on a miss.</li>
+<li>Find the <strong>closest</strong> intersection in front of the eye. For an opaque surface, recover its normal and material at that point.</li>
+<li>Send a <strong>shadow ray</strong> toward each light. <strong>Any</strong> opaque blocker between the point and the light suffices to block that source. A hit behind the source is irrelevant.</li>
+<li>Evaluate <a href="../../../content/notes/advanced-computer-graphics/5.html#blinnphong-reflection-model">local shading</a> with the visible lights. Average the results over the camera samples for the pixel.</li>
+</ol>
+<p>The camera query needs the closest hit. A shadow query can terminate at the first valid blocker, even if another object lies nearer.</p>
+<!-- ACG Lecture 7, slides 17–28 -->
 </section>
 </section>
 <section id="whitted-style-ray-tracing" class="level2" data-number="6.2">
 <h2 data-number="6.2" class="anchored" data-anchor-id="whitted-style-ray-tracing"><span class="header-section-number">6.2</span> Whitted-Style Ray Tracing</h2>
-<section id="recursive-ray-tracing-pseudocode" class="level4" data-number="6.2.0.1">
-<h4 data-number="6.2.0.1" class="anchored" data-anchor-id="recursive-ray-tracing-pseudocode"><span class="header-section-number">6.2.0.1</span> Recursive Ray Tracing (Pseudocode)</h4>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>IntersectColor(o, d):</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    p <span class="op">=</span> closest_intersection(ray(o, d), scene)</span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> p does <span class="kw">not</span> exist:</span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> background_color</span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    color <span class="op">=</span> ambient</span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> each light L:</span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>        color <span class="op">+=</span> shade(p, L)               <span class="co"># local shading term (shadow test as above)</span></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> surface at p <span class="kw">is</span> reflective:</span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>        color <span class="op">+=</span> k_reflect <span class="op">*</span> IntersectColor(p, reflect_dir)</span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> surface at p <span class="kw">is</span> refractive:         <span class="co"># glass both reflects and refracts</span></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>        color <span class="op">+=</span> k_refract <span class="op">*</span> IntersectColor(p, refract_dir)</span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> color</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-</section>
-<section id="ray-object-intersections" class="level2" data-number="6.3">
-<h2 data-number="6.3" class="anchored" data-anchor-id="ray-object-intersections"><span class="header-section-number">6.3</span> Ray-Object Intersections</h2>
-<div id="def-acg-6-1" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.1 (Ray Equation)</strong></span> <span class="math display">\[
-\mathbf{r}(t) = \mathbf{o} + t\mathbf{d}, \quad 0 \le t &lt; \infty.
-\]</span></p>
-<ul>
-<li><span class="math inline">\(\mathbf{r}(t)\)</span>: Point along the ray.</li>
-<li><span class="math inline">\(t\)</span>: “Time” along the ray; with a unit <span class="math inline">\(\mathbf{d}\)</span>, it is the distance from <span class="math inline">\(\mathbf{o}\)</span>.</li>
-<li><span class="math inline">\(\mathbf{o}\)</span>: Origin of the ray.</li>
-<li><span class="math inline">\(\mathbf{d}\)</span>: (Normalized) direction of the ray.</li>
-</ul>
+<p>The first hit on the sphere also shows the window and the card. <strong>Whitted-style ray tracing</strong> asks for the color along a reflected ray and a transmitted ray, then combines their answers with local illumination. At each new hit we can ask the same questions again.</p>
+<!-- Slide 23 -->
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/acg06-rays.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Follow the blue primary ray from the eye to the sphere. One branch reflects toward the triangle. The other refracts through the sphere toward the rectangle. Dashed shadow rays test the light at the hits."><img src="images/acg06-rays.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:82.0%" loading="lazy" alt="Primary, reflected and refracted rays form a tree through a scene with a sphere, triangle and rectangle."></a></p>
+</figure>
 </div>
-<section id="ray-intersection-with-sphere-plane-and-triangle" class="level4" data-number="6.3.0.1">
-<h4 data-number="6.3.0.1" class="anchored" data-anchor-id="ray-intersection-with-sphere-plane-and-triangle"><span class="header-section-number">6.3.0.1</span> Ray Intersection with Sphere, Plane, and Triangle</h4>
+<figcaption>Follow the blue primary ray from the eye to the sphere. One branch reflects toward the triangle. The other refracts through the sphere toward the rectangle. Dashed shadow rays test the light at the hits.</figcaption>
+</figure>
+</div>
+<section id="secondary-rays" class="level3" data-number="6.2.1">
+<h3 data-number="6.2.1" class="anchored" data-anchor-id="secondary-rays"><span class="header-section-number">6.2.1</span> Secondary Rays</h3>
+<p>For a unit incoming ray direction <span class="math inline">\(\mathbf d\)</span> pointing toward the hit and a unit surface normal <span class="math inline">\(\mathbf n\)</span>, reflection preserves the tangent component and reverses the normal component <span class="math inline">\((\mathbf d\cdot\mathbf n)\mathbf n\)</span>. Subtract that component twice.</p>
+<p><span class="math display">\[
+\mathbf d_{\mathrm{refl}}
+=\mathbf d-2(\mathbf d\cdot\mathbf n)\mathbf n.
+\]</span></p>
+<p>For transmission, let <span class="math inline">\(\eta_i,\eta_t\)</span> denote the refractive indices before and after the interface. Measure the incident and transmitted angles <span class="math inline">\(\theta_i,\theta_t\)</span> from the respective normal lines. Snell’s law gives <span class="math inline">\(\eta_i\sin\theta_i=\eta_t\sin\theta_t\)</span>. A required <span class="math inline">\(\sin\theta_t&gt;1\)</span> gives total internal reflection. The <a href="../../../content/notes/advanced-computer-graphics/8.html#fresnel-reflection-term">Fresnel term</a> determines how much light reflects at an ideal dielectric boundary.</p>
 </section>
-<section id="ray-intersection-with-planar-polygon" class="level4" data-number="6.3.0.2">
-<h4 data-number="6.3.0.2" class="anchored" data-anchor-id="ray-intersection-with-planar-polygon"><span class="header-section-number">6.3.0.2</span> Ray Intersection with Planar Polygon</h4>
-<ol type="1">
-<li>Intersect the ray with the polygon’s plane.</li>
-<li>Project the hit point and the polygon onto an axis-aligned plane by dropping the coordinate where the polygon’s normal has the largest absolute component. A fixed plane such as XY degenerates when the polygon is perpendicular to it.</li>
-<li>Shoot a ray from the projected hit point along one of the two remaining axes, and use the crossing test to decide inside/outside.</li>
-</ol>
+<section id="recursive-ray-tracing-pseudocode" class="level3" data-number="6.2.2">
+<h3 data-number="6.2.2" class="anchored" data-anchor-id="recursive-ray-tracing-pseudocode"><span class="header-section-number">6.2.2</span> Recursive Evaluation</h3>
+<pre class="text"><code>trace(ray, remaining):
+    find the nearest valid hit
+    on a miss, return the environment value
+    start with emission and direct illumination at the hit
+    if remaining &gt; 0:
+        for each valid reflection or transmission branch:
+            offset the origin toward the outgoing side
+            add branch weight times trace(new ray, remaining - 1)
+    return the accumulated value</code></pre>
+<p>A slight offset avoids a false hit on the surface just left. An excessive offset can jump across thin objects. A finite recursion budget drops longer paths. At depth zero the sphere receives direct shading. One more level can reveal a mirror reflection. Seeing the card through a solid glass sphere usually requires two transmission events, one at each boundary.</p>
+<p>Even a large budget leaves a limitation. The recursion follows a few ideal directions. A matte wall can send light toward the desk from a broad range of directions. We will need a way to sum those contributions.</p>
+<!-- ACG Lecture 7, slides 29–39 -->
 </section>
-<section id="möller-trumbore-algorithm" class="level4" data-number="6.3.0.3">
-<h4 data-number="6.3.0.3" class="anchored" data-anchor-id="möller-trumbore-algorithm"><span class="header-section-number">6.3.0.3</span> Möller-Trumbore Algorithm</h4>
-<p>Solve for <span class="math inline">\(t\)</span> and the barycentric coordinates of the hit point at once, without first intersecting the triangle’s plane.</p>
+</section>
+<section id="rayobject-intersections" class="level2" data-number="6.3">
+<h2 data-number="6.3" class="anchored" data-anchor-id="rayobject-intersections"><span class="header-section-number">6.3</span> Ray–Object Intersections</h2>
+<div id="def-acg-6-1" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 6.1 (Ray Equation)</strong></span> Given origin <span class="math inline">\(\mathbf o\)</span> and nonzero direction <span class="math inline">\(\mathbf d\)</span>, a ray consists of the positions</p>
+<p><span class="math display">\[
+\mathbf r(t)=\mathbf o+t\mathbf d,\qquad t\ge0.
+\]</span></p>
+<p>The parameter <span class="math inline">\(t\)</span> equals distance only for a unit direction. Restrict an intersection query to the interval <span class="math inline">\([t_{\min},t_{\max}]\)</span>, from the nearest allowed parameter to the farthest.</p>
+</div>
+<p>For a unit shadow ray, set <span class="math inline">\(t_{\max}\)</span> just short of the distance to the light. For a primary ray, start with a large upper bound and shorten it whenever a nearer hit is accepted.</p>
+<section id="ray-intersection-with-sphere-plane-and-triangle" class="level3" data-number="6.3.1">
+<h3 data-number="6.3.1" class="anchored" data-anchor-id="ray-intersection-with-sphere-plane-and-triangle"><span class="header-section-number">6.3.1</span> Sphere and Implicit Surface</h3>
+<p>For a sphere of center <span class="math inline">\(\mathbf c\)</span> and radius <span class="math inline">\(R\)</span>, put <span class="math inline">\(\mathbf m=\mathbf o-\mathbf c\)</span>.</p>
+<p><span class="math display">\[
+\begin{aligned}
+\|\mathbf m+t\mathbf d\|^2&amp;=R^2,\\
+at^2+2bt+c&amp;=0,\\
+a&amp;=\mathbf d\cdot\mathbf d,\qquad b=\mathbf m\cdot\mathbf d,\\
+c&amp;=\mathbf m\cdot\mathbf m-R^2.
+\end{aligned}
+\]</span></p>
+<p>The sign of <span class="math inline">\(b^2-ac\)</span> distinguishes a miss, a tangent and two line crossings. When real, the roots are <span class="math inline">\((-b\pm\sqrt{b^2-ac})/a\)</span>. A camera inside the sphere can see the exit even when the smaller root is behind it.</p>
+<p>More generally, substituting <span class="math inline">\(\mathbf r(t)\)</span> into an implicit surface <span class="math inline">\(f(\mathbf p)=0\)</span> gives a scalar equation <span class="math inline">\(f(\mathbf o+t\mathbf d)=0\)</span>. Only roots in the permitted interval count.</p>
+</section>
+<section id="ray-intersection-with-planar-polygon" class="level3" data-number="6.3.2">
+<h3 data-number="6.3.2" class="anchored" data-anchor-id="ray-intersection-with-planar-polygon"><span class="header-section-number">6.3.2</span> Triangle Meshes, Planes and Polygons</h3>
+<p>A ray may cross several triangles in a mesh. To render the nearest one, keep the smallest valid parameter. To classify a point as inside or outside a closed, watertight mesh, count transverse crossings from that point to infinity. Odd means inside. Count a shared edge only once and handle tangencies and boundary points separately.</p>
+<p>A triangle hit must lie on its supporting plane <strong>and</strong> inside its edges. Begin with the plane.</p>
+<p>For a plane through <span class="math inline">\(\mathbf p_0\)</span> with nonzero normal <span class="math inline">\(\mathbf n\)</span>, the hit displacement lies in the tangent plane.</p>
+<p><span class="math display">\[
+\begin{aligned}
+(\mathbf o+t\mathbf d-\mathbf p_0)\cdot\mathbf n&amp;=0,\\
+t&amp;=\frac{(\mathbf p_0-\mathbf o)\cdot\mathbf n}
+{\mathbf d\cdot\mathbf n}.
+\end{aligned}
+\]</span></p>
+<p>If <span class="math inline">\(\mathbf d\cdot\mathbf n=0\)</span> the ray is parallel. A zero numerator as well gives a coplanar ray. Neither situation yields a unique hit.</p>
+<p>For a simple planar polygon, drop the coordinate with the largest absolute normal component to avoid an edge-on projection. Cast a 2D half-line from the candidate hit. An odd number of transverse boundary crossings places it inside. This parity test also handles concave polygons. For a triangle three <a href="../../../content/notes/advanced-computer-graphics/4.html#prp-acg-4-1">edge signs</a> suffice.</p>
+</section>
+<section id="möller-trumbore-algorithm" class="level3" data-number="6.3.3">
+<h3 data-number="6.3.3" class="anchored" data-anchor-id="möller-trumbore-algorithm"><span class="header-section-number">6.3.3</span> Möller–Trumbore Algorithm</h3>
+<p>Can we recover the location on the triangle while finding the hit? Möller–Trumbore computes both <span class="math inline">\(t\)</span> and the <a href="../../../content/notes/advanced-computer-graphics/5.html#def-acg-5-7">barycentric weights</a> in one linear system.</p>
+<p>Write <span class="math inline">\(\mathbf E_1=\mathbf P_1-\mathbf P_0\)</span> and <span class="math inline">\(\mathbf E_2=\mathbf P_2-\mathbf P_0\)</span> for the triangle edges. Express a hit in both ray and surface coordinates.</p>
+<p><span class="math display">\[
+\mathbf o+t\mathbf d=\mathbf P_0+b_1\mathbf E_1+b_2\mathbf E_2.
+\]</span></p>
+<p>Accept only a valid <span class="math inline">\(t\)</span> and</p>
+<p><span class="math display">\[
+b_1\ge0,\quad b_2\ge0,\quad b_1+b_2\le1.
+\]</span></p>
+<p>The remaining weight <span class="math inline">\(1-b_1-b_2\)</span> belongs to <span class="math inline">\(\mathbf P_0\)</span>. These weights interpolate UVs and normals directly on the surface.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Formulas
+<span class="screen-reader-only">Note</span>The Determinant and Three Numerators
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-1" class="callout-1-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
+<p>Let <span class="math inline">\(\mathbf S=\mathbf o-\mathbf P_0\)</span>. Move the unknowns to one side.</p>
 <p><span class="math display">\[
-\mathbf{o} + t\mathbf{d} = (1-b_1-b_2)\mathbf{P}_0 + b_1\mathbf{P}_1 + b_2\mathbf{P}_2,
+\begin{bmatrix}-\mathbf d&amp;\mathbf E_1&amp;\mathbf E_2\end{bmatrix}
+\begin{bmatrix}t\\b_1\\b_2\end{bmatrix}
+=\mathbf S.
 \]</span></p>
+<p>Compute <span class="math inline">\(\mathbf S_1=\mathbf d\times\mathbf E_2\)</span> and <span class="math inline">\(\mathbf S_2=\mathbf S\times\mathbf E_1\)</span>. The determinant <span class="math inline">\(D=\mathbf S_1\cdot\mathbf E_1\)</span> vanishes for a parallel ray or a degenerate face. Check for near singularity before dividing. Cramer’s rule reduces to</p>
 <p><span class="math display">\[
-\begin{bmatrix} t \\ b_1 \\ b_2 \end{bmatrix}
-= \frac{1}{\mathbf{S}_1\cdot\mathbf{E}_1}
+\begin{bmatrix}t\\b_1\\b_2\end{bmatrix}
+=\frac{1}{D}
 \begin{bmatrix}
-\mathbf{S}_2\cdot\mathbf{E}_2 \\
-\mathbf{S}_1\cdot\mathbf{S} \\
-\mathbf{S}_2\cdot\mathbf{d}
+\mathbf S_2\cdot\mathbf E_2\\
+\mathbf S_1\cdot\mathbf S\\
+\mathbf S_2\cdot\mathbf d
 \end{bmatrix}.
 \]</span></p>
-<ul>
-<li><span class="math inline">\(\mathbf{P}_0,\mathbf{P}_1,\mathbf{P}_2\)</span>: Triangle vertices; <span class="math inline">\((1-b_1-b_2,\,b_1,\,b_2)\)</span>: Barycentric coordinates of the hit point.</li>
-<li><span class="math inline">\(\mathbf{E}_1=\mathbf{P}_1-\mathbf{P}_0\)</span>, <span class="math inline">\(\mathbf{E}_2=\mathbf{P}_2-\mathbf{P}_0\)</span>: Triangle edges; <span class="math inline">\(\mathbf{S}=\mathbf{o}-\mathbf{P}_0\)</span>.</li>
-<li><span class="math inline">\(\mathbf{S}_1=\mathbf{d}\times\mathbf{E}_2\)</span>, <span class="math inline">\(\mathbf{S}_2=\mathbf{S}\times\mathbf{E}_1\)</span>: Cross products reused across the three unknowns.</li>
-</ul>
-<p>A valid hit needs <span class="math inline">\(t&gt;0\)</span> and <span class="math inline">\(b_1,\,b_2,\,1-b_1-b_2\ge 0\)</span>. If <span class="math inline">\(\mathbf{S}_1\cdot\mathbf{E}_1=0\)</span>, the ray is parallel to the triangle’s plane.</p>
 </div>
 </div>
 </div>
+<!-- ACG Lecture 7, slides 40–67 -->
 </section>
 </section>
-<section id="accelerating-ray-tracing" class="level2" data-number="6.4">
-<h2 data-number="6.4" class="anchored" data-anchor-id="accelerating-ray-tracing"><span class="header-section-number">6.4</span> Accelerating Ray Tracing</h2>
-<p>Naive algorithm = #pixels ⨉ #triangles (⨉ #bounces).</p>
-<section id="bounding-volumes" class="level4" data-number="6.4.0.1">
-<h4 data-number="6.4.0.1" class="anchored" data-anchor-id="bounding-volumes"><span class="header-section-number">6.4.0.1</span> Bounding Volumes</h4>
-<p>A quick way to avoid intersection tests is to bound a complex object with a simple volume: if the ray doesn’t hit the volume, it doesn’t hit the object.</p>
+<section id="bounding-volumes-and-uniform-grids" class="level2" data-number="6.4">
+<h2 data-number="6.4" class="anchored" data-anchor-id="bounding-volumes-and-uniform-grids"><span class="header-section-number">6.4</span> Bounding Volumes and Uniform Grids</h2>
+<p>A direct search over <span class="math inline">\(N\)</span> triangles for each of <span class="math inline">\(R\)</span> rays can require <span class="math inline">\(RN\)</span> exact tests. How can a single cheap test eliminate thousands of candidates?</p>
+<section id="ray-intersection-with-axis-aligned-box" class="level3" data-number="6.4.1">
+<h3 data-number="6.4.1" class="anchored" data-anchor-id="ray-intersection-with-axis-aligned-box"><span class="header-section-number">6.4.1</span> Axis-Aligned Bounding Boxes</h3>
+<p>An <strong>axis-aligned bounding box (AABB)</strong> stores the minimum and maximum coordinate along each axis. Take the extrema over three vertices to bound a triangle or over the child boxes to bound an entire group. A ray missing the box misses everything inside. A hit only warrants further tests.</p>
+<p><span id="aabb-axis-aligned-bounding-box-of-a-transform"><strong>Transforming a box.</strong></span> For a tight bound on a transformed mesh, transform the vertices and recompute the extrema. For a conservative affine bound, transform all eight box corners. After a rotation, an extreme point may be a corner other than the original minimum or maximum.</p>
 </section>
-<section id="aabb-axis-aligned-bounding-box-of-a-transform" class="level4" data-number="6.4.0.2">
-<h4 data-number="6.4.0.2" class="anchored" data-anchor-id="aabb-axis-aligned-bounding-box-of-a-transform"><span class="header-section-number">6.4.0.2</span> AABB (Axis-Aligned Bounding Box) of a Transform</h4>
-<ul>
-<li>Tight: Transform the object itself (e.g., every mesh vertex), then take the min and max along each axis.</li>
-<li>Conservative: Transform the 8 corners of the old AABB, then take their min and max. Cheaper, but the box can be larger than needed.</li>
-</ul>
+<section id="slab-intersection" class="level3" data-number="6.4.2">
+<h3 data-number="6.4.2" class="anchored" data-anchor-id="slab-intersection"><span class="header-section-number">6.4.2</span> Slab Intersection</h3>
+<p>A box is the intersection of three slabs. The ray stays inside the box precisely while it stays inside all three. For the slab <span class="math inline">\(x_0\le x\le x_1\)</span>, let <span class="math inline">\(o_x,d_x\)</span> be the origin and direction components along <span class="math inline">\(x\)</span>. If <span class="math inline">\(d_x\ne0\)</span>, solving <span class="math inline">\(o_x+td_x=x_0\)</span> and <span class="math inline">\(o_x+td_x=x_1\)</span> gives the crossings</p>
+<p><span class="math display">\[
+t_0=\frac{x_0-o_x}{d_x},\qquad
+t_1=\frac{x_1-o_x}{d_x}.
+\]</span></p>
+<p>Sort them into <span class="math inline">\(t_x^-\le t_x^+\)</span> because a negative direction reverses their order. Repeat for <span class="math inline">\(y,z\)</span>. The last entry and the first exit bound the intersection with the valid ray interval.</p>
+<p><span class="math display">\[
+\begin{aligned}
+t_{\mathrm{enter}}&amp;=\max(t_{\min},t_x^-,t_y^-,t_z^-),\\
+t_{\mathrm{exit}}&amp;=\min(t_{\max},t_x^+,t_y^+,t_z^+).
+\end{aligned}
+\]</span></p>
+<!-- Slide 49 -->
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/acg06-slabs.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="In the first two panels read the two slab intervals separately. The labels mark the crossings for each slab. One entry is behind the origin. The red segment at right is their forward overlap."><img src="images/acg06-slabs.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:95.0%" loading="lazy" alt="A two-dimensional ray enters a box on the left and exits through its top."></a></p>
+</figure>
+</div>
+<figcaption>In the first two panels read the two slab intervals separately. The labels mark the crossings for each slab. One entry is behind the origin. The red segment at right is their forward overlap.</figcaption>
+</figure>
+</div>
+<p>Reject when entry exceeds exit. Keep equality so a grazing ray or zero-thickness box survives. If <span class="math inline">\(d_x=0\)</span>, reject when the origin is outside the slab. Otherwise that axis imposes no restriction.</p>
 </section>
-<section id="ray-intersection-with-axis-aligned-box" class="level4" data-number="6.4.0.3">
-<h4 data-number="6.4.0.3" class="anchored" data-anchor-id="ray-intersection-with-axis-aligned-box"><span class="header-section-number">6.4.0.3</span> Ray Intersection with Axis-Aligned Box</h4>
-<ul>
-<li>For a 3D box, <span class="math inline">\(t_{\text{enter}} = \max\{t_{\min}\}\)</span> and <span class="math inline">\(t_{\text{exit}} = \min\{t_{\max}\}\)</span> over the three slabs.</li>
-<li>The ray hits the box if <span class="math inline">\(t_{\text{enter}} &lt; t_{\text{exit}}\)</span> and <span class="math inline">\(t_{\text{exit}}&gt;0\)</span>.</li>
-</ul>
+<section id="build-acceleration-grid" class="level3" data-number="6.4.3">
+<h3 data-number="6.4.3" class="anchored" data-anchor-id="build-acceleration-grid"><span class="header-section-number">6.4.3</span> Uniform Grid Construction</h3>
+<p>Divide the scene box into uniform cells, called voxels in 3D. Store a reference to each triangle in every cell it touches. A loose bounding box can give a quick conservative list. An exact overlap test can remove false positives.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Why Axis-Aligned?
+<span class="screen-reader-only">Note</span>Which Voxels Actually Touch a Triangle?
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-2" class="callout-2-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<ul>
-<li><p>General plane through <span class="math inline">\(\mathbf{p}'\)</span> with normal <span class="math inline">\(\mathbf{N}\)</span>: 3 subtractions, 6 multiplies, 1 division.</p>
-<p><span class="math display">\[
-t = \frac{(\mathbf{p}'-\mathbf{o})\cdot\mathbf{N}}{\mathbf{d}\cdot\mathbf{N}}
-\]</span></p></li>
-<li><p>Slabs perpendicular to the <span class="math inline">\(x\)</span>-axis: 1 subtraction, 1 division.</p>
-<p><span class="math display">\[
-t = \frac{\mathbf{p}'_x-\mathbf{o}_x}{\mathbf{d}_x}
-\]</span></p></li>
-</ul>
-</div>
-</div>
-</div>
-</section>
-<section id="uniform-spatial-partitions-grids" class="level3" data-number="6.4.1">
-<h3 data-number="6.4.1" class="anchored" data-anchor-id="uniform-spatial-partitions-grids"><span class="header-section-number">6.4.1</span> Uniform Spatial Partitions (Grids)</h3>
-<section id="build-acceleration-grid" class="level4" data-number="6.4.1.1">
-<h4 data-number="6.4.1.1" class="anchored" data-anchor-id="build-acceleration-grid"><span class="header-section-number">6.4.1.1</span> Build Acceleration Grid</h4>
+<p>Project both shapes onto a test axis. Disjoint intervals prove separation. The separating axis theorem gives up to thirteen required tests for a triangle and an axis-aligned box.</p>
 <ol type="1">
-<li>Find the bounding box.</li>
-<li>Create the grid.</li>
-<li>Store each object in the cells it overlaps.</li>
+<li>Three box axes compare the triangle’s coordinate ranges with the cell.</li>
+<li>The triangle normal checks whether its plane meets the box. Extreme corners suffice.</li>
+<li>Cross the three triangle edges with the three box directions, skipping zero vectors.</li>
 </ol>
+<p>If no direction separates the closed shapes, they overlap.</p>
+</div>
+</div>
+</div>
 </section>
-<section id="ray-scene-intersection" class="level4" data-number="6.4.1.2">
-<h4 data-number="6.4.1.2" class="anchored" data-anchor-id="ray-scene-intersection"><span class="header-section-number">6.4.1.2</span> Ray-Scene Intersection</h4>
+<section id="grid-traversal-and-resolution" class="level3" data-number="6.4.4">
+<h3 data-number="6.4.4" class="anchored" data-anchor-id="grid-traversal-and-resolution"><span class="header-section-number">6.4.4</span> Grid Traversal and Resolution</h3>
+<p>Visit cells from front to back. A <strong>digital differential analyzer (DDA)</strong> tracks the next boundary crossing along each axis. For cell width <span class="math inline">\(h_x\)</span> and direction component <span class="math inline">\(d_x\ne0\)</span>, successive crossings of planes perpendicular to <span class="math inline">\(x\)</span> are separated by</p>
+<p><span class="math display">\[
+\Delta t_x=h_x/|d_x|.
+\]</span></p>
+<p>Start at the ray’s entry into the scene box. Compare the next <span class="math inline">\(x,y,z\)</span> crossing times. Advance the cell index along the earliest axis by the sign of the corresponding direction component and add that axis’s increment. For a parallel direction use infinity. Handle ties consistently with cell boundary ownership.</p>
+<p><strong>Can we stop as soon as an object in the current cell reports a hit?</strong> A large triangle can span several cells and intersect the ray beyond this cell’s exit. Keep the best candidate and stop once it lies no farther than the next cell boundary.</p>
+<p>A coarse grid leaves too many candidates in each cell. A fine grid can spend most of its time stepping through empty space. The lecture suggests roughly <span class="math inline">\(27N\)</span> total cells as a starting heuristic for <span class="math inline">\(N\)</span> objects in 3D. Uniform grids work well for objects of similar size spread evenly through space. Resolving a tiny teapot in a stadium would subdivide vast amounts of empty air.</p>
+<!-- ACG Lecture 7, slides 68–100 -->
+</section>
+</section>
+<section id="spatial-and-object-partitions" class="level2" data-number="6.5">
+<h2 data-number="6.5" class="anchored" data-anchor-id="spatial-and-object-partitions"><span class="header-section-number">6.5</span> Spatial and Object Partitions</h2>
+<section id="octrees-bsp-trees-and-kd-trees" class="level3" data-number="6.5.1">
+<h3 data-number="6.5.1" class="anchored" data-anchor-id="octrees-bsp-trees-and-kd-trees"><span class="header-section-number">6.5.1</span> Octrees, BSP Trees and KD-Trees</h3>
+<p>A hierarchy can subdivide the teapot’s region more finely than the empty stadium.</p>
 <ul>
-<li>Step through the grid in ray traversal order.</li>
-<li>For each grid cell, test intersection with all objects stored in that cell.</li>
-<li>Heuristic: #cells = C ⨉ #objs (C <span class="math inline">\(\approx\)</span> 27 in 3D).</li>
-<li>Uniform grids handle unevenly distributed objects poorly (the “teapot in a stadium” problem).</li>
+<li>An <span id="oct-tree"><strong>octree</strong></span> splits a box into eight children. Recursively visit intersected children or step between adjacent leaves.</li>
+<li>A <span id="bsp-tree"><strong>binary space partitioning (BSP) tree</strong></span> separates space with planes of arbitrary orientation.</li>
+<li>A <span id="kd-tree"><strong>KD-tree</strong></span> uses axis-aligned split planes. Internal nodes store a split axis, coordinate and child references. Leaves store primitive references. A triangle crossing a split may appear in both children.</li>
 </ul>
 </section>
-<section id="triangle-voxel-overlap" class="level4" data-number="6.4.1.3">
-<h4 data-number="6.4.1.3" class="anchored" data-anchor-id="triangle-voxel-overlap"><span class="header-section-number">6.4.1.3</span> Triangle-Voxel Overlap</h4>
-<p>Search for a separating axis.</p>
+<section id="kd-tree-traversal" class="level3" data-number="6.5.2">
+<h3 data-number="6.5.2" class="anchored" data-anchor-id="kd-tree-traversal"><span class="header-section-number">6.5.2</span> KD-Tree Traversal</h3>
+<p>A simple traversal tests both child boxes at each node. A split plane offers a shortcut. Suppose the ray lies in the parent for <span class="math inline">\(t\in[t_a,t_b]\)</span>. At an <span class="math inline">\(x\)</span> split with coordinate <span class="math inline">\(s\)</span>, the ray crosses the plane at <span class="math inline">\(t_s=(s-o_x)/d_x\)</span> for <span class="math inline">\(d_x\ne0\)</span>.</p>
+<ol type="1">
+<li>If <span class="math inline">\(t_s\)</span> lies outside the interval, visit the side containing the ray segment.</li>
+<li>If the split lies inside, visit the near child first on <span class="math inline">\([t_a,t_s]\)</span>.</li>
+<li>A valid hit strictly before <span class="math inline">\(t_s\)</span> rules out a closer hit in the far child. Otherwise continue over <span class="math inline">\([t_s,t_b]\)</span>.</li>
+</ol>
+<p>A ray parallel to the split plane stays on one side. If it lies precisely in the plane, the traversal and the tree builder must agree on ownership of boundary objects.</p>
+</section>
+<section id="bounding-volume-hierarchy" class="level3" data-number="6.5.3">
+<h3 data-number="6.5.3" class="anchored" data-anchor-id="bounding-volume-hierarchy"><span class="header-section-number">6.5.3</span> Bounding Volume Hierarchy</h3>
+<p>A <strong>bounding volume hierarchy (BVH)</strong> splits a list of objects into groups. One construction sorts centroids along the longest box dimension and divides at the median. Enclose each child group in a box and repeat until the leaves contain only a few primitives.</p>
+<!-- Slide 92 -->
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/acg06-bvh.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="Match each color to its leaf in the tree. Boxes A and B overlap even though the yellow and green triangles belong to different leaves. A ray crossing their overlap may need exact tests in both groups."><img src="images/acg06-bvh.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:89.0%" loading="lazy" alt="Four groups of triangles in overlapping bounding boxes correspond to leaves A through D."></a></p>
+</figure>
+</div>
+<figcaption>Match each color to its leaf in the tree. Boxes A and B overlap even though the yellow and green triangles belong to different leaves. A ray crossing their overlap may need exact tests in both groups.</figcaption>
+</figure>
+</div>
+<p>Visit the child with earlier box entry first. Whenever a closer primitive is found, shorten <span class="math inline">\(t_{\max}\)</span>. Skip the second box only if its interval can no longer contain a closer hit.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Structure</th>
+<th style="text-align: left;">What gets split</th>
+<th style="text-align: left;">Consequence for traversal</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">KD-tree</td>
+<td style="text-align: left;">Space, into regions with disjoint interiors</td>
+<td style="text-align: left;">Ray intervals follow the spatial order. A primitive can appear in multiple regions.</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Conventional BVH</td>
+<td style="text-align: left;">Primitives, into disjoint groups</td>
+<td style="text-align: left;">Child boxes may overlap. A hit in the first child can be farther than one in the second.</td>
+</tr>
+</tbody>
+</table>
+<!-- ACG Lecture 7, slides 101–123 -->
+</section>
+</section>
+<section id="basic-radiometry" class="level2" data-number="6.6">
+<h2 data-number="6.6" class="anchored" data-anchor-id="basic-radiometry"><span class="header-section-number">6.6</span> Basic Radiometry</h2>
+<p>An intersection gives a position and a normal. A camera needs a light value. If a lamp emits a fixed amount of power, which quantity decreases with distance and which quantity travels unchanged along a ray?</p>
+<section id="energy-flux-and-intensity" class="level3" data-number="6.6.1">
+<h3 data-number="6.6.1" class="anchored" data-anchor-id="energy-flux-and-intensity"><span class="header-section-number">6.6.1</span> Energy, Flux and Intensity</h3>
+<p><span id="radiant-energy"><strong>Radiant energy</strong></span> <span class="math inline">\(Q\)</span> is measured in joules. <span id="radiant-flux-power"><strong>Radiant flux</strong></span> <span class="math inline">\(\Phi=dQ/dt\)</span> is power in watts. Here <span class="math inline">\(t\)</span> is physical time.</p>
+<p><strong>Radiant intensity</strong> <span class="math inline">\(I(\omega)\)</span> describes how a point source distributes this power around the unit direction <span class="math inline">\(\omega\)</span>. A narrow cone with solid angle <span class="math inline">\(d\omega\)</span> carries power <span class="math inline">\(d\Phi\)</span>.</p>
+<p><span class="math display">\[
+I(\omega)=\frac{d\Phi}{d\omega}
+\qquad [\mathrm{W/sr}].
+\]</span></p>
+</section>
+<section id="solid-angle" class="level3" data-number="6.6.2">
+<h3 data-number="6.6.2" class="anchored" data-anchor-id="solid-angle"><span class="header-section-number">6.6.2</span> Solid Angle</h3>
+<p>A cone cuts out an area <span class="math inline">\(A\)</span> on a sphere of radius <span class="math inline">\(r\)</span> centered at its tip. Its solid angle is <span class="math inline">\(\Omega=A/r^2\)</span>, measured in steradians. A full sphere spans <span class="math inline">\(4\pi\)</span> sr and a hemisphere spans <span class="math inline">\(2\pi\)</span> sr.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Separating Axis Test
+<span class="screen-reader-only">Note</span>Why Does the Solid Angle Contain a Sine?
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-3" class="callout-3-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>Two convex polyhedra are disjoint if and only if they can be separated along a face normal of either one, or along the cross product of an edge from each. For a triangle and a box this gives 13 candidate axes; if none separates them, they overlap:</p>
-<ol type="1">
-<li>Box normals <span class="math inline">\(\mathbf{e}_0,\mathbf{e}_1,\mathbf{e}_2\)</span> (3 tests): Test the box against the triangle’s minimal AABB.</li>
-<li>Triangle normal <span class="math inline">\(\mathbf{n}\)</span> (1 test): Plane/box test using only the two box diagonal vertices most aligned with <span class="math inline">\(\mathbf{n}\)</span>.</li>
-<li><span class="math inline">\(\mathbf{a}_{ij}=\mathbf{e}_i\times\mathbf{f}_j\)</span>, <span class="math inline">\(i,j\in\{0,1,2\}\)</span> (9 tests): Here <span class="math inline">\(\mathbf{f}_0=\mathbf{v}_1-\mathbf{v}_0\)</span>, <span class="math inline">\(\mathbf{f}_1=\mathbf{v}_2-\mathbf{v}_1\)</span>, <span class="math inline">\(\mathbf{f}_2=\mathbf{v}_0-\mathbf{v}_2\)</span> are the triangle edges.</li>
-</ol>
-</div>
-</div>
-</div>
-</section>
-</section>
-<section id="spatial-partitioning" class="level3" data-number="6.4.2">
-<h3 data-number="6.4.2" class="anchored" data-anchor-id="spatial-partitioning"><span class="header-section-number">6.4.2</span> Spatial Partitioning</h3>
-<p>An object can be contained in multiple regions.</p>
-<section id="oct-tree" class="level4" data-number="6.4.2.1">
-<h4 data-number="6.4.2.1" class="anchored" data-anchor-id="oct-tree"><span class="header-section-number">6.4.2.1</span> Oct-Tree</h4>
-<ul>
-<li>Top-down approach: Intersect root and find intersected children recursively.</li>
-<li>Bottom-up approach: Find first leaf voxel intersected. Use neighbour finding to find next voxels.</li>
-</ul>
-</section>
-<section id="bsp-tree" class="level4" data-number="6.4.2.2">
-<h4 data-number="6.4.2.2" class="anchored" data-anchor-id="bsp-tree"><span class="header-section-number">6.4.2.2</span> BSP-Tree</h4>
-<ul>
-<li>General case uses arbitrary splitting planes.</li>
-<li>Difficult to build, but traversal isn’t too bad.</li>
-<li>Generally not used for rendering.</li>
-</ul>
-</section>
-<section id="kd-tree" class="level4" data-number="6.4.2.3">
-<h4 data-number="6.4.2.3" class="anchored" data-anchor-id="kd-tree"><span class="header-section-number">6.4.2.3</span> KD-Tree</h4>
-<ul>
-<li>Split position: Coordinate of the split plane along the axis.</li>
-<li>No objects are stored in internal nodes.</li>
-<li>Record <span class="math inline">\([t_{\text{start}},t_{\text{end}}]\)</span> for each node to avoid traversing subtrees that the ray does not intersect.</li>
-</ul>
-</section>
-</section>
-<section id="object-partitions" class="level3" data-number="6.4.3">
-<h3 data-number="6.4.3" class="anchored" data-anchor-id="object-partitions"><span class="header-section-number">6.4.3</span> Object Partitions</h3>
-<p>Bounding boxes for each set may overlap in space.</p>
-<section id="bounding-volume-hierarchy-bvh" class="level4" data-number="6.4.3.1">
-<h4 data-number="6.4.3.1" class="anchored" data-anchor-id="bounding-volume-hierarchy-bvh"><span class="header-section-number">6.4.3.1</span> Bounding Volume Hierarchy (BVH)</h4>
-<ol type="1">
-<li>Find the bounding box.</li>
-<li>Recursively split the set of objects into two subsets.</li>
-<li>Stop when necessary.</li>
-</ol>
-<ul>
-<li>Poor splitting can lead to unbalanced trees and poor performance.</li>
-</ul>
-</section>
-</section>
-</section>
-<section id="basic-radiometry" class="level2" data-number="6.5">
-<h2 data-number="6.5" class="anchored" data-anchor-id="basic-radiometry"><span class="header-section-number">6.5</span> Basic Radiometry</h2>
-<section id="radiant-energy" class="level4" data-number="6.5.0.1">
-<h4 data-number="6.5.0.1" class="anchored" data-anchor-id="radiant-energy"><span class="header-section-number">6.5.0.1</span> Radiant Energy</h4>
-<p><span class="math inline">\(\displaystyle Q [\text{J = Joule}]\)</span></p>
-</section>
-<section id="radiant-flux-power" class="level4" data-number="6.5.0.2">
-<h4 data-number="6.5.0.2" class="anchored" data-anchor-id="radiant-flux-power"><span class="header-section-number">6.5.0.2</span> Radiant Flux (Power)</h4>
-<p><span class="math inline">\(\displaystyle \Phi = \frac{dQ}{dt} [\text{W = Watt}] \text{ also }[ \text{lm} = \text{lumen} ]\)</span></p>
-</section>
-<section id="radiant-intensity" class="level4" data-number="6.5.0.3">
-<h4 data-number="6.5.0.3" class="anchored" data-anchor-id="radiant-intensity"><span class="header-section-number">6.5.0.3</span> Radiant Intensity</h4>
-<p>The radiant (luminous) intensity is the power per unit solid angle emitted by a point light source.</p>
-<p><span class="math inline">\(\displaystyle I(\omega) = \frac{d\Phi}{d\omega} [\text{W/sr}] \text{ also }[ \text{cd} = \text{candela} ]\)</span></p>
-</section>
-<section id="irradiance" class="level4" data-number="6.5.0.4">
-<h4 data-number="6.5.0.4" class="anchored" data-anchor-id="irradiance"><span class="header-section-number">6.5.0.4</span> Irradiance</h4>
-<p>The irradiance is the power per unit area incident on a surface point.</p>
-<p><span class="math inline">\(\displaystyle E(p) = \frac{d\Phi}{dA} [\text{W/m}^2] \text{ also }[ \text{lx} = \text{lux} ]\)</span></p>
-</section>
-<section id="radiance" class="level4" data-number="6.5.0.5">
-<h4 data-number="6.5.0.5" class="anchored" data-anchor-id="radiance"><span class="header-section-number">6.5.0.5</span> Radiance</h4>
-<ul>
-<li><p>The radiance (luminance) is the power emitted, reflected, transmitted or received by a surface, per unit solid angle, per projected unit area.</p>
-<p><span class="math inline">\(\displaystyle L(p, \omega) = \frac{d^2\Phi}{d\omega dA \cos \theta} [\text{W/(sr m}^2)] \text{ also }[ \text{cd/m}^2 = \text{nit} ]\)</span></p></li>
-<li><p><span class="math inline">\(\theta\)</span> is the angle between the surface normal and the direction <span class="math inline">\(\omega\)</span>.</p></li>
-<li><p>Radiance is intensity per projected unit area, or irradiance per unit solid angle:</p>
+<p>Let <span class="math inline">\(\theta\)</span> be the polar angle from the upward axis and <span class="math inline">\(\phi\)</span> the azimuth. A tiny spherical rectangle has sides <span class="math inline">\(r\,d\theta\)</span> and <span class="math inline">\(r\sin\theta\,d\phi\)</span>. Divide their product by <span class="math inline">\(r^2\)</span> to get</p>
 <p><span class="math display">\[
-L(p, \omega) = \frac{dI(p, \omega)}{dA \cos \theta} = \frac{dE(p)}{d\omega \cos \theta}.
-\]</span></p></li>
-<li><p>Hence <span class="math inline">\(dE(p) = L(p, \omega) \cos \theta \, d\omega\)</span>, and integrating over the unit hemisphere <span class="math inline">\(H^2\)</span> gives</p>
+d\omega=\sin\theta\,d\theta\,d\phi.
+\]</span></p>
+<p>Near a pole, equal azimuth steps sweep much less area than at the equator.</p>
+</div>
+</div>
+</div>
+<p>For an isotropic source, intensity is the same in every direction. Integrating it over the sphere gives <span class="math inline">\(\Phi=4\pi I\)</span>, so <span class="math inline">\(I=\Phi/(4\pi)\)</span>. The source’s intensity in a given direction stays fixed as a receiver moves away.</p>
+</section>
+<section id="irradiance" class="level3" data-number="6.6.3">
+<h3 data-number="6.6.3" class="anchored" data-anchor-id="irradiance"><span class="header-section-number">6.6.3</span> Irradiance</h3>
+<p>A small patch of actual area <span class="math inline">\(dA\)</span> at <span class="math inline">\(P\)</span> receives incident power <span class="math inline">\(d\Phi_i\)</span>. Its irradiance is</p>
 <p><span class="math display">\[
-E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
-\]</span></p></li>
-</ul>
-<!-- ## Supplementary Notes {.supplementary-notes}
-
-### Key Results -->
+E(P)=\frac{d\Phi_i}{dA}
+\qquad [\mathrm{W/m^2}].
+\]</span></p>
+<p><strong>Why does the point-light term fall as the inverse square?</strong> Let <span class="math inline">\(r\)</span> be the distance to the light and <span class="math inline">\(\theta\)</span> the angle between the patch normal and the direction toward it. For a facing patch, the projected area seen by the light is <span class="math inline">\(dA\cos\theta\)</span>. The patch subtends solid angle <span class="math inline">\(d\omega=dA\cos\theta/r^2\)</span>. With no blocker or absorption, <span class="math inline">\(d\Phi_i=I\,d\omega\)</span>, giving</p>
+<p><span class="math display">\[
+E(P)=\frac{I}{r^2}\max(0,\cos\theta).
+\]</span></p>
+<p>This is the illumination factor in <a href="../../../content/notes/advanced-computer-graphics/5.html#def-acg-5-1">diffuse shading</a>. The receiver intercepts less power per unit area as it moves away.</p>
+</section>
+<section id="radiance" class="level3" data-number="6.6.4">
+<h3 data-number="6.6.4" class="anchored" data-anchor-id="radiance"><span class="header-section-number">6.6.4</span> Radiance</h3>
+<p>Two rooms can deliver the same total irradiance to a table. In one, light comes from a small bright window. In the other, it comes from the whole ceiling. A mirror on the table reveals the difference because it selects directions.</p>
+<p>Let <span class="math inline">\(d\omega\)</span> be a small cone about direction <span class="math inline">\(\omega\)</span> and <span class="math inline">\(\theta\)</span> the angle it makes with the patch normal. <strong>Radiance</strong> is power per solid angle per projected area,</p>
+<p><span class="math display">\[
+L(P,\omega)=\frac{d^2\Phi}{d\omega\,dA\cos\theta}
+\qquad [\mathrm{W/(m^2\,sr)}].
+\]</span></p>
+<p>For outgoing light, radiance is intensity per projected area. For incoming light, the radiance <span class="math inline">\(L_i\)</span> from a small cone contributes <span class="math inline">\(dE=L_i(P,\omega)\cos\theta\,d\omega\)</span>. Sum over the upper hemisphere <span class="math inline">\(H^2\)</span> to obtain irradiance,</p>
+<p><span class="math display">\[
+E(P)=\int_{H^2}L_i(P,\omega)\cos\theta\,d\omega.
+\]</span></p>
+<!-- Slide 123 -->
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/acg06-radiance.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-4" title="The narrow cone selects one set of incoming directions. Tilting that cone toward the horizon reduces the projected area of the receiving patch. Irradiance sums contributions from the entire hemisphere."><img src="images/acg06-radiance.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:68.0%" loading="lazy" alt="An upward normal and a small solid angle tilted by theta over a surface element at the center of a unit hemisphere."></a></p>
+</figure>
+</div>
+<figcaption>The narrow cone selects one set of incoming directions. Tilting that cone toward the horizon reduces the projected area of the receiving patch. Irradiance sums contributions from the entire hemisphere.</figcaption>
+</figure>
+</div>
+<p>Along an unobstructed ray in vacuum, radiance is constant. A distant emitter looks smaller because it occupies fewer directions. This explains how its contribution to irradiance can shrink while the radiance along each visible ray stays unchanged.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Where Do Lumens, Lux and Nits Fit?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p><strong>Radiometry</strong> measures physical power. <strong>Photometry</strong> weights the spectrum according to human visual sensitivity. The corresponding quantities have different units.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Radiometric quantity</th>
+<th style="text-align: left;">Photometric counterpart</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Radiant flux (W)</td>
+<td style="text-align: left;">Luminous flux (lumen)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Radiant intensity (W/sr)</td>
+<td style="text-align: left;">Luminous intensity (candela)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Irradiance (W/m²)</td>
+<td style="text-align: left;">Illuminance (lux)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Radiance (W per m² per sr)</td>
+<td style="text-align: left;">Luminance (candela per m², or nit)</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<!-- ACG Lecture 7, slides 124–136 -->
+</section>
+</section>
+<section id="light-transport" class="level2" data-number="6.7">
+<h2 data-number="6.7" class="anchored" data-anchor-id="light-transport"><span class="header-section-number">6.7</span> Light Transport</h2>
+<section id="bidirectional-reflectance-distribution-function-brdf" class="level3" data-number="6.7.1">
+<h3 data-number="6.7.1" class="anchored" data-anchor-id="bidirectional-reflectance-distribution-function-brdf"><span class="header-section-number">6.7.1</span> Bidirectional Reflectance Distribution Function</h3>
+<p>A matte card and a mirror can receive the same irradiance while looking completely different. We need a material rule that says how each incoming direction contributes to the direction of the eye.</p>
+<p>Let <span class="math inline">\(x\)</span> be the surface point and <span class="math inline">\(\mathbf n\)</span> its unit normal. Both direction vectors point <strong>away from the surface</strong>. The incoming direction <span class="math inline">\(\omega_i\)</span> points toward the source even though light travels toward <span class="math inline">\(x\)</span>. The outgoing direction <span class="math inline">\(\omega_o\)</span> points toward the eye. Write <span class="math inline">\(\cos\theta_i=\mathbf n\cdot\omega_i\)</span>.</p>
+<div id="def-acg-6-2" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 6.2 (Bidirectional Reflectance Distribution Function)</strong></span> The BRDF <span class="math inline">\(f_r\)</span> gives the increment of reflected radiance <span class="math inline">\(dL_r\)</span> toward <span class="math inline">\(\omega_o\)</span> per unit incident irradiance <span class="math inline">\(dE_i\)</span> from a small cone around <span class="math inline">\(\omega_i\)</span>.</p>
+<p><span class="math display">\[
+\begin{aligned}
+dE_i&amp;=L_i(x,\omega_i)\cos\theta_i\,d\omega_i,\\
+f_r(x,\omega_i,\omega_o)&amp;=\frac{dL_r(x,\omega_o)}{dE_i}.
+\end{aligned}
+\]</span></p>
+<p>Its units are inverse steradians.</p>
+</div>
+<p><strong>Energy conservation.</strong> Hold the incident direction fixed. A passive material can reflect at most the incident power. Integrate the reflected contribution over all <strong>outgoing</strong> directions in the upper hemisphere <span class="math inline">\(H^2\)</span>. With <span class="math inline">\(\cos\theta_o=\mathbf n\cdot\omega_o\)</span>, the reflected fraction satisfies</p>
+<p><span class="math display">\[
+\int_{H^2}f_r(x,\omega_i,\omega_o)\cos\theta_o\,d\omega_o\le 1.
+\]</span></p>
+</section>
+<section id="reflection-equation" class="level3" data-number="6.7.2">
+<h3 data-number="6.7.2" class="anchored" data-anchor-id="reflection-equation"><span class="header-section-number">6.7.2</span> Reflection Equation</h3>
+<p>Now fix the viewing direction and vary the <strong>incoming</strong> direction. Multiply the BRDF by each cone’s incident irradiance and sum over the hemisphere.</p>
+<p><span class="math display">\[
+L_r(x,\omega_o)=\int_{H^2}
+f_r(x,\omega_i,\omega_o)\,L_i(x,\omega_i)
+\cos\theta_i\,d\omega_i.
+\]</span></p>
+<p>For a diffuse card with albedo <span class="math inline">\(\rho\)</span>, <span class="math inline">\(f_r=\rho/\pi\)</span> is constant. Pulling it out of the integral leaves the irradiance <span class="math inline">\(E(x)\)</span>, so <span class="math inline">\(L_r=\rho E(x)/\pi\)</span>. This explains the viewer independence of Lambertian shading.</p>
+</section>
+<section id="the-rendering-equation" class="level3" data-number="6.7.3">
+<h3 data-number="6.7.3" class="anchored" data-anchor-id="the-rendering-equation"><span class="header-section-number">6.7.3</span> Rendering Equation</h3>
+<div id="def-acg-6-3" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 6.3 (Rendering Equation)</strong></span> For an opaque reflecting surface, add the radiance <span class="math inline">\(L_e\)</span> emitted by the surface itself to obtain total outgoing radiance <span class="math inline">\(L_o\)</span>.</p>
+<p><span class="math display">\[
+\begin{aligned}
+L_o(x,\omega_o)&amp;=L_e(x,\omega_o)\\
+&amp;\quad+\int_{H^2}f_r(x,\omega_i,\omega_o)
+L_i(x,\omega_i)\cos\theta_i\,d\omega_i.
+\end{aligned}
+\]</span></p>
+</div>
+<p><strong>Where does <span class="math inline">\(L_i\)</span> come from?</strong> Trace a ray from <span class="math inline">\(x\)</span> along <span class="math inline">\(\omega_i\)</span>. If the first hit is <span class="math inline">\(x'\)</span> and the segment is clear vacuum, the radiance arriving at <span class="math inline">\(x\)</span> equals the radiance leaving <span class="math inline">\(x'\)</span> toward <span class="math inline">\(x\)</span>.</p>
+<p><span class="math display">\[
+L_i(x,\omega_i)=L_o(x',-\omega_i).
+\]</span></p>
+<p>The minus sign turns the direction back toward <span class="math inline">\(x\)</span>. A miss returns the environment radiance. A hit asks the same lighting question at another point. This recursion includes light bouncing from the card onto the desk and then into the eye. <a href="../../../content/notes/advanced-computer-graphics/7.html#path-tracing">Ray Tracing II</a> shows how to sample those paths without tracing every possible direction.</p>
+<p><em>Figures adapted from Li Yi, Advanced Computer Graphics, Lecture 7 (Ray Tracing I), slides 23, 49, 92 and 123.</em></p>
 
 
 </section>
@@ -1576,215 +1941,24 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
 </main> <!-- /main -->
 <script>
 (function () {
-  // Review mode shows only headings and block titles; search narrows them.
-  function setupReview(content) {
-    const blocks = [...content.querySelectorAll(".theorem")];
-
-    // A heading with text of its own is a topic: the text up to the next block or subsection.
-    const topics = [];
-    content.querySelectorAll("section").forEach((section) => {
-      // Key Results only repeat blocks above; the other supplementary parts are original content.
-      if (section.closest(".theorem, .callout, #key-results")) return;
-      const head = section.firstElementChild;
-      if (!head || !/^H[2-6]$/.test(head.tagName)) return;
-      const body = [];
-      for (let el = head.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        body.push(el);
-      }
-      if (!body.length) return;
-      section.classList.add("notes-topic");
-      head.classList.add("notes-topic-head");
-      body.forEach((el) => el.classList.add("notes-topic-body"));
-      topics.push(section);
-    });
-
-    const items = [...blocks, ...topics];
-    if (items.length < 3) return;
-
-    // Side notes and text after a block belong to it, up to the next block or subsection.
-    const extras = new Map();
-    blocks.forEach((block) => {
-      const list = [];
-      for (let el = block.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        list.push(el);
-      }
-      extras.set(block, list);
-    });
-    const syncExtras = () => {
-      const review = document.body.classList.contains("notes-review");
-      const searching = document.body.classList.contains("notes-search");
-      extras.forEach((list, block) => {
-        const open = !block.classList.contains("notes-filtered")
-          && (review ? block.classList.contains("is-revealed") : searching);
-        list.forEach((el) => el.classList.toggle("notes-block-extra", open));
-      });
-    };
-
-    // A block's text shares a paragraph with its title, so wrap it to hide it separately.
-    blocks.forEach((block) => {
-      const title = block.querySelector(".theorem-title");
-      if (!title) return;
-      // A block that opens with a list or equation has no text beside its title.
-      let rest = title.nextSibling;
-      while (rest && !rest.textContent.trim()) rest = rest.nextSibling;
-      if (!rest) {
-        while (title.nextSibling) title.nextSibling.remove();
-        title.parentElement.classList.add("notes-title-only");
-        return;
-      }
-      const lead = document.createElement("span");
-      lead.className = "notes-block-lead";
-      while (title.nextSibling) lead.append(title.nextSibling);
-      title.after(lead);
-    });
-
-    const tools = document.createElement("div");
-    tools.className = "notes-review-tools";
-    tools.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Search this page"
-          aria-label="Search this page">
-      </label>
-      <p class="notes-review-status" aria-live="polite"></p>
-      <button type="button" class="notes-review-toggle" role="switch" aria-checked="false">
-        <span>Review mode</span>
-        <span class="notes-switch" aria-hidden="true"></span>
-      </button>`;
-    const toggle = tools.querySelector("button");
-    const search = tools.querySelector("input");
-    const status = tools.querySelector("p");
-
-    const margin = document.getElementById("quarto-margin-sidebar");
-    const header = content.querySelector("#title-block-header");
-    const place = () => {
-      const inMargin = margin && getComputedStyle(margin).display !== "none" && margin.offsetWidth > 0;
-      if (inMargin) margin.prepend(tools);
-      else if (header) header.after(tools);
-    };
-    place();
-    window.addEventListener("resize", place);
-
-    const searchText = new Map();
-    const textOf = (item) => {
-      if (!searchText.has(item)) {
-        const parts = item.matches(".theorem")
-          ? [item, ...extras.get(item)]
-          : [...item.children].filter((el) => el.matches(".notes-topic-head, .notes-topic-body"));
-        const text = parts.map((part) => {
-          const copy = part.cloneNode(true);
-          copy.querySelectorAll("mjx-container, .header-section-number").forEach((el) => el.remove());
-          return copy.textContent;
-        });
-        searchText.set(item, text.join(" ").toLowerCase());
-      }
-      return searchText.get(item);
-    };
-
-    const titleOf = (item) => (item.matches(".theorem") ? item.querySelector(".theorem-title") : item.firstElementChild);
-    const titles = items.map(titleOf).filter(Boolean);
-    const setRevealed = (item, on) => {
-      item.classList.toggle("is-revealed", on);
-      const title = titleOf(item);
-      if (title && document.body.classList.contains("notes-review")) {
-        title.setAttribute("aria-expanded", String(on));
-      }
-      syncExtras();
-    };
-
-    const setReview = (on) => {
-      document.body.classList.toggle("notes-review", on);
-      toggle.setAttribute("aria-checked", String(on));
-      items.forEach((item) => item.classList.remove("is-revealed"));
-      titles.forEach((title) => {
-        if (on) {
-          title.setAttribute("role", "button");
-          title.setAttribute("tabindex", "0");
-          title.setAttribute("aria-expanded", "false");
-        } else {
-          title.removeAttribute("role");
-          title.removeAttribute("tabindex");
-          title.removeAttribute("aria-expanded");
-        }
-      });
-      syncExtras();
-    };
-
-    // Searching shows matching items in full, and clearing it returns to the reading position.
-    let readingPosition = null;
-    const applySearch = () => {
-      const query = search.value.trim().toLowerCase();
-      const wasSearching = document.body.classList.contains("notes-search");
-      document.body.classList.toggle("notes-search", Boolean(query));
-      if (query && !wasSearching) {
-        readingPosition = window.scrollY;
-        content.scrollIntoView();
-      }
-      if (!query && wasSearching && readingPosition !== null) {
-        const position = readingPosition;
-        readingPosition = null;
-        requestAnimationFrame(() => window.scrollTo(0, position));
-      }
-      let shown = 0;
-      items.forEach((item) => {
-        const match = !query || textOf(item).includes(query);
-        item.classList.toggle("notes-filtered", !match);
-        if (match) shown += 1;
-      });
-      syncExtras();
-      status.textContent = query
-        ? shown ? `${shown} of ${items.length} match` : "No matches"
-        : "";
-    };
-
-    toggle.addEventListener("click", () => {
-      const on = !document.body.classList.contains("notes-review");
-      setReview(on);
-      if (on) content.scrollIntoView();
-    });
-
-    search.addEventListener("input", applySearch);
-
-    search.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        search.value = "";
-        applySearch();
-      }
-    });
-
-    blocks.forEach((block) => {
-      block.addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        const onTitle = event.target.closest(".theorem-title");
-        if (onTitle) setRevealed(block, !block.classList.contains("is-revealed"));
-        else if (!block.classList.contains("is-revealed")) setRevealed(block, true);
-      });
-    });
-
-    topics.forEach((topic) => {
-      titleOf(topic).addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        setRevealed(topic, !topic.classList.contains("is-revealed"));
-      });
-    });
-
-    items.forEach((item) => {
-      const title = titleOf(item);
-      if (!title) return;
-      title.addEventListener("keydown", (event) => {
-        if (document.body.classList.contains("notes-review") && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          setRevealed(item, !item.classList.contains("is-revealed"));
-        }
-      });
-    });
-  }
-
   const content = document.getElementById("quarto-document-content");
   if (!content) return;
+
+  // The sidebar can use a short label. The current breadcrumb uses the full page title.
+  const pageTitle = content.querySelector("#title-block-header h1.title")?.textContent.trim();
+  document.querySelectorAll(".quarto-page-breadcrumbs .breadcrumb-item:last-child a").forEach((link) => {
+    if (pageTitle) link.textContent = pageTitle;
+    link.setAttribute("aria-current", "page");
+  });
 
   // Separate a block's type and number from its name so each can be styled.
   const formatTheoremLabels = (root) => {
     root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      // A list or display equation can start in a new paragraph after the title.
+      const title = label.closest(".theorem-title");
+      if (title.parentElement.textContent.trim() === title.textContent.trim()) {
+        title.parentElement.classList.add("notes-title-only");
+      }
       const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
       if (!match) return;
       label.textContent = "";
@@ -1798,7 +1972,7 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
         const name = document.createElement("span");
         name.className = "notes-name";
         name.textContent = match[2];
-        label.append(name);
+        label.append(" ", name);
       }
     });
   };
@@ -1816,7 +1990,8 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
     }
     const tag = document.createElement("span");
     tag.className = "notes-tag";
-    tag.textContent = type;
+    tag.textContent = type + " ";
+    title.querySelector(".screen-reader-only")?.setAttribute("aria-hidden", "true");
     title.insertBefore(tag, text);
     const callout = title.closest(".callout");
     callout.dataset.noteType = type.toLowerCase();
@@ -1833,7 +2008,7 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
 
   // A list with nothing but links reads as a reference list, with each title split at its colon.
   content.querySelectorAll("section ul").forEach((list) => {
-    if (list.closest(".theorem, .callout, .supplementary-notes")) return;
+    if (list.closest(".theorem, .callout, .supplementary-notes, .results-list")) return;
     const rows = [...list.children];
     const onlyLinks = rows.length > 0 && rows.every((row) => {
       const copy = row.cloneNode(true);
@@ -1871,7 +2046,7 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
     next.nodeValue = next.nodeValue.slice(match[1].length);
   });
 
-  // The generated Definitions & Theorems page gets a filter instead of review mode.
+  // Filter the generated Definitions & Theorems index.
   function setupResultsFilter(slot) {
     // Only the index rows: hover previews add their own lists inside a row.
     const rows = [...content.querySelectorAll(".results-list > ul > li")];
@@ -1886,11 +2061,11 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
       return texts.get(row);
     };
     slot.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Filter, e.g. Fubini or lemma"
+      <label>
+        <input type="search" placeholder="Filter, e.g. Fubini or lemma"
           aria-label="Filter definitions and theorems">
       </label>
-      <p class="notes-review-status" aria-live="polite"></p>`;
+      <p aria-live="polite"></p>`;
     const input = slot.querySelector("input");
     const status = slot.querySelector("p");
     input.addEventListener("input", () => {
@@ -1915,7 +2090,7 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
 
   const resultsSlot = content.querySelector("#results-filter");
   if (resultsSlot) setupResultsFilter(resultsSlot);
-  else setupReview(content);
+
 
   // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
   if (window.tippy) {
@@ -1933,6 +2108,29 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
       return pageCache.get(url);
     };
 
+    // Quarto omits MathJax on text-only pages, including many results indexes.
+    // Share one load across hovers and wait for startup before typesetting a clone.
+    let mathReady;
+    const loadMath = async () => {
+      if (!window.MathJax?.startup && !window.MathJax?.typesetPromise) {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="mathjax"][src$="/tex-chtml.js"]');
+          const script = existing || document.createElement("script");
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", () => {
+            script.remove();
+            reject(new Error("MathJax failed to load"));
+          }, { once: true });
+          if (!existing) {
+            script.src = "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js";
+            document.head.append(script);
+          }
+        });
+      }
+      await window.MathJax.startup?.promise;
+      return window.MathJax;
+    };
+
     const previewCache = new Map();
     const loadPreview = async (pageUrl, id) => {
       const key = `${pageUrl}#${id}`;
@@ -1948,16 +2146,26 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
       formatTheoremLabels(clone);
       const wrapper = document.createElement("div");
       while (clone.firstChild) wrapper.append(clone.firstChild);
-      if (window.MathJax?.typesetPromise) {
-        await window.MathJax.typesetPromise([wrapper]);
-      } else if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(wrapper);
+      if (wrapper.querySelector(".math")) {
+        if (window.katex && window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(wrapper);
+        } else {
+          mathReady ??= loadMath().catch((error) => {
+            mathReady = null;
+            throw error;
+          });
+          const math = await mathReady;
+          await math.typesetPromise([wrapper]);
+        }
       }
       previewCache.set(key, wrapper);
       return wrapper;
     };
 
-    content.querySelectorAll('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)').forEach((link) => {
+    // Set up a preview only when a reader hovers over or focuses a link.
+    const prepare = (event) => {
+      const link = event.target.closest('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)');
+      if (!link || link._tippy) return;
       let parsed;
       try {
         parsed = new URL(link.getAttribute("href"), window.location.href);
@@ -1985,13 +2193,17 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
             instance.setContent(previewCache.get(key));
             return;
           }
-          loadPreview(pageUrl, id).then((node) => {
-            if (node) instance.setContent(node);
-            else instance.hide();
-          });
+          loadPreview(pageUrl, id)
+            .then((node) => {
+              if (node) instance.setContent(node);
+              else instance.hide();
+            })
+            .catch(() => instance.hide());
         },
       });
-    });
+    };
+    content.addEventListener("mouseenter", prepare, true);
+    content.addEventListener("focus", prepare, true);
   }
 
   // Mark each pseudocode function signature.
@@ -2007,27 +2219,27 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
       if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
     });
   });
+})();
+</script>
+<script>
+(() => {
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
 
-  // Reading progress along the top of the window.
-  const bar = document.createElement("div");
-  bar.className = "notes-progress";
-  bar.setAttribute("aria-hidden", "true");
-  document.body.append(bar);
-  let pending = false;
-  const update = () => {
-    pending = false;
-    const range = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
-  };
-  const schedule = () => {
-    if (!pending) {
-      pending = true;
-      requestAnimationFrame(update);
-    }
-  };
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  update();
+  // Quarto renders collapsible headers as divs. Use the visible title as the button name.
+  content.querySelectorAll('div.callout-header[data-bs-toggle="collapse"]').forEach((header) => {
+    header.setAttribute("role", "button");
+    header.tabIndex = 0;
+    if (header.querySelector(".callout-title-container")) header.removeAttribute("aria-label");
+  });
+
+  // Let Bootstrap handle the expanded state for keyboard activation too.
+  content.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.target.matches('div.callout-header[role="button"]')) return;
+    event.preventDefault();
+    if (!event.repeat) event.target.click();
+  });
 })();
 </script>
 <script id="quarto-html-after-body" type="application/javascript">
@@ -2556,17 +2768,50 @@ E(p) = \int_{H^2} L_i(p, \omega) \cos \theta \, d\omega.
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../../../content/notes/advanced-computer-graphics/5.html" class="pagination-link" aria-label="Shading">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Shading</span>
+      <a href="../../../content/notes/advanced-computer-graphics/5.html" class="pagination-link" aria-label="5 · Shading">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">5 · Shading</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../../../content/notes/advanced-computer-graphics/7.html" class="pagination-link" aria-label="Ray Tracing II">
-        <span class="nav-page-text">Ray Tracing II</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../../../content/notes/advanced-computer-graphics/7.html" class="pagination-link" aria-label="7 · Ray Tracing II">
+        <span class="nav-page-text">7 · Ray Tracing II</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>
 </div> <!-- /content -->
+<script src="../../../reading.js" defer=""></script>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

@@ -6,9 +6,9 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Materials and appearance modeling, neural radiance fields with volume rendering, and NeRF extensions.">
+<meta name="description" content="How material models explain reflections, how a neural radiance field learns a scene from photographs and how Gaussian splatting renders new views.">
 
-<title>Advanced Rendering Topics – Bobby</title>
+<title>Advanced Rendering Topics + Learning – Bobby</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -53,8 +53,11 @@ ul.task-list li input[type="checkbox"] {
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-b01338a683c72af67f3cf1b7660a0e6d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-d692a8d63bfdfb1f14fa7cd959f36942.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -115,12 +118,16 @@ window.Quarto = {
 
 <link rel="stylesheet" href="../../../fonts/fonts.css">
 <link rel="stylesheet" href="../../../styles.css">
-<meta property="og:title" content="Advanced Rendering Topics – Bobby">
-<meta property="og:description" content="Materials and appearance modeling, neural radiance fields with volume rendering, and NeRF extensions.">
+<meta property="og:title" content="Advanced Rendering Topics + Learning – Bobby">
+<meta property="og:description" content="How material models explain reflections, how a neural radiance field learns a scene from photographs and how Gaussian splatting renders new views.">
+<meta property="og:image" content="https://bobby50792.com/content/notes/advanced-computer-graphics/images/acg08-anisotropy.webp">
 <meta property="og:site_name" content="Bobby">
-<meta name="twitter:title" content="Advanced Rendering Topics – Bobby">
-<meta name="twitter:description" content="Materials and appearance modeling, neural radiance fields with volume rendering, and NeRF extensions.">
-<meta name="twitter:card" content="summary">
+<meta property="og:image:alt" content="Unoriented texture produces a round reflection. Vertical grooves produce a horizontal band of reflected light.">
+<meta name="twitter:title" content="Advanced Rendering Topics + Learning – Bobby">
+<meta name="twitter:description" content="How material models explain reflections, how a neural radiance field learns a scene from photographs and how Gaussian splatting renders new views.">
+<meta name="twitter:image" content="https://bobby50792.com/content/notes/advanced-computer-graphics/images/acg08-anisotropy.webp">
+<meta name="twitter:image:alt" content="Unoriented texture produces a round reflection. Vertical grooves produce a horizontal band of reflected light.">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 
 <body class="nav-sidebar floating nav-fixed notes-studio quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
@@ -311,8 +318,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo light-content">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo dark-content">
+    <img src="../../../bobby.svg" alt="Bobby" class="navbar-logo light-content">
+    <img src="../../../bobby-dark.svg" alt="Bobby" class="navbar-logo dark-content">
     </a>
   </div>
           <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
@@ -325,8 +332,16 @@ window.Quarto = {
 <span class="menu-text">Notes</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#projects"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../../../content/explore/index.html"> 
 <span class="menu-text">Explore</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#about"> 
+<span class="menu-text">About</span></a>
   </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
@@ -348,7 +363,7 @@ window.Quarto = {
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/8.html">Advanced Rendering</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Advanced Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/8.html">8 · Rendering + Learning</a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -369,6 +384,9 @@ window.Quarto = {
             </button> 
       </div>
       <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+ <span class="menu-text">Mathematics &amp; Physics</span>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/calculus/index.html" class="sidebar-item-text sidebar-link">
@@ -599,43 +617,49 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Discrete Probability</span></a>
+ <span class="menu-text">1 · Discrete Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sampling and Concentration</span></a>
+ <span class="menu-text">2 · Sampling &amp; Concentration</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generating Functions</span></a>
+ <span class="menu-text">3 · Generating Functions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Probability</span></a>
+ <span class="menu-text">4 · Continuous Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Central Limit Theorem</span></a>
+ <span class="menu-text">5 · Central Limit Theorem</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">6 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Approximations</span></a>
+ <span class="menu-text">7 · Continuous Approximations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -667,91 +691,97 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinematics</span></a>
+ <span class="menu-text">1 · Kinematics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Newton’s Laws</span></a>
+ <span class="menu-text">2 · Newton’s Laws</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Momentum</span></a>
+ <span class="menu-text">3 · Linear Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Work</span></a>
+ <span class="menu-text">4 · Work and Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Angular Momentum</span></a>
+ <span class="menu-text">5 · Angular Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Collision Theory</span></a>
+ <span class="menu-text">6 · Collisions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rigid Body</span></a>
+ <span class="menu-text">7 · Rigid Body Motion</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Oscillation</span></a>
+ <span class="menu-text">8 · Oscillations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waves</span></a>
+ <span class="menu-text">9 · Waves</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Lagrangian &amp; Hamiltonian</span></a>
+ <span class="menu-text">10 · Analytical Mechanics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Special Relativity</span></a>
+ <span class="menu-text">11 · Special Relativity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Heat &amp; the First Law</span></a>
+ <span class="menu-text">12 · Heat &amp; the First Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinetic Theory</span></a>
+ <span class="menu-text">13 · Kinetic Theory</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Second Law</span></a>
+ <span class="menu-text">14 · Second Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/15.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Statistical Mechanics</span></a>
+ <span class="menu-text">15 · Statistical Mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -774,67 +804,91 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Vector Calculus</span></a>
+ <span class="menu-text">1 · Vector Calculus</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Electrostatics</span></a>
+ <span class="menu-text">2 · Fields and Potential</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Boundary-Value Problems</span></a>
+ <span class="menu-text">3 · Gauss’s Law &amp; Conductors</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Dielectrics</span></a>
+ <span class="menu-text">4 · Multipoles &amp; Images</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Magnetostatics</span></a>
+ <span class="menu-text">5 · Capacitance &amp; Screening</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Induction</span></a>
+ <span class="menu-text">6 · Electrostatic Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Maxwell’s Equations</span></a>
+ <span class="menu-text">7 · Dielectrics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">AC Circuits</span></a>
+ <span class="menu-text">8 · Magnetostatics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Resonators</span></a>
+ <span class="menu-text">9 · Dipoles and Induction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waveguides</span></a>
+ <span class="menu-text">10 · Maxwell’s Equations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Quantum Information</span></a>
+ <span class="menu-text">11 · AC &amp; Transmission Lines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Cylindrical Resonators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/waveguides.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A · Waveguides</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/quantum.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">B · Quantum Information</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -849,114 +903,13 @@ window.Quarto = {
   </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-10-label">Deep Learning</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">Advanced Applied Probability</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Advanced Applied Probability">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
       <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 ">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Neural Networks</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">CNNs &amp; Training</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy-Based Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">GANs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Flows &amp; VAEs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Diffusion &amp; Flow Matching</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sequence Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformers &amp; Pretraining</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Large Language Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Robot Learning</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Theory</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Systems</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Agents &amp; Safety</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Definitions &amp; Theorems</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-          <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-11-label">Applied Probability</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Applied Probability">
-              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
-            </button> 
-      </div>
-      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-applied-probability/1.html" class="sidebar-item-text sidebar-link">
@@ -995,6 +948,116 @@ window.Quarto = {
 </li>
       </ul>
   </li>
+          <li class="sidebar-item">
+ <span class="menu-text">Computer Science</span>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Deep Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Overview</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Supervised Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Supervised Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Energy-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · GANs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Flows and VAEs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Diffusion and Flows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Sequence Modeling I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Sequence Modeling II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Large Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Robot Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Learning Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13 · Learning Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14 · Agents and Safety</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/machine-learning/index.html" class="sidebar-item-text sidebar-link">
@@ -1007,31 +1070,37 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">1 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generalization</span></a>
+ <span class="menu-text">2 · Generalization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Supervised Learning</span></a>
+ <span class="menu-text">3 · Supervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Unsupervised Learning</span></a>
+ <span class="menu-text">4 · Unsupervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Structural Intelligence</span></a>
+ <span class="menu-text">5 · Structural Intelligence</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1045,8 +1114,8 @@ window.Quarto = {
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-computer-graphics/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-13-label">Computer Graphics</span></a>
-            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="true" aria-label="Toggle section: Computer Graphics">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Advanced Computer Graphics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="true" aria-label="Toggle section: Advanced Computer Graphics">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
@@ -1054,67 +1123,79 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Geometry</span></a>
+ <span class="menu-text">1 · Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformations</span></a>
+ <span class="menu-text">2 · Transformation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Geometry</span></a>
+ <span class="menu-text">3 · Learning + Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rasterization</span></a>
+ <span class="menu-text">4 · Rasterization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Shading</span></a>
+ <span class="menu-text">5 · Shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing I</span></a>
+ <span class="menu-text">6 · Ray Tracing I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing II</span></a>
+ <span class="menu-text">7 · Ray Tracing II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/8.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">Advanced Rendering</span></a>
+ <span class="menu-text">8 · Rendering + Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation I</span></a>
+ <span class="menu-text">9 · Simulation I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation II</span></a>
+ <span class="menu-text">10 · Simulation II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Animation I</span></a>
+ <span class="menu-text">11 · Animation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Animation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1137,66 +1218,179 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Search</span></a>
+ <span class="menu-text">1 · Introduction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Logic</span></a>
+ <span class="menu-text">2 · Search</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Models</span></a>
+ <span class="menu-text">3 · Logic</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Inference</span></a>
+ <span class="menu-text">4 · Probabilistic Models</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Machine Learning</span></a>
+ <span class="menu-text">5 · Probabilistic Inference</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning I</span></a>
+ <span class="menu-text">6 · Machine Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning II</span></a>
+ <span class="menu-text">7 · Deep Learning I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">From MDPs to RL</span></a>
+ <span class="menu-text">8 · Deep Learning II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning II</span></a>
+ <span class="menu-text">9 · MDPs and RL</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning III</span></a>
+ <span class="menu-text">10 · Q-Learning and DQN</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Policy Gradients</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Human–AI Teamwork</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/embodied-artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-15-label">Embodied AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" aria-controls="quarto-sidebar-section-15" aria-expanded="false" aria-label="Toggle section: Embodied AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-15" aria-labelledby="quarto-sidebar-section-15-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Embodied Cognition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Child Development</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Basics and Simulators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · 3D Vision</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Active Perception</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Tactile Sensing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Audio &amp; Other Senses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · World Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Imitation Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Sim2Real</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · LLMs and VLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Explore &amp; Generalize</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Definitions &amp; Theorems</span></a>
   </div>
 </li>
@@ -1214,14 +1408,46 @@ window.Quarto = {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#materials-and-appearances" id="toc-materials-and-appearances" class="nav-link active" data-scroll-target="#materials-and-appearances"><span class="header-section-number">8.1</span> Materials and Appearances</a></li>
-  <li><a href="#advanced-appearance-modeling" id="toc-advanced-appearance-modeling" class="nav-link" data-scroll-target="#advanced-appearance-modeling"><span class="header-section-number">8.2</span> Advanced Appearance Modeling</a></li>
-  <li><a href="#neural-radiance-fields-nerf" id="toc-neural-radiance-fields-nerf" class="nav-link" data-scroll-target="#neural-radiance-fields-nerf"><span class="header-section-number">8.3</span> Neural Radiance Fields (NeRF)</a>
+  <li><a href="#materials-and-appearances" id="toc-materials-and-appearances" class="nav-link active" data-scroll-target="#materials-and-appearances"><span class="header-section-number">8.1</span> Materials and Appearances</a>
   <ul class="collapse">
-  <li><a href="#volume-rendering-with-ray-marching" id="toc-volume-rendering-with-ray-marching" class="nav-link" data-scroll-target="#volume-rendering-with-ray-marching"><span class="header-section-number">8.3.1</span> Volume Rendering with Ray Marching</a></li>
-  <li><a href="#learning-nerf" id="toc-learning-nerf" class="nav-link" data-scroll-target="#learning-nerf"><span class="header-section-number">8.3.2</span> Learning NeRF</a></li>
+  <li><a href="#diffuse-lambertian-material" id="toc-diffuse-lambertian-material" class="nav-link" data-scroll-target="#diffuse-lambertian-material"><span class="header-section-number">8.1.1</span> Diffuse Reflection</a></li>
+  <li><a href="#glossy-material" id="toc-glossy-material" class="nav-link" data-scroll-target="#glossy-material"><span class="header-section-number">8.1.2</span> Glossy Reflection</a></li>
+  <li><a href="#ideal-reflective-refractive-material-bsdf" id="toc-ideal-reflective-refractive-material-bsdf" class="nav-link" data-scroll-target="#ideal-reflective-refractive-material-bsdf"><span class="header-section-number">8.1.3</span> Reflection and Refraction</a></li>
+  <li><a href="#fresnel-reflection-term" id="toc-fresnel-reflection-term" class="nav-link" data-scroll-target="#fresnel-reflection-term"><span class="header-section-number">8.1.4</span> Fresnel Reflectance</a></li>
   </ul></li>
-  <li><a href="#nerf-extensions" id="toc-nerf-extensions" class="nav-link" data-scroll-target="#nerf-extensions"><span class="header-section-number">8.4</span> NeRF Extensions</a></li>
+  <li><a href="#microfacet-material" id="toc-microfacet-material" class="nav-link" data-scroll-target="#microfacet-material"><span class="header-section-number">8.2</span> Microfacets and Measured BRDFs</a>
+  <ul class="collapse">
+  <li><a href="#isotropic-vs.-anisotropic-materials" id="toc-isotropic-vs.-anisotropic-materials" class="nav-link" data-scroll-target="#isotropic-vs.-anisotropic-materials"><span class="header-section-number">8.2.1</span> Isotropic vs.&nbsp;Anisotropic Materials</a></li>
+  <li><a href="#properties-of-brdfs" id="toc-properties-of-brdfs" class="nav-link" data-scroll-target="#properties-of-brdfs"><span class="header-section-number">8.2.2</span> Properties of BRDFs</a></li>
+  <li><a href="#measuring-brdfs" id="toc-measuring-brdfs" class="nav-link" data-scroll-target="#measuring-brdfs"><span class="header-section-number">8.2.3</span> Measuring BRDFs</a></li>
+  </ul></li>
+  <li><a href="#advanced-appearance-modeling" id="toc-advanced-appearance-modeling" class="nav-link" data-scroll-target="#advanced-appearance-modeling"><span class="header-section-number">8.3</span> Advanced Appearance Modeling</a>
+  <ul class="collapse">
+  <li><a href="#non-surface-models" id="toc-non-surface-models" class="nav-link" data-scroll-target="#non-surface-models"><span class="header-section-number">8.3.1</span> Participating Media and Hair</a></li>
+  <li><a href="#surface-models" id="toc-surface-models" class="nav-link" data-scroll-target="#surface-models"><span class="header-section-number">8.3.2</span> Subsurface Scattering and Cloth</a></li>
+  <li><a href="#procedural-appearance" id="toc-procedural-appearance" class="nav-link" data-scroll-target="#procedural-appearance"><span class="header-section-number">8.3.3</span> Procedural Appearance</a></li>
+  </ul></li>
+  <li><a href="#neural-radiance-fields-nerf" id="toc-neural-radiance-fields-nerf" class="nav-link" data-scroll-target="#neural-radiance-fields-nerf"><span class="header-section-number">8.4</span> Neural Radiance Fields (NeRF)</a>
+  <ul class="collapse">
+  <li><a href="#what-the-network-represents" id="toc-what-the-network-represents" class="nav-link" data-scroll-target="#what-the-network-represents"><span class="header-section-number">8.4.1</span> What the Network Represents</a></li>
+  <li><a href="#volume-rendering-with-ray-marching" id="toc-volume-rendering-with-ray-marching" class="nav-link" data-scroll-target="#volume-rendering-with-ray-marching"><span class="header-section-number">8.4.2</span> Volume Rendering with Ray Marching</a></li>
+  <li><a href="#discretized-radiance-integration-ray-marching" id="toc-discretized-radiance-integration-ray-marching" class="nav-link" data-scroll-target="#discretized-radiance-integration-ray-marching"><span class="header-section-number">8.4.3</span> Compositing the Samples</a></li>
+  <li><a href="#training-from-calibrated-images" id="toc-training-from-calibrated-images" class="nav-link" data-scroll-target="#training-from-calibrated-images"><span class="header-section-number">8.4.4</span> Training from Calibrated Images</a></li>
+  <li><a href="#key-tricks" id="toc-key-tricks" class="nav-link" data-scroll-target="#key-tricks"><span class="header-section-number">8.4.5</span> Sampling and Positional Encoding</a></li>
+  </ul></li>
+  <li><a href="#nerf-extensions" id="toc-nerf-extensions" class="nav-link" data-scroll-target="#nerf-extensions"><span class="header-section-number">8.5</span> NeRF Extensions</a>
+  <ul class="collapse">
+  <li><a href="#d-nerf-dynamic-scenes" id="toc-d-nerf-dynamic-scenes" class="nav-link" data-scroll-target="#d-nerf-dynamic-scenes"><span class="header-section-number">8.5.1</span> D-NeRF for Dynamic Scenes</a></li>
+  <li><a href="#pixelnerf-few-shot-generalization" id="toc-pixelnerf-few-shot-generalization" class="nav-link" data-scroll-target="#pixelnerf-few-shot-generalization"><span class="header-section-number">8.5.2</span> PixelNeRF for Sparse Views</a></li>
+  <li><a href="#plenoxels-radiance-fields-without-neural-networks" id="toc-plenoxels-radiance-fields-without-neural-networks" class="nav-link" data-scroll-target="#plenoxels-radiance-fields-without-neural-networks"><span class="header-section-number">8.5.3</span> Plenoxels</a></li>
+  <li><a href="#instant-ngp-hybrid-representation" id="toc-instant-ngp-hybrid-representation" class="nav-link" data-scroll-target="#instant-ngp-hybrid-representation"><span class="header-section-number">8.5.4</span> Instant-NGP</a></li>
+  </ul></li>
+  <li><a href="#d-gaussian-splatting-and-text-to-3d" id="toc-d-gaussian-splatting-and-text-to-3d" class="nav-link" data-scroll-target="#d-gaussian-splatting-and-text-to-3d"><span class="header-section-number">8.6</span> 3D Gaussian Splatting and Text-to-3D</a>
+  <ul class="collapse">
+  <li><a href="#d-gaussian-splatting-3dgs" id="toc-d-gaussian-splatting-3dgs" class="nav-link" data-scroll-target="#d-gaussian-splatting-3dgs"><span class="header-section-number">8.6.1</span> 3D Gaussian Splatting (3DGS)</a></li>
+  <li><a href="#rasterization-and-fitting" id="toc-rasterization-and-fitting" class="nav-link" data-scroll-target="#rasterization-and-fitting"><span class="header-section-number">8.6.2</span> Rasterization and Fitting</a></li>
+  <li><a href="#dreamfusion-nerf-in-aigc" id="toc-dreamfusion-nerf-in-aigc" class="nav-link" data-scroll-target="#dreamfusion-nerf-in-aigc"><span class="header-section-number">8.6.3</span> DreamFusion for Text-to-3D Generation</a></li>
+  </ul></li>
   </ul>
 </nav>
     </div>
@@ -1229,14 +1455,14 @@ window.Quarto = {
 <main class="content" id="quarto-document-content" tabindex="-1">
 
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/8.html">Advanced Rendering</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Advanced Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/8.html">8 · Rendering + Learning</a></li></ol></nav>
 <div class="quarto-title">
-<h1 class="title">Advanced Rendering Topics</h1>
+<h1 class="title">Advanced Rendering Topics + Learning</h1>
 </div>
 
 <div>
   <div class="description">
-    Materials and appearance modeling, neural radiance fields with volume rendering, and NeRF extensions.
+    How material models explain reflections, how a neural radiance field learns a scene from photographs and how Gaussian splatting renders new views.
   </div>
 </div>
 
@@ -1253,263 +1479,434 @@ window.Quarto = {
 </header>
 
 
+<!-- ACG Lecture 9, slides 3–22 -->
 <section id="materials-and-appearances" class="level2" data-number="8.1">
 <h2 data-number="8.1" class="anchored" data-anchor-id="materials-and-appearances"><span class="header-section-number">8.1</span> Materials and Appearances</h2>
-<p>In computer graphics, <strong>Material = BRDF</strong> (or BSDF when transmission is included).</p>
-<section id="diffuse-lambertian-material" class="level4" data-number="8.1.0.1">
-<h4 data-number="8.1.0.1" class="anchored" data-anchor-id="diffuse-lambertian-material"><span class="header-section-number">8.1.0.1</span> Diffuse / Lambertian Material</h4>
-<p>Light is scattered uniformly in all directions across the hemisphere (uniform colored or textured diffuse BRDF).</p>
+<p>A cup sits in front of a bright window. Walk around it. The painted letters stay on the cup while a reflection of the window slides over the glaze. Now close the blinds. Both the letters and the highlight become dimmer.</p>
+<p>These two edits change different parts of the <a href="../../../content/notes/advanced-computer-graphics/7.html#the-rendering-equation">rendering equation</a>. Moving the camera changes the outgoing direction. Closing the blinds changes the incoming light. <a href="../../../content/notes/advanced-computer-graphics/7.html#path-tracing">Path tracing</a> estimates the integral. To evaluate it we need the material’s response to each light and view direction.</p>
+<section id="diffuse-lambertian-material" class="level3" data-number="8.1.1">
+<h3 data-number="8.1.1" class="anchored" data-anchor-id="diffuse-lambertian-material"><span class="header-section-number">8.1.1</span> Diffuse Reflection</h3>
+<p>At the same point on a matte letter, the reflected radiance stays constant as the camera moves. This is the <strong>Lambertian</strong> idealization. Take <span class="math inline">\(\mathbf n\)</span> as the unit normal. The directions <span class="math inline">\(\omega_i\)</span> toward the light and <span class="math inline">\(\omega_o\)</span> toward the viewer both point out of the surface.</p>
 <div id="def-acg-8-1" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 8.1 (Lambertian BRDF)</strong></span> For reflectance (albedo) <span class="math inline">\(\rho \in [0, 1]\)</span> under uniform incoming radiance, energy conservation gives</p>
+<p><span class="theorem-title"><strong>Definition 8.1 (Lambertian BRDF)</strong></span> The <strong>albedo</strong> <span class="math inline">\(\rho\in[0,1]\)</span> is the fraction of incident power reflected, taken separately for each color channel. For incident irradiance <span class="math inline">\(E\)</span>, the Lambertian BRDF and reflected radiance <span class="math inline">\(L_r\)</span> are</p>
 <p><span class="math display">\[
-f_r(\omega_i \to \omega_o) = \frac{\rho}{\pi}.
-\]</span></p>
-</div>
-</section>
-<section id="glossy-material" class="level4" data-number="8.1.0.2">
-<h4 data-number="8.1.0.2" class="anchored" data-anchor-id="glossy-material"><span class="header-section-number">8.1.0.2</span> Glossy Material</h4>
-<p>Reflects light preferentially in a lobe around the mirror reflection direction (e.g., copper, aluminum).</p>
-</section>
-<section id="ideal-reflective-refractive-material-bsdf" class="level4" data-number="8.1.0.3">
-<h4 data-number="8.1.0.3" class="anchored" data-anchor-id="ideal-reflective-refractive-material-bsdf"><span class="header-section-number">8.1.0.3</span> Ideal Reflective / Refractive Material (BSDF)</h4>
-<ul>
-<li><strong>Perfect specular reflection</strong>: <span class="math inline">\(\omega_r = -\omega_i + 2(\omega_i \cdot \mathbf{n})\mathbf{n}\)</span>.</li>
-<li><strong>Specular refraction (Snell’s Law)</strong>:</li>
-</ul>
-<p><span class="math display">\[
-\eta_i \sin\theta_i = \eta_t \sin\theta_t,
-\]</span></p>
-<p>where <span class="math inline">\(\eta_i, \eta_t\)</span> are the indices of refraction (IOR) of the incident and exiting media (wavelength-dependent; typical averages: vacuum <span class="math inline">\(1.0\)</span>, air <span class="math inline">\(1.00029\)</span>, water <span class="math inline">\(1.333\)</span>, glass <span class="math inline">\(1.5\text{–}1.6\)</span>, diamond <span class="math inline">\(2.42\)</span>). - <strong>Total internal reflection (Snell’s window)</strong>: Occurs when light travels from a denser to a rarer medium (<span class="math inline">\(\eta_i &gt; \eta_t\)</span>) beyond the critical angle.</p>
-</section>
-<section id="fresnel-reflection-term" class="level4" data-number="8.1.0.4">
-<h4 data-number="8.1.0.4" class="anchored" data-anchor-id="fresnel-reflection-term"><span class="header-section-number">8.1.0.4</span> Fresnel Reflection / Term</h4>
-<p>Reflectance depends on the incident angle (and polarization of light), increasing sharply at grazing angles.</p>
-<ul>
-<li><strong>Dielectrics</strong> (e.g., glass, <span class="math inline">\(\eta = 1.5\)</span>): Low reflectance at normal incidence, rising to <span class="math inline">\(1\)</span> at grazing angles.</li>
-<li><strong>Conductors</strong> (metals): High reflectance across angles, often colored due to wavelength dependence.</li>
-</ul>
-<div id="def-acg-8-2" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 8.2 (Schlick’s Approximation)</strong></span> A fast approximation to the exact (polarization-dependent) Fresnel term:</p>
-<p><span class="math display">\[
-R(\theta) = R_0 + (1 - R_0)(1 - \cos\theta)^5,
+f_r=\frac{\rho}{\pi},
 \qquad
-R_0 = \left(\frac{\eta_1 - \eta_2}{\eta_1 + \eta_2}\right)^2.
+L_r=\frac{\rho}{\pi}E.
 \]</span></p>
+<p>The albedo can vary across the surface, as it does in a printed texture. At each point the reflected radiance is independent of viewing direction.</p>
 </div>
-</section>
-<section id="microfacet-material" class="level4" data-number="8.1.0.5">
-<h4 data-number="8.1.0.5" class="anchored" data-anchor-id="microfacet-material"><span class="header-section-number">8.1.0.5</span> Microfacet Material</h4>
-<p>Rough surfaces look flat and rough at the <strong>macroscale</strong>, but bumpy and specular at the <strong>microscale</strong>—composed of tiny mirror-like <strong>microfacets</strong>, each with its own normal.</p>
-<ul>
-<li>Concentrated normal distribution <span class="math inline">\(\iff\)</span> glossy; spread-out normal distribution <span class="math inline">\(\iff\)</span> diffuse.</li>
-</ul>
-<div id="def-acg-8-3" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 8.3 (Microfacet BRDF)</strong></span> <span class="math display">\[
-f(\mathbf{i}, \mathbf{o})
-= \frac{F(\mathbf{i}, \mathbf{h})\,G(\mathbf{i}, \mathbf{o}, \mathbf{h})\,D(\mathbf{h})}
-       {4(\mathbf{n}\cdot\mathbf{i})(\mathbf{n}\cdot\mathbf{o})}.
-\]</span></p>
-<ul>
-<li><span class="math inline">\(\mathbf{h} = \operatorname{normalize}(\mathbf{i} + \mathbf{o})\)</span>: Half vector (only microfacets with normal <span class="math inline">\(\mathbf{h}\)</span> reflect <span class="math inline">\(\mathbf{i}\)</span> to <span class="math inline">\(\mathbf{o}\)</span>).</li>
-<li><span class="math inline">\(F(\mathbf{i}, \mathbf{h})\)</span>: Fresnel term.</li>
-<li><span class="math inline">\(G(\mathbf{i}, \mathbf{o}, \mathbf{h})\)</span>: Shadowing–masking term (accounts for microfacets occluding each other at grazing angles).</li>
-<li><span class="math inline">\(D(\mathbf{h})\)</span>: Distribution of microfacet normals.</li>
-</ul>
-</div>
-</section>
-<section id="isotropic-vs.-anisotropic-materials" class="level4" data-number="8.1.0.6">
-<h4 data-number="8.1.0.6" class="anchored" data-anchor-id="isotropic-vs.-anisotropic-materials"><span class="header-section-number">8.1.0.6</span> Isotropic vs.&nbsp;Anisotropic Materials</h4>
-<ul>
-<li><strong>Isotropic</strong>: Underlying surface has no preferred orientation; <span class="math inline">\(f_r(\theta_i, \phi_i; \theta_r, \phi_r) = f_r(\theta_i, \theta_r, \phi_r - \phi_i)\)</span>.</li>
-<li><strong>Anisotropic</strong>: Reflection depends on absolute azimuthal angle <span class="math inline">\(\phi\)</span> due to oriented microstructure (e.g., brushed metal, nylon, velvet).</li>
-</ul>
-</section>
-<section id="properties-of-brdfs" class="level4" data-number="8.1.0.7">
-<h4 data-number="8.1.0.7" class="anchored" data-anchor-id="properties-of-brdfs"><span class="header-section-number">8.1.0.7</span> Properties of BRDFs</h4>
-<ol type="1">
-<li><strong>Non-negativity</strong>: <span class="math inline">\(f_r(\omega_i \to \omega_r) \ge 0\)</span>.</li>
-<li><strong>Linearity</strong>: Combined BRDFs sum linearly in the reflection equation.</li>
-<li><strong>Reciprocity principle</strong>: <span class="math inline">\(f_r(\omega_r \to \omega_i) = f_r(\omega_i \to \omega_r)\)</span>.</li>
-<li><strong>Energy conservation</strong>: <span class="math inline">\(\displaystyle\forall\,\omega_r,\;\int_{H^2} f_r(\omega_i \to \omega_r)\cos\theta_i\,d\omega_i \le 1\)</span>.</li>
-<li><strong>Bilateral symmetry</strong> (isotropic): <span class="math inline">\(f_r(\theta_i, \theta_r, \phi_r - \phi_i) = f_r(\theta_i, \theta_r, |\phi_r - \phi_i|)\)</span>.</li>
-</ol>
-</section>
-<section id="measuring-brdfs" class="level4" data-number="8.1.0.8">
-<h4 data-number="8.1.0.8" class="anchored" data-anchor-id="measuring-brdfs"><span class="header-section-number">8.1.0.8</span> Measuring BRDFs</h4>
-<ul>
-<li>Avoids deriving analytical models and automatically captures all real-world scattering effects (useful for product design, VFX).</li>
-<li>Measured using image-based BRDF acquisition (Marschner et al.&nbsp;1999) or a <strong>gonioreflectometer</strong> (spherical gantry).</li>
-</ul>
-</section>
-</section>
-<section id="advanced-appearance-modeling" class="level2" data-number="8.2">
-<h2 data-number="8.2" class="anchored" data-anchor-id="advanced-appearance-modeling"><span class="header-section-number">8.2</span> Advanced Appearance Modeling</h2>
-<section id="non-surface-models" class="level4" data-number="8.2.0.1">
-<h4 data-number="8.2.0.1" class="anchored" data-anchor-id="non-surface-models"><span class="header-section-number">8.2.0.1</span> Non-Surface Models</h4>
-<ul>
-<li><strong>Participating media</strong> (clouds, fog, smoke): As light travels through a medium, it can be absorbed and scattered.
-<ul>
-<li>A <strong>phase function</strong> describes the angular distribution of scattering at any point <span class="math inline">\(x\)</span>.</li>
-<li>Rendering: randomly choose a bounce direction, randomly choose a straight-line travel distance, and connect to the light at each shading point.</li>
-</ul></li>
-<li><strong>Hair</strong>:
-<ul>
-<li><em>Kajiya–Kay model</em>: Simple diffuse + specular cylinder shading.</li>
-<li><em>Marschner model</em> (Marschner et al.&nbsp;2003): Models hair as a glass-like cylinder (cuticle + absorbing cortex) with three light interactions: <span class="math inline">\(R\)</span> (surface reflection), <span class="math inline">\(TT\)</span> (transmission), and <span class="math inline">\(TRT\)</span> (internal reflection).</li>
-</ul></li>
-</ul>
-</section>
-<section id="surface-models" class="level4" data-number="8.2.0.2">
-<h4 data-number="8.2.0.2" class="anchored" data-anchor-id="surface-models"><span class="header-section-number">8.2.0.2</span> Surface Models</h4>
-<ul>
-<li><strong>Translucent materials (Subsurface Scattering / BSSRDF)</strong>: Light exits at a different point than it enters (skin, jade, marble), violating a fundamental assumption of the BRDF.
-<ul>
-<li><strong>BSSRDF</strong> <span class="math inline">\(S(x_i, \omega_i, x_o, \omega_o)\)</span> generalizes the BRDF by integrating over both all surface points and all directions:</li>
-</ul></li>
-</ul>
-<p><span class="math display">\[
-L(x_o, \omega_o)
-= \int_A \int_{H^2} S(x_i, \omega_i, x_o, \omega_o)\,L_i(x_i, \omega_i)\cos\theta_i\,d\omega_i\,dA.
-\]</span></p>
-<ul>
-<li><strong>Cloth</strong>: A collection of twisted fibers (two levels of twist, woven or knitted), rendered in three ways:
-<ol type="1">
-<li><em>As a surface</em>: Compute overall behavior from the weaving pattern and render with a BRDF.</li>
-<li><em>As participating media</em>: Map individual fiber properties and distribution to volumetric scattering parameters.</li>
-<li><em>As actual fibers</em>: Render every fiber explicitly.</li>
-</ol></li>
-</ul>
-</section>
-<section id="procedural-appearance" class="level4" data-number="8.2.0.3">
-<h4 data-number="8.2.0.3" class="anchored" data-anchor-id="procedural-appearance"><span class="header-section-number">8.2.0.3</span> Procedural Appearance</h4>
-<p>Define details without storing textures by evaluating a <strong>3D noise function</strong> on the fly (e.g., thresholding noise into binary reflectance, or Worley noise). Because the noise is defined in 3D, cut or broken objects automatically reveal consistent internal structure.</p>
-</section>
-</section>
-<section id="neural-radiance-fields-nerf" class="level2" data-number="8.3">
-<h2 data-number="8.3" class="anchored" data-anchor-id="neural-radiance-fields-nerf"><span class="header-section-number">8.3</span> Neural Radiance Fields (NeRF)</h2>
-<p>Traditional rendering maps a 3D scene (geometry, materials, lighting) and camera parameters (6 DoF extrinsics + intrinsics such as focal length and principal point) to an image. <strong>Neural rendering</strong> encodes the entire scene description inside a neural network for <strong>novel view synthesis</strong>.</p>
-<ul>
-<li>Inspired by RGB-Alpha volume rendering (<em>Neural Volumes</em>, Lombardi et al.&nbsp;2019), <strong>NeRF</strong> replaces an explicit voxel volume with a continuous <strong>implicit function</strong> (MLP) that tracks view-dependent light emission:</li>
-</ul>
-<p><span class="math display">\[
-F_\Theta : (x, y, z, \theta, \phi) \longmapsto \left(\alpha_i,\;\frac{c_i}{\sigma_i}\right)
-\quad\text{or}\quad
-\left(\sigma_i,\;\frac{c_i}{\sigma_i}\right).
-\]</span></p>
-<section id="volume-rendering-with-ray-marching" class="level3" data-number="8.3.1">
-<h3 data-number="8.3.1" class="anchored" data-anchor-id="volume-rendering-with-ray-marching"><span class="header-section-number">8.3.1</span> Volume Rendering with Ray Marching</h3>
-<p>Along a camera ray, a volumetric light transport model accounts for <strong>transmission</strong> (attenuation coefficient <span class="math inline">\(\sigma\)</span>) and <strong>in-scatter / emission</strong> (emission radiance <span class="math inline">\(c\)</span>).</p>
-<div id="def-acg-8-4" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 8.4 (Beer–Lambert Segment Radiance)</strong></span> By Beer–Lambert’s law, the opacity over a segment <span class="math inline">\([0, t]\)</span> with constant attenuation <span class="math inline">\(\sigma\)</span> is <span class="math inline">\(\alpha(t) = 1 - \exp(-\sigma t)\)</span>. Assuming constant emission <span class="math inline">\(c(t) = c\)</span> over a short segment <span class="math inline">\([0, \delta]\)</span>:</p>
-<p><span class="math display">\[
-\int_0^\delta \bigl(1 - \alpha(t)\bigr)\,c(t)\,dt
-\approx c \int_0^\delta \exp(-\sigma t)\,dt
-= \frac{c}{\sigma}\bigl(1 - \exp(-\delta\sigma)\bigr)
-= \alpha(\delta)\left(\frac{c}{\sigma}\right).
-\]</span></p>
-</div>
-<section id="discretized-radiance-integration-ray-marching" class="level4" data-number="8.3.1.1">
-<h4 data-number="8.3.1.1" class="anchored" data-anchor-id="discretized-radiance-integration-ray-marching"><span class="header-section-number">8.3.1.1</span> Discretized Radiance Integration (Ray Marching)</h4>
-<p>Accumulating <span class="math inline">\(n\)</span> sample points along a ray (from far point <span class="math inline">\(1\)</span> to near point <span class="math inline">\(n\)</span>):</p>
-<ul>
-<li>1 point: <span class="math inline">\(I_1 = \alpha_1\left(\frac{c_1}{\sigma_1}\right)\)</span>.</li>
-<li>2 points: <span class="math inline">\(I_2 = \alpha_2\left(\frac{c_2}{\sigma_2}\right) + (1 - \alpha_2)I_1\)</span>.</li>
-<li>General (<span class="math inline">\(n\)</span> points):</li>
-</ul>
-<p><span class="math display">\[
-I = \sum_{i=1}^n T_i\,\alpha_i\left(\frac{c_i}{\sigma_i}\right),
-\qquad
-T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \delta_j\right).
-\]</span></p>
-<ul>
-<li>Because <span class="math inline">\(\sigma_i\)</span> and <span class="math inline">\(c_i\)</span> are frequently both close to zero, NeRF predicts <span class="math inline">\(c_i / \sigma_i\)</span> (color) directly for numerical stability.</li>
-</ul>
-</section>
-</section>
-<section id="learning-nerf" class="level3" data-number="8.3.2">
-<h3 data-number="8.3.2" class="anchored" data-anchor-id="learning-nerf"><span class="header-section-number">8.3.2</span> Learning NeRF</h3>
-<section id="training-pipeline" class="level4" data-number="8.3.2.1">
-<h4 data-number="8.3.2.1" class="anchored" data-anchor-id="training-pipeline"><span class="header-section-number">8.3.2.1</span> Training Pipeline</h4>
-<ul>
-<li>Given a collection of calibrated images (known camera poses) of a single scene, shoot camera rays, march along each ray to compute rendered radiance <span class="math inline">\(I\)</span>, compare with ground-truth pixel values via a pixel loss (<span class="math inline">\(L_1\)</span> or <span class="math inline">\(L_2\)</span>), and optimize the MLP weights by gradient descent.</li>
-<li>Stores the entire scene compactly in network weights (~<span class="math inline">\(3000\times\)</span> storage gain over voxelized representations).</li>
-</ul>
-</section>
-<section id="key-tricks" class="level4" data-number="8.3.2.2">
-<h4 data-number="8.3.2.2" class="anchored" data-anchor-id="key-tricks"><span class="header-section-number">8.3.2.2</span> Key Tricks</h4>
-<ul>
-<li><strong>Hierarchical sampling (coarse-to-fine)</strong>: First evaluate a coarse network on stratified samples along the ray to locate occupied regions, then importance-sample finer points concentrated near surfaces.</li>
-<li><strong>Depth vs.&nbsp;inverse-depth sampling</strong>: Sample uniformly in depth <span class="math inline">\(d\)</span> for scenes with limited depth variation (e.g., an object), or uniformly in inverse depth <span class="math inline">\(1/d\)</span> for scenes with large depth range.</li>
-<li><strong>Positional encoding (Fourier basis features)</strong>: Maps each 5D input coordinate into a higher-dimensional frequency space (Tancik et al.&nbsp;2020), overcoming the difficulty of MLPs in learning high-frequency detail via frequency disentangling:</li>
-</ul>
-<p><span class="math display">\[
-\gamma(p) = \bigl(\sin(2^0\pi p),\,\cos(2^0\pi p),\,\ldots,\,\sin(2^{L-1}\pi p),\,\cos(2^{L-1}\pi p)\bigr).
-\]</span></p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Remaining Challenges of Vanilla NeRF
+<span class="screen-reader-only">Note</span>Where Does the Lambertian Scale Factor Come From?
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-1" class="callout-1-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<ul>
-<li>Only applicable to <strong>static (rigid) scenes</strong> with calibrated multi-view images.</li>
-<li><strong>One network per scene</strong>—no cross-scene generalization and requires many views.</li>
-<li><strong>Low efficiency</strong> in both training and rendering due to dense MLP queries along every ray.</li>
-</ul>
+<p>The upper hemisphere <span class="math inline">\(\Omega^+\)</span> covers <span class="math inline">\(2\pi\)</span> steradians, but total reflected power weights each direction by its projected area. Let <span class="math inline">\(\theta\)</span> be the angle from the normal and <span class="math inline">\(\phi\)</span> the azimuth around it. The solid angle element is <span class="math inline">\(d\omega=\sin\theta\,d\theta\,d\phi\)</span>.</p>
+<p><span class="math display">\[
+\begin{aligned}
+&amp;\int_{\Omega^+}\cos\theta\,d\omega\\
+&amp;\quad=\int_0^{2\pi}\int_0^{\pi/2}
+\cos\theta\sin\theta\,d\theta\,d\phi\\
+&amp;\quad=\pi.
+\end{aligned}
+\]</span></p>
+<p>A constant BRDF therefore reflects a fraction <span class="math inline">\(\pi f_r\)</span> of the incoming power. Requiring this to equal <span class="math inline">\(\rho\)</span> gives <span class="math inline">\(f_r=\rho/\pi\)</span>.</p>
 </div>
 </div>
 </div>
 </section>
+<section id="glossy-material" class="level3" data-number="8.1.2">
+<h3 data-number="8.1.2" class="anchored" data-anchor-id="glossy-material"><span class="header-section-number">8.1.2</span> Glossy Reflection</h3>
+<p>On the glaze, only some viewing directions see the bright window. This concentration around the mirror direction is a <strong>specular lobe</strong>. A smooth finish produces a narrow lobe and a sharp reflection. Roughening the glaze broadens the lobe, blurring the edges of the reflected window.</p>
 </section>
+<section id="ideal-reflective-refractive-material-bsdf" class="level3" data-number="8.1.3">
+<h3 data-number="8.1.3" class="anchored" data-anchor-id="ideal-reflective-refractive-material-bsdf"><span class="header-section-number">8.1.3</span> Reflection and Refraction</h3>
+<p>Replace the cup with clear glass. Light can leave on either side of the interface. A <strong>bidirectional scattering distribution function (BSDF)</strong> accounts for reflection and transmission. At a perfectly smooth interface each branch follows a single direction.</p>
+<p><strong>Reflection.</strong> The incident ray travels along <span class="math inline">\(-\omega_i\)</span>. Reverse its normal component and leave its tangential component unchanged. The reflected direction is</p>
+<p><span class="math display">\[
+\omega_r=-\omega_i+2(\mathbf n\cdot\omega_i)\mathbf n.
+\]</span></p>
+<p><strong>Refraction.</strong> The incident and transmitted media have refractive indices <span class="math inline">\(\eta_i,\eta_t\)</span>. Measure <span class="math inline">\(\theta_i\)</span> and <span class="math inline">\(\theta_t\)</span> from the normal on their respective sides. Snell’s law gives</p>
+<p><span class="math display">\[
+\eta_i\sin\theta_i=\eta_t\sin\theta_t.
+\]</span></p>
+<p>Air to glass increases the refractive index, so the ray bends toward the normal. The index can depend on wavelength, allowing a prism to separate colors.</p>
+<p><strong>Total internal reflection.</strong> In the reverse direction, <span class="math inline">\(\eta_i&gt;\eta_t\)</span>. The transmitted ray becomes tangent when <span class="math inline">\(\sin\theta_t=1\)</span>, which gives the critical incidence angle <span class="math inline">\(\theta_c=\arcsin(\eta_t/\eta_i)\)</span>. Above this angle the equation has no transmitted solution. An underwater observer sees the sky through a cone called <strong>Snell’s window</strong> and a reflection of the underwater scene outside it.</p>
 </section>
-<section id="nerf-extensions" class="level2" data-number="8.4">
-<h2 data-number="8.4" class="anchored" data-anchor-id="nerf-extensions"><span class="header-section-number">8.4</span> NeRF Extensions</h2>
-<section id="d-nerf-dynamic-scenes" class="level4" data-number="8.4.0.1">
-<h4 data-number="8.4.0.1" class="anchored" data-anchor-id="d-nerf-dynamic-scenes"><span class="header-section-number">8.4.0.1</span> D-NeRF (Dynamic Scenes)</h4>
-<p>Pumarola et al.&nbsp;2020. Extends NeRF to a <strong>6D</strong> function (adding time <span class="math inline">\(t\)</span>) for rigid and non-rigid scenes using a single view per time instant.</p>
+<section id="fresnel-reflection-term" class="level3" data-number="8.1.4">
+<h3 data-number="8.1.4" class="anchored" data-anchor-id="fresnel-reflection-term"><span class="header-section-number">8.1.4</span> Fresnel Reflectance</h3>
+<p><strong>How much light follows each ray?</strong> Look straight through a window and then along it. Glass reflects much more light at a grazing angle. This angle dependence is the <strong>Fresnel effect</strong>.</p>
 <ul>
-<li><strong>Deformation network</strong>: Maps a point at time <span class="math inline">\(t\)</span> to its corresponding location in a <strong>canonical space</strong> (<span class="math inline">\(t = 0\)</span>).</li>
-<li><strong>Canonical network</strong>: Standard 5D NeRF predicting color and density in canonical space, rendered with the same volume rendering.</li>
+<li><strong>Dielectrics</strong>, such as glass and water, usually reflect a small fraction at normal incidence. Reflectance approaches one at grazing incidence.</li>
+<li><strong>Conductors</strong>, such as copper, can reflect strongly even at normal incidence. Wavelength-dependent reflectance gives the reflection its color.</li>
+</ul>
+<div id="def-acg-8-2" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 8.2 (Schlick’s Approximation)</strong></span> Let <span class="math inline">\(R_0\)</span> be the reflectance at normal incidence. For light entering a higher-index dielectric, the reflected fraction at incidence angle <span class="math inline">\(\theta_i\)</span> can be approximated by</p>
+<p><span class="math display">\[
+\begin{aligned}
+R(\theta_i)&amp;\approx R_0+(1-R_0)(1-\cos\theta_i)^5,\\
+R_0&amp;=\left(\frac{\eta_i-\eta_t}{\eta_i+\eta_t}\right)^2.
+\end{aligned}
+\]</span></p>
+<p>For air (<span class="math inline">\(\eta_i\approx1\)</span>) and glass (<span class="math inline">\(\eta_t\approx1.5\)</span>), <span class="math inline">\(R_0\approx0.04\)</span>. About 4% of normally incident power reflects at this interface.</p>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Exact Fresnel Reflectance for Unpolarized Light
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>For two nonabsorbing dielectrics, use Snell’s law to find <span class="math inline">\(\theta_t\)</span>. The electric field can be perpendicular (<span class="math inline">\(s\)</span>) or parallel (<span class="math inline">\(p\)</span>) to the plane containing the incoming ray and the normal. Write <span class="math inline">\(c_i=\cos\theta_i\)</span> and <span class="math inline">\(c_t=\cos\theta_t\)</span>.</p>
+<p><span class="math display">\[
+\begin{aligned}
+R_s&amp;=\left(\frac{\eta_i c_i-\eta_t c_t}{\eta_i c_i+\eta_t c_t}\right)^2,\\
+R_p&amp;=\left(\frac{\eta_t c_i-\eta_i c_t}{\eta_t c_i+\eta_i c_t}\right)^2.
+\end{aligned}
+\]</span></p>
+<p>Unpolarized light averages the two power reflectances, <span class="math inline">\(R=(R_s+R_p)/2\)</span>. At normal incidence both give <span class="math inline">\(R_0\)</span>. Check for total internal reflection first, in which case <span class="math inline">\(R=1\)</span>.</p>
+</div>
+</div>
+</div>
+<!-- ACG Lecture 9, slides 23–39 -->
+</section>
+</section>
+<section id="microfacet-material" class="level2" data-number="8.2">
+<h2 data-number="8.2" class="anchored" data-anchor-id="microfacet-material"><span class="header-section-number">8.2</span> Microfacets and Measured BRDFs</h2>
+<p>Imagine the cup’s glaze under a microscope. A patch that looks flat from a distance can consist of many tiny tilted mirrors. <strong>Which ones send the window into the camera?</strong> At a reflecting facet, the sum of the light and view vectors points along its normal. This follows by moving <span class="math inline">\(\omega_i\)</span> to the left side of the reflection equation.</p>
+<div id="def-acg-8-3" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 8.3 (Microfacet BRDF)</strong></span> For light and view directions above the surface, define the <strong>half vector</strong> <span class="math inline">\(\mathbf h=(\omega_i+\omega_o)/\|\omega_i+\omega_o\|\)</span>. A common model for the specular part of the BRDF is</p>
+<p><span class="math display">\[
+f_r=\frac{F(\omega_i,\mathbf h)\,G(\omega_i,\omega_o,\mathbf h)\,D(\mathbf h)}
+{4(\mathbf n\cdot\omega_i)(\mathbf n\cdot\omega_o)}.
+\]</span></p>
+<ul>
+<li><strong>Distribution <span class="math inline">\(D\)</span></strong> describes how much microfacet area has the required orientation.</li>
+<li><strong>Fresnel term <span class="math inline">\(F\)</span></strong> gives the reflected fraction at the local angle to <span class="math inline">\(\mathbf h\)</span>.</li>
+<li><strong>Geometry term <span class="math inline">\(G\)</span></strong> accounts for neighboring facets blocking the light (shadowing) or hiding the reflecting facet from the viewer (masking).</li>
+</ul>
+</div>
+<p>A tightly concentrated distribution of normals gives a sharp highlight. Increasing roughness spreads the specular lobe. A broad specular lobe can still depend on the viewing direction, unlike ideal Lambertian reflection.</p>
+<section id="isotropic-vs.-anisotropic-materials" class="level3" data-number="8.2.1">
+<h3 data-number="8.2.1" class="anchored" data-anchor-id="isotropic-vs.-anisotropic-materials"><span class="header-section-number">8.2.1</span> Isotropic vs.&nbsp;Anisotropic Materials</h3>
+<p><strong>Rotate a brushed metal pan about its normal.</strong> If the highlight rotates with the grooves, the BRDF is <strong>anisotropic</strong>. For an <strong>isotropic</strong> surface, rotating both light and view about the normal by the same angle leaves the response unchanged.</p>
+<!-- Slide 28 -->
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/acg08-anisotropy.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="The middle column shows the surface normals. The right column holds the light direction fixed and varies the viewing direction. Aligned grooves stretch the reflection across the grooves."><img src="images/acg08-anisotropy.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:69.0%" loading="lazy" alt="Unoriented texture produces a round reflection. Vertical grooves produce a horizontal band of reflected light."></a></p>
+</figure>
+</div>
+<figcaption>The middle column shows the surface normals. The right column holds the light direction fixed and varies the viewing direction. Aligned grooves stretch the reflection across the grooves.</figcaption>
+</figure>
+</div>
+<p>Let <span class="math inline">\(\phi_i,\phi_o\)</span> be the incident and viewing azimuths. For an isotropic BRDF these angles enter only through their difference <span class="math inline">\(\phi_o-\phi_i\)</span>. A material with <strong>bilateral symmetry</strong> also gives the same response for opposite signs of that difference. Oriented fibers in nylon and velvet can make the absolute angle relative to the fibers matter.</p>
+</section>
+<section id="properties-of-brdfs" class="level3" data-number="8.2.2">
+<h3 data-number="8.2.2" class="anchored" data-anchor-id="properties-of-brdfs"><span class="header-section-number">8.2.2</span> Properties of BRDFs</h3>
+<p>Before using a BRDF in the <a href="../../../content/notes/advanced-computer-graphics/7.html#the-rendering-equation">rendering equation</a>, check how it handles light from one or more sources. For ordinary passive, reciprocal materials, the following properties apply.</p>
+<ul>
+<li><p><strong>Non-negativity.</strong> The BRDF cannot contribute negative light.</p></li>
+<li><p><strong>Linearity.</strong> With a fixed BRDF, adding the lighting from two sources adds their reflected contributions.</p></li>
+<li><p><strong>Reciprocity.</strong> Swapping source and viewer preserves the BRDF, <span class="math inline">\(f_r(\omega_i,\omega_o)=f_r(\omega_o,\omega_i)\)</span>.</p></li>
+<li><p><strong>Energy conservation.</strong> For each incoming direction, the reflected fraction summed over the outgoing hemisphere <span class="math inline">\(\Omega^+\)</span> cannot exceed one,</p>
+<p><span class="math display">\[
+\int_{\Omega^+}f_r(\omega_i,\omega_o)
+(\mathbf n\cdot\omega_o)\,d\omega_o\le1.
+\]</span></p></li>
+</ul>
+<p>A sharp BRDF peak can exceed one. The energy bound applies to the weighted integral.</p>
+</section>
+<section id="measuring-brdfs" class="level3" data-number="8.2.3">
+<h3 data-number="8.2.3" class="anchored" data-anchor-id="measuring-brdfs"><span class="header-section-number">8.2.3</span> Measuring BRDFs</h3>
+<p>A formula may miss a material’s distinctive highlights. An alternative is to illuminate a sample from known directions and measure the reflected light.</p>
+<ul>
+<li><strong>Image-based measurement</strong> uses a known shape, often a sphere. Different pixels provide different normals under the same light. One photograph samples many direction pairs.</li>
+<li>A <strong>gonioreflectometer</strong> moves the source and detector around a sample. It controls the angle pair directly but collecting a dense table takes time.</li>
+</ul>
+<p>To shade a new view, interpolate between measured directions. Check reciprocity and energy conservation on the interpolated result.</p>
+<!-- ACG Lecture 9, slides 40–64 -->
+</section>
+</section>
+<section id="advanced-appearance-modeling" class="level2" data-number="8.3">
+<h2 data-number="8.3" class="anchored" data-anchor-id="advanced-appearance-modeling"><span class="header-section-number">8.3</span> Advanced Appearance Modeling</h2>
+<p>A beam through fog is visible from the side. A spot of light on jade spreads beyond the illuminated point. A strand of hair can have several highlights. In each case we need to identify <strong>where light changes direction</strong>.</p>
+<section id="non-surface-models" class="level3" data-number="8.3.1">
+<h3 data-number="8.3.1" class="anchored" data-anchor-id="non-surface-models"><span class="header-section-number">8.3.1</span> Participating Media and Hair</h3>
+<p>In a <strong>participating medium</strong>, absorption removes light and scattering redirects it. Out-scattering takes light out of a viewing ray. In-scattering brings it in from other directions. A <strong>phase function</strong> describes how likely different scattering directions are. It can favor the forward direction, the backward direction or all directions equally.</p>
+<p>A volume path tracer first samples a distance to an interaction. If a surface comes first, handle the surface. Otherwise estimate lighting at the interior point and sample a new direction. A streetlight makes fog bright from the side because the fog scatters some of its light toward the viewer.</p>
+<p><strong>Hair</strong> has a preferred direction along each fiber. Kajiya–Kay approximates the strand as a cylinder with diffuse and specular shading. The Marschner model treats a strand as a glass-like cylinder with an outer cuticle and an absorbing interior. Read each letter as a reflection (<span class="math inline">\(R\)</span>) or transmission (<span class="math inline">\(T\)</span>).</p>
+<ul>
+<li><strong><span class="math inline">\(R\)</span></strong> reflects from the outside.</li>
+<li><strong><span class="math inline">\(TT\)</span></strong> enters the fiber and exits the other side.</li>
+<li><strong><span class="math inline">\(TRT\)</span></strong> enters, reflects once inside and exits.</li>
 </ul>
 </section>
-<section id="pixelnerf-few-shot-generalization" class="level4" data-number="8.4.0.2">
-<h4 data-number="8.4.0.2" class="anchored" data-anchor-id="pixelnerf-few-shot-generalization"><span class="header-section-number">8.4.0.2</span> PixelNeRF (Few-Shot Generalization)</h4>
-<p>Yu et al.&nbsp;2020. Trains across multiple scenes to learn a <strong>scene prior</strong>, enabling novel view synthesis from one or a few posed images.</p>
+<section id="surface-models" class="level3" data-number="8.3.2">
+<h3 data-number="8.3.2" class="anchored" data-anchor-id="surface-models"><span class="header-section-number">8.3.2</span> Subsurface Scattering and Cloth</h3>
+<p>Light entering jade or skin can scatter below the surface and emerge nearby. A <strong>bidirectional surface scattering reflectance distribution function (BSSRDF)</strong> describes the transfer between two surface points.</p>
+<!-- Slide 55 -->
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/acg08-subsurface.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="The BRDF scatters light at the entry point. The BSSRDF also accounts for light that travels inside the object and leaves elsewhere. Jensen et al.&nbsp;(2001)."><img src="images/acg08-subsurface.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:77.0%" loading="lazy" alt="Light leaves one point in the BRDF diagram. In the BSSRDF diagram it scatters below the surface and exits at several points."></a></p>
+</figure>
+</div>
+<figcaption>The BRDF scatters light at the entry point. The BSSRDF also accounts for light that travels inside the object and leaves elsewhere. Jensen et al.&nbsp;(2001).</figcaption>
+</figure>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>How Does the Reflection Integral Change?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Fix an exit point <span class="math inline">\(x_o\)</span> and direction <span class="math inline">\(\omega_o\)</span>. For each entry point <span class="math inline">\(x_i\)</span> on the surface <span class="math inline">\(A\)</span>, integrate incident radiance over its local hemisphere <span class="math inline">\(\Omega_i^+\)</span>. Let <span class="math inline">\(S=S(x_i,\omega_i,x_o,\omega_o)\)</span> be the BSSRDF and <span class="math inline">\(\theta_i\)</span> the angle to the local normal. Let <span class="math inline">\(G(x_i)\)</span> be the contribution per unit entry area to the scattered radiance at the fixed exit point. Then</p>
+<p><span class="math display">\[
+\begin{gathered}
+G(x_i)=\int_{\Omega_i^+}S\,L_i(x_i,\omega_i)\cos\theta_i\,d\omega_i,\\
+L_r(x_o,\omega_o)=\int_A G(x_i)\,dA_i.
+\end{gathered}
+\]</span></p>
+<p>The outer area integral lets light entering neighboring points affect the same outgoing ray.</p>
+</div>
+</div>
+</div>
+<p><strong>Cloth</strong> consists of fibers twisted into yarns and woven or knitted together. At a distance, an effective BRDF can represent the weave. A volume model describes a dense collection of scattering fibers. An extreme close-up may require individual fibers to reproduce the silhouette.</p>
+</section>
+<section id="procedural-appearance" class="level3" data-number="8.3.3">
+<h3 data-number="8.3.3" class="anchored" data-anchor-id="procedural-appearance"><span class="header-section-number">8.3.3</span> Procedural Appearance</h3>
+<p>A cut through a block of stone reveals the continuation of its veins. Define the pattern by evaluating a 3D noise function at each point in object space. A threshold can select between two materials. Worley noise uses distances to nearby feature points to create cellular patterns. Newly exposed surfaces query the same field.</p>
+<!-- ACG Lecture 9, slides 65–89 -->
+</section>
+</section>
+<section id="neural-radiance-fields-nerf" class="level2" data-number="8.4">
+<h2 data-number="8.4" class="anchored" data-anchor-id="neural-radiance-fields-nerf"><span class="header-section-number">8.4</span> Neural Radiance Fields (NeRF)</h2>
+<p>Return to the photographs of the cup. <strong>Novel view synthesis</strong> asks what a camera between two recorded views would see. The lighting stays fixed. A surface renderer would need the cup’s geometry, materials and incident light. Here we can learn the outgoing appearance from the images.</p>
+<section id="what-the-network-represents" class="level3" data-number="8.4.1">
+<h3 data-number="8.4.1" class="anchored" data-anchor-id="what-the-network-represents"><span class="header-section-number">8.4.1</span> What the Network Represents</h3>
+<p>Camera <strong>intrinsics</strong> such as focal length and principal point select a direction through each pixel. <strong>Extrinsics</strong> place this camera in the world. Together they give a <a href="../../../content/notes/embodied-artificial-intelligence/4.html#def-eai-4-2">camera ray</a>. Write it as <span class="math inline">\(\mathbf r(t)=\mathbf o+t\mathbf d\)</span> with camera center <span class="math inline">\(\mathbf o\)</span>, unit direction <span class="math inline">\(\mathbf d\)</span> into the scene and distance <span class="math inline">\(t\)</span> from the camera.</p>
+<p>A colored voxel grid stores a volume explicitly. A <strong>neural radiance field</strong> represents the scene by a function with learned parameters <span class="math inline">\(\Theta\)</span>. A multilayer perceptron (MLP) evaluates this function at position <span class="math inline">\(\mathbf x\)</span> along the ray.</p>
+<p><span class="math display">\[
+F_\Theta(\mathbf x,\mathbf d)
+=\bigl(\sigma(\mathbf x),\,\mathbf C(\mathbf x,\mathbf d)\bigr).
+\]</span></p>
 <ul>
-<li>Operates in the <strong>camera coordinate system</strong> (rather than a canonical world frame) and aggregates image features from a variable number of input views.</li>
+<li><strong>Density</strong> <span class="math inline">\(\sigma\ge0\)</span> controls attenuation per unit distance. It depends on position, so all views encounter the same geometry.</li>
+<li><strong>Color</strong> <span class="math inline">\(\mathbf C\)</span> gives red, green and blue values for this view. The direction input lets the highlight move while the density stays fixed.</li>
 </ul>
+<p>Why does the diagram say <strong>5D</strong>? A position needs three numbers. A unit direction needs two independent angles. The model has learned the appearance of the cup under the original window light. Closing the blinds would require information about the lighting and material that the photographs alone may fail to separate.</p>
 </section>
-<section id="plenoxels-radiance-fields-without-neural-networks" class="level4" data-number="8.4.0.3">
-<h4 data-number="8.4.0.3" class="anchored" data-anchor-id="plenoxels-radiance-fields-without-neural-networks"><span class="header-section-number">8.4.0.3</span> Plenoxels (Radiance Fields Without Neural Networks)</h4>
-<p>Yu et al.&nbsp;Replaces the MLP with a <strong>sparse voxel grid</strong> storing density and <strong>Spherical Harmonics (SH)</strong> basis coefficients for view-dependent color, pruning low-density voxels for fast training.</p>
+<section id="volume-rendering-with-ray-marching" class="level3" data-number="8.4.2">
+<h3 data-number="8.4.2" class="anchored" data-anchor-id="volume-rendering-with-ray-marching"><span class="header-section-number">8.4.2</span> Volume Rendering with Ray Marching</h3>
+<p>A ray can pass through mist before reaching an opaque surface. Each piece adds color and attenuates what lies behind it. <strong>Ray marching</strong> divides the ray into short segments and queries the field in each one.</p>
+<div id="def-acg-8-4" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 8.4 (Beer–Lambert Segment Radiance)</strong></span> For a segment of length <span class="math inline">\(\delta\)</span> with constant density <span class="math inline">\(\sigma\)</span>, the <strong>transmittance</strong> <span class="math inline">\(T\)</span> is the fraction of light from behind that passes through. The <strong>opacity</strong> <span class="math inline">\(\alpha\)</span> is the fraction blocked,</p>
+<p><span class="math display">\[
+T=e^{-\sigma\delta},\qquad
+\alpha=1-T.
+\]</span></p>
+<p>For constant color <span class="math inline">\(\mathbf C\)</span>, the segment contributes <span class="math inline">\(\alpha\mathbf C\)</span> at its near end. If <span class="math inline">\(\mathbf I_{\rm back}\)</span> reaches the segment from behind, the result is</p>
+<p><span class="math display">\[
+\mathbf I_{\rm front}=\alpha\mathbf C+(1-\alpha)\mathbf I_{\rm back}.
+\]</span></p>
+</div>
+<p><strong>Density and opacity differ.</strong> A longer stretch of the same fog blocks more light. NeRF predicts density so the renderer can compute the appropriate opacity for each step length. When the slides show opacity as an output, they include this conversion.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Why Do the Slides Write Color as a Ratio?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The lecture writes <span class="math inline">\(\mathbf c\)</span> for the light added per unit length by emission and scattering into the ray. Light added at distance <span class="math inline">\(u\)</span> from the segment’s near end must pass through that much material. With constant <span class="math inline">\(\mathbf c\)</span> and <span class="math inline">\(\sigma&gt;0\)</span>,</p>
+<p><span class="math display">\[
+\begin{aligned}
+\int_0^\delta e^{-\sigma u}\mathbf c\,du
+&amp;=\frac{\mathbf c}{\sigma}(1-e^{-\sigma\delta})\\
+&amp;=\alpha\mathbf C,\qquad
+\mathbf C=\frac{\mathbf c}{\sigma}.
+\end{aligned}
+\]</span></p>
+<p>NeRF predicts <span class="math inline">\(\mathbf C\)</span> directly. This avoids dividing two tiny numbers in empty space. When <span class="math inline">\(\sigma=0\)</span>, the opacity is zero and the predicted color carries no weight.</p>
+</div>
+</div>
+</div>
 </section>
-<section id="instant-ngp-hybrid-representation" class="level4" data-number="8.4.0.4">
-<h4 data-number="8.4.0.4" class="anchored" data-anchor-id="instant-ngp-hybrid-representation"><span class="header-section-number">8.4.0.4</span> Instant-NGP (Hybrid Representation)</h4>
-<p>Müller et al.&nbsp;Combines a <strong>multiresolution feature hash grid</strong> with a <strong>lightweight MLP</strong>:</p>
+<section id="discretized-radiance-integration-ray-marching" class="level3" data-number="8.4.3">
+<h3 data-number="8.4.3" class="anchored" data-anchor-id="discretized-radiance-integration-ray-marching"><span class="header-section-number">8.4.3</span> Compositing the Samples</h3>
+<p>The slides number the segments <strong>from far to near</strong>, starting with segment <span class="math inline">\(1\)</span> at the far end and finishing with segment <span class="math inline">\(n\)</span> nearest the camera. For two segments and a black background,</p>
+<p><span class="math display">\[
+\mathbf I=\underbrace{\alpha_2\mathbf C_2}_{\text{near}}
++\underbrace{(1-\alpha_2)\alpha_1\mathbf C_1}_{\text{attenuated far color}}.
+\]</span></p>
+<p>If the near segment is opaque, the far one disappears. If it is transparent, the far contribution passes unchanged.</p>
+<p>In general, let <span class="math inline">\(T_i\)</span> be the fraction of light from segment <span class="math inline">\(i\)</span> transmitted through all <strong>nearer</strong> segments. Its pixel weight is <span class="math inline">\(w_i=T_i\alpha_i\)</span>. For background color <span class="math inline">\(\mathbf C_{\rm bg}\)</span> and background transmittance <span class="math inline">\(T_{\rm bg}=\prod_{j=1}^n(1-\alpha_j)\)</span>,</p>
+<p><span class="math display">\[
+\begin{aligned}
+T_i&amp;=\prod_{j=i+1}^{n}(1-\alpha_j)
+=\exp\!\left(-\sum_{j=i+1}^{n}\sigma_j\delta_j\right),\\
+\mathbf I&amp;=\sum_{i=1}^n w_i\mathbf C_i+T_{\rm bg}\mathbf C_{\rm bg}.
+\end{aligned}
+\]</span></p>
+<p>The nearest sample has <span class="math inline">\(T_n=1\)</span>. With <a href="../../../content/notes/embodied-artificial-intelligence/4.html#prp-eai-4-2">near-to-far indexing</a>, the product runs over <span class="math inline">\(j&lt;i\)</span>. In both conventions only material between the sample and camera attenuates its contribution.</p>
+<p><strong>Check the weights.</strong> With constant color in every segment and the same background color, the result must be that color. Each segment takes a fraction <span class="math inline">\(\alpha_i\)</span> of the remaining weight and passes on <span class="math inline">\(1-\alpha_i\)</span>. The pixel weights therefore satisfy <span class="math inline">\(\sum_i w_i+T_{\rm bg}=1\)</span>.</p>
+<!-- ACG Lecture 9, slides 90–103 -->
+</section>
+<section id="training-from-calibrated-images" class="level3" data-number="8.4.4">
+<h3 data-number="8.4.4" class="anchored" data-anchor-id="training-from-calibrated-images"><span class="header-section-number">8.4.4</span> Training from Calibrated Images</h3>
+<p>The photographs give a target color for each ray. They do not label the density and color of every point on that ray. What connects the observations to the unknown field?</p>
 <ol type="1">
-<li>Hash voxel vertices at multiple resolutions <span class="math inline">\(\to\)</span> 2. Lookup feature vectors <span class="math inline">\(\to\)</span> 3. Linear interpolation <span class="math inline">\(\to\)</span> 4. Concatenate across levels <span class="math inline">\(\to\)</span> 5. Feed features + viewing direction into a tiny MLP for color and density.</li>
+<li><p>Draw a batch of camera rays <span class="math inline">\(\mathcal R\)</span> from the photographs.</p></li>
+<li><p>Render each ray <span class="math inline">\(\mathbf r\)</span> by compositing its predicted samples. Call this color <span class="math inline">\(\widehat{\mathbf I}_\Theta(\mathbf r)\)</span> and the observed color <span class="math inline">\(\mathbf I^*(\mathbf r)\)</span>.</p></li>
+<li><p>Minimize a pixel loss. For squared RGB error averaged over the batch,</p>
+<p><span class="math display">\[
+\mathcal L(\Theta)=\frac{1}{|\mathcal R|}
+\sum_{\mathbf r\in\mathcal R}
+\|\widehat{\mathbf I}_\Theta(\mathbf r)-\mathbf I^*(\mathbf r)\|_2^2 .
+\]</span></p></li>
+<li><p>Differentiate through compositing to adjust <span class="math inline">\(\Theta\)</span>. Changing density changes both the weight of the local color and how much of the background remains visible.</p></li>
 </ol>
+<p>At test time choose a new camera and trace its rays through the same field. The scene is shared across views, but evaluating the MLP many times for every pixel is expensive.</p>
 </section>
-<section id="d-gaussian-splatting-3dgs" class="level4" data-number="8.4.0.5">
-<h4 data-number="8.4.0.5" class="anchored" data-anchor-id="d-gaussian-splatting-3dgs"><span class="header-section-number">8.4.0.5</span> 3D Gaussian Splatting (3DGS)</h4>
-<p>Moves beyond dense volumetric fields by representing the scene with explicit <strong>3D Gaussians</strong> (position, 3D covariance, opacity, view-dependent color).</p>
-<ul>
-<li><strong>Key mathematical property</strong>: Gaussians are closed under affine transforms (e.g., camera-to-world) and integration along an axis, so a projected 3D Gaussian is a <strong>2D Gaussian</strong>.</li>
-<li>Enables fast <strong>rasterization</strong> instead of slow ray-marching volume rendering.</li>
-</ul>
+<section id="key-tricks" class="level3" data-number="8.4.5">
+<h3 data-number="8.4.5" class="anchored" data-anchor-id="key-tricks"><span class="header-section-number">8.4.5</span> Sampling and Positional Encoding</h3>
+<p><strong>Where should the renderer spend samples?</strong> Empty space contributes little. <strong>Hierarchical sampling</strong> first draws a sample within each coarse depth interval. Normalize the resulting <span class="math inline">\(w_i=T_i\alpha_i\)</span> to form sampling probabilities. Draw extra samples in high-weight intervals and render again with a fine network using the combined, sorted samples.</p>
+<p><strong>Depth or inverse depth?</strong> Uniform spacing in distance <span class="math inline">\(t\)</span> works well for a compact object. Uniform spacing in <span class="math inline">\(1/t\)</span> for positive depths places more samples close to the camera, useful when the background is very far away.</p>
+<p><strong>Why do the printed letters blur?</strong> An MLP fed raw coordinates tends to fit smooth variations first. <strong>Positional encoding</strong> supplies sine and cosine features at several frequencies, making fine detail easier to represent.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>How Is a Coordinate Encoded?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>For a scalar input coordinate <span class="math inline">\(p\)</span>, use <span class="math inline">\(L\)</span> frequency bands indexed by <span class="math inline">\(0\le k&lt;L\)</span>. At band <span class="math inline">\(k\)</span>, the two features are</p>
+<p><span class="math display">\[
+\gamma_k(p)=\bigl(\sin(2^k\pi p),\,\cos(2^k\pi p)\bigr).
+\]</span></p>
+<p>Concatenating the bands gives <span class="math inline">\(2L\)</span> features for that coordinate. Low frequencies describe broad variations. High frequencies help localize small details such as the edge of a printed letter.</p>
+</div>
+</div>
+</div>
+<!-- Slide 102 -->
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/acg08-nerf.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="Read from left to right. Each ray samples the same field at several depths. Integrating the colors with their visibility weights gives a pixel. The loss compares that pixel with the photographed target marked g.t., or ground truth."><img src="images/acg08-nerf.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:100.0%" loading="lazy" alt="A neural network maps samples from two camera rays to color and density. The renderer combines samples separately for each ray and compares the pixels to photographs."></a></p>
+</figure>
+</div>
+<figcaption>Read from left to right. Each ray samples the same field at several depths. Integrating the colors with their visibility weights gives a pixel. The loss compares that pixel with the photographed target marked g.t., or ground truth.</figcaption>
+</figure>
+</div>
+<!-- ACG Lecture 9, slides 104–122 -->
 </section>
-<section id="dreamfusion-nerf-in-aigc" class="level4" data-number="8.4.0.6">
-<h4 data-number="8.4.0.6" class="anchored" data-anchor-id="dreamfusion-nerf-in-aigc"><span class="header-section-number">8.4.0.6</span> DreamFusion (NeRF in AIGC)</h4>
-<p>Poole et al.&nbsp;2022. Performs <strong>text-to-3D generation</strong> by optimizing a NeRF using pretrained 2D diffusion models as a prior.</p>
-<!-- ## Supplementary Notes {.supplementary-notes}
-
-### Key Results -->
+</section>
+<section id="nerf-extensions" class="level2" data-number="8.5">
+<h2 data-number="8.5" class="anchored" data-anchor-id="nerf-extensions"><span class="header-section-number">8.5</span> NeRF Extensions</h2>
+<p>A basic NeRF assumes a static scene, usually needs many calibrated views of each new scene and evaluates a network repeatedly along every ray. Different extensions address different limitations.</p>
+<section id="d-nerf-dynamic-scenes" class="level3" data-number="8.5.1">
+<h3 data-number="8.5.1" class="anchored" data-anchor-id="d-nerf-dynamic-scenes"><span class="header-section-number">8.5.1</span> D-NeRF for Dynamic Scenes</h3>
+<p>What if the cup moves while the camera is recording? <strong>D-NeRF</strong> adds time as a sixth input. A deformation network maps a point observed at a particular time into a shared reference configuration called <strong>canonical space</strong>. A second network predicts density and color there. The same compositing rule renders each frame. This lets a sequence with one view at each instant share information over time.</p>
+</section>
+<section id="pixelnerf-few-shot-generalization" class="level3" data-number="8.5.2">
+<h3 data-number="8.5.2" class="anchored" data-anchor-id="pixelnerf-few-shot-generalization"><span class="header-section-number">8.5.2</span> PixelNeRF for Sparse Views</h3>
+<p>Given only a few photographs, the back of the cup may never be visible. <strong>PixelNeRF</strong> learns a scene prior by training across many scenes. It projects a query point into the input cameras, samples image features there and aggregates the evidence from the available views. Unseen surfaces remain uncertain even when the result looks plausible.</p>
+</section>
+<section id="plenoxels-radiance-fields-without-neural-networks" class="level3" data-number="8.5.3">
+<h3 data-number="8.5.3" class="anchored" data-anchor-id="plenoxels-radiance-fields-without-neural-networks"><span class="header-section-number">8.5.3</span> Plenoxels</h3>
+<p><strong>Plenoxels</strong> store density and coefficients of <strong>spherical harmonics</strong> in a sparse voxel grid. Spherical harmonics are basis functions on the sphere. Interpolate nearby voxel values at the query point. Evaluating their weighted sum in a viewing direction gives the color. Pruning near-empty voxels saves work, and the renderer can query the grid without running an MLP.</p>
+</section>
+<section id="instant-ngp-hybrid-representation" class="level3" data-number="8.5.4">
+<h3 data-number="8.5.4" class="anchored" data-anchor-id="instant-ngp-hybrid-representation"><span class="header-section-number">8.5.4</span> Instant-NGP</h3>
+<p><strong>Instant-NGP</strong> combines learned grids at several resolutions with a small MLP. At each resolution, hash the grid coordinates of the surrounding cell’s corners, look up their feature vectors and interpolate to the query point. Concatenate the results across resolutions. The network uses those features to recover density and adds viewing direction to predict color.</p>
+<!-- ACG Lecture 9, slides 123–133 -->
+</section>
+</section>
+<section id="d-gaussian-splatting-and-text-to-3d" class="level2" data-number="8.6">
+<h2 data-number="8.6" class="anchored" data-anchor-id="d-gaussian-splatting-and-text-to-3d"><span class="header-section-number">8.6</span> 3D Gaussian Splatting and Text-to-3D</h2>
+<section id="d-gaussian-splatting-3dgs" class="level3" data-number="8.6.1">
+<h3 data-number="8.6.1" class="anchored" data-anchor-id="d-gaussian-splatting-3dgs"><span class="header-section-number">8.6.1</span> 3D Gaussian Splatting (3DGS)</h3>
+<p>NeRF starts with a pixel and looks for samples along its ray. <strong>Splatting</strong> starts with a scene element and finds the pixels it covers. Each 3D Gaussian stores a center, a covariance describing size and orientation, an opacity and a view-dependent color.</p>
+<!-- Slide 129 -->
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/acg08-splats.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-4" title="On the right, the center of each Gaussian projects to a point on the image plane. The ellipse around that point tells the rasterizer which pixels to update. Nearby ellipses can overlap."><img src="images/acg08-splats.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:82.0%" loading="lazy" alt="A camera sees extended 3D Gaussians as overlapping elliptical footprints on the image plane."></a></p>
+</figure>
+</div>
+<figcaption>On the right, the center of each Gaussian projects to a point on the image plane. The ellipse around that point tells the rasterizer which pixels to update. Nearby ellipses can overlap.</figcaption>
+</figure>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Why Is the Footprint Elliptical?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>An affine transformation of a Gaussian is Gaussian. Integrating out one coordinate also leaves a Gaussian. Perspective projection is nonlinear, so 3DGS approximates it locally around the Gaussian center.</p>
+<p>Let <span class="math inline">\(\Sigma\)</span> be the covariance in camera coordinates and <span class="math inline">\(J\)</span> the Jacobian of the camera projection at the center. The <a href="../../../content/notes/embodied-artificial-intelligence/4.html#prp-eai-4-3">projected covariance</a> is approximately</p>
+<p><span class="math display">\[
+\Sigma_{\rm image}\approx J\Sigma J^\top.
+\]</span></p>
+<p>Its eigenvectors give the ellipse axes. Its eigenvalues set the squared widths along them.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="rasterization-and-fitting" class="level3" data-number="8.6.2">
+<h3 data-number="8.6.2" class="anchored" data-anchor-id="rasterization-and-fitting"><span class="header-section-number">8.6.2</span> Rasterization and Fitting</h3>
+<ol type="1">
+<li><strong>Initialize</strong> centers from sparse 3D points reconstructed from the photographs by structure from motion (SfM).</li>
+<li><strong>Project</strong> the Gaussians into the new camera. For each ellipse, identify all image tiles it overlaps.</li>
+<li><strong>Composite</strong> the splats in depth order within each tile. At each pixel the Gaussian footprint scales the primitive’s opacity. Earlier splats attenuate later ones.</li>
+<li><strong>Optimize</strong> the parameters through differentiable rendering. Split or add Gaussians where the image needs detail. Remove primitives with negligible contributions.</li>
+</ol>
+<p>The common idea is <strong>visibility weighting</strong>. In NeRF a ray interval receives opacity from its density and length. In 3DGS a projected footprint gives a different opacity at each pixel it covers. Both approaches multiply each color by the fraction still visible through the material in front.</p>
+</section>
+<section id="dreamfusion-nerf-in-aigc" class="level3" data-number="8.6.3">
+<h3 data-number="8.6.3" class="anchored" data-anchor-id="dreamfusion-nerf-in-aigc"><span class="header-section-number">8.6.3</span> DreamFusion for Text-to-3D Generation</h3>
+<p>What if the only input is <em>a glazed cup with a painted bird</em>? <strong>DreamFusion</strong> renders a candidate scene from random cameras and adds noise to the images. A pretrained text-conditioned diffusion model supplies a direction for improving the renders through <strong>score distillation</strong>. The renderer propagates these updates into one shared 3D representation.</p>
+<p>The source of supervision has changed. With photographs we can compare a render against a measured pixel. With text, many cups could match the description. A pleasing front view alone gives little evidence that the back is consistent.</p>
+<p><em>Figures from Li Yi, Advanced Computer Graphics, Lecture 9 (Advanced Rendering Topics + Learning), slides 28, 55, 102 and 129. The projection diagram on slide 129 is adapted from Vincent Sitzmann’s course on inverse graphics.</em></p>
 
 
 </section>
@@ -1518,215 +1915,24 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
 </main> <!-- /main -->
 <script>
 (function () {
-  // Review mode shows only headings and block titles; search narrows them.
-  function setupReview(content) {
-    const blocks = [...content.querySelectorAll(".theorem")];
-
-    // A heading with text of its own is a topic: the text up to the next block or subsection.
-    const topics = [];
-    content.querySelectorAll("section").forEach((section) => {
-      // Key Results only repeat blocks above; the other supplementary parts are original content.
-      if (section.closest(".theorem, .callout, #key-results")) return;
-      const head = section.firstElementChild;
-      if (!head || !/^H[2-6]$/.test(head.tagName)) return;
-      const body = [];
-      for (let el = head.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        body.push(el);
-      }
-      if (!body.length) return;
-      section.classList.add("notes-topic");
-      head.classList.add("notes-topic-head");
-      body.forEach((el) => el.classList.add("notes-topic-body"));
-      topics.push(section);
-    });
-
-    const items = [...blocks, ...topics];
-    if (items.length < 3) return;
-
-    // Side notes and text after a block belong to it, up to the next block or subsection.
-    const extras = new Map();
-    blocks.forEach((block) => {
-      const list = [];
-      for (let el = block.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        list.push(el);
-      }
-      extras.set(block, list);
-    });
-    const syncExtras = () => {
-      const review = document.body.classList.contains("notes-review");
-      const searching = document.body.classList.contains("notes-search");
-      extras.forEach((list, block) => {
-        const open = !block.classList.contains("notes-filtered")
-          && (review ? block.classList.contains("is-revealed") : searching);
-        list.forEach((el) => el.classList.toggle("notes-block-extra", open));
-      });
-    };
-
-    // A block's text shares a paragraph with its title, so wrap it to hide it separately.
-    blocks.forEach((block) => {
-      const title = block.querySelector(".theorem-title");
-      if (!title) return;
-      // A block that opens with a list or equation has no text beside its title.
-      let rest = title.nextSibling;
-      while (rest && !rest.textContent.trim()) rest = rest.nextSibling;
-      if (!rest) {
-        while (title.nextSibling) title.nextSibling.remove();
-        title.parentElement.classList.add("notes-title-only");
-        return;
-      }
-      const lead = document.createElement("span");
-      lead.className = "notes-block-lead";
-      while (title.nextSibling) lead.append(title.nextSibling);
-      title.after(lead);
-    });
-
-    const tools = document.createElement("div");
-    tools.className = "notes-review-tools";
-    tools.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Search this page"
-          aria-label="Search this page">
-      </label>
-      <p class="notes-review-status" aria-live="polite"></p>
-      <button type="button" class="notes-review-toggle" role="switch" aria-checked="false">
-        <span>Review mode</span>
-        <span class="notes-switch" aria-hidden="true"></span>
-      </button>`;
-    const toggle = tools.querySelector("button");
-    const search = tools.querySelector("input");
-    const status = tools.querySelector("p");
-
-    const margin = document.getElementById("quarto-margin-sidebar");
-    const header = content.querySelector("#title-block-header");
-    const place = () => {
-      const inMargin = margin && getComputedStyle(margin).display !== "none" && margin.offsetWidth > 0;
-      if (inMargin) margin.prepend(tools);
-      else if (header) header.after(tools);
-    };
-    place();
-    window.addEventListener("resize", place);
-
-    const searchText = new Map();
-    const textOf = (item) => {
-      if (!searchText.has(item)) {
-        const parts = item.matches(".theorem")
-          ? [item, ...extras.get(item)]
-          : [...item.children].filter((el) => el.matches(".notes-topic-head, .notes-topic-body"));
-        const text = parts.map((part) => {
-          const copy = part.cloneNode(true);
-          copy.querySelectorAll("mjx-container, .header-section-number").forEach((el) => el.remove());
-          return copy.textContent;
-        });
-        searchText.set(item, text.join(" ").toLowerCase());
-      }
-      return searchText.get(item);
-    };
-
-    const titleOf = (item) => (item.matches(".theorem") ? item.querySelector(".theorem-title") : item.firstElementChild);
-    const titles = items.map(titleOf).filter(Boolean);
-    const setRevealed = (item, on) => {
-      item.classList.toggle("is-revealed", on);
-      const title = titleOf(item);
-      if (title && document.body.classList.contains("notes-review")) {
-        title.setAttribute("aria-expanded", String(on));
-      }
-      syncExtras();
-    };
-
-    const setReview = (on) => {
-      document.body.classList.toggle("notes-review", on);
-      toggle.setAttribute("aria-checked", String(on));
-      items.forEach((item) => item.classList.remove("is-revealed"));
-      titles.forEach((title) => {
-        if (on) {
-          title.setAttribute("role", "button");
-          title.setAttribute("tabindex", "0");
-          title.setAttribute("aria-expanded", "false");
-        } else {
-          title.removeAttribute("role");
-          title.removeAttribute("tabindex");
-          title.removeAttribute("aria-expanded");
-        }
-      });
-      syncExtras();
-    };
-
-    // Searching shows matching items in full, and clearing it returns to the reading position.
-    let readingPosition = null;
-    const applySearch = () => {
-      const query = search.value.trim().toLowerCase();
-      const wasSearching = document.body.classList.contains("notes-search");
-      document.body.classList.toggle("notes-search", Boolean(query));
-      if (query && !wasSearching) {
-        readingPosition = window.scrollY;
-        content.scrollIntoView();
-      }
-      if (!query && wasSearching && readingPosition !== null) {
-        const position = readingPosition;
-        readingPosition = null;
-        requestAnimationFrame(() => window.scrollTo(0, position));
-      }
-      let shown = 0;
-      items.forEach((item) => {
-        const match = !query || textOf(item).includes(query);
-        item.classList.toggle("notes-filtered", !match);
-        if (match) shown += 1;
-      });
-      syncExtras();
-      status.textContent = query
-        ? shown ? `${shown} of ${items.length} match` : "No matches"
-        : "";
-    };
-
-    toggle.addEventListener("click", () => {
-      const on = !document.body.classList.contains("notes-review");
-      setReview(on);
-      if (on) content.scrollIntoView();
-    });
-
-    search.addEventListener("input", applySearch);
-
-    search.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        search.value = "";
-        applySearch();
-      }
-    });
-
-    blocks.forEach((block) => {
-      block.addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        const onTitle = event.target.closest(".theorem-title");
-        if (onTitle) setRevealed(block, !block.classList.contains("is-revealed"));
-        else if (!block.classList.contains("is-revealed")) setRevealed(block, true);
-      });
-    });
-
-    topics.forEach((topic) => {
-      titleOf(topic).addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        setRevealed(topic, !topic.classList.contains("is-revealed"));
-      });
-    });
-
-    items.forEach((item) => {
-      const title = titleOf(item);
-      if (!title) return;
-      title.addEventListener("keydown", (event) => {
-        if (document.body.classList.contains("notes-review") && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          setRevealed(item, !item.classList.contains("is-revealed"));
-        }
-      });
-    });
-  }
-
   const content = document.getElementById("quarto-document-content");
   if (!content) return;
+
+  // The sidebar can use a short label. The current breadcrumb uses the full page title.
+  const pageTitle = content.querySelector("#title-block-header h1.title")?.textContent.trim();
+  document.querySelectorAll(".quarto-page-breadcrumbs .breadcrumb-item:last-child a").forEach((link) => {
+    if (pageTitle) link.textContent = pageTitle;
+    link.setAttribute("aria-current", "page");
+  });
 
   // Separate a block's type and number from its name so each can be styled.
   const formatTheoremLabels = (root) => {
     root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      // A list or display equation can start in a new paragraph after the title.
+      const title = label.closest(".theorem-title");
+      if (title.parentElement.textContent.trim() === title.textContent.trim()) {
+        title.parentElement.classList.add("notes-title-only");
+      }
       const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
       if (!match) return;
       label.textContent = "";
@@ -1740,7 +1946,7 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
         const name = document.createElement("span");
         name.className = "notes-name";
         name.textContent = match[2];
-        label.append(name);
+        label.append(" ", name);
       }
     });
   };
@@ -1758,7 +1964,8 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
     }
     const tag = document.createElement("span");
     tag.className = "notes-tag";
-    tag.textContent = type;
+    tag.textContent = type + " ";
+    title.querySelector(".screen-reader-only")?.setAttribute("aria-hidden", "true");
     title.insertBefore(tag, text);
     const callout = title.closest(".callout");
     callout.dataset.noteType = type.toLowerCase();
@@ -1775,7 +1982,7 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
 
   // A list with nothing but links reads as a reference list, with each title split at its colon.
   content.querySelectorAll("section ul").forEach((list) => {
-    if (list.closest(".theorem, .callout, .supplementary-notes")) return;
+    if (list.closest(".theorem, .callout, .supplementary-notes, .results-list")) return;
     const rows = [...list.children];
     const onlyLinks = rows.length > 0 && rows.every((row) => {
       const copy = row.cloneNode(true);
@@ -1813,7 +2020,7 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
     next.nodeValue = next.nodeValue.slice(match[1].length);
   });
 
-  // The generated Definitions & Theorems page gets a filter instead of review mode.
+  // Filter the generated Definitions & Theorems index.
   function setupResultsFilter(slot) {
     // Only the index rows: hover previews add their own lists inside a row.
     const rows = [...content.querySelectorAll(".results-list > ul > li")];
@@ -1828,11 +2035,11 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
       return texts.get(row);
     };
     slot.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Filter, e.g. Fubini or lemma"
+      <label>
+        <input type="search" placeholder="Filter, e.g. Fubini or lemma"
           aria-label="Filter definitions and theorems">
       </label>
-      <p class="notes-review-status" aria-live="polite"></p>`;
+      <p aria-live="polite"></p>`;
     const input = slot.querySelector("input");
     const status = slot.querySelector("p");
     input.addEventListener("input", () => {
@@ -1857,7 +2064,7 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
 
   const resultsSlot = content.querySelector("#results-filter");
   if (resultsSlot) setupResultsFilter(resultsSlot);
-  else setupReview(content);
+
 
   // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
   if (window.tippy) {
@@ -1875,6 +2082,29 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
       return pageCache.get(url);
     };
 
+    // Quarto omits MathJax on text-only pages, including many results indexes.
+    // Share one load across hovers and wait for startup before typesetting a clone.
+    let mathReady;
+    const loadMath = async () => {
+      if (!window.MathJax?.startup && !window.MathJax?.typesetPromise) {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="mathjax"][src$="/tex-chtml.js"]');
+          const script = existing || document.createElement("script");
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", () => {
+            script.remove();
+            reject(new Error("MathJax failed to load"));
+          }, { once: true });
+          if (!existing) {
+            script.src = "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js";
+            document.head.append(script);
+          }
+        });
+      }
+      await window.MathJax.startup?.promise;
+      return window.MathJax;
+    };
+
     const previewCache = new Map();
     const loadPreview = async (pageUrl, id) => {
       const key = `${pageUrl}#${id}`;
@@ -1890,16 +2120,26 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
       formatTheoremLabels(clone);
       const wrapper = document.createElement("div");
       while (clone.firstChild) wrapper.append(clone.firstChild);
-      if (window.MathJax?.typesetPromise) {
-        await window.MathJax.typesetPromise([wrapper]);
-      } else if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(wrapper);
+      if (wrapper.querySelector(".math")) {
+        if (window.katex && window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(wrapper);
+        } else {
+          mathReady ??= loadMath().catch((error) => {
+            mathReady = null;
+            throw error;
+          });
+          const math = await mathReady;
+          await math.typesetPromise([wrapper]);
+        }
       }
       previewCache.set(key, wrapper);
       return wrapper;
     };
 
-    content.querySelectorAll('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)').forEach((link) => {
+    // Set up a preview only when a reader hovers over or focuses a link.
+    const prepare = (event) => {
+      const link = event.target.closest('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)');
+      if (!link || link._tippy) return;
       let parsed;
       try {
         parsed = new URL(link.getAttribute("href"), window.location.href);
@@ -1927,13 +2167,17 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
             instance.setContent(previewCache.get(key));
             return;
           }
-          loadPreview(pageUrl, id).then((node) => {
-            if (node) instance.setContent(node);
-            else instance.hide();
-          });
+          loadPreview(pageUrl, id)
+            .then((node) => {
+              if (node) instance.setContent(node);
+              else instance.hide();
+            })
+            .catch(() => instance.hide());
         },
       });
-    });
+    };
+    content.addEventListener("mouseenter", prepare, true);
+    content.addEventListener("focus", prepare, true);
   }
 
   // Mark each pseudocode function signature.
@@ -1949,27 +2193,27 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
       if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
     });
   });
+})();
+</script>
+<script>
+(() => {
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
 
-  // Reading progress along the top of the window.
-  const bar = document.createElement("div");
-  bar.className = "notes-progress";
-  bar.setAttribute("aria-hidden", "true");
-  document.body.append(bar);
-  let pending = false;
-  const update = () => {
-    pending = false;
-    const range = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
-  };
-  const schedule = () => {
-    if (!pending) {
-      pending = true;
-      requestAnimationFrame(update);
-    }
-  };
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  update();
+  // Quarto renders collapsible headers as divs. Use the visible title as the button name.
+  content.querySelectorAll('div.callout-header[data-bs-toggle="collapse"]').forEach((header) => {
+    header.setAttribute("role", "button");
+    header.tabIndex = 0;
+    if (header.querySelector(".callout-title-container")) header.removeAttribute("aria-label");
+  });
+
+  // Let Bootstrap handle the expanded state for keyboard activation too.
+  content.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.target.matches('div.callout-header[role="button"]')) return;
+    event.preventDefault();
+    if (!event.repeat) event.target.click();
+  });
 })();
 </script>
 <script id="quarto-html-after-body" type="application/javascript">
@@ -2498,17 +2742,50 @@ T_i = \prod_{j=i+1}^n (1 - \alpha_j) = \exp\!\left(-\sum_{j=i+1}^n \sigma_j \del
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../../../content/notes/advanced-computer-graphics/7.html" class="pagination-link" aria-label="Ray Tracing II">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Ray Tracing II</span>
+      <a href="../../../content/notes/advanced-computer-graphics/7.html" class="pagination-link" aria-label="7 · Ray Tracing II">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">7 · Ray Tracing II</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../../../content/notes/advanced-computer-graphics/9.html" class="pagination-link" aria-label="Simulation I">
-        <span class="nav-page-text">Simulation I</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../../../content/notes/advanced-computer-graphics/9.html" class="pagination-link" aria-label="9 · Simulation I">
+        <span class="nav-page-text">9 · Simulation I</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>
 </div> <!-- /content -->
+<script src="../../../reading.js" defer=""></script>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

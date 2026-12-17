@@ -6,9 +6,9 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Two likelihood-based generators: normalizing flows built from invertible layers with tractable Jacobians, including coupling layers, Glow, autoregressive flows, dequantization and continuous-time flows; and latent-variable models trained through the evidence lower bound, from Gaussian mixtures and EM to variational autoencoders, together with forward versus reverse KL.">
+<meta name="description" content="Track probability through invertible maps, then derive EM and the VAE objective when many latent explanations can produce one observation.">
 
-<title>Normalizing Flows and Variational Autoencoders – Bobby</title>
+<title>Normalizing Flows and VAEs – Bobby</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -53,8 +53,11 @@ ul.task-list li input[type="checkbox"] {
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-b01338a683c72af67f3cf1b7660a0e6d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-d692a8d63bfdfb1f14fa7cd959f36942.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -115,12 +118,16 @@ window.Quarto = {
 
 <link rel="stylesheet" href="../../../fonts/fonts.css">
 <link rel="stylesheet" href="../../../styles.css">
-<meta property="og:title" content="Normalizing Flows and Variational Autoencoders – Bobby">
-<meta property="og:description" content="Two likelihood-based generators: normalizing flows built from invertible layers with tractable Jacobians, including coupling layers, Glow, autoregressive flows, dequantization and continuous-time flows; and latent-variable models trained through the evidence lower bound, from Gaussian mixtures and EM to variational autoencoders, together with forward versus reverse KL.">
+<meta property="og:title" content="Normalizing Flows and VAEs – Bobby">
+<meta property="og:description" content="Track probability through invertible maps, then derive EM and the VAE objective when many latent explanations can produce one observation.">
+<meta property="og:image" content="https://bobby50792.com/content/notes/deep-learning/images/dl06-volume.webp">
 <meta property="og:site_name" content="Bobby">
-<meta name="twitter:title" content="Normalizing Flows and Variational Autoencoders – Bobby">
-<meta name="twitter:description" content="Two likelihood-based generators: normalizing flows built from invertible layers with tractable Jacobians, including coupling layers, Glow, autoregressive flows, dequantization and continuous-time flows; and latent-variable models trained through the evidence lower bound, from Gaussian mixtures and EM to variational autoencoders, together with forward versus reverse KL.">
-<meta name="twitter:card" content="summary">
+<meta property="og:image:alt" content="A short latent interval spreads into a longer data interval. Dotted lines connect corresponding points and the shaded areas have equal mass.">
+<meta name="twitter:title" content="Normalizing Flows and VAEs – Bobby">
+<meta name="twitter:description" content="Track probability through invertible maps, then derive EM and the VAE objective when many latent explanations can produce one observation.">
+<meta name="twitter:image" content="https://bobby50792.com/content/notes/deep-learning/images/dl06-volume.webp">
+<meta name="twitter:image:alt" content="A short latent interval spreads into a longer data interval. Dotted lines connect corresponding points and the shaded areas have equal mass.">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 
 <body class="nav-sidebar floating nav-fixed notes-studio quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
@@ -311,8 +318,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo light-content">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo dark-content">
+    <img src="../../../bobby.svg" alt="Bobby" class="navbar-logo light-content">
+    <img src="../../../bobby-dark.svg" alt="Bobby" class="navbar-logo dark-content">
     </a>
   </div>
           <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
@@ -325,8 +332,16 @@ window.Quarto = {
 <span class="menu-text">Notes</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#projects"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../../../content/explore/index.html"> 
 <span class="menu-text">Explore</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#about"> 
+<span class="menu-text">About</span></a>
   </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
@@ -348,7 +363,7 @@ window.Quarto = {
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/6.html">Flows &amp; VAEs</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/6.html">6 · Flows and VAEs</a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -369,6 +384,9 @@ window.Quarto = {
             </button> 
       </div>
       <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+ <span class="menu-text">Mathematics &amp; Physics</span>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/calculus/index.html" class="sidebar-item-text sidebar-link">
@@ -599,43 +617,49 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Discrete Probability</span></a>
+ <span class="menu-text">1 · Discrete Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sampling and Concentration</span></a>
+ <span class="menu-text">2 · Sampling &amp; Concentration</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generating Functions</span></a>
+ <span class="menu-text">3 · Generating Functions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Probability</span></a>
+ <span class="menu-text">4 · Continuous Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Central Limit Theorem</span></a>
+ <span class="menu-text">5 · Central Limit Theorem</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">6 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Approximations</span></a>
+ <span class="menu-text">7 · Continuous Approximations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -667,91 +691,97 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinematics</span></a>
+ <span class="menu-text">1 · Kinematics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Newton’s Laws</span></a>
+ <span class="menu-text">2 · Newton’s Laws</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Momentum</span></a>
+ <span class="menu-text">3 · Linear Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Work</span></a>
+ <span class="menu-text">4 · Work and Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Angular Momentum</span></a>
+ <span class="menu-text">5 · Angular Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Collision Theory</span></a>
+ <span class="menu-text">6 · Collisions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rigid Body</span></a>
+ <span class="menu-text">7 · Rigid Body Motion</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Oscillation</span></a>
+ <span class="menu-text">8 · Oscillations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waves</span></a>
+ <span class="menu-text">9 · Waves</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Lagrangian &amp; Hamiltonian</span></a>
+ <span class="menu-text">10 · Analytical Mechanics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Special Relativity</span></a>
+ <span class="menu-text">11 · Special Relativity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Heat &amp; the First Law</span></a>
+ <span class="menu-text">12 · Heat &amp; the First Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinetic Theory</span></a>
+ <span class="menu-text">13 · Kinetic Theory</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Second Law</span></a>
+ <span class="menu-text">14 · Second Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/15.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Statistical Mechanics</span></a>
+ <span class="menu-text">15 · Statistical Mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -774,67 +804,91 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Vector Calculus</span></a>
+ <span class="menu-text">1 · Vector Calculus</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Electrostatics</span></a>
+ <span class="menu-text">2 · Fields and Potential</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Boundary-Value Problems</span></a>
+ <span class="menu-text">3 · Gauss’s Law &amp; Conductors</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Dielectrics</span></a>
+ <span class="menu-text">4 · Multipoles &amp; Images</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Magnetostatics</span></a>
+ <span class="menu-text">5 · Capacitance &amp; Screening</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Induction</span></a>
+ <span class="menu-text">6 · Electrostatic Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Maxwell’s Equations</span></a>
+ <span class="menu-text">7 · Dielectrics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">AC Circuits</span></a>
+ <span class="menu-text">8 · Magnetostatics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Resonators</span></a>
+ <span class="menu-text">9 · Dipoles and Induction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waveguides</span></a>
+ <span class="menu-text">10 · Maxwell’s Equations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Quantum Information</span></a>
+ <span class="menu-text">11 · AC &amp; Transmission Lines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Cylindrical Resonators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/waveguides.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A · Waveguides</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/quantum.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">B · Quantum Information</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -849,114 +903,13 @@ window.Quarto = {
   </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-10-label">Deep Learning</span></a>
-            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="true" aria-label="Toggle section: Deep Learning">
-              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
-            </button> 
-      </div>
-      <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Neural Networks</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">CNNs &amp; Training</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy-Based Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">GANs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">Flows &amp; VAEs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Diffusion &amp; Flow Matching</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sequence Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformers &amp; Pretraining</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Large Language Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Robot Learning</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Theory</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Systems</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Agents &amp; Safety</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Definitions &amp; Theorems</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-          <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-11-label">Applied Probability</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Applied Probability">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">Advanced Applied Probability</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Advanced Applied Probability">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
-      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
+      <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-applied-probability/1.html" class="sidebar-item-text sidebar-link">
@@ -995,6 +948,116 @@ window.Quarto = {
 </li>
       </ul>
   </li>
+          <li class="sidebar-item">
+ <span class="menu-text">Computer Science</span>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Deep Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="true" aria-label="Toggle section: Deep Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Overview</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Supervised Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Supervised Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Energy-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · GANs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">6 · Flows and VAEs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Diffusion and Flows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Sequence Modeling I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Sequence Modeling II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Large Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Robot Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Learning Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13 · Learning Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14 · Agents and Safety</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/machine-learning/index.html" class="sidebar-item-text sidebar-link">
@@ -1007,31 +1070,37 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">1 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generalization</span></a>
+ <span class="menu-text">2 · Generalization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Supervised Learning</span></a>
+ <span class="menu-text">3 · Supervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Unsupervised Learning</span></a>
+ <span class="menu-text">4 · Unsupervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Structural Intelligence</span></a>
+ <span class="menu-text">5 · Structural Intelligence</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1045,8 +1114,8 @@ window.Quarto = {
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-computer-graphics/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-13-label">Computer Graphics</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Computer Graphics">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Advanced Computer Graphics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Advanced Computer Graphics">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
@@ -1054,67 +1123,79 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Geometry</span></a>
+ <span class="menu-text">1 · Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformations</span></a>
+ <span class="menu-text">2 · Transformation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Geometry</span></a>
+ <span class="menu-text">3 · Learning + Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rasterization</span></a>
+ <span class="menu-text">4 · Rasterization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Shading</span></a>
+ <span class="menu-text">5 · Shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing I</span></a>
+ <span class="menu-text">6 · Ray Tracing I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing II</span></a>
+ <span class="menu-text">7 · Ray Tracing II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Advanced Rendering</span></a>
+ <span class="menu-text">8 · Rendering + Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation I</span></a>
+ <span class="menu-text">9 · Simulation I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation II</span></a>
+ <span class="menu-text">10 · Simulation II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Animation I</span></a>
+ <span class="menu-text">11 · Animation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Animation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1137,66 +1218,179 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Search</span></a>
+ <span class="menu-text">1 · Introduction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Logic</span></a>
+ <span class="menu-text">2 · Search</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Models</span></a>
+ <span class="menu-text">3 · Logic</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Inference</span></a>
+ <span class="menu-text">4 · Probabilistic Models</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Machine Learning</span></a>
+ <span class="menu-text">5 · Probabilistic Inference</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning I</span></a>
+ <span class="menu-text">6 · Machine Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning II</span></a>
+ <span class="menu-text">7 · Deep Learning I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">From MDPs to RL</span></a>
+ <span class="menu-text">8 · Deep Learning II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning II</span></a>
+ <span class="menu-text">9 · MDPs and RL</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning III</span></a>
+ <span class="menu-text">10 · Q-Learning and DQN</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Policy Gradients</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Human–AI Teamwork</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/embodied-artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-15-label">Embodied AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" aria-controls="quarto-sidebar-section-15" aria-expanded="false" aria-label="Toggle section: Embodied AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-15" aria-labelledby="quarto-sidebar-section-15-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Embodied Cognition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Child Development</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Basics and Simulators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · 3D Vision</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Active Perception</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Tactile Sensing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Audio &amp; Other Senses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · World Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Imitation Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Sim2Real</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · LLMs and VLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Explore &amp; Generalize</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Definitions &amp; Theorems</span></a>
   </div>
 </li>
@@ -1214,19 +1408,36 @@ window.Quarto = {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#normalizing-flows" id="toc-normalizing-flows" class="nav-link active" data-scroll-target="#normalizing-flows"><span class="header-section-number">6.1</span> Normalizing Flows</a>
+  <li><a href="#change-of-variables" id="toc-change-of-variables" class="nav-link active" data-scroll-target="#change-of-variables"><span class="header-section-number">6.1</span> Change of Variables</a>
   <ul class="collapse">
-  <li><a href="#coupling-layers" id="toc-coupling-layers" class="nav-link" data-scroll-target="#coupling-layers"><span class="header-section-number">6.1.1</span> Coupling Layers</a></li>
-  <li><a href="#autoregressive-flows" id="toc-autoregressive-flows" class="nav-link" data-scroll-target="#autoregressive-flows"><span class="header-section-number">6.1.2</span> Autoregressive Flows</a></li>
-  <li><a href="#dequantization" id="toc-dequantization" class="nav-link" data-scroll-target="#dequantization"><span class="header-section-number">6.1.3</span> Dequantization</a></li>
-  <li><a href="#continuous-time-flows" id="toc-continuous-time-flows" class="nav-link" data-scroll-target="#continuous-time-flows"><span class="header-section-number">6.1.4</span> Continuous-Time Flows</a></li>
+  <li><a href="#generation-and-likelihood" id="toc-generation-and-likelihood" class="nav-link" data-scroll-target="#generation-and-likelihood"><span class="header-section-number">6.1.1</span> Generation and Likelihood</a></li>
   </ul></li>
-  <li><a href="#latent-variable-models-and-em" id="toc-latent-variable-models-and-em" class="nav-link" data-scroll-target="#latent-variable-models-and-em"><span class="header-section-number">6.2</span> Latent-Variable Models and EM</a></li>
-  <li><a href="#variational-autoencoders" id="toc-variational-autoencoders" class="nav-link" data-scroll-target="#variational-autoencoders"><span class="header-section-number">6.3</span> Variational Autoencoders</a></li>
-  <li><a href="#forward-and-reverse-kl" id="toc-forward-and-reverse-kl" class="nav-link" data-scroll-target="#forward-and-reverse-kl"><span class="header-section-number">6.4</span> Forward and Reverse KL</a></li>
-  <li><a href="#supplementary-notes" id="toc-supplementary-notes" class="nav-link" data-scroll-target="#supplementary-notes"><span class="header-section-number">6.5</span> Supplementary Notes</a>
+  <li><a href="#coupling-layers-and-glow" id="toc-coupling-layers-and-glow" class="nav-link" data-scroll-target="#coupling-layers-and-glow"><span class="header-section-number">6.2</span> Coupling Layers and Glow</a>
   <ul class="collapse">
-  <li><a href="#key-results" id="toc-key-results" class="nav-link" data-scroll-target="#key-results"><span class="header-section-number">6.5.1</span> Key Results</a></li>
+  <li><a href="#invertible-convolutions" id="toc-invertible-convolutions" class="nav-link" data-scroll-target="#invertible-convolutions"><span class="header-section-number">6.2.1</span> Invertible Convolutions</a></li>
+  <li><a href="#autoregressive-flows" id="toc-autoregressive-flows" class="nav-link" data-scroll-target="#autoregressive-flows"><span class="header-section-number">6.2.2</span> Autoregressive Flows</a></li>
+  <li><a href="#dequantization" id="toc-dequantization" class="nav-link" data-scroll-target="#dequantization"><span class="header-section-number">6.2.3</span> Dequantization</a></li>
+  </ul></li>
+  <li><a href="#continuous-time-flows" id="toc-continuous-time-flows" class="nav-link" data-scroll-target="#continuous-time-flows"><span class="header-section-number">6.3</span> Continuous-Time Flows</a></li>
+  <li><a href="#latent-variables-and-gaussian-mixtures" id="toc-latent-variables-and-gaussian-mixtures" class="nav-link" data-scroll-target="#latent-variables-and-gaussian-mixtures"><span class="header-section-number">6.4</span> Latent Variables and Gaussian Mixtures</a>
+  <ul class="collapse">
+  <li><a href="#hard-and-soft-assignments" id="toc-hard-and-soft-assignments" class="nav-link" data-scroll-target="#hard-and-soft-assignments"><span class="header-section-number">6.4.1</span> Hard and Soft Assignments</a></li>
+  </ul></li>
+  <li><a href="#the-evidence-lower-bound" id="toc-the-evidence-lower-bound" class="nav-link" data-scroll-target="#the-evidence-lower-bound"><span class="header-section-number">6.5</span> The Evidence Lower Bound</a>
+  <ul class="collapse">
+  <li><a href="#deriving-the-bound" id="toc-deriving-the-bound" class="nav-link" data-scroll-target="#deriving-the-bound"><span class="header-section-number">6.5.1</span> Deriving the Bound</a></li>
+  <li><a href="#expectationmaximization" id="toc-expectationmaximization" class="nav-link" data-scroll-target="#expectationmaximization"><span class="header-section-number">6.5.2</span> Expectation–Maximization</a></li>
+  <li><a href="#importance-sampling" id="toc-importance-sampling" class="nav-link" data-scroll-target="#importance-sampling"><span class="header-section-number">6.5.3</span> Importance Sampling</a></li>
+  </ul></li>
+  <li><a href="#variational-autoencoders" id="toc-variational-autoencoders" class="nav-link" data-scroll-target="#variational-autoencoders"><span class="header-section-number">6.6</span> Variational Autoencoders</a>
+  <ul class="collapse">
+  <li><a href="#reconstruction-and-regularization" id="toc-reconstruction-and-regularization" class="nav-link" data-scroll-target="#reconstruction-and-regularization"><span class="header-section-number">6.6.1</span> Reconstruction and Regularization</a></li>
+  <li><a href="#how-gradients-reach-the-encoder" id="toc-how-gradients-reach-the-encoder" class="nav-link" data-scroll-target="#how-gradients-reach-the-encoder"><span class="header-section-number">6.6.2</span> Reparameterization</a></li>
+  </ul></li>
+  <li><a href="#hierarchical-latent-variables" id="toc-hierarchical-latent-variables" class="nav-link" data-scroll-target="#hierarchical-latent-variables"><span class="header-section-number">6.7</span> Hierarchical Latent Variables</a>
+  <ul class="collapse">
+  <li><a href="#pixelvae" id="toc-pixelvae" class="nav-link" data-scroll-target="#pixelvae"><span class="header-section-number">6.7.1</span> PixelVAE</a></li>
+  <li><a href="#nvae" id="toc-nvae" class="nav-link" data-scroll-target="#nvae"><span class="header-section-number">6.7.2</span> NVAE</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1235,14 +1446,14 @@ window.Quarto = {
 <main class="content" id="quarto-document-content" tabindex="-1">
 
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/6.html">Flows &amp; VAEs</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/6.html">6 · Flows and VAEs</a></li></ol></nav>
 <div class="quarto-title">
-<h1 class="title">Normalizing Flows and Variational Autoencoders</h1>
+<h1 class="title">Normalizing Flows and VAEs</h1>
 </div>
 
 <div>
   <div class="description">
-    Two likelihood-based generators: normalizing flows built from invertible layers with tractable Jacobians, including coupling layers, Glow, autoregressive flows, dequantization and continuous-time flows; and latent-variable models trained through the evidence lower bound, from Gaussian mixtures and EM to variational autoencoders, together with forward versus reverse KL.
+    Track probability through invertible maps, then derive EM and the VAE objective when many latent explanations can produce one observation.
   </div>
 </div>
 
@@ -1259,156 +1470,208 @@ window.Quarto = {
 </header>
 
 
-<p>A generator transforms a simple distribution <span class="math inline">\(\pi(z)\)</span>, such as <span class="math inline">\(\mathcal N(0,I)\)</span>, into the data distribution: sample <span class="math inline">\(z\sim\pi\)</span>, output <span class="math inline">\(x=G(z)\)</span>. A GAN (<a href="../../../content/notes/deep-learning/5.html">Ch. 5</a>) trains <span class="math inline">\(G\)</span> without ever writing down <span class="math inline">\(p(x)\)</span>. This chapter keeps the generator but asks for a likelihood, so that it can be trained by maximum likelihood like any classifier. There are two routes:</p>
-<ul>
-<li>make <span class="math inline">\(G\)</span> <strong>invertible</strong>, so <span class="math inline">\(p(x)\)</span> follows exactly from the change-of-variables formula (<strong>normalizing flows</strong>);</li>
-<li>make <span class="math inline">\(G\)</span> <strong>probabilistic</strong>, <span class="math inline">\(p(x)=\int p(x\mid z)\pi(z)\,\mathrm dz\)</span>, and maximize a lower bound on <span class="math inline">\(\log p(x)\)</span> (<strong>variational autoencoders</strong>).</li>
-</ul>
-<section id="normalizing-flows" class="level2" data-number="6.1">
-<h2 data-number="6.1" class="anchored" data-anchor-id="normalizing-flows"><span class="header-section-number">6.1</span> Normalizing Flows</h2>
-<div id="def-dl-6-1" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.1 (Normalizing Flow)</strong></span> A <strong>normalizing flow</strong> is an invertible, differentiable map <span class="math inline">\(x=G(z)\)</span> with <span class="math inline">\(z\sim\pi\)</span>. By the <strong>change-of-variables formula</strong>, its density is</p>
-<p><span class="math display">\[
-p(x)=\pi\bigl(G^{-1}(x)\bigr)\,\Bigl|\det J_{G^{-1}}(x)\Bigr|,
-\qquad\text{i.e.}\qquad
-\log p(x)=\log\pi(z)-\log\Bigl|\det\frac{\partial x}{\partial z}\Bigr|,\quad z=G^{-1}(x).
-\]</span></p>
-<p>It is trained by maximizing <span class="math inline">\(\log p(x)\)</span> on the data.</p>
+<!-- Deep Learning, Lecture 6, slides 2–6 -->
+<section id="change-of-variables" class="level2" data-number="6.1">
+<h2 data-number="6.1" class="anchored" data-anchor-id="change-of-variables"><span class="header-section-number">6.1</span> Change of Variables</h2>
+<p>A generator stretches a small interval to twice its width. The samples in that interval still carry the same total probability. Their density must therefore halve. Can this argument give a likelihood for a high-dimensional image?</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl06-volume.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Compare shaded areas, then widths. The larger green interval needs a lower density to hold the same mass as the blue interval."><img src="images/dl06-volume.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:78.0%" loading="lazy" alt="A short latent interval spreads into a longer data interval. Dotted lines connect corresponding points and the shaded areas have equal mass."></a></p>
+</figure>
 </div>
-<ul>
-<li>The determinant measures how <span class="math inline">\(G\)</span> stretches volume: where <span class="math inline">\(G\)</span> expands a region, the same probability mass is spread thinner and the density drops.</li>
-<li><strong>Composition.</strong> Build <span class="math inline">\(G\)</span> from simple invertible layers, <span class="math inline">\(z_K=f_K\circ\dots\circ f_1(z_0)\)</span>. The chain rule multiplies the Jacobians, so the log-determinants add: <span class="math display">\[
-\log p(z_K)=\log\pi(z_0)-\sum_{k=1}^K\log\Bigl|\det\frac{\partial f_k}{\partial z_{k-1}}\Bigr|.
-\]</span></li>
-<li><strong>Each layer must be</strong> invertible, differentiable, and have a determinant that is <strong>cheap to compute</strong>. A general <span class="math inline">\(d\times d\)</span> determinant costs <span class="math inline">\(O(d^3)\)</span>, far too much for images, so flow design is the art of structured Jacobians: diagonal, triangular, or block-triangular.</li>
-<li><strong>Elementwise nonlinearities</strong> (e.g.&nbsp;LeakyReLU or ELU applied per coordinate) are invertible and have a diagonal Jacobian.</li>
-</ul>
+<figcaption>Compare shaded areas, then widths. The larger green interval needs a lower density to hold the same mass as the blue interval.</figcaption>
+</figure>
+</div>
+<p>In one dimension an invertible map <span class="math inline">\(x=G(z)\)</span> changes lengths by <span class="math inline">\(|G'(z)|\)</span>. Conservation of probability gives <span class="math inline">\(p(x)|dx|=\pi(z)|dz|\)</span>, where <span class="math inline">\(\pi\)</span> is the input density. In several dimensions the absolute Jacobian determinant measures the local volume change.</p>
+<div id="def-dl-6-1" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 6.1 (Normalizing Flow)</strong></span> A <strong>normalizing flow</strong> maps a base draw <span class="math inline">\(z\)</span> with density <span class="math inline">\(\pi\)</span> to <span class="math inline">\(x=G(z)\)</span> through invertible differentiable layers of equal dimension. With Jacobian <span class="math inline">\(J_G\)</span> and <span class="math inline">\(z=G^{-1}(x)\)</span>,</p>
+<p><span class="math display">\[
+\log p(x)=\log\pi(z)-\log|\det J_G(z)|.
+\]</span></p>
+<p>For a stack, add the layers’ log absolute determinants at their respective inputs.</p>
+</div>
+<section id="generation-and-likelihood" class="level3" data-number="6.1.1">
+<h3 data-number="6.1.1" class="anchored" data-anchor-id="generation-and-likelihood"><span class="header-section-number">6.1.1</span> Generation and Likelihood</h3>
+<p>To <strong>generate</strong>, sample <span class="math inline">\(z\sim\pi\)</span> and apply <span class="math inline">\(G\)</span>. To <strong>score</strong> an observation, first recover <span class="math inline">\(z=G^{-1}(x)\)</span>. If the implementation computes the inverse Jacobian, add its log absolute determinant because <span class="math inline">\(\det J_{G^{-1}}(x)=1/\det J_G(z)\)</span>.</p>
+<p>For example, <span class="math inline">\(x=e^z\)</span> maps a standard Gaussian onto the positive real line. Its inverse is <span class="math inline">\(\log x\)</span>, and the forward length multiplier is <span class="math inline">\(e^z=x\)</span>. The resulting density is <span class="math inline">\(\pi(\log x)/x\)</span> for <span class="math inline">\(x&gt;0\)</span>.</p>
+<p>For a composition of layers, the chain rule multiplies their Jacobians. Determinants multiply, so the logarithms add. Efficient likelihood evaluation requires a tractable inverse and determinant at every layer.</p>
+<!-- Deep Learning, Lecture 6, slides 7–13 -->
+</section>
+</section>
+<section id="coupling-layers-and-glow" class="level2" data-number="6.2">
+<h2 data-number="6.2" class="anchored" data-anchor-id="coupling-layers-and-glow"><span class="header-section-number">6.2</span> Coupling Layers and Glow</h2>
+<div id="def-dl-6-2" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 6.2 (Coupling Layer)</strong></span> An affine <strong>coupling layer</strong> splits the input into <span class="math inline">\((a,b)\)</span>. Keep <span class="math inline">\(a\)</span> and use it to predict log scales <span class="math inline">\(s(a)\)</span> and shifts <span class="math inline">\(t(a)\)</span>.</p>
+<p><span class="math display">\[
+c=b\odot e^{s(a)}+t(a).
+\]</span></p>
+<p>The output is <span class="math inline">\((a,c)\)</span>. Its inverse recomputes both functions from <span class="math inline">\(a\)</span> and returns <span class="math inline">\(b=(c-t(a))\odot e^{-s(a)}\)</span>.</p>
+</div>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl06-coupling.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="Blue coordinates arrive intact. The inverse reads them first to reconstruct the transformation from yellow to red."><img src="images/dl06-coupling.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:86.0%" loading="lazy" alt="A split input has an unchanged upper branch that controls the transformation on the lower branch. The two branches rejoin at the output."></a></p>
+</figure>
+</div>
+<figcaption>Blue coordinates arrive intact. The inverse reads them first to reconstruct the transformation from yellow to red.</figcaption>
+</figure>
+</div>
+<p>The transformation leaves the first block intact. Its upper-right Jacobian block is zero. The lower-left block, marked <span class="math inline">\(*\)</span> below, can be complicated without affecting the determinant.</p>
+<p><span class="math display">\[
+\begin{aligned}
+J&amp;=\begin{bmatrix}
+I&amp;0\\
+*&amp;\operatorname{diag}(e^{s(a)})
+\end{bmatrix},\\
+\log|\det J|&amp;=\sum_i s_i(a).
+\end{aligned}
+\]</span></p>
+<p>The networks producing <span class="math inline">\(s\)</span> and <span class="math inline">\(t\)</span> can be arbitrary differentiable functions. NICE uses additive coupling with <span class="math inline">\(s=0\)</span>. RealNVP learns the scale. Swapping halves or alternating checkerboard masks lets both sets of coordinates change.</p>
+<section id="invertible-convolutions" class="level3" data-number="6.2.1">
+<h3 data-number="6.2.1" class="anchored" data-anchor-id="invertible-convolutions"><span class="header-section-number">6.2.1</span> Invertible Convolutions</h3>
+<p>Glow learns how to mix channels between couplings. An invertible <span class="math inline">\(1\times1\)</span> convolution applies a nonsingular <span class="math inline">\(C\times C\)</span> matrix <span class="math inline">\(W\)</span> independently at each of <span class="math inline">\(S\)</span> spatial locations. Its log-volume change is <span class="math inline">\(S\log|\det W|\)</span>.</p>
+<p>Factor <span class="math inline">\(W=PLU\)</span> with a fixed permutation <span class="math inline">\(P\)</span>, unit lower triangular <span class="math inline">\(L\)</span> and upper triangular <span class="math inline">\(U\)</span> with nonzero diagonal. The log absolute determinant of <span class="math inline">\(W\)</span> becomes <span class="math inline">\(\sum_i\log|U_{ii}|\)</span>. This costs <span class="math inline">\(O(C)\)</span> to evaluate from the factors, even though applying the convolution still takes <span class="math inline">\(O(SC^2)\)</span> arithmetic.</p>
+</section>
+<section id="autoregressive-flows" class="level3" data-number="6.2.2">
+<h3 data-number="6.2.2" class="anchored" data-anchor-id="autoregressive-flows"><span class="header-section-number">6.2.2</span> Autoregressive Flows</h3>
+<div id="def-dl-6-3" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 6.3 (Autoregressive Flow)</strong></span> An <strong>autoregressive flow</strong> transforms independent standard normal draws <span class="math inline">\(u_i\)</span> using parameters predicted from earlier outputs <span class="math inline">\(x_{&lt;i}\)</span>.</p>
+<p><span class="math display">\[
+x_i=\mu_i(x_{&lt;i})+e^{a_i(x_{&lt;i})}u_i .
+\]</span></p>
+</div>
+<p>Holding the earlier coordinates fixed gives the inverse <span class="math inline">\(u_i=(x_i-\mu_i)e^{-a_i}\)</span>. Each <span class="math inline">\(x_i\)</span> depends only on <span class="math inline">\(u_1,\ldots,u_i\)</span>, so the forward Jacobian is triangular with diagonal <span class="math inline">\(e^{a_i}\)</span>. Its log determinant is <span class="math inline">\(\sum_i a_i\)</span>.</p>
+<p>A masked network can score all prefixes of an observed <span class="math inline">\(x\)</span> in parallel, while generation requires earlier outputs. An inverse autoregressive design predicts parameters from earlier <strong>noise</strong> values instead. Generation becomes parallel and inversion sequential.</p>
+</section>
+<section id="dequantization" class="level3" data-number="6.2.3">
+<h3 data-number="6.2.3" class="anchored" data-anchor-id="dequantization"><span class="header-section-number">6.2.3</span> Dequantization</h3>
+<p>A pixel value is an integer. A continuous density can spike at each integer while assigning little probability to its surrounding bin. Adding uniform noise spreads each observation throughout its bin.</p>
+<div id="prp-dl-6-1" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 6.1 (Dequantization Gives a Lower Bound)</strong></span> For integer pixel vector <span class="math inline">\(y\)</span> and uniform noise <span class="math inline">\(u\in[0,1)^d\)</span>, the bin mass under continuous density <span class="math inline">\(p_{\mathrm{model}}\)</span> is</p>
+<p><span class="math display">\[
+p_d(y)=\int p_{\mathrm{model}}(y+u)p(u)\,du.
+\]</span></p>
+<p>Jensen’s inequality gives</p>
+<p><span class="math display">\[
+\log p_d(y)\ge\mathbb E_u\log p_{\mathrm{model}}(y+u).
+\]</span></p>
+</div>
+<p>The inequality follows from concavity of <span class="math inline">\(\log\)</span>. Optimizing the noisy continuous likelihood therefore maximizes a lower bound on the discrete log-likelihood.</p>
+<!-- Deep Learning, Lecture 6, slides 14–16 -->
+</section>
+</section>
+<section id="continuous-time-flows" class="level2" data-number="6.3">
+<h2 data-number="6.3" class="anchored" data-anchor-id="continuous-time-flows"><span class="header-section-number">6.3</span> Continuous-Time Flows</h2>
+<p>Shrink a <a href="../../../content/notes/deep-learning/3.html#def-dl-3-5">residual step</a> to <span class="math inline">\(z(t+h)=z(t)+h f(z(t),t,\theta)\)</span>. In the limit the state solves the ordinary differential equation <span class="math inline">\(\dot z=f(z,t,\theta)\)</span>. If unique solutions exist in both time directions on the interval, integrating backward recovers the input.</p>
+<div id="thm-dl-6-1" class="theorem">
+<p><span class="theorem-title"><strong>Theorem 6.1 (Instantaneous Change of Variables)</strong></span> Write <span class="math inline">\(p(z(t))\)</span> for the time-dependent density evaluated along the trajectory. With <span class="math inline">\(t,\theta\)</span> fixed in the spatial Jacobian, the instantaneous change of variables is</p>
+<p><span class="math display">\[
+\frac{d\log p(z(t))}{dt}
+=-\mathrm{Tr}\left(\frac{\partial f}{\partial z(t)}\right)
+=-\operatorname{div}_z f.
+\]</span></p>
+</div>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: A Flow in One Dimension
+<span class="screen-reader-only">Note</span>From a Determinant to a Trace
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-1" class="callout-1-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>Let <span class="math inline">\(z\sim\mathcal N(0,1)\)</span> and <span class="math inline">\(x=G(z)=e^z\)</span>. Then <span class="math inline">\(z=\log x\)</span> and <span class="math inline">\(\mathrm dz/\mathrm dx=1/x\)</span>, so</p>
-<p><span class="math display">\[
-p(x)=\frac1{\sqrt{2\pi}}e^{-(\log x)^2/2}\cdot\frac1x,\qquad x&gt;0,
-\]</span></p>
-<p>the log-normal density. Near <span class="math inline">\(x=0\)</span> the map compresses all negative <span class="math inline">\(z\)</span> into <span class="math inline">\((0,1)\)</span>, which piles up density; for large <span class="math inline">\(x\)</span> it stretches, which thins it out. The factor <span class="math inline">\(1/x\)</span> records exactly this.</p>
+<p>An Euler step of length <span class="math inline">\(h\)</span> has Jacobian <span class="math inline">\(I+hJ_z f\)</span>. Since <span class="math inline">\(\log\det(I+hA)=h\,\mathrm{tr}(A)+O(h^2)\)</span>, subtracting its log-volume change, dividing by <span class="math inline">\(h\)</span> and taking the limit yields the formula. The derivative follows the moving sample.</p>
 </div>
 </div>
 </div>
-<section id="coupling-layers" class="level3" data-number="6.1.1">
-<h3 data-number="6.1.1" class="anchored" data-anchor-id="coupling-layers"><span class="header-section-number">6.1.1</span> Coupling Layers</h3>
-<div id="def-dl-6-2" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.2 (Coupling Layer)</strong></span> Split <span class="math inline">\(x=(x_a,x_b)\)</span>. A <strong>coupling layer</strong> leaves <span class="math inline">\(x_a\)</span> unchanged and transforms <span class="math inline">\(x_b\)</span> with an invertible map whose parameters depend on <span class="math inline">\(x_a\)</span>:</p>
-<p><span class="math display">\[
-y_a=x_a,\qquad y_b=f\bigl(x_b;\theta(x_a)\bigr),
-\qquad
-J=\begin{pmatrix}I&amp;0\\[2pt]\dfrac{\partial y_b}{\partial x_a}&amp;J_f\end{pmatrix},
-\qquad\det J=\det J_f.
-\]</span></p>
-<ul>
-<li><strong>Additive</strong> (NICE, 2014): <span class="math inline">\(y_b=x_b+t(x_a)\)</span>, with <span class="math inline">\(\det J=1\)</span>.</li>
-<li><strong>Affine</strong> (RealNVP, 2016): <span class="math inline">\(y_b=s(x_a)\odot x_b+t(x_a)\)</span>, with <span class="math inline">\(\log|\det J|=\sum_i\log|s_i(x_a)|\)</span>.</li>
-</ul>
-</div>
-<ul>
-<li>The conditioner networks <span class="math inline">\(s(\cdot)\)</span> and <span class="math inline">\(t(\cdot)\)</span> can be <strong>arbitrary</strong> (any CNN): they never need to be inverted, because the inverse <span class="math inline">\(x_b=\bigl(y_b-t(y_a)\bigr)/s(y_a)\)</span> only evaluates them at <span class="math inline">\(y_a=x_a\)</span>.</li>
-<li>The block below the diagonal never enters the determinant, which is why the layer can be expressive and still cheap.</li>
-<li>A single layer leaves <span class="math inline">\(x_a\)</span> untouched, so layers <strong>alternate</strong> the split (checkerboard or channel masks). How the split is chosen matters a great deal for expressiveness.</li>
-</ul>
-<p><strong>Glow</strong> (2018) adds an <strong>invertible <span class="math inline">\(1\times1\)</span> convolution</strong> between coupling layers, a learned channel mixing that generalizes the fixed permutation. On an input of size <span class="math inline">\(c\times h\times w\)</span> with a <span class="math inline">\(c\times c\)</span> matrix <span class="math inline">\(W\)</span>, the log-determinant is <span class="math inline">\(hw\log|\det W|\)</span>; computing <span class="math inline">\(\det W\)</span> costs <span class="math inline">\(O(c^3)\)</span>, comparable to the <span class="math inline">\(O(hwc^2)\)</span> of the convolution itself. Parameterizing <span class="math inline">\(W=PL\bigl(U+\mathrm{diag}(s)\bigr)\)</span> with a fixed permutation <span class="math inline">\(P\)</span>, a unit lower triangular <span class="math inline">\(L\)</span>, and a strictly upper triangular <span class="math inline">\(U\)</span> reduces it to <span class="math inline">\(\log|\det W|=\sum_i\log|s_i|\)</span>, an <span class="math inline">\(O(c)\)</span> cost.</p>
-</section>
-<section id="autoregressive-flows" class="level3" data-number="6.1.2">
-<h3 data-number="6.1.2" class="anchored" data-anchor-id="autoregressive-flows"><span class="header-section-number">6.1.2</span> Autoregressive Flows</h3>
-<div id="def-dl-6-3" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.3 (Autoregressive Flow)</strong></span> With <span class="math inline">\(u\sim\mathcal N(0,I)\)</span>, an <strong>autoregressive flow</strong> defines <span class="math inline">\(x\in\mathbb R^L\)</span> coordinate by coordinate:</p>
-<p><span class="math display">\[
-x_i=\mu_i(x_{&lt;i})+\exp\bigl(\alpha_i(x_{&lt;i})\bigr)\,u_i,\qquad i=1,\dots,L,
-\]</span></p>
-<p>where <span class="math inline">\(\mu_i\)</span> and <span class="math inline">\(\alpha_i\)</span> come from a causal network (e.g.&nbsp;WaveNet). It is exactly the autoregressive model with Gaussian conditionals <span class="math inline">\(p(x_i\mid x_{&lt;i})=\mathcal N\bigl(\mu_i,e^{2\alpha_i}\bigr)\)</span>.</p>
-</div>
+<p>A positive divergence means that nearby trajectories spread apart, lowering the density along a trajectory. Integrating the state and log-density together lets us score an observation by solving back to the base distribution.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof That It Is a Valid Flow
+<span class="screen-reader-only">Note</span>Gradients Through an ODE
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-2" class="callout-2-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p><strong>Invertible.</strong> Recursively, <span class="math inline">\(u_i=\bigl(x_i-\mu_i(x_{&lt;i})\bigr)\exp\bigl(-\alpha_i(x_{&lt;i})\bigr)\)</span>, and <span class="math inline">\(x_{&lt;i}\)</span> is known when <span class="math inline">\(u_i\)</span> is computed.</p>
-<p><strong>Triangular Jacobian.</strong> <span class="math inline">\(x_i\)</span> depends only on <span class="math inline">\(u_{\le i}\)</span> (through <span class="math inline">\(x_{&lt;i}\)</span> and <span class="math inline">\(u_i\)</span>), so <span class="math inline">\(\partial x/\partial u\)</span> is lower triangular with diagonal <span class="math inline">\(\partial x_i/\partial u_i=e^{\alpha_i(x_{&lt;i})}&gt;0\)</span>. Hence</p>
+<p>Let <span class="math inline">\(y\)</span> combine the state and log-density, with <span class="math inline">\(\dot y=F_\theta(y,t)\)</span>. For terminal loss <span class="math inline">\(L(y(T))\)</span>, define the column adjoint <span class="math inline">\(a(t)=\nabla_{y(t)} L\)</span>. The backward chain rule gives</p>
 <p><span class="math display">\[
-\log\Bigl|\det\frac{\partial x}{\partial u}\Bigr|=\sum_{i=1}^L\alpha_i(x_{&lt;i}),
-\qquad
-\log p(x)=\log\mathcal N(u;0,I)-\sum_{i=1}^L\alpha_i(x_{&lt;i}).
+a(T)=\nabla_{y(T)}L,\qquad
+\dot a=-(J_y F_\theta)^\top a.
 \]</span></p>
-<p>Expanding <span class="math inline">\(\log\mathcal N(u;0,I)\)</span> with <span class="math inline">\(u_i=(x_i-\mu_i)e^{-\alpha_i}\)</span> gives <span class="math inline">\(\sum_i\log\mathcal N(x_i;\mu_i,e^{2\alpha_i})\)</span>, the autoregressive likelihood.</p>
+<p>With fixed initial conditions and no direct parameter dependence in <span class="math inline">\(L\)</span>, integrating contributions along the trajectory gives</p>
+<p><span class="math display">\[
+\nabla_\theta L=\int_0^T (J_\theta F_\theta)^\top a\,dt.
+\]</span></p>
+<p>The adjoint method can recompute states during the reverse solve to save memory. A numerical solver still introduces integration error.</p>
 </div>
 </div>
 </div>
-<ul>
-<li><strong>Cost asymmetry.</strong> Given <span class="math inline">\(x\)</span>, all <span class="math inline">\(\mu_i(x_{&lt;i}),\alpha_i(x_{&lt;i})\)</span> come from one parallel pass, so <strong>density evaluation is fast</strong>; but <strong>sampling is sequential</strong>, since <span class="math inline">\(x_i\)</span> is needed before <span class="math inline">\(x_{i+1}\)</span>.</li>
-<li><strong>Inverse autoregressive flow</strong> conditions on the noise instead: <span class="math inline">\(x_i=\mu_i(u_{&lt;i})+u_i\exp\bigl(\alpha_i(u_{&lt;i})\bigr)\)</span>. Now <strong>sampling is parallel</strong> (all of <span class="math inline">\(u\)</span> is known up front) and density evaluation is sequential. <strong>Parallel WaveNet</strong> (2017) trains such a fast sampler to imitate a slow autoregressive WaveNet teacher, for real-time speech synthesis.</li>
-</ul>
+<!-- Deep Learning, Lecture 6, slides 17–22 -->
 </section>
-<section id="dequantization" class="level3" data-number="6.1.3">
-<h3 data-number="6.1.3" class="anchored" data-anchor-id="dequantization"><span class="header-section-number">6.1.3</span> Dequantization</h3>
-<p>Pixel values are discrete, and fitting a continuous density to discrete points lets the model put infinite density on them. <strong>Dequantization</strong> adds uniform noise to each data point and trains a continuous model on <span class="math inline">\(x+u\)</span>.</p>
-<div id="prp-dl-6-1" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 6.1 (Dequantization Gives a Lower Bound)</strong></span> Let <span class="math inline">\(\hat p\)</span> be a continuous density on <span class="math inline">\(\mathbb R^d\)</span> and define the discrete model <span class="math inline">\(p(x)=\int_{[0,1)^d}\hat p(x+u)\,\mathrm du\)</span> on the integer lattice. Then</p>
+<section id="latent-variables-and-gaussian-mixtures" class="level2" data-number="6.4">
+<h2 data-number="6.4" class="anchored" data-anchor-id="latent-variables-and-gaussian-mixtures"><span class="header-section-number">6.4</span> Latent Variables and Gaussian Mixtures</h2>
+<p>A printer leaves lines of slightly different widths on a page. Two printers could both have produced a line in the overlapping part of their width distributions. Forcing this line to have exactly one inverse code would discard that ambiguity. Instead, sum the contributions of all possible sources.</p>
+<div id="def-dl-6-4" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 6.4 (Gaussian Mixture Model)</strong></span> In a Gaussian mixture model (GMM), a label <span class="math inline">\(z\)</span> selects component <span class="math inline">\(j\)</span> with probability <span class="math inline">\(\pi_j\)</span>. The probabilities sum to one. Write <span class="math inline">\(g_j\)</span> for the Gaussian density with mean <span class="math inline">\(\mu_j\)</span> and covariance <span class="math inline">\(\Sigma_j\)</span>. Marginalizing the label yields</p>
 <p><span class="math display">\[
-\mathbb E_{x\sim p_{\text{data}},\,u\sim\mathrm{Unif}[0,1)^d}\bigl[\log\hat p(x+u)\bigr]\le\mathbb E_{x\sim p_{\text{data}}}\bigl[\log p(x)\bigr].
+p(x)=\sum_{j=1}^K \pi_j g_j(x).
 \]</span></p>
 </div>
+<section id="hard-and-soft-assignments" class="level3" data-number="6.4.1">
+<h3 data-number="6.4.1" class="anchored" data-anchor-id="hard-and-soft-assignments"><span class="header-section-number">6.4.1</span> Hard and Soft Assignments</h3>
+<p><strong>K-means</strong> assigns each observation to its nearest center and replaces each center by the mean of its assigned observations. These two steps alternately minimize the sum of squared distances.</p>
+<p>For a Gaussian mixture, the assignment becomes a <strong>responsibility</strong>. By Bayes’ rule the posterior weight of printer <span class="math inline">\(j\)</span> for line <span class="math inline">\(x_i\)</span> is</p>
+<p><span class="math display">\[
+\gamma_{ij}=\frac{\pi_jg_j(x_i)}
+{\sum_k\pi_k g_k(x_i)}.
+\]</span></p>
+<p>Refit each component with these fractional weights. With equal priors and a shared spherical covariance shrinking toward zero, assignments concentrate on the nearest center whenever it is unique.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Recover the Weighted Updates
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-3" class="callout-3-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>For fixed <span class="math inline">\(x\)</span>, Jensen’s inequality for the concave <span class="math inline">\(\log\)</span> gives</p>
+<p>For <span class="math inline">\(n\)</span> examples let <span class="math inline">\(N_j=\sum_i\gamma_{ij}\)</span> be the effective count. Maximize the weighted sum of component log likelihoods, including the log mixing probabilities. The mixing weights have a sum-to-one constraint. For <span class="math inline">\(N_j&gt;0\)</span> the updates are</p>
 <p><span class="math display">\[
-\mathbb E_u\bigl[\log\hat p(x+u)\bigr]\le\log\mathbb E_u\bigl[\hat p(x+u)\bigr]=\log\int_{[0,1)^d}\hat p(x+u)\,\mathrm du=\log p(x).
+\begin{aligned}
+\pi_j&amp;=N_j/n,\\
+\mu_j&amp;=N_j^{-1}\sum_i\gamma_{ij}x_i,\\
+\Sigma_j&amp;=N_j^{-1}\sum_i\gamma_{ij}d_i d_i^\top ,
+\end{aligned}
 \]</span></p>
-<p>Take the expectation over <span class="math inline">\(x\sim p_{\text{data}}\)</span>.</p>
+<p>where <span class="math inline">\(d_i=x_i-\mu_j\)</span> uses the updated center. A component can shrink around a lone point, so practical fits often impose a covariance floor.</p>
 </div>
 </div>
 </div>
-<p>So maximizing the likelihood of the noisy data maximizes a lower bound on the discrete likelihood, and the infinite-density pathology disappears. In practice the integral is approximated by averaging over a few noise draws.</p>
+<!-- Deep Learning, Lecture 6, slides 23–27 -->
 </section>
-<section id="continuous-time-flows" class="level3" data-number="6.1.4">
-<h3 data-number="6.1.4" class="anchored" data-anchor-id="continuous-time-flows"><span class="header-section-number">6.1.4</span> Continuous-Time Flows</h3>
-<p>A <strong>neural ODE</strong> defines the map through a velocity field:</p>
+</section>
+<section id="the-evidence-lower-bound" class="level2" data-number="6.5">
+<h2 data-number="6.5" class="anchored" data-anchor-id="the-evidence-lower-bound"><span class="header-section-number">6.5</span> The Evidence Lower Bound</h2>
+<p>If the latent code <span class="math inline">\(z\)</span> describes a scene’s geometry, pose and lighting, an image <span class="math inline">\(x\)</span> may have many explanations. The <strong>evidence</strong> is the marginal likelihood</p>
 <p><span class="math display">\[
-\frac{\mathrm dz(t)}{\mathrm dt}=f\bigl(z(t),t;\theta\bigr),
-\qquad
-z(t_1)=z(t_0)+\int_{t_0}^{t_1}f\bigl(z(t),t;\theta\bigr)\,\mathrm dt.
+p(x)=\int p(x\mid z)p(z)\,dz.
 \]</span></p>
-<p>The Euler discretization <span class="math inline">\(z_{k+1}=z_k+h\,f(z_k)\)</span> is a residual network (<a href="../../../content/notes/deep-learning/3.html">Ch. 3</a>). The flow map of an ODE is <strong>always invertible</strong>: integrate backward in time. No architectural restriction on <span class="math inline">\(f\)</span> is needed.</p>
-<div id="thm-dl-6-1" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 6.1 (Instantaneous Change of Variables)</strong></span> Along a trajectory of <span class="math inline">\(\dot z=f(z,t)\)</span>,</p>
-<p><span class="math display">\[
-\frac{\mathrm d\log p\bigl(z(t)\bigr)}{\mathrm dt}=-\mathrm{tr}\Bigl(\frac{\partial f}{\partial z}\Bigr)=-\nabla\cdot f,
-\qquad\text{so}\qquad
-\log p\bigl(z(t_1)\bigr)=\log p\bigl(z(t_0)\bigr)-\int_{t_0}^{t_1}\mathrm{tr}\Bigl(\frac{\partial f}{\partial z(t)}\Bigr)\mathrm dt.
-\]</span></p>
+<p>The prior <span class="math inline">\(p(z)\)</span> describes codes before observing <span class="math inline">\(x\)</span>. The posterior <span class="math inline">\(p(z\mid x)\)</span> describes which codes remain plausible afterward. Computing it requires the very integral we are struggling to evaluate. Introduce a tractable approximation <span class="math inline">\(q_x(z)\)</span>, one distribution for each observation <span class="math inline">\(x\)</span>.</p>
+<div id="prp-dl-6-4" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 6.2 (Properties of the KL Divergence)</strong></span> For densities <span class="math inline">\(p,q\)</span>, define <span class="math inline">\(\mathrm{KL}(p\|q)=\mathbb E_p\log(p/q)\)</span>. It is nonnegative, jointly convex and zero precisely when the laws agree. In general its value depends on the order.</p>
 </div>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
@@ -1416,266 +1679,205 @@ z(t_1)=z(t_0)+\int_{t_0}^{t_1}f\bigl(z(t),t;\theta\bigr)\,\mathrm dt.
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Derivation
+<span class="screen-reader-only">Note</span>Extension — The Inequalities and the Direction of KL
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-4" class="callout-4-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>Over a short step, <span class="math inline">\(z(t+\delta)=z(t)+\delta f+O(\delta^2)\)</span>, with Jacobian <span class="math inline">\(I+\delta\,\partial f/\partial z\)</span>. For small <span class="math inline">\(\delta\)</span>, <span class="math inline">\(\log\det(I+\delta A)=\delta\,\mathrm{tr}A+O(\delta^2)\)</span> (the eigenvalues are <span class="math inline">\(1+\delta\lambda_i\)</span>). By <a href="#def-dl-6-1" class="quarto-xref">Definition&nbsp;6.1</a>,</p>
+<p>Jensen gives <span class="math inline">\(\mathbb E_p\log(q/p)\le\log\int_{p&gt;0}q\le0\)</span>. Equality requires <span class="math inline">\(p=q\)</span> almost everywhere. For joint convexity, use the log-sum inequality pointwise on weighted densities <span class="math inline">\(u_i,v_i\)</span>. With <span class="math inline">\(U=\sum_i u_i\)</span> and <span class="math inline">\(V=\sum_i v_i\)</span>,</p>
 <p><span class="math display">\[
-\log p\bigl(z(t+\delta)\bigr)=\log p\bigl(z(t)\bigr)-\delta\,\mathrm{tr}\Bigl(\frac{\partial f}{\partial z}\Bigr)+O(\delta^2).
+U\log(U/V)\le\sum_i u_i\log(u_i/v_i).
 \]</span></p>
-<p>Divide by <span class="math inline">\(\delta\)</span> and let <span class="math inline">\(\delta\to0\)</span>.</p>
+<p>Integrating gives the claim. Forward KL averages over the target and punishes missed mass. Reverse KL averages over the approximation and punishes samples in low-target regions.</p>
+<p>For example, put weights <span class="math inline">\(1/3,2/3\)</span> on unit-variance Gaussians centered at <span class="math inline">\(-3,3\)</span>. Minimizing forward KL over a single Gaussian matches the mean <span class="math inline">\(1\)</span> and variance <span class="math inline">\(9\)</span>. Reverse KL can favor a fit near the heavier peak to avoid the gap, with another local optimum near the lighter peak.</p>
 </div>
 </div>
 </div>
-<ul>
-<li>The determinant becomes a <strong>trace</strong>, which costs <span class="math inline">\(O(d)\)</span> Jacobian-vector work instead of <span class="math inline">\(O(d^3)\)</span> (and can be estimated stochastically).</li>
-<li>Gradients through the ODE solver are computed with the <strong>adjoint method</strong>, which solves a second ODE backward and needs constant memory.</li>
-<li>Training a continuous flow by maximum likelihood requires simulating the ODE at every step. <strong>Flow matching</strong> (<a href="../../../content/notes/deep-learning/7.html">Ch. 7</a>) learns the same kind of velocity field by plain regression, without simulation.</li>
-</ul>
-</section>
-</section>
-<section id="latent-variable-models-and-em" class="level2" data-number="6.2">
-<h2 data-number="6.2" class="anchored" data-anchor-id="latent-variable-models-and-em"><span class="header-section-number">6.2</span> Latent-Variable Models and EM</h2>
-<p>Now make the generator <strong>probabilistic</strong>: <span class="math inline">\(z\sim\pi(z)\)</span>, then <span class="math inline">\(x\sim p_\theta(x\mid z)\)</span>, so</p>
+<section id="deriving-the-bound" class="level3" data-number="6.5.1">
+<h3 data-number="6.5.1" class="anchored" data-anchor-id="deriving-the-bound"><span class="header-section-number">6.5.1</span> Deriving the Bound</h3>
+<p>For a fixed observation <span class="math inline">\(x\)</span>, expand the KL divergence to the true posterior using Bayes’ rule,</p>
 <p><span class="math display">\[
-p_\theta(x)=\int p_\theta(x\mid z)\,\pi(z)\,\mathrm dz.
+\begin{aligned}
+\mathrm{KL}(q_x(z)\|p(z\mid x))
+&amp;=\mathbb E_{q_x}\log\frac{q_x(z)p(x)}{p(x,z)}\\
+&amp;=\log p(x)-\mathbb E_{q_x}\log\frac{p(x,z)}{q_x(z)}.
+\end{aligned}
 \]</span></p>
-<p>(A deterministic invertible <span class="math inline">\(G\)</span> is the special case <span class="math inline">\(p(x\mid z)=\delta\bigl(x-G(z)\bigr)\)</span>, which recovers the flow formula.) Maximum likelihood needs <span class="math inline">\(\log\int p_\theta(x\mid z)\pi(z)\,\mathrm dz\)</span>, the log of an intractable integral.</p>
-<div id="def-dl-6-4" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.4 (Gaussian Mixture Model)</strong></span> When <span class="math inline">\(z\)</span> takes finitely many values, <span class="math inline">\(p(z=j)=\pi_j\)</span> for <span class="math inline">\(j=1,\dots,K\)</span>, and <span class="math inline">\(p(x\mid z=j)=\mathcal N(\mu_j,\Sigma_j)\)</span>, the model is a <strong>Gaussian mixture</strong>:</p>
-<p><span class="math display">\[
-p(x)=\sum_{j=1}^K\pi_j\,\mathcal N(x;\mu_j,\Sigma_j).
-\]</span></p>
-</div>
-<p>The GMM is <strong><span class="math inline">\(K\)</span>-means with soft assignments</strong>. <span class="math inline">\(K\)</span>-means alternates a hard assignment of each point to its nearest center and a recomputation of each center as the mean of its points. EM for the GMM alternates:</p>
-<ul>
-<li><strong>E-step (soft assignment):</strong> the responsibility of component <span class="math inline">\(j\)</span> for point <span class="math inline">\(x_i\)</span> is the posterior <span class="math display">\[
-\gamma_{ij}=p(z_i=j\mid x_i)=\frac{\pi_j\,\mathcal N(x_i;\mu_j,\Sigma_j)}{\sum_k\pi_k\,\mathcal N(x_i;\mu_k,\Sigma_k)};
-\]</span></li>
-<li><strong>M-step (weighted refit):</strong> with <span class="math inline">\(N_j=\sum_i\gamma_{ij}\)</span>, <span class="math display">\[
-\pi_j=\frac{N_j}N,\qquad\mu_j=\frac1{N_j}\sum_i\gamma_{ij}x_i,\qquad\Sigma_j=\frac1{N_j}\sum_i\gamma_{ij}(x_i-\mu_j)(x_i-\mu_j)^\top.
-\]</span></li>
-</ul>
-<p>The negative log-likelihood of a GMM is non-convex, and direct gradient descent often lands in poor optima. EM instead increases the likelihood <strong>monotonically</strong>, for the reason below.</p>
+<p>The final expectation is a lower bound on <span class="math inline">\(\log p(x)\)</span> because the left side is nonnegative. Factor the joint as <span class="math inline">\(p(x\mid z)p(z)\)</span> to separate its two terms.</p>
 <div id="thm-dl-6-2" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 6.2 (Evidence Lower Bound)</strong></span> For any distribution <span class="math inline">\(q(z)\)</span>,</p>
+<p><span class="theorem-title"><strong>Theorem 6.2 (Evidence Lower Bound)</strong></span> The <strong>evidence lower bound</strong> (ELBO) and its gap are</p>
 <p><span class="math display">\[
-\log p(x)=\underbrace{\mathbb E_{q(z)}\bigl[\log p(x\mid z)\bigr]-\mathrm{KL}\bigl(q(z)\,\|\,p(z)\bigr)}_{\mathcal L(q)\;=\;\text{ELBO}}+\;\mathrm{KL}\bigl(q(z)\,\|\,p(z\mid x)\bigr).
+\begin{aligned}
+\mathrm{ELBO}
+&amp;=\int q_x(z)\log p(x\mid z)\,dz\\
+&amp;\quad-\mathrm{KL}(q_x(z)\|p(z)),\\
+\log p(x)-\mathrm{ELBO}
+&amp;=\mathrm{KL}(q_x(z)\|p(z\mid x))\ge0.
+\end{aligned}
 \]</span></p>
-<p>Hence <span class="math inline">\(\mathcal L(q)\le\log p(x)\)</span>, with equality iff <span class="math inline">\(q(z)=p(z\mid x)\)</span>.</p>
 </div>
+<p>The KL to the <strong>prior</strong> penalizes codes that are expensive under the generative model. The KL to the <strong>posterior</strong> measures the error in the bound. Even when inference is exact and the gap vanishes, the prior penalty can be large.</p>
+</section>
+<section id="expectationmaximization" class="level3" data-number="6.5.2">
+<h3 data-number="6.5.2" class="anchored" data-anchor-id="expectationmaximization"><span class="header-section-number">6.5.2</span> Expectation–Maximization</h3>
+<div id="prp-dl-6-2" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 6.3 (EM as Coordinate Ascent)</strong></span> <strong>Expectation–maximization</strong> (EM) alternates optimization of the bound. Write <span class="math inline">\(p_\psi(x\mid z)\)</span> for the decoder and <span class="math inline">\(q_{\phi(x)}(z)\)</span> for the variational distribution. With the prior fixed, let <span class="math inline">\(\mathrm{ELBO}(\psi,q_x)\)</span> denote the bound above.</p>
+<ul>
+<li>The <strong>E-step</strong> sets <span class="math inline">\(q_x^{(k)}(z)=p_{\psi^{(k)}}(z\mid x)\)</span> when the exact posterior is available.</li>
+<li>The <strong>M-step</strong> holds those distributions fixed and maximizes the expected complete-data log-likelihood over <span class="math inline">\(\psi\)</span>.</li>
+</ul>
+</div>
+<p>During the M-step the entropy of <span class="math inline">\(q_x^{(k)}\)</span> stays fixed, so improving the expected complete-data log-likelihood raises the bound. For one observation,</p>
+<p><span class="math display">\[
+\begin{aligned}
+\log p_{\psi^{(k+1)}}(x)
+&amp;\ge\mathrm{ELBO}(\psi^{(k+1)},q_x^{(k)})\\
+&amp;\ge\mathrm{ELBO}(\psi^{(k)},q_x^{(k)})\\
+&amp;=\log p_{\psi^{(k)}}(x).
+\end{aligned}
+\]</span></p>
+<p>For a dataset the same argument applies to the sum over observations.</p>
+<p>For a mixture, the responsibilities implement the E-step and the weighted estimates implement the M-step. Monotone improvement still allows different initializations to reach different local solutions.</p>
+</section>
+<section id="importance-sampling" class="level3" data-number="6.5.3">
+<h3 data-number="6.5.3" class="anchored" data-anchor-id="importance-sampling"><span class="header-section-number">6.5.3</span> Importance Sampling</h3>
+<p>Most prior draws give a poor explanation of a particular image. Sample instead from <span class="math inline">\(q_x(z)\)</span> covering the joint density at this <span class="math inline">\(x\)</span>. Then</p>
+<p><span class="math display">\[
+p(x)=\mathbb E_{q_x} w(z),\qquad
+w(z)=\frac{p(x,z)}{q_x(z)}.
+\]</span></p>
+<p>The exact posterior makes every weight equal to <span class="math inline">\(p(x)\)</span>. A good approximation can reduce sampling variance. Jensen’s inequality gives a second derivation of the ELBO, <span class="math inline">\(\log\mathbb E_{q_x} w\ge\mathbb E_{q_x}\log w\)</span>.</p>
+<!-- Deep Learning, Lecture 6, slides 28–31 -->
+</section>
+</section>
+<section id="variational-autoencoders" class="level2" data-number="6.6">
+<h2 data-number="6.6" class="anchored" data-anchor-id="variational-autoencoders"><span class="header-section-number">6.6</span> Variational Autoencoders</h2>
+<div id="def-dl-6-5" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 6.5 (Variational Autoencoder)</strong></span> A <strong>variational autoencoder</strong> learns a decoder <span class="math inline">\(p_\psi(x\mid z)\)</span> and an encoder <span class="math inline">\(q_x(z)\)</span> by maximizing the ELBO. The encoder predicts a distribution over possible causes of <span class="math inline">\(x\)</span>. Generation draws from the prior and uses the decoder alone.</p>
+</div>
+<p>The VAE slides use <span class="math inline">\(\theta\)</span> for the shared parameters of the encoder, which produces <span class="math inline">\(\phi(x)\)</span> in the EM notation above. A new image receives its own approximate posterior without a separate optimization.</p>
+<section id="reconstruction-and-regularization" class="level3" data-number="6.6.1">
+<h3 data-number="6.6.1" class="anchored" data-anchor-id="reconstruction-and-regularization"><span class="header-section-number">6.6.1</span> Reconstruction and Regularization</h3>
+<p>Use a standard normal prior on <span class="math inline">\(k\)</span> coordinates. The diagonal Gaussian encoder outputs a mean <span class="math inline">\(\mu_\theta(x)\)</span> and positive standard deviations <span class="math inline">\(\sigma_\theta(x)\)</span>. The decoder predicts a mean <span class="math inline">\(\psi(z)\)</span> with fixed variance <span class="math inline">\(\beta&gt;0\)</span> per pixel,</p>
+<p><span class="math display">\[
+\begin{aligned}
+q_x(z)&amp;=\mathcal N(\mu_\theta(x),\operatorname{diag}(\sigma_\theta^2(x))),\\
+p_\psi(x\mid z)&amp;=\mathcal N(\psi(z),\beta I).
+\end{aligned}
+\]</span></p>
+<div id="prp-dl-6-3" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 6.4 (KL Divergence Between Gaussians)</strong></span> Abbreviate the <span class="math inline">\(j\)</span>th encoder outputs by <span class="math inline">\(\mu_j\)</span> and <span class="math inline">\(\sigma_j\)</span>. For the standard normal prior, the exact prior penalty is</p>
+<p><span class="math display">\[
+\begin{aligned}
+\mathrm{KL}(q_x(z)\|p(z))
+=\tfrac12\sum_{j=1}^k
+(\mu_j^2+\sigma_j^2-1-\log\sigma_j^2).
+\end{aligned}
+\]</span></p>
+</div>
+<p>Up to an additive constant independent of the encoder and decoder, training maximizes</p>
+<p><span class="math display">\[
+\begin{aligned}
+\mathrm{ELBO}
+&amp;=-\frac1{2\beta}\mathbb E_{q_x}\|\psi(z)-x\|_2^2\\
+&amp;\quad-\mathrm{KL}(q_x(z)\|p(z)).
+\end{aligned}
+\]</span></p>
+<p>Reconstruction rewards preserving information about the image. The prior penalty discourages isolated codes. In particular <span class="math inline">\(-\log\sigma_j^2\)</span> diverges as the variance approaches zero. A decoder with Bernoulli observations yields a cross-entropy reconstruction term instead.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Extension — Derive the Full Gaussian Formula
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-5" class="callout-5-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p><strong>The bound</strong> (Jensen’s inequality):</p>
+<p>Take <span class="math inline">\(k\)</span>-dimensional normals <span class="math inline">\(q_i\)</span> with means <span class="math inline">\(m_i\)</span> and positive definite covariances <span class="math inline">\(S_i\)</span>. Write <span class="math inline">\(d=m_0-m_1\)</span>. In the expected log-density ratio under <span class="math inline">\(q_0\)</span>, the shared Gaussian constants cancel. The centered quadratic for <span class="math inline">\(q_0\)</span> has mean <span class="math inline">\(k\)</span>. In the other quadratic substitute <span class="math inline">\(z-m_1=(z-m_0)+d\)</span>. The cross term averages to zero.</p>
 <p><span class="math display">\[
-\log p(x)=\log\int q(z)\frac{p(z)\,p(x\mid z)}{q(z)}\,\mathrm dz\ge\int q(z)\log\frac{p(z)\,p(x\mid z)}{q(z)}\,\mathrm dz=\mathbb E_q\log p(x\mid z)-\mathrm{KL}(q\|p(z)).
+\begin{aligned}
+2\,\mathrm{KL}(q_0\|q_1)
+&amp;=\mathrm{tr}(S_1^{-1}S_0)-k\\
+&amp;\quad+d^\top S_1^{-1}d\\
+&amp;\quad+\log\frac{\det S_1}{\det S_0}.
+\end{aligned}
 \]</span></p>
-<p><strong>The gap.</strong> Since <span class="math inline">\(\log p(x)\)</span> does not depend on <span class="math inline">\(z\)</span>, write it as <span class="math inline">\(\int q(z)\log p(x)\,\mathrm dz\)</span> and use <span class="math inline">\(p(x\mid z)p(z)=p(z\mid x)p(x)\)</span>:</p>
+<p>Set <span class="math inline">\(m_1=0\)</span>, <span class="math inline">\(S_1=I\)</span> and <span class="math inline">\(S_0=\mathrm{diag}(\sigma^2)\)</span> to recover the penalty above.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="how-gradients-reach-the-encoder" class="level3" data-number="6.6.2">
+<h3 data-number="6.6.2" class="anchored" data-anchor-id="how-gradients-reach-the-encoder"><span class="header-section-number">6.6.2</span> Reparameterization</h3>
+<p>Draw independent <span class="math inline">\(\epsilon\sim\mathcal N(0,I_k)\)</span> and set <span class="math inline">\(z=\mu_\theta(x)+\sigma_\theta(x)\odot\epsilon\)</span>. For a fixed draw, <span class="math inline">\(\partial z_j/\partial\mu_j=1\)</span> and <span class="math inline">\(\partial z_j/\partial\sigma_j=\epsilon_j\)</span>. This <strong>reparameterization trick</strong> lets a sampled reconstruction loss train both encoder outputs by backpropagation.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl06-reparameterization.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="The blue node supplies randomness. Moving that randomness into an independent input lets the red gradient paths reach both encoder outputs."><img src="images/dl06-reparameterization.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:96.0%" loading="lazy" alt="Three computation graphs show sampling the code directly, constructing it from independent Gaussian noise, and backpropagating through the deterministic construction."></a></p>
+</figure>
+</div>
+<figcaption>The blue node supplies randomness. Moving that randomness into an independent input lets the red gradient paths reach both encoder outputs.</figcaption>
+</figure>
+</div>
+<p>At generation time sample from <span class="math inline">\(p(z)\)</span> and decode. Holding all coordinates but one fixed can reveal changes in smile intensity or head pose. The objective gives no guarantee that a single feature belongs to one coordinate.</p>
+<!-- Deep Learning, Lecture 6, slides 32–38 -->
+</section>
+</section>
+<section id="hierarchical-latent-variables" class="level2" data-number="6.7">
+<h2 data-number="6.7" class="anchored" data-anchor-id="hierarchical-latent-variables"><span class="header-section-number">6.7</span> Hierarchical Latent Variables</h2>
+<section id="pixelvae" class="level3" data-number="6.7.1">
+<h3 data-number="6.7.1" class="anchored" data-anchor-id="pixelvae"><span class="header-section-number">6.7.1</span> PixelVAE</h3>
+<p>A face needs globally consistent geometry and locally detailed texture. PixelVAE samples a top code <span class="math inline">\(z_L\)</span>, then each lower code <span class="math inline">\(z_j\)</span> conditional on <span class="math inline">\(z_{j+1}\)</span>. A decoder conditioned on <span class="math inline">\(z_1\)</span> models local pixel dependencies autoregressively.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl06-hierarchy.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-4" title="Follow inference upward on the left and generation downward on the right. Each dashed link compares distributions for one level."><img src="images/dl06-hierarchy.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:92.0%" loading="lazy" alt="PixelVAE has a bottom-up encoder and a top-down latent hierarchy. Horizontal links show the KL penalty at each level and reconstruction at the bottom."></a></p>
+</figure>
+</div>
+<figcaption>Follow inference upward on the left and generation downward on the right. Each dashed link compares distributions for one level.</figcaption>
+</figure>
+</div>
+<p>The illustrated encoder assumes conditionally independent groups given <span class="math inline">\(x\)</span>. Its bound has a top-level KL to the prior and a KL at each lower level averaged over the parent code. Reconstruction enters once, at the pixels.</p>
+</section>
+<section id="nvae" class="level3" data-number="6.7.2">
+<h3 data-number="6.7.2" class="anchored" data-anchor-id="nvae"><span class="header-section-number">6.7.2</span> NVAE</h3>
+<p>NVAE allows each group to depend on earlier groups. Factoring both distributions in the same order gives the exact KL chain rule</p>
 <p><span class="math display">\[
-\log p(x)-\mathcal L(q)=\int q(z)\Bigl[\log p(x)-\log\frac{p(x\mid z)p(z)}{q(z)}\Bigr]\mathrm dz=\int q(z)\log\frac{q(z)}{p(z\mid x)}\,\mathrm dz=\mathrm{KL}\bigl(q\,\|\,p(z\mid x)\bigr).
+\mathrm{KL}(q\|p)=\sum_j\mathbb E_{q(z_{&lt;j}\mid x)}
+\mathrm{KL}(q_j\|p_j),
 \]</span></p>
-</div>
-</div>
-</div>
-<div id="prp-dl-6-2" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 6.2 (EM as Coordinate Ascent)</strong></span> Let <span class="math inline">\(F(\theta,q)=\mathbb E_{z\sim q}\bigl[\log p_\theta(x,z)\bigr]+H(q)\)</span>. Then</p>
-<p><span class="math display">\[
-F(\theta,q)=\log p_\theta(x)-\mathrm{KL}\bigl(q\,\|\,p_\theta(z\mid x)\bigr),
-\]</span></p>
-<p>and the <strong>EM algorithm</strong></p>
-<ul>
-<li>E-step: <span class="math inline">\(q^{(t)}=p_{\theta^{(t)}}(z\mid x)\)</span>,</li>
-<li>M-step: <span class="math inline">\(\theta^{(t+1)}=\arg\max_\theta Q(\theta\mid\theta^{(t)})\)</span>, where <span class="math inline">\(Q(\theta\mid\theta^{(t)})=\mathbb E_{z\sim p_{\theta^{(t)}}(z\mid x)}\bigl[\log p_\theta(x,z)\bigr]\)</span>,</li>
-</ul>
-<p>is exactly alternating maximization of <span class="math inline">\(F\)</span> over <span class="math inline">\(q\)</span> and over <span class="math inline">\(\theta\)</span>. Consequently <span class="math inline">\(\log p_{\theta^{(t)}}(x)\)</span> never decreases.</p>
-</div>
+<p>where <span class="math inline">\(q_j=q(z_j\mid z_{&lt;j},x)\)</span> and <span class="math inline">\(p_j=p(z_j\mid z_{&lt;j})\)</span>. The encoder can predict corrections to the conditional prior’s mean and scale. A group needing little extra information about <span class="math inline">\(x\)</span> can stay close to that prior.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Extension — Combine the Printer Model with a VAE
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-6" class="callout-6-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p><strong>Identity.</strong> Substitute <span class="math inline">\(\log p_\theta(x,z)=\log p_\theta(z\mid x)+\log p_\theta(x)\)</span> and <span class="math inline">\(H(q)=-\mathbb E_q\log q\)</span>:</p>
+<p>Sample <span class="math inline">\(c\)</span> uniformly from <span class="math inline">\(K\)</span> classes and draw <span class="math inline">\(z\)</span> from the selected Gaussian <span class="math inline">\(p(z\mid c)\)</span>. For inference use <span class="math inline">\(q(z,c\mid x)=q_x(z)q_\phi(c\mid z,x)\)</span>. The bound is the expectation under this joint <span class="math inline">\(q\)</span> of</p>
 <p><span class="math display">\[
-F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\log p_\theta(x)-\mathrm{KL}(q\|p_\theta(z\mid x)).
+\begin{aligned}
+&amp;\log p_\psi(x\mid z)+\log p(z\mid c)\\
+&amp;\quad-\log K-\log q_x(z)\\
+&amp;\quad-\log q_\phi(c\mid z,x).
+\end{aligned}
 \]</span></p>
-<p><strong>E-step.</strong> For fixed <span class="math inline">\(\theta^{(t)}\)</span>, only the KL term depends on <span class="math inline">\(q\)</span>, so <span class="math inline">\(\arg\max_qF=p_{\theta^{(t)}}(z\mid x)\)</span>, which makes <span class="math inline">\(F=\log p_{\theta^{(t)}}(x)\)</span>.</p>
-<p><strong>M-step.</strong> For fixed <span class="math inline">\(q^{(t)}\)</span>, <span class="math inline">\(H(q^{(t)})\)</span> is a constant, so <span class="math inline">\(\arg\max_\theta F(\theta,q^{(t)})=\arg\max_\theta Q(\theta\mid\theta^{(t)})\)</span>.</p>
-<p><strong>Monotonicity.</strong> <span class="math inline">\(\log p_{\theta^{(t+1)}}(x)\ge F(\theta^{(t+1)},q^{(t)})\ge F(\theta^{(t)},q^{(t)})=\log p_{\theta^{(t)}}(x)\)</span>.</p>
+<p>Reparameterize <span class="math inline">\(z\)</span> and, for small <span class="math inline">\(K\)</span>, sum over <span class="math inline">\(c\)</span> exactly. This learns latent assignments without class labels.</p>
 </div>
 </div>
 </div>
-<ul>
-<li><strong>Why not plain Monte Carlo?</strong> <span class="math inline">\(p(x)=\mathbb E_{z\sim\pi}\bigl[p(x\mid z)\bigr]\)</span> is an unbiased estimate, but prior samples almost never explain a particular <span class="math inline">\(x\)</span>, and the variance is enormous. <strong>Importance sampling</strong> (<a href="../../../content/notes/deep-learning/4.html">Ch. 4</a>) with a proposal <span class="math inline">\(q(z)\)</span> close to <span class="math inline">\(p(z\mid x)\)</span> fixes this: <span class="math inline">\(p(x)=\mathbb E_q\bigl[p(z)p(x\mid z)/q(z)\bigr]\)</span>, and with the exact posterior the ratio is the constant <span class="math inline">\(p(x)\)</span>, so a single sample is exact. The ELBO is Jensen’s inequality applied to this identity, and it is much easier to optimize.</li>
-<li><strong>The catch.</strong> EM needs the exact posterior <span class="math inline">\(p_\theta(z\mid x)\)</span>. That is easy for a GMM and intractable once <span class="math inline">\(p_\theta(x\mid z)\)</span> is a neural network. Variational inference replaces it with a tractable <span class="math inline">\(q_\phi(z\mid x)\)</span> and maximizes the ELBO over both.</li>
-</ul>
-</section>
-<section id="variational-autoencoders" class="level2" data-number="6.3">
-<h2 data-number="6.3" class="anchored" data-anchor-id="variational-autoencoders"><span class="header-section-number">6.3</span> Variational Autoencoders</h2>
-<div id="def-dl-6-5" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.5 (Variational Autoencoder)</strong></span> A <strong>variational autoencoder</strong> (VAE, Kingma and Welling, 2014) has prior <span class="math inline">\(p(z)=\mathcal N(0,I)\)</span> and two networks:</p>
-<ul>
-<li>an <strong>encoder</strong> <span class="math inline">\(q_\phi(z\mid x)=\mathcal N\bigl(\mu_\phi(x),\mathrm{diag}\,\sigma_\phi^2(x)\bigr)\)</span>, which approximates the posterior;</li>
-<li>a <strong>decoder</strong> <span class="math inline">\(p_\theta(x\mid z)=\mathcal N\bigl(\psi_\theta(z),\beta I\bigr)\)</span>, which generates.</li>
-</ul>
-<p>Both are trained to maximize the ELBO (<a href="#thm-dl-6-2" class="quarto-xref">Theorem&nbsp;6.2</a>) averaged over the data:</p>
-<p><span class="math display">\[
-\mathcal L(\theta,\phi;x)=-\frac1{2\beta}\,\mathbb E_{\epsilon\sim\mathcal N(0,I)}\bigl\|\psi_\theta\bigl(\mu_\phi(x)+\sigma_\phi(x)\odot\epsilon\bigr)-x\bigr\|^2-\mathrm{KL}\bigl(q_\phi(z\mid x)\,\|\,\mathcal N(0,I)\bigr)+\text{const}.
-\]</span></p>
-<p>To generate, sample <span class="math inline">\(z\sim\mathcal N(0,I)\)</span> and decode.</p>
-</div>
-<ul>
-<li>The encoder is <strong>amortized</strong> inference: one network outputs an approximate posterior for any <span class="math inline">\(x\)</span>, instead of running a separate optimization (or E-step) per data point. The exact posterior <span class="math inline">\(p_\theta(z\mid x)\)</span> remains intractable.</li>
-<li><strong>Reparameterization trick.</strong> The loss is an expectation over <span class="math inline">\(z\sim q_\phi\)</span>, whose distribution depends on <span class="math inline">\(\phi\)</span>, so sampling blocks backpropagation. Writing <span class="math inline">\(z=\mu_\phi(x)+\sigma_\phi(x)\odot\epsilon\)</span> with <span class="math inline">\(\epsilon\sim\mathcal N(0,I)\)</span> moves the randomness into an input that does not depend on <span class="math inline">\(\phi\)</span>; then <span class="math inline">\(\nabla_\phi\)</span> passes straight through <span class="math inline">\(z\)</span> to the encoder.</li>
-<li><strong>The two terms pull against each other.</strong> The reconstruction term alone is best when <span class="math inline">\(q_\phi(z\mid x)\)</span> is a point mass, i.e.&nbsp;a deterministic autoencoder. The KL term is infinite for a point mass, so it keeps every code stochastic and close to the prior. That fills the latent space smoothly, which is what makes decoding a fresh <span class="math inline">\(z\sim\mathcal N(0,I)\)</span> produce a sensible image.</li>
-</ul>
-<div id="prp-dl-6-3" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 6.3 (KL Divergence Between Gaussians)</strong></span> For <span class="math inline">\(d\)</span>-dimensional Gaussians <span class="math inline">\(\mathcal N_0=\mathcal N(\mu_0,\Sigma_0)\)</span> and <span class="math inline">\(\mathcal N_1=\mathcal N(\mu_1,\Sigma_1)\)</span>, with <span class="math inline">\(\Delta=\mu_1-\mu_0\)</span>,</p>
-<p><span class="math display">\[
-\mathrm{KL}(\mathcal N_0\|\mathcal N_1)=\frac12\Bigl[\mathrm{tr}\bigl(\Sigma_1^{-1}\Sigma_0\bigr)+\Delta^\top\Sigma_1^{-1}\Delta-d+\log\frac{|\Sigma_1|}{|\Sigma_0|}\Bigr].
-\]</span></p>
-<p>For the VAE, with <span class="math inline">\(\mathcal N_0=\mathcal N(\mu,\mathrm{diag}\,\sigma^2)\)</span> and <span class="math inline">\(\mathcal N_1=\mathcal N(0,I)\)</span>:</p>
-<p><span class="math display">\[
-\mathrm{KL}=\frac12\sum_{j}\bigl(\mu_j^2+\sigma_j^2-\log\sigma_j^2-1\bigr).
-\]</span></p>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-7" class="callout-7-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p><span class="math inline">\(\log\mathcal N(x;\mu,\Sigma)=-\frac12(x-\mu)^\top\Sigma^{-1}(x-\mu)-\frac12\log|\Sigma|-\frac d2\log2\pi\)</span>. Take expectations under <span class="math inline">\(x\sim\mathcal N_0\)</span> using <span class="math inline">\(\mathbb E\bigl[(x-m)^\top A(x-m)\bigr]=\mathrm{tr}(A\Sigma_0)+(\mu_0-m)^\top A(\mu_0-m)\)</span>:</p>
-<p><span class="math display">\[
-\mathbb E_0\log\mathcal N_0=-\tfrac d2-\tfrac12\log|\Sigma_0|-\tfrac d2\log2\pi,
-\qquad
-\mathbb E_0\log\mathcal N_1=-\tfrac12\bigl[\mathrm{tr}(\Sigma_1^{-1}\Sigma_0)+\Delta^\top\Sigma_1^{-1}\Delta\bigr]-\tfrac12\log|\Sigma_1|-\tfrac d2\log2\pi.
-\]</span></p>
-<p>Subtract. For the special case, <span class="math inline">\(\mathrm{tr}(\Sigma_0)=\sum\sigma_j^2\)</span>, <span class="math inline">\(\Delta^\top\Delta=\sum\mu_j^2\)</span>, and <span class="math inline">\(\log|\Sigma_0|=\sum\log\sigma_j^2\)</span>.</p>
-</div>
-</div>
-</div>
-<ul>
-<li><strong><span class="math inline">\(\beta\)</span>-VAE.</strong> Multiplying the KL term by <span class="math inline">\(\beta&gt;1\)</span> pulls <span class="math inline">\(q_\phi(z\mid x)\)</span> harder toward the <strong>factorized</strong> prior <span class="math inline">\(\mathcal N(0,I)\)</span>. This encourages independent, <strong>disentangled</strong> latent coordinates (not correlated ones), e.g.&nbsp;one coordinate for degree of smile and another for head pose, at some cost in reconstruction.</li>
-<li><strong>Richer models.</strong> PixelVAE uses an autoregressive decoder (more globally coherent than PixelRNN alone). Hierarchical VAEs such as NVAE (NVIDIA, 2020) stack many latent layers with exact factorizations <span class="math inline">\(p(z_1)p(z_2\mid z_1)\cdots\)</span> and generate diverse, high-quality faces. Latent codes can also be <strong>discrete</strong>, with a learned autoregressive prior over them.</li>
-</ul>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: A VAE with a Mixture Prior
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-8" class="callout-8-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>A <strong>GM-VAE</strong> replaces the single Gaussian prior with a mixture: <span class="math inline">\(z\sim\mathrm{Cat}(\pi)\)</span> uniform over <span class="math inline">\(K\)</span> classes, <span class="math inline">\(w\mid z=k\sim\mathcal N(\mu_k,\sigma_k^2I)\)</span>, and <span class="math inline">\(x\mid w\sim\mathcal N\bigl(\mu_\theta(w),\sigma_\theta^2(w)\bigr)\)</span>. With variational model <span class="math inline">\(q(w,z\mid x)=q_\psi(w\mid x)\,q_\phi(z\mid w,x)\)</span>, the ELBO is</p>
-<p><span class="math display">\[
-\mathcal L=\mathbb E_{q}\Bigl[\underbrace{\log p_\theta(x\mid w)}_{\text{reconstruction}}+\underbrace{\log p_{\mu,\sigma}(w\mid z)}_{\text{cluster fit}}+\underbrace{\log p(z)}_{=-\log K}-\log q_\psi(w\mid x)-\log q_\phi(z\mid w,x)\Bigr].
-\]</span></p>
-<p><strong>Training:</strong> encode <span class="math inline">\(x\)</span> into <span class="math inline">\(q_\psi(w\mid x)\)</span> and sample <span class="math inline">\(w\)</span> by reparameterization; compute <span class="math inline">\(q_\phi(z\mid w,x)\)</span> and sum over all <span class="math inline">\(K\)</span> values of <span class="math inline">\(z\)</span> exactly (or use a Gumbel-softmax relaxation); decode <span class="math inline">\(p_\theta(x\mid w)\)</span>; ascend <span class="math inline">\(\mathcal L\)</span> in <span class="math inline">\(\psi,\phi,\theta,\mu,\sigma\)</span> together. The discrete <span class="math inline">\(z\)</span> acts as an unsupervised cluster label.</p>
-</div>
-</div>
-</div>
-</section>
-<section id="forward-and-reverse-kl" class="level2" data-number="6.4">
-<h2 data-number="6.4" class="anchored" data-anchor-id="forward-and-reverse-kl"><span class="header-section-number">6.4</span> Forward and Reverse KL</h2>
-<p>Variational inference fits <span class="math inline">\(q\)</span> by <strong>reverse</strong> KL, <span class="math inline">\(\mathrm{KL}(q\|p)\)</span>, because the ELBO only needs samples from <span class="math inline">\(q\)</span>. Which direction is used changes the answer.</p>
-<div id="prp-dl-6-4" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 6.4 (Properties of the KL Divergence)</strong></span> &nbsp;</p>
-<ol type="1">
-<li><span class="math inline">\(\mathrm{KL}(p\|q)\ge0\)</span>, with equality iff <span class="math inline">\(p=q\)</span>.</li>
-<li>It is <strong>jointly convex</strong>: for <span class="math inline">\(\lambda\in[0,1]\)</span>, <span class="math display">\[
-\mathrm{KL}\bigl(\lambda p_1+(1-\lambda)p_2\,\big\|\,\lambda q_1+(1-\lambda)q_2\bigr)\le\lambda\,\mathrm{KL}(p_1\|q_1)+(1-\lambda)\,\mathrm{KL}(p_2\|q_2).
-\]</span></li>
-<li>It is <strong>asymmetric</strong>, and the two directions behave differently when <span class="math inline">\(q\)</span> is too simple for <span class="math inline">\(p\)</span>:
-<ul>
-<li><strong>forward</strong> (inclusive) <span class="math inline">\(\mathrm{KL}(p\|q)\)</span> is infinite if <span class="math inline">\(q=0\)</span> where <span class="math inline">\(p&gt;0\)</span>, so the fit is <strong>mode-covering</strong>;</li>
-<li><strong>reverse</strong> (exclusive) <span class="math inline">\(\mathrm{KL}(q\|p)\)</span> is large if <span class="math inline">\(q\)</span> puts mass where <span class="math inline">\(p\approx0\)</span>, so the fit is <strong>mode-seeking</strong>.</li>
-</ul></li>
-</ol>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-9-contents" aria-controls="callout-9" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof of 1 and 2
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-9" class="callout-9-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p><strong>1.</strong> By Jensen, <span class="math inline">\(-\mathrm{KL}(p\|q)=\mathbb E_p\log\frac qp\le\log\mathbb E_p\frac qp=\log1=0\)</span>, with equality iff <span class="math inline">\(q/p\)</span> is constant.</p>
-<p><strong>2.</strong> The <strong>log-sum inequality</strong> states <span class="math inline">\(\bigl(\sum_ia_i\bigr)\log\frac{\sum_ia_i}{\sum_ib_i}\le\sum_ia_i\log\frac{a_i}{b_i}\)</span> for nonnegative <span class="math inline">\(a_i,b_i\)</span> (Jensen for the convex <span class="math inline">\(t\log t\)</span>). At each point <span class="math inline">\(y\)</span>, apply it with <span class="math inline">\(a_1=\lambda p_1(y)\)</span>, <span class="math inline">\(a_2=(1-\lambda)p_2(y)\)</span>, <span class="math inline">\(b_1=\lambda q_1(y)\)</span>, <span class="math inline">\(b_2=(1-\lambda)q_2(y)\)</span>; the <span class="math inline">\(\lambda\)</span>’s cancel inside the logarithms on the right. Sum over <span class="math inline">\(y\)</span>.</p>
-</div>
-</div>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-10-contents" aria-controls="callout-10" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Fitting One Gaussian to Two Modes
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-10" class="callout-10-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>Let <span class="math inline">\(p=\frac13\mathcal N(-3,1)+\frac23\mathcal N(3,1)\)</span> and fit <span class="math inline">\(q=\mathcal N(\mu,\sigma^2)\)</span>.</p>
-<p><strong>Forward KL.</strong> <span class="math inline">\(\mathrm{KL}(p\|q)=-\mathbb E_p\log q+\text{const}\)</span>, and maximizing the expected Gaussian log-likelihood <strong>matches moments</strong>: <span class="math inline">\(\mu=\mathbb E_px=\frac13(-3)+\frac23(3)=1\)</span> and <span class="math inline">\(\sigma^2=\mathbb E_px^2-\mu^2=(1+9)-1=9\)</span>. So <span class="math inline">\(q=\mathcal N(1,9)\)</span>: a wide Gaussian spanning both modes, with most of its mass near <span class="math inline">\(x=1\)</span> where <span class="math inline">\(p\)</span> is nearly zero.</p>
-<p><strong>Reverse KL.</strong> No closed form; numerical minimization gives <span class="math inline">\(\mu\approx2.99\)</span>, <span class="math inline">\(\sigma\approx1.02\)</span>, essentially the right-hand mode alone. A second local minimum sits on the left mode (<span class="math inline">\(\mu\approx-2.98\)</span>, <span class="math inline">\(\sigma\approx1.03\)</span>) with a higher KL. Reverse KL locks onto one mode; it does not spread over all of them.</p>
-</div>
-</div>
-</div>
-<ul>
-<li><strong>Forward KL for variational inference?</strong> Minimizing <span class="math inline">\(\mathrm{KL}\bigl(p(z\mid x)\,\|\,q_\psi(z\mid x)\bigr)\)</span> is equivalent to maximizing <span class="math inline">\(\mathbb E_{z\sim p(z\mid x)}\bigl[\log q_\psi(z\mid x)\bigr]\)</span>. It would cover all posterior modes, but it needs samples from the true posterior, which is exactly what is unavailable in a VAE, and it tends to produce overly broad <span class="math inline">\(q\)</span>. Reverse KL works through the ELBO and the reparameterization trick, so the VAE uses it.</li>
-</ul>
-</section>
-<section id="supplementary-notes" class="level2 supplementary-notes" data-number="6.5">
-<h2 class="supplementary-notes anchored" data-number="6.5" data-anchor-id="supplementary-notes"><span class="header-section-number">6.5</span> Supplementary Notes</h2>
-<section id="key-results" class="level3" data-number="6.5.1">
-<h3 data-number="6.5.1" class="anchored" data-anchor-id="key-results"><span class="header-section-number">6.5.1</span> Key Results</h3>
-<ul>
-<li><a href="#def-dl-6-1" class="quarto-xref">Definition&nbsp;6.1</a>: <span class="math inline">\(\log p(x)=\log\pi(z)-\log|\det\partial x/\partial z|\)</span>; log-determinants add under composition.</li>
-<li><a href="#def-dl-6-2" class="quarto-xref">Definition&nbsp;6.2</a>: affine coupling <span class="math inline">\(y_b=s(x_a)\odot x_b+t(x_a)\)</span>, <span class="math inline">\(\log|\det J|=\sum\log|s_i|\)</span>.</li>
-<li><a href="#def-dl-6-3" class="quarto-xref">Definition&nbsp;6.3</a>: autoregressive flow <span class="math inline">\(x_i=\mu_i(x_{&lt;i})+e^{\alpha_i}u_i\)</span>, <span class="math inline">\(\log|\det J|=\sum\alpha_i\)</span>.</li>
-<li><a href="#prp-dl-6-1" class="quarto-xref">Proposition&nbsp;6.1</a>: dequantized log-likelihood lower-bounds the discrete one.</li>
-<li><a href="#thm-dl-6-1" class="quarto-xref">Theorem&nbsp;6.1</a>: <span class="math inline">\(\frac{\mathrm d}{\mathrm dt}\log p(z(t))=-\mathrm{tr}(\partial f/\partial z)\)</span>.</li>
-<li><a href="#thm-dl-6-2" class="quarto-xref">Theorem&nbsp;6.2</a>: <span class="math inline">\(\log p(x)=\mathbb E_q\log p(x|z)-\mathrm{KL}(q\|p(z))+\mathrm{KL}(q\|p(z|x))\)</span>.</li>
-<li><a href="#prp-dl-6-2" class="quarto-xref">Proposition&nbsp;6.2</a>: EM maximizes <span class="math inline">\(F(\theta,q)=\log p_\theta(x)-\mathrm{KL}(q\|p_\theta(z|x))\)</span> coordinate-wise.</li>
-<li><a href="#prp-dl-6-3" class="quarto-xref">Proposition&nbsp;6.3</a>: <span class="math inline">\(\mathrm{KL}(\mathcal N(\mu,\sigma^2)\|\mathcal N(0,I))=\frac12\sum(\mu_j^2+\sigma_j^2-\log\sigma_j^2-1)\)</span>.</li>
-<li><a href="#prp-dl-6-4" class="quarto-xref">Proposition&nbsp;6.4</a>: forward KL covers modes, reverse KL seeks one.</li>
-</ul>
+<p><em>Figures from Pang Tongyao, Deep Learning, Lecture 6, PDF pages 3, 7, 30 and 32. The lecture credits Hungyi Lee, Jeremy Jordan and the PixelVAE authors for the volume, reparameterization and hierarchy diagrams.</em></p>
 
 
 </section>
@@ -1684,215 +1886,24 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
 </main> <!-- /main -->
 <script>
 (function () {
-  // Review mode shows only headings and block titles; search narrows them.
-  function setupReview(content) {
-    const blocks = [...content.querySelectorAll(".theorem")];
-
-    // A heading with text of its own is a topic: the text up to the next block or subsection.
-    const topics = [];
-    content.querySelectorAll("section").forEach((section) => {
-      // Key Results only repeat blocks above; the other supplementary parts are original content.
-      if (section.closest(".theorem, .callout, #key-results")) return;
-      const head = section.firstElementChild;
-      if (!head || !/^H[2-6]$/.test(head.tagName)) return;
-      const body = [];
-      for (let el = head.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        body.push(el);
-      }
-      if (!body.length) return;
-      section.classList.add("notes-topic");
-      head.classList.add("notes-topic-head");
-      body.forEach((el) => el.classList.add("notes-topic-body"));
-      topics.push(section);
-    });
-
-    const items = [...blocks, ...topics];
-    if (items.length < 3) return;
-
-    // Side notes and text after a block belong to it, up to the next block or subsection.
-    const extras = new Map();
-    blocks.forEach((block) => {
-      const list = [];
-      for (let el = block.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        list.push(el);
-      }
-      extras.set(block, list);
-    });
-    const syncExtras = () => {
-      const review = document.body.classList.contains("notes-review");
-      const searching = document.body.classList.contains("notes-search");
-      extras.forEach((list, block) => {
-        const open = !block.classList.contains("notes-filtered")
-          && (review ? block.classList.contains("is-revealed") : searching);
-        list.forEach((el) => el.classList.toggle("notes-block-extra", open));
-      });
-    };
-
-    // A block's text shares a paragraph with its title, so wrap it to hide it separately.
-    blocks.forEach((block) => {
-      const title = block.querySelector(".theorem-title");
-      if (!title) return;
-      // A block that opens with a list or equation has no text beside its title.
-      let rest = title.nextSibling;
-      while (rest && !rest.textContent.trim()) rest = rest.nextSibling;
-      if (!rest) {
-        while (title.nextSibling) title.nextSibling.remove();
-        title.parentElement.classList.add("notes-title-only");
-        return;
-      }
-      const lead = document.createElement("span");
-      lead.className = "notes-block-lead";
-      while (title.nextSibling) lead.append(title.nextSibling);
-      title.after(lead);
-    });
-
-    const tools = document.createElement("div");
-    tools.className = "notes-review-tools";
-    tools.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Search this page"
-          aria-label="Search this page">
-      </label>
-      <p class="notes-review-status" aria-live="polite"></p>
-      <button type="button" class="notes-review-toggle" role="switch" aria-checked="false">
-        <span>Review mode</span>
-        <span class="notes-switch" aria-hidden="true"></span>
-      </button>`;
-    const toggle = tools.querySelector("button");
-    const search = tools.querySelector("input");
-    const status = tools.querySelector("p");
-
-    const margin = document.getElementById("quarto-margin-sidebar");
-    const header = content.querySelector("#title-block-header");
-    const place = () => {
-      const inMargin = margin && getComputedStyle(margin).display !== "none" && margin.offsetWidth > 0;
-      if (inMargin) margin.prepend(tools);
-      else if (header) header.after(tools);
-    };
-    place();
-    window.addEventListener("resize", place);
-
-    const searchText = new Map();
-    const textOf = (item) => {
-      if (!searchText.has(item)) {
-        const parts = item.matches(".theorem")
-          ? [item, ...extras.get(item)]
-          : [...item.children].filter((el) => el.matches(".notes-topic-head, .notes-topic-body"));
-        const text = parts.map((part) => {
-          const copy = part.cloneNode(true);
-          copy.querySelectorAll("mjx-container, .header-section-number").forEach((el) => el.remove());
-          return copy.textContent;
-        });
-        searchText.set(item, text.join(" ").toLowerCase());
-      }
-      return searchText.get(item);
-    };
-
-    const titleOf = (item) => (item.matches(".theorem") ? item.querySelector(".theorem-title") : item.firstElementChild);
-    const titles = items.map(titleOf).filter(Boolean);
-    const setRevealed = (item, on) => {
-      item.classList.toggle("is-revealed", on);
-      const title = titleOf(item);
-      if (title && document.body.classList.contains("notes-review")) {
-        title.setAttribute("aria-expanded", String(on));
-      }
-      syncExtras();
-    };
-
-    const setReview = (on) => {
-      document.body.classList.toggle("notes-review", on);
-      toggle.setAttribute("aria-checked", String(on));
-      items.forEach((item) => item.classList.remove("is-revealed"));
-      titles.forEach((title) => {
-        if (on) {
-          title.setAttribute("role", "button");
-          title.setAttribute("tabindex", "0");
-          title.setAttribute("aria-expanded", "false");
-        } else {
-          title.removeAttribute("role");
-          title.removeAttribute("tabindex");
-          title.removeAttribute("aria-expanded");
-        }
-      });
-      syncExtras();
-    };
-
-    // Searching shows matching items in full, and clearing it returns to the reading position.
-    let readingPosition = null;
-    const applySearch = () => {
-      const query = search.value.trim().toLowerCase();
-      const wasSearching = document.body.classList.contains("notes-search");
-      document.body.classList.toggle("notes-search", Boolean(query));
-      if (query && !wasSearching) {
-        readingPosition = window.scrollY;
-        content.scrollIntoView();
-      }
-      if (!query && wasSearching && readingPosition !== null) {
-        const position = readingPosition;
-        readingPosition = null;
-        requestAnimationFrame(() => window.scrollTo(0, position));
-      }
-      let shown = 0;
-      items.forEach((item) => {
-        const match = !query || textOf(item).includes(query);
-        item.classList.toggle("notes-filtered", !match);
-        if (match) shown += 1;
-      });
-      syncExtras();
-      status.textContent = query
-        ? shown ? `${shown} of ${items.length} match` : "No matches"
-        : "";
-    };
-
-    toggle.addEventListener("click", () => {
-      const on = !document.body.classList.contains("notes-review");
-      setReview(on);
-      if (on) content.scrollIntoView();
-    });
-
-    search.addEventListener("input", applySearch);
-
-    search.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        search.value = "";
-        applySearch();
-      }
-    });
-
-    blocks.forEach((block) => {
-      block.addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        const onTitle = event.target.closest(".theorem-title");
-        if (onTitle) setRevealed(block, !block.classList.contains("is-revealed"));
-        else if (!block.classList.contains("is-revealed")) setRevealed(block, true);
-      });
-    });
-
-    topics.forEach((topic) => {
-      titleOf(topic).addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        setRevealed(topic, !topic.classList.contains("is-revealed"));
-      });
-    });
-
-    items.forEach((item) => {
-      const title = titleOf(item);
-      if (!title) return;
-      title.addEventListener("keydown", (event) => {
-        if (document.body.classList.contains("notes-review") && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          setRevealed(item, !item.classList.contains("is-revealed"));
-        }
-      });
-    });
-  }
-
   const content = document.getElementById("quarto-document-content");
   if (!content) return;
+
+  // The sidebar can use a short label. The current breadcrumb uses the full page title.
+  const pageTitle = content.querySelector("#title-block-header h1.title")?.textContent.trim();
+  document.querySelectorAll(".quarto-page-breadcrumbs .breadcrumb-item:last-child a").forEach((link) => {
+    if (pageTitle) link.textContent = pageTitle;
+    link.setAttribute("aria-current", "page");
+  });
 
   // Separate a block's type and number from its name so each can be styled.
   const formatTheoremLabels = (root) => {
     root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      // A list or display equation can start in a new paragraph after the title.
+      const title = label.closest(".theorem-title");
+      if (title.parentElement.textContent.trim() === title.textContent.trim()) {
+        title.parentElement.classList.add("notes-title-only");
+      }
       const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
       if (!match) return;
       label.textContent = "";
@@ -1906,7 +1917,7 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
         const name = document.createElement("span");
         name.className = "notes-name";
         name.textContent = match[2];
-        label.append(name);
+        label.append(" ", name);
       }
     });
   };
@@ -1924,7 +1935,8 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
     }
     const tag = document.createElement("span");
     tag.className = "notes-tag";
-    tag.textContent = type;
+    tag.textContent = type + " ";
+    title.querySelector(".screen-reader-only")?.setAttribute("aria-hidden", "true");
     title.insertBefore(tag, text);
     const callout = title.closest(".callout");
     callout.dataset.noteType = type.toLowerCase();
@@ -1941,7 +1953,7 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
 
   // A list with nothing but links reads as a reference list, with each title split at its colon.
   content.querySelectorAll("section ul").forEach((list) => {
-    if (list.closest(".theorem, .callout, .supplementary-notes")) return;
+    if (list.closest(".theorem, .callout, .supplementary-notes, .results-list")) return;
     const rows = [...list.children];
     const onlyLinks = rows.length > 0 && rows.every((row) => {
       const copy = row.cloneNode(true);
@@ -1979,7 +1991,7 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
     next.nodeValue = next.nodeValue.slice(match[1].length);
   });
 
-  // The generated Definitions & Theorems page gets a filter instead of review mode.
+  // Filter the generated Definitions & Theorems index.
   function setupResultsFilter(slot) {
     // Only the index rows: hover previews add their own lists inside a row.
     const rows = [...content.querySelectorAll(".results-list > ul > li")];
@@ -1994,11 +2006,11 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
       return texts.get(row);
     };
     slot.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Filter, e.g. Fubini or lemma"
+      <label>
+        <input type="search" placeholder="Filter, e.g. Fubini or lemma"
           aria-label="Filter definitions and theorems">
       </label>
-      <p class="notes-review-status" aria-live="polite"></p>`;
+      <p aria-live="polite"></p>`;
     const input = slot.querySelector("input");
     const status = slot.querySelector("p");
     input.addEventListener("input", () => {
@@ -2023,7 +2035,7 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
 
   const resultsSlot = content.querySelector("#results-filter");
   if (resultsSlot) setupResultsFilter(resultsSlot);
-  else setupReview(content);
+
 
   // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
   if (window.tippy) {
@@ -2041,6 +2053,29 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
       return pageCache.get(url);
     };
 
+    // Quarto omits MathJax on text-only pages, including many results indexes.
+    // Share one load across hovers and wait for startup before typesetting a clone.
+    let mathReady;
+    const loadMath = async () => {
+      if (!window.MathJax?.startup && !window.MathJax?.typesetPromise) {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="mathjax"][src$="/tex-chtml.js"]');
+          const script = existing || document.createElement("script");
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", () => {
+            script.remove();
+            reject(new Error("MathJax failed to load"));
+          }, { once: true });
+          if (!existing) {
+            script.src = "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js";
+            document.head.append(script);
+          }
+        });
+      }
+      await window.MathJax.startup?.promise;
+      return window.MathJax;
+    };
+
     const previewCache = new Map();
     const loadPreview = async (pageUrl, id) => {
       const key = `${pageUrl}#${id}`;
@@ -2056,16 +2091,26 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
       formatTheoremLabels(clone);
       const wrapper = document.createElement("div");
       while (clone.firstChild) wrapper.append(clone.firstChild);
-      if (window.MathJax?.typesetPromise) {
-        await window.MathJax.typesetPromise([wrapper]);
-      } else if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(wrapper);
+      if (wrapper.querySelector(".math")) {
+        if (window.katex && window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(wrapper);
+        } else {
+          mathReady ??= loadMath().catch((error) => {
+            mathReady = null;
+            throw error;
+          });
+          const math = await mathReady;
+          await math.typesetPromise([wrapper]);
+        }
       }
       previewCache.set(key, wrapper);
       return wrapper;
     };
 
-    content.querySelectorAll('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)').forEach((link) => {
+    // Set up a preview only when a reader hovers over or focuses a link.
+    const prepare = (event) => {
+      const link = event.target.closest('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)');
+      if (!link || link._tippy) return;
       let parsed;
       try {
         parsed = new URL(link.getAttribute("href"), window.location.href);
@@ -2093,13 +2138,17 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
             instance.setContent(previewCache.get(key));
             return;
           }
-          loadPreview(pageUrl, id).then((node) => {
-            if (node) instance.setContent(node);
-            else instance.hide();
-          });
+          loadPreview(pageUrl, id)
+            .then((node) => {
+              if (node) instance.setContent(node);
+              else instance.hide();
+            })
+            .catch(() => instance.hide());
         },
       });
-    });
+    };
+    content.addEventListener("mouseenter", prepare, true);
+    content.addEventListener("focus", prepare, true);
   }
 
   // Mark each pseudocode function signature.
@@ -2115,27 +2164,27 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
       if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
     });
   });
+})();
+</script>
+<script>
+(() => {
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
 
-  // Reading progress along the top of the window.
-  const bar = document.createElement("div");
-  bar.className = "notes-progress";
-  bar.setAttribute("aria-hidden", "true");
-  document.body.append(bar);
-  let pending = false;
-  const update = () => {
-    pending = false;
-    const range = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
-  };
-  const schedule = () => {
-    if (!pending) {
-      pending = true;
-      requestAnimationFrame(update);
-    }
-  };
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  update();
+  // Quarto renders collapsible headers as divs. Use the visible title as the button name.
+  content.querySelectorAll('div.callout-header[data-bs-toggle="collapse"]').forEach((header) => {
+    header.setAttribute("role", "button");
+    header.tabIndex = 0;
+    if (header.querySelector(".callout-title-container")) header.removeAttribute("aria-label");
+  });
+
+  // Let Bootstrap handle the expanded state for keyboard activation too.
+  content.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.target.matches('div.callout-header[role="button"]')) return;
+    event.preventDefault();
+    if (!event.repeat) event.target.click();
+  });
 })();
 </script>
 <script id="quarto-html-after-body" type="application/javascript">
@@ -2664,17 +2713,50 @@ F=\log p_\theta(x)+\mathbb E_q\Bigl[\log\frac{p_\theta(z\mid x)}{q(z)}\Bigr]=\lo
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../../../content/notes/deep-learning/5.html" class="pagination-link" aria-label="GANs">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">GANs</span>
+      <a href="../../../content/notes/deep-learning/5.html" class="pagination-link" aria-label="5 · GANs">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">5 · GANs</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../../../content/notes/deep-learning/7.html" class="pagination-link" aria-label="Diffusion &amp; Flow Matching">
-        <span class="nav-page-text">Diffusion &amp; Flow Matching</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../../../content/notes/deep-learning/7.html" class="pagination-link" aria-label="7 · Diffusion and Flows">
+        <span class="nav-page-text">7 · Diffusion and Flows</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>
 </div> <!-- /content -->
+<script src="../../../reading.js" defer=""></script>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

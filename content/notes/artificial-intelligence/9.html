@@ -6,9 +6,9 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Active RL, exploration vs.&nbsp;exploitation, Q-learning and SARSA, value function approximation, and DQN with its extensions.">
+<meta name="description" content="Trace one uncertain step through a Bellman backup, policy improvement and learning from observed returns.">
 
-<title>Reinforcement Learning II – Bobby</title>
+<title>MDPs and Reinforcement Learning – Bobby</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -53,8 +53,11 @@ ul.task-list li input[type="checkbox"] {
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-b01338a683c72af67f3cf1b7660a0e6d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-d692a8d63bfdfb1f14fa7cd959f36942.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -115,15 +118,17 @@ window.Quarto = {
 
 <link rel="stylesheet" href="../../../fonts/fonts.css">
 <link rel="stylesheet" href="../../../styles.css">
-<meta property="og:title" content="Reinforcement Learning II – Bobby">
-<meta property="og:description" content="Active RL, exploration vs.&nbsp;exploitation, Q-learning and SARSA, value function approximation, and DQN with its extensions.">
-<meta property="og:image" content="https://bobby50792.com/content/notes/artificial-intelligence/images/rl2-sarsa-vs-qlearning.png">
+<meta property="og:title" content="MDPs and Reinforcement Learning – Bobby">
+<meta property="og:description" content="Trace one uncertain step through a Bellman backup, policy improvement and learning from observed returns.">
+<meta property="og:image" content="https://bobby50792.com/content/notes/artificial-intelligence/images/rl-gridworld-map.png">
 <meta property="og:site_name" content="Bobby">
-<meta property="og:image:height" content="1183">
-<meta property="og:image:width" content="1255">
-<meta name="twitter:title" content="Reinforcement Learning II – Bobby">
-<meta name="twitter:description" content="Active RL, exploration vs.&nbsp;exploitation, Q-learning and SARSA, value function approximation, and DQN with its extensions.">
-<meta name="twitter:image" content="https://bobby50792.com/content/notes/artificial-intelligence/images/rl2-sarsa-vs-qlearning.png">
+<meta property="og:image:alt" content="A three-row, four-column grid with a wall in the middle row, start at the lower left, a positive exit at the upper right and a negative exit directly below it.">
+<meta property="og:image:height" content="525">
+<meta property="og:image:width" content="729">
+<meta name="twitter:title" content="MDPs and Reinforcement Learning – Bobby">
+<meta name="twitter:description" content="Trace one uncertain step through a Bellman backup, policy improvement and learning from observed returns.">
+<meta name="twitter:image" content="https://bobby50792.com/content/notes/artificial-intelligence/images/rl-gridworld-map.png">
+<meta name="twitter:image:alt" content="A three-row, four-column grid with a wall in the middle row, start at the lower left, a positive exit at the upper right and a negative exit directly below it.">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 
@@ -315,8 +320,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo light-content">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo dark-content">
+    <img src="../../../bobby.svg" alt="Bobby" class="navbar-logo light-content">
+    <img src="../../../bobby-dark.svg" alt="Bobby" class="navbar-logo dark-content">
     </a>
   </div>
           <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
@@ -329,8 +334,16 @@ window.Quarto = {
 <span class="menu-text">Notes</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#projects"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../../../content/explore/index.html"> 
 <span class="menu-text">Explore</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#about"> 
+<span class="menu-text">About</span></a>
   </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
@@ -352,7 +365,7 @@ window.Quarto = {
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/artificial-intelligence/index.html">Artificial Intelligence</a></li><li class="breadcrumb-item"><a href="../../../content/notes/artificial-intelligence/9.html">Reinforcement Learning II</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/artificial-intelligence/index.html">Artificial Intelligence</a></li><li class="breadcrumb-item"><a href="../../../content/notes/artificial-intelligence/9.html">9 · MDPs and RL</a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -373,6 +386,9 @@ window.Quarto = {
             </button> 
       </div>
       <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+ <span class="menu-text">Mathematics &amp; Physics</span>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/calculus/index.html" class="sidebar-item-text sidebar-link">
@@ -603,43 +619,49 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Discrete Probability</span></a>
+ <span class="menu-text">1 · Discrete Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sampling and Concentration</span></a>
+ <span class="menu-text">2 · Sampling &amp; Concentration</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generating Functions</span></a>
+ <span class="menu-text">3 · Generating Functions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Probability</span></a>
+ <span class="menu-text">4 · Continuous Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Central Limit Theorem</span></a>
+ <span class="menu-text">5 · Central Limit Theorem</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">6 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Approximations</span></a>
+ <span class="menu-text">7 · Continuous Approximations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -671,91 +693,97 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinematics</span></a>
+ <span class="menu-text">1 · Kinematics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Newton’s Laws</span></a>
+ <span class="menu-text">2 · Newton’s Laws</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Momentum</span></a>
+ <span class="menu-text">3 · Linear Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Work</span></a>
+ <span class="menu-text">4 · Work and Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Angular Momentum</span></a>
+ <span class="menu-text">5 · Angular Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Collision Theory</span></a>
+ <span class="menu-text">6 · Collisions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rigid Body</span></a>
+ <span class="menu-text">7 · Rigid Body Motion</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Oscillation</span></a>
+ <span class="menu-text">8 · Oscillations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waves</span></a>
+ <span class="menu-text">9 · Waves</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Lagrangian &amp; Hamiltonian</span></a>
+ <span class="menu-text">10 · Analytical Mechanics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Special Relativity</span></a>
+ <span class="menu-text">11 · Special Relativity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Heat &amp; the First Law</span></a>
+ <span class="menu-text">12 · Heat &amp; the First Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinetic Theory</span></a>
+ <span class="menu-text">13 · Kinetic Theory</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Second Law</span></a>
+ <span class="menu-text">14 · Second Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/15.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Statistical Mechanics</span></a>
+ <span class="menu-text">15 · Statistical Mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -778,67 +806,91 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Vector Calculus</span></a>
+ <span class="menu-text">1 · Vector Calculus</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Electrostatics</span></a>
+ <span class="menu-text">2 · Fields and Potential</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Boundary-Value Problems</span></a>
+ <span class="menu-text">3 · Gauss’s Law &amp; Conductors</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Dielectrics</span></a>
+ <span class="menu-text">4 · Multipoles &amp; Images</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Magnetostatics</span></a>
+ <span class="menu-text">5 · Capacitance &amp; Screening</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Induction</span></a>
+ <span class="menu-text">6 · Electrostatic Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Maxwell’s Equations</span></a>
+ <span class="menu-text">7 · Dielectrics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">AC Circuits</span></a>
+ <span class="menu-text">8 · Magnetostatics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Resonators</span></a>
+ <span class="menu-text">9 · Dipoles and Induction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waveguides</span></a>
+ <span class="menu-text">10 · Maxwell’s Equations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Quantum Information</span></a>
+ <span class="menu-text">11 · AC &amp; Transmission Lines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Cylindrical Resonators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/waveguides.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A · Waveguides</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/quantum.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">B · Quantum Information</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -853,114 +905,13 @@ window.Quarto = {
   </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-10-label">Deep Learning</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">Advanced Applied Probability</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Advanced Applied Probability">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
       <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 ">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Neural Networks</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">CNNs &amp; Training</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy-Based Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">GANs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Flows &amp; VAEs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Diffusion &amp; Flow Matching</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sequence Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformers &amp; Pretraining</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Large Language Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Robot Learning</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Theory</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Systems</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Agents &amp; Safety</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Definitions &amp; Theorems</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-          <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-11-label">Applied Probability</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Applied Probability">
-              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
-            </button> 
-      </div>
-      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-applied-probability/1.html" class="sidebar-item-text sidebar-link">
@@ -999,6 +950,116 @@ window.Quarto = {
 </li>
       </ul>
   </li>
+          <li class="sidebar-item">
+ <span class="menu-text">Computer Science</span>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Deep Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Overview</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Supervised Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Supervised Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Energy-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · GANs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Flows and VAEs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Diffusion and Flows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Sequence Modeling I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Sequence Modeling II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Large Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Robot Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Learning Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13 · Learning Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14 · Agents and Safety</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/machine-learning/index.html" class="sidebar-item-text sidebar-link">
@@ -1011,31 +1072,37 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">1 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generalization</span></a>
+ <span class="menu-text">2 · Generalization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Supervised Learning</span></a>
+ <span class="menu-text">3 · Supervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Unsupervised Learning</span></a>
+ <span class="menu-text">4 · Unsupervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Structural Intelligence</span></a>
+ <span class="menu-text">5 · Structural Intelligence</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1049,8 +1116,8 @@ window.Quarto = {
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-computer-graphics/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-13-label">Computer Graphics</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Computer Graphics">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Advanced Computer Graphics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Advanced Computer Graphics">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
@@ -1058,67 +1125,79 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Geometry</span></a>
+ <span class="menu-text">1 · Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformations</span></a>
+ <span class="menu-text">2 · Transformation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Geometry</span></a>
+ <span class="menu-text">3 · Learning + Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rasterization</span></a>
+ <span class="menu-text">4 · Rasterization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Shading</span></a>
+ <span class="menu-text">5 · Shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing I</span></a>
+ <span class="menu-text">6 · Ray Tracing I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing II</span></a>
+ <span class="menu-text">7 · Ray Tracing II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Advanced Rendering</span></a>
+ <span class="menu-text">8 · Rendering + Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation I</span></a>
+ <span class="menu-text">9 · Simulation I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation II</span></a>
+ <span class="menu-text">10 · Simulation II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Animation I</span></a>
+ <span class="menu-text">11 · Animation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Animation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1141,66 +1220,179 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Search</span></a>
+ <span class="menu-text">1 · Introduction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Logic</span></a>
+ <span class="menu-text">2 · Search</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Models</span></a>
+ <span class="menu-text">3 · Logic</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Inference</span></a>
+ <span class="menu-text">4 · Probabilistic Models</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Machine Learning</span></a>
+ <span class="menu-text">5 · Probabilistic Inference</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning I</span></a>
+ <span class="menu-text">6 · Machine Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning II</span></a>
+ <span class="menu-text">7 · Deep Learning I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">From MDPs to RL</span></a>
+ <span class="menu-text">8 · Deep Learning II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/9.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">Reinforcement Learning II</span></a>
+ <span class="menu-text">9 · MDPs and RL</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning III</span></a>
+ <span class="menu-text">10 · Q-Learning and DQN</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Policy Gradients</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Human–AI Teamwork</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/embodied-artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-15-label">Embodied AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" aria-controls="quarto-sidebar-section-15" aria-expanded="false" aria-label="Toggle section: Embodied AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-15" aria-labelledby="quarto-sidebar-section-15-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Embodied Cognition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Child Development</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Basics and Simulators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · 3D Vision</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Active Perception</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Tactile Sensing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Audio &amp; Other Senses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · World Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Imitation Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Sim2Real</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · LLMs and VLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Explore &amp; Generalize</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Definitions &amp; Theorems</span></a>
   </div>
 </li>
@@ -1218,24 +1410,35 @@ window.Quarto = {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#active-rl-and-exploration" id="toc-active-rl-and-exploration" class="nav-link active" data-scroll-target="#active-rl-and-exploration"><span class="header-section-number">9.1</span> Active RL and Exploration</a>
+  <li><a href="#decisions-under-uncertainty" id="toc-decisions-under-uncertainty" class="nav-link active" data-scroll-target="#decisions-under-uncertainty"><span class="header-section-number">9.1</span> Decisions Under Uncertainty</a>
   <ul class="collapse">
-  <li><a href="#optimistic-exploration-and-r_max" id="toc-optimistic-exploration-and-r_max" class="nav-link" data-scroll-target="#optimistic-exploration-and-r_max"><span class="header-section-number">9.1.1</span> Optimistic Exploration and <span class="math inline">\(R_{\max}\)</span></a></li>
+  <li><a href="#markov-decision-processes" id="toc-markov-decision-processes" class="nav-link" data-scroll-target="#markov-decision-processes"><span class="header-section-number">9.1.1</span> Markov Decision Processes</a></li>
+  <li><a href="#a-stochastic-grid-world" id="toc-a-stochastic-grid-world" class="nav-link" data-scroll-target="#a-stochastic-grid-world"><span class="header-section-number">9.1.2</span> A Stochastic Grid World</a></li>
   </ul></li>
-  <li><a href="#model-free-control-q-learning-and-sarsa" id="toc-model-free-control-q-learning-and-sarsa" class="nav-link" data-scroll-target="#model-free-control-q-learning-and-sarsa"><span class="header-section-number">9.2</span> Model-Free Control: Q-Learning and SARSA</a>
+  <li><a href="#policies-and-bellman-equations" id="toc-policies-and-bellman-equations" class="nav-link" data-scroll-target="#policies-and-bellman-equations"><span class="header-section-number">9.2</span> Policies, Returns and Values</a>
   <ul class="collapse">
-  <li><a href="#tabular-q-learning" id="toc-tabular-q-learning" class="nav-link" data-scroll-target="#tabular-q-learning"><span class="header-section-number">9.2.1</span> Tabular Q-Learning</a></li>
-  <li><a href="#sarsa-on-policy-vs.-off-policy" id="toc-sarsa-on-policy-vs.-off-policy" class="nav-link" data-scroll-target="#sarsa-on-policy-vs.-off-policy"><span class="header-section-number">9.2.2</span> SARSA: On-Policy vs.&nbsp;Off-Policy</a></li>
+  <li><a href="#a-decision-for-every-state" id="toc-a-decision-for-every-state" class="nav-link" data-scroll-target="#a-decision-for-every-state"><span class="header-section-number">9.2.1</span> A Decision for Every State</a></li>
+  <li><a href="#rewards-and-returns" id="toc-rewards-and-returns" class="nav-link" data-scroll-target="#rewards-and-returns"><span class="header-section-number">9.2.2</span> Rewards and Returns</a></li>
+  <li><a href="#bellman-equations" id="toc-bellman-equations" class="nav-link" data-scroll-target="#bellman-equations"><span class="header-section-number">9.2.3</span> Bellman Equations</a></li>
   </ul></li>
-  <li><a href="#function-approximation-and-deep-q-networks" id="toc-function-approximation-and-deep-q-networks" class="nav-link" data-scroll-target="#function-approximation-and-deep-q-networks"><span class="header-section-number">9.3</span> Function Approximation and Deep Q-Networks</a>
+  <li><a href="#value-and-policy-iteration" id="toc-value-and-policy-iteration" class="nav-link" data-scroll-target="#value-and-policy-iteration"><span class="header-section-number">9.3</span> Value Iteration</a>
   <ul class="collapse">
-  <li><a href="#linear-value-approximation" id="toc-linear-value-approximation" class="nav-link" data-scroll-target="#linear-value-approximation"><span class="header-section-number">9.3.1</span> Linear Value Approximation</a></li>
-  <li><a href="#deep-q-network-dqn" id="toc-deep-q-network-dqn" class="nav-link" data-scroll-target="#deep-q-network-dqn"><span class="header-section-number">9.3.2</span> Deep Q-Network (DQN)</a></li>
+  <li><a href="#one-step-of-lookahead" id="toc-one-step-of-lookahead" class="nav-link" data-scroll-target="#one-step-of-lookahead"><span class="header-section-number">9.3.1</span> One Step of Lookahead</a></li>
+  <li><a href="#convergence-and-stopping" id="toc-convergence-and-stopping" class="nav-link" data-scroll-target="#convergence-and-stopping"><span class="header-section-number">9.3.2</span> Convergence and Stopping</a></li>
   </ul></li>
-  <li><a href="#extensions-of-dqn" id="toc-extensions-of-dqn" class="nav-link" data-scroll-target="#extensions-of-dqn"><span class="header-section-number">9.4</span> Extensions of DQN</a>
+  <li><a href="#policy-iteration" id="toc-policy-iteration" class="nav-link" data-scroll-target="#policy-iteration"><span class="header-section-number">9.4</span> Policy Iteration</a>
   <ul class="collapse">
-  <li><a href="#maximization-bias-and-double-dqn" id="toc-maximization-bias-and-double-dqn" class="nav-link" data-scroll-target="#maximization-bias-and-double-dqn"><span class="header-section-number">9.4.1</span> Maximization Bias and Double DQN</a></li>
-  <li><a href="#prioritized-replay-dueling-nets-multi-step-and-r2d2" id="toc-prioritized-replay-dueling-nets-multi-step-and-r2d2" class="nav-link" data-scroll-target="#prioritized-replay-dueling-nets-multi-step-and-r2d2"><span class="header-section-number">9.4.2</span> Prioritized Replay, Dueling Nets, Multi-Step, and R2D2</a></li>
+  <li><a href="#policy-evaluation" id="toc-policy-evaluation" class="nav-link" data-scroll-target="#policy-evaluation"><span class="header-section-number">9.4.1</span> Policy Evaluation</a></li>
+  <li><a href="#policy-improvement" id="toc-policy-improvement" class="nav-link" data-scroll-target="#policy-improvement"><span class="header-section-number">9.4.2</span> Policy Improvement</a></li>
+  <li><a href="#policy-iteration-versus-value-iteration" id="toc-policy-iteration-versus-value-iteration" class="nav-link" data-scroll-target="#policy-iteration-versus-value-iteration"><span class="header-section-number">9.4.3</span> Policy Iteration Versus Value Iteration</a></li>
+  </ul></li>
+  <li><a href="#asynchronous-and-approximate-planning" id="toc-asynchronous-and-approximate-planning" class="nav-link" data-scroll-target="#asynchronous-and-approximate-planning"><span class="header-section-number">9.5</span> Asynchronous and Approximate Planning</a></li>
+  <li><a href="#from-planning-to-reinforcement-learning" id="toc-from-planning-to-reinforcement-learning" class="nav-link" data-scroll-target="#from-planning-to-reinforcement-learning"><span class="header-section-number">9.6</span> From Planning to Reinforcement Learning</a></li>
+  <li><a href="#passive-reinforcement-learning" id="toc-passive-reinforcement-learning" class="nav-link" data-scroll-target="#passive-reinforcement-learning"><span class="header-section-number">9.7</span> Policy Evaluation from Experience</a>
+  <ul class="collapse">
+  <li><a href="#direct-utility-estimation" id="toc-direct-utility-estimation" class="nav-link" data-scroll-target="#direct-utility-estimation"><span class="header-section-number">9.7.1</span> Direct Utility Estimation</a></li>
+  <li><a href="#adaptive-dynamic-programming" id="toc-adaptive-dynamic-programming" class="nav-link" data-scroll-target="#adaptive-dynamic-programming"><span class="header-section-number">9.7.2</span> Adaptive Dynamic Programming</a></li>
+  <li><a href="#temporal-difference-learning" id="toc-temporal-difference-learning" class="nav-link" data-scroll-target="#temporal-difference-learning"><span class="header-section-number">9.7.3</span> Temporal-Difference Learning</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1244,14 +1447,14 @@ window.Quarto = {
 <main class="content" id="quarto-document-content" tabindex="-1">
 
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/artificial-intelligence/index.html">Artificial Intelligence</a></li><li class="breadcrumb-item"><a href="../../../content/notes/artificial-intelligence/9.html">Reinforcement Learning II</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/artificial-intelligence/index.html">Artificial Intelligence</a></li><li class="breadcrumb-item"><a href="../../../content/notes/artificial-intelligence/9.html">9 · MDPs and RL</a></li></ol></nav>
 <div class="quarto-title">
-<h1 class="title">Reinforcement Learning II</h1>
+<h1 class="title">MDPs and Reinforcement Learning</h1>
 </div>
 
 <div>
   <div class="description">
-    Active RL, exploration vs.&nbsp;exploitation, Q-learning and SARSA, value function approximation, and DQN with its extensions.
+    Trace one uncertain step through a Bellman backup, policy improvement and learning from observed returns.
   </div>
 </div>
 
@@ -1268,214 +1471,331 @@ window.Quarto = {
 </header>
 
 
-<section id="active-rl-and-exploration" class="level2" data-number="9.1">
-<h2 data-number="9.1" class="anchored" data-anchor-id="active-rl-and-exploration"><span class="header-section-number">9.1</span> Active RL and Exploration</h2>
-<p><a href="../../../content/notes/artificial-intelligence/8.html#passive-reinforcement-learning">Passive RL</a> evaluates a fixed policy <span class="math inline">\(\pi\)</span>; <strong>active RL</strong> learns an optimal policy <span class="math inline">\(\pi^*\)</span> while acting in an environment with unknown <span class="math inline">\((T, R)\)</span>.</p>
+<!-- Artificial Intelligence 9, slides 3–16 -->
+<section id="decisions-under-uncertainty" class="level2" data-number="9.1">
+<h2 data-number="9.1" class="anchored" data-anchor-id="decisions-under-uncertainty"><span class="header-section-number">9.1</span> Decisions Under Uncertainty</h2>
+<p>Suppose a robot follows the <a href="../../../content/notes/artificial-intelligence/2.html">shortest route</a> through a maze. Its first command is north, but a slippery surface sends it east. The remaining commands now start from the wrong square. What should the robot compute in advance so it can still reach the goal?</p>
+<section id="markov-decision-processes" class="level3" data-number="9.1.1">
+<h3 data-number="9.1.1" class="anchored" data-anchor-id="markov-decision-processes"><span class="header-section-number">9.1.1</span> Markov Decision Processes</h3>
+<div id="def-ai-8-1" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 9.1 (Markov Decision Process)</strong></span> A <strong>Markov decision process</strong> (MDP) describes sequential decisions under uncertainty.</p>
 <ul>
-<li>Exploration vs.&nbsp;exploitation: Acting randomly for a long time wastes payoff before exploiting (and fails with dead-ends); acting purely greedily on current <span class="math inline">\((\hat{T}, \hat{R})\)</span> stalls in suboptimal local minima. An agent must <strong>explore</strong> when knowledge is weak and <strong>exploit</strong> as estimates improve.</li>
-<li><strong>GLIE (<em>Greedy in the Limit with Infinite Exploration</em>)</strong>: Every <span class="math inline">\((s,a)\)</span> is visited infinitely often and <span class="math inline">\(\pi_t \to\)</span> greedy w.r.t. <span class="math inline">\(Q(s,a) = \hat{R}(s) + \gamma \sum_{s'} \hat{T}(s,a,s')V(s')\)</span>, guaranteeing convergence in model-based ADP and active TD:
-<ul>
-<li><p>Decaying <span class="math inline">\(\varepsilon_t\)</span>-greedy: Random action w.p. <span class="math inline">\(p(t)\)</span> (<span class="math inline">\(p(t) = 1/t\)</span> is GLIE; fixed <span class="math inline">\(\varepsilon \in \{0.01, 0.1\}\)</span> is standard <strong><span class="math inline">\(\varepsilon\)</span>-greedy</strong>) and <span class="math inline">\(\arg\max_a Q(s,a)\)</span> w.p. <span class="math inline">\(1 - p(t)\)</span>.</p></li>
-<li><p><strong>Boltzmann (softmax) exploration</strong> with annealed temperature <span class="math inline">\(T \downarrow 0\)</span> (<span class="math inline">\(T \gg 1\)</span> explores nearly uniformly; <span class="math inline">\(T \to 0^+\)</span> exploits greedily):</p>
-<p><span class="math display">\[
-\Pr(a \mid s) = \frac{\exp\bigl(Q(s, a)/T\bigr)}{\sum_{a' \in A} \exp\bigl(Q(s, a')/T\bigr)}.
-\]</span></p></li>
-</ul></li>
+<li>A <strong>state</strong> <span class="math inline">\(s\in S\)</span> summarizes what matters for predicting the future. An <strong>action</strong> <span class="math inline">\(a\in A(s)\)</span> is an available choice.</li>
+<li>The <strong>transition model</strong> <span class="math inline">\(T(s,a,s')\)</span> gives the probability of reaching state <span class="math inline">\(s'\)</span> after action <span class="math inline">\(a\)</span> in state <span class="math inline">\(s\)</span>.</li>
+<li>The <strong>reward</strong> gives immediate feedback. The lecture usually assigns a reward <span class="math inline">\(R(s)\)</span> to each state. More generally, it may depend on the action and successor as <span class="math inline">\(R(s,a,s')\)</span>.</li>
+<li>A start state or distribution specifies where an episode begins. A terminal state ends it.</li>
 </ul>
-<section id="optimistic-exploration-and-r_max" class="level3" data-number="9.1.1">
-<h3 data-number="9.1.1" class="anchored" data-anchor-id="optimistic-exploration-and-r_max"><span class="header-section-number">9.1.1</span> Optimistic Exploration and <span class="math inline">\(R_{\max}\)</span></h3>
-<p>Instead of randomizing actions, inflate under-explored state–action pairs (<span class="math inline">\(N(s,a) \le N_e\)</span>) to the best conceivable return <span class="math inline">\(V_{\max} = \dfrac{R_{\max}}{1 - \gamma}\)</span> and act greedily:</p>
-<ul>
-<li><p><strong>Optimistic Value Iteration</strong>:</p>
-<p><span class="math display">\[
-V^+(s) \leftarrow \max_{a \in A}
-\begin{cases}
-V_{\max}, &amp; N(s, a) \le N_e, \\[4pt]
-\hat{R}(s) + \gamma \sum_{s'} \hat{T}(s, a, s') V^+(s'), &amp; N(s, a) &gt; N_e.
-\end{cases}
-\]</span></p></li>
-</ul>
-<div id="def-ai-9-1" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 9.1 (Rmax Algorithm (Brafman &amp; Tennenholtz, 2002))</strong></span> Equivalent optimistic-MDP formulation: if <span class="math inline">\(N(s,a) &lt; N_e\)</span>, set <span class="math inline">\(\tilde{T}(s,a,s) = 1\)</span> and <span class="math inline">\(\tilde{R}(s) = R_{\max}\)</span> (self-looping nirvana state); once <span class="math inline">\(N(s,a) \ge N_e\)</span> (<span class="math inline">\(N_e\)</span> set via <strong>Chernoff bounds</strong>), switch to empirical <span class="math inline">\((\hat{T}, \hat{R})\)</span> and solve by standard VI.</p>
-<ul>
-<li><strong>PAC efficiency</strong>: With high probability, <span class="math inline">\(R_{\max}\)</span> executes at most <span class="math inline">\(\operatorname{poly}\!\bigl(|S|, |A|, \tfrac{1}{1-\gamma}, \tfrac{1}{\epsilon}\bigr)\)</span> actions whose value is more than <span class="math inline">\(\epsilon\)</span> below <span class="math inline">\(V^*\)</span>.</li>
-</ul>
+<p>The lecture also writes the same transition probability as <span class="math inline">\(P(s'\mid s,a)=T(s,a,s')\)</span>. The <strong>Markov property</strong> says that once the current state and action are known, earlier history gives no additional information about the next state.</p>
 </div>
-<ul>
-<li><strong>TD-based active RL</strong>: Replaces full VI sweeps with <span class="math inline">\(O(1)\)</span> updates <span class="math inline">\(V(s) \leftarrow V(s) + \alpha\bigl(R(s) + \gamma V(s') - V(s)\bigr)\)</span> under a GLIE policy, <strong>but still requires storing <span class="math inline">\(\hat{T}\)</span></strong> (<span class="math inline">\(O(|A||S|^2)\)</span> memory) to evaluate <span class="math inline">\(\arg\max_a \sum_{s'}\hat{T}(s,a,s')V(s')\)</span>.</li>
-</ul>
+<p>The <strong>observation</strong> is what the agent senses. The <strong>state</strong> is the information it needs to predict outcomes. One game frame can show a ball’s position without revealing its velocity. Keeping recent frames may recover the missing direction. If some state remains hidden, the agent can track a <a href="../../../content/notes/artificial-intelligence/5.html#def-ai-4-2">belief distribution</a>.</p>
+<p><strong>Full observability</strong> means the agent can identify the current state. <strong>Stationarity</strong> means the same transition and reward laws apply over time. For a gate that opens periodically, including the clock phase in the state can make its behavior predictable under a stationary rule.</p>
+<p>The action also determines what a time step means. In Go an action may be one move, with the reward delayed until the game ends. In a driving simulator an action might specify the steering and throttle for a short interval. Reward and discount must use the same time scale.</p>
 </section>
-</section>
-<section id="model-free-control-q-learning-and-sarsa" class="level2" data-number="9.2">
-<h2 data-number="9.2" class="anchored" data-anchor-id="model-free-control-q-learning-and-sarsa"><span class="header-section-number">9.2</span> Model-Free Control: Q-Learning and SARSA</h2>
-<section id="tabular-q-learning" class="level3" data-number="9.2.1">
-<h3 data-number="9.2.1" class="anchored" data-anchor-id="tabular-q-learning"><span class="header-section-number">9.2.1</span> Tabular Q-Learning</h3>
-<p>Learning the optimal action-value function <span class="math inline">\(Q^*(s,a)\)</span> directly (<span class="math inline">\(V^*(s) = \max_{a'} Q^*(s,a')\)</span>) eliminates <span class="math inline">\(\hat{T}\)</span> during action selection via <span class="math inline">\(\pi^*(s) = \arg\max_a Q^*(s,a)\)</span>:</p>
-<p><span class="math display">\[
-Q^*(s, a) = R(s) + \gamma \sum_{s' \in S} T(s, a, s') \max_{a' \in A} Q^*(s', a').
-\]</span></p>
-<ul>
-<li><p><strong>Off-policy TD update</strong> on observed transition <span class="math inline">\((s, a, r, s')\)</span> (independent of the next exploratory action actually taken):</p>
-<p><span class="math display">\[
-Q(s, a) \leftarrow Q(s, a) + \alpha \Bigl(r + \gamma \max_{a' \in A} Q(s', a') - Q(s, a)\Bigr).
-\]</span></p></li>
-</ul>
-<div id="thm-ai-9-1" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 9.1 (Convergence of Tabular Q-Learning)</strong></span> <span class="math inline">\(Q_n \to Q^*\)</span> with probability <span class="math inline">\(1\)</span> if every <span class="math inline">\((s, a)\)</span> is visited infinitely often and step sizes <span class="math inline">\(\alpha_n(s,a)\)</span> satisfy</p>
-<p><span class="math display">\[
-\sum_{n=1}^\infty \alpha_n = \infty, \qquad \sum_{n=1}^\infty \alpha_n^2 &lt; \infty.
-\]</span></p>
-</div>
-<ul>
-<li>Sparse goal-reward speedup: Forward updates propagate a terminal reward backward by only one state per episode; <strong>trajectory replay</strong> (multiple passes over stored episodes) or <strong>reverse updates</strong> (updating backward from the goal) propagate credit across an entire trajectory immediately.</li>
-</ul>
-</section>
-<section id="sarsa-on-policy-vs.-off-policy" class="level3" data-number="9.2.2">
-<h3 data-number="9.2.2" class="anchored" data-anchor-id="sarsa-on-policy-vs.-off-policy"><span class="header-section-number">9.2.2</span> SARSA: On-Policy vs.&nbsp;Off-Policy</h3>
-<ul>
-<li><p><strong>SARSA</strong> (<em>State–Action–Reward–State–Action</em>, <strong>on-policy</strong>): Draws both <span class="math inline">\(a_n\)</span> and <span class="math inline">\(a_{n+1}\)</span> from the current behavior policy (e.g., <span class="math inline">\(\varepsilon\)</span>-greedy on <span class="math inline">\(Q_n\)</span>) and bootstraps on the <em>actual</em> next action <span class="math inline">\(a_{n+1}\)</span>:</p>
-<p><span class="math display">\[
-Q_{n+1}(s_n, a_n) = Q_n(s_n, a_n) + \alpha_n \bigl[r(s_n, a_n) + \gamma Q_n(s_{n+1}, a_{n+1}) - Q_n(s_n, a_n)\bigr].
-\]</span></p></li>
-<li><p>Cliff Walking tradeoff (fixed <span class="math inline">\(\varepsilon &gt; 0\)</span>): Off-policy Q-learning learns the risky cliff-edge optimal path <span class="math inline">\(\pi^*\)</span> and repeatedly suffers <span class="math inline">\(-100\)</span> exploration falls; on-policy SARSA penalizes cliff-adjacent states for its own <span class="math inline">\(\varepsilon\)</span>-slips and learns the <strong>safe detour</strong> (higher online return for fixed <span class="math inline">\(\varepsilon\)</span>, converging to <span class="math inline">\(\pi^*\)</span> once <span class="math inline">\(\varepsilon_t \to 0\)</span>).</p></li>
-</ul>
+<section id="a-stochastic-grid-world" class="level3" data-number="9.1.2">
+<h3 data-number="9.1.2" class="anchored" data-anchor-id="a-stochastic-grid-world"><span class="header-section-number">9.1.2</span> A Stochastic Grid World</h3>
+<p>The robot’s state is its square. It may choose any cardinal direction. Its command succeeds with probability <span class="math inline">\(0.8\)</span> and slips to either perpendicular side with probability <span class="math inline">\(0.1\)</span> each. A blocked move leaves the robot in place.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><img src="images/rl2-sarsa-vs-qlearning.png" class="notes-slide-fig img-fluid figure-img" style="width:64.0%"></p>
-<figcaption>Cliff Walking under fixed <span class="math inline">\(\varepsilon\)</span>: on-policy SARSA learns the safe upper detour, whereas off-policy Q-learning hugs the cliff and incurs lower online reward.</figcaption>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/rl-gridworld-map.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="The gray cell is a wall. From the start, reaching the diamond along the top row keeps the robot farther from the fire than approaching from below."><img src="images/rl-gridworld-map.png" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:54.0%" loading="lazy" alt="A three-row, four-column grid with a wall in the middle row, start at the lower left, a positive exit at the upper right and a negative exit directly below it."></a></p>
 </figure>
 </div>
-<p>Comparison across tabular active RL (<span class="math inline">\(|S| = n\)</span>, <span class="math inline">\(|A| = m\)</span>; all converge to <span class="math inline">\(\pi^*\)</span> under GLIE):</p>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 16%">
-<col style="width: 16%">
-<col style="width: 16%">
-<col style="width: 16%">
-<col style="width: 16%">
-<col style="width: 16%">
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Method</th>
-<th style="text-align: left;">Model <span class="math inline">\(\hat{T}\)</span>?</th>
-<th style="text-align: left;">Policy Type</th>
-<th style="text-align: left;">Step Compute</th>
-<th style="text-align: left;">Memory</th>
-<th style="text-align: left;">Sample Eff.</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">ADP / <span class="math inline">\(R_{\max}\)</span></td>
-<td style="text-align: left;">Yes</td>
-<td style="text-align: left;">Model-based</td>
-<td style="text-align: left;">High (VI / PI)</td>
-<td style="text-align: left;"><span class="math inline">\(O(mn^2)\)</span></td>
-<td style="text-align: left;">High (PAC poly)</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Active TD</td>
-<td style="text-align: left;">Yes (for <span class="math inline">\(\arg\max_a\)</span>)</td>
-<td style="text-align: left;">Model-assisted</td>
-<td style="text-align: left;">Low</td>
-<td style="text-align: left;"><span class="math inline">\(O(mn^2)\)</span></td>
-<td style="text-align: left;">Medium</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Q-Learning</td>
-<td style="text-align: left;">No</td>
-<td style="text-align: left;">Off-policy</td>
-<td style="text-align: left;">Low</td>
-<td style="text-align: left;"><span class="math inline">\(O(mn)\)</span></td>
-<td style="text-align: left;">Medium</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">SARSA</td>
-<td style="text-align: left;">No</td>
-<td style="text-align: left;">On-policy (safer)</td>
-<td style="text-align: left;">Low</td>
-<td style="text-align: left;"><span class="math inline">\(O(mn)\)</span></td>
-<td style="text-align: left;">Medium</td>
-</tr>
-</tbody>
-</table>
+<figcaption>The gray cell is a wall. From the start, reaching the diamond along the top row keeps the robot farther from the fire than approaching from below.</figcaption>
+</figure>
+</div>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/rl-stochastic-gridworld.png" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="In this smaller grid, one north command has three possible outcomes. The left slip reaches the fire, even though the robot never chose west."><img src="images/rl-stochastic-gridworld.png" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:68.0%" loading="lazy" alt="An upward action branches into three grids showing a left slip into the fire, a successful upward move and a right slip."></a></p>
+</figure>
+</div>
+<figcaption>In this smaller grid, one north command has three possible outcomes. The left slip reaches the fire, even though the robot never chose west.</figcaption>
+</figure>
+</div>
+<p>A collision with a wall counts as a transition back to the current state. If two outcomes hit walls, add their probabilities before computing the expected value of staying put.</p>
+<!-- Artificial Intelligence 9, slides 17–28 -->
 </section>
 </section>
-<section id="function-approximation-and-deep-q-networks" class="level2" data-number="9.3">
-<h2 data-number="9.3" class="anchored" data-anchor-id="function-approximation-and-deep-q-networks"><span class="header-section-number">9.3</span> Function Approximation and Deep Q-Networks</h2>
-<section id="linear-value-approximation" class="level3" data-number="9.3.1">
-<h3 data-number="9.3.1" class="anchored" data-anchor-id="linear-value-approximation"><span class="header-section-number">9.3.1</span> Linear Value Approximation</h3>
-<p>Tabular methods fail on huge state spaces (<strong>no generalization</strong> across unseen states). State hashing <span class="math inline">\(S \to S'\)</span> compresses states but can violate the Markov property unless hand-engineered. General large-scale paradigms comprise <strong>value function approximation</strong>, <strong>policy gradients</strong>, and <strong>actor–critic</strong> methods.</p>
-<ul>
-<li><p><strong>Linear approximator</strong>: Represent <span class="math inline">\(V_\theta(s) = \theta_0 + \sum_{i=1}^k \theta_i f_i(s)\)</span> over state features <span class="math inline">\(f_1(s), \dots, f_k(s)\)</span> (<span class="math inline">\(k \ll |S|\)</span>; one-hot state indicators recover exact tables without generalization).</p></li>
-<li><p>Semi-gradient TD update on <span class="math inline">\((s, a, r, s')\)</span> with bootstrap target <span class="math inline">\(v(s) = R(s) + \gamma V_\theta(s')\)</span>:</p>
+<section id="policies-and-bellman-equations" class="level2" data-number="9.2">
+<h2 data-number="9.2" class="anchored" data-anchor-id="policies-and-bellman-equations"><span class="header-section-number">9.2</span> Policies, Returns and Values</h2>
+<section id="a-decision-for-every-state" class="level3" data-number="9.2.1">
+<h3 data-number="9.2.1" class="anchored" data-anchor-id="a-decision-for-every-state"><span class="header-section-number">9.2.1</span> A Decision for Every State</h3>
+<p>A <strong>policy</strong> <span class="math inline">\(\pi(a\mid s)\)</span> gives a distribution over actions at state <span class="math inline">\(s\)</span>. A deterministic one selects a single action <span class="math inline">\(\pi(s)\)</span>. When only one move remains, the robot may take a risk it would avoid with ten moves left. Such a <strong>nonstationary</strong> rule depends on time. A <strong>stationary</strong> policy applies the same rule whenever it revisits a state.</p>
+</section>
+<section id="rewards-and-returns" class="level3" data-number="9.2.2">
+<h3 data-number="9.2.2" class="anchored" data-anchor-id="rewards-and-returns"><span class="header-section-number">9.2.2</span> Rewards and Returns</h3>
+<p>After choosing <span class="math inline">\(a_t\)</span> at state <span class="math inline">\(s_t\)</span>, receive <span class="math inline">\(r_{t+1}\)</span> and observe <span class="math inline">\(s_{t+1}\)</span>. The <strong>return</strong> weights later rewards by powers of a discount <span class="math inline">\(0\le\gamma&lt;1\)</span>,</p>
 <p><span class="math display">\[
-\theta_i \leftarrow \theta_i + \alpha \bigl(v(s) - V_\theta(s)\bigr) f_i(s).
+G_t=r_{t+1}+\gamma G_{t+1}
+=\sum_{j\ge0}\gamma^j r_{t+j+1}.
 \]</span></p>
-<p><em>(Learning <span class="math inline">\(V_\theta(s)\)</span> still needs a compact transition model for greedy lookahead—natural in board games like Backgammon, impractical for raw visual inputs.)</em></p></li>
-</ul>
+<p>When each reward is bounded in magnitude by <span class="math inline">\(R_{\max}\)</span>, the absolute return is at most <span class="math inline">\(R_{\max}/(1-\gamma)\)</span>. Finite episodes can also use <span class="math inline">\(\gamma=1\)</span>. Unless specified, let <span class="math inline">\(r_{t+1}=R(s_t)\)</span>, the reward for occupying the current square.</p>
+<p>Discounting controls the trade-off between an immediate reward and a larger delayed one. For continuing tasks an alternative criterion is the long-run average reward per step. Here we use expected discounted return.</p>
 </section>
-<section id="deep-q-network-dqn" class="level3" data-number="9.3.2">
-<h3 data-number="9.3.2" class="anchored" data-anchor-id="deep-q-network-dqn"><span class="header-section-number">9.3.2</span> Deep Q-Network (DQN)</h3>
-<p><strong>DQN</strong> (Mnih et al., <em>Nature</em> 2015) parameterizes <span class="math inline">\(Q(s, a; \theta)\)</span> directly with a deep CNN: <span class="math inline">\(210 \times 160\)</span> Atari frames are rescaled to <span class="math inline">\(84 \times 84\)</span> luminance and stacked over the <span class="math inline">\(4\)</span> most recent frames (<span class="math inline">\(\phi(s_t) \in \mathbb{R}^{84\times 84\times 4}\)</span>), outputting <strong>all <span class="math inline">\(|A|\)</span> action values in one forward pass</strong>.</p>
+<section id="bellman-equations" class="level3" data-number="9.2.3">
+<h3 data-number="9.2.3" class="anchored" data-anchor-id="bellman-equations"><span class="header-section-number">9.2.3</span> Bellman Equations</h3>
+<div id="def-ai-9-value" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 9.2 (State Value and Action Value)</strong></span> The <strong>state value</strong> <span class="math inline">\(V^\pi(s)=\mathbb E_\pi[G_t\mid s_t=s]\)</span> measures the expected return when following <span class="math inline">\(\pi\)</span> from <span class="math inline">\(s\)</span>. The <strong>action value</strong> <span class="math inline">\(Q^\pi(s,a)\)</span> fixes the first action to <span class="math inline">\(a\)</span>, then follows <span class="math inline">\(\pi\)</span>. Splitting the return after its first reward gives</p>
+<p><span class="math display">\[
+\begin{aligned}
+Q^\pi(s,a)&amp;=R(s)+\gamma\sum_{s'}P(s'\mid s,a)V^\pi(s'),\\
+V^\pi(s)&amp;=\sum_a\pi(a\mid s)Q^\pi(s,a).
+\end{aligned}
+\]</span></p>
+</div>
+<p>Replace the continuation <span class="math inline">\(V^\pi\)</span> by any table <span class="math inline">\(V\)</span> and call the resulting one-step score <span class="math inline">\(Q_V\)</span>. An <strong>optimal policy</strong> maximizes expected return from every state. In a finite discounted MDP, a deterministic stationary optimal policy exists. Choose a best first action and continue optimally from whichever state occurs. This gives the Bellman optimality equation</p>
+<p><span class="math display">\[
+V^*(s)=(BV^*)(s),\qquad
+(BV)(s)=\max_a Q_V(s,a).
+\]</span></p>
+<p>Here <span class="math inline">\(\pi^*\)</span> denotes an optimal policy, <span class="math inline">\(V^*=V^{\pi^*}\)</span> and <span class="math inline">\(B\)</span> is the Bellman optimality operator. The maximum is <strong>outside</strong> the average over successors. Choosing after seeing the slip would give the robot information it lacks at decision time.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Which Step Receives the Exit Reward?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>In the lecture’s episodic grid, each ordinary square pays a <strong>living reward</strong> for occupying it. The diamond and fire pay <span class="math inline">\(+1\)</span> and <span class="math inline">\(-1\)</span> once, then lead to a zero-value terminal state. Thus the value of the diamond square itself is one.</p>
+<p>Another common convention pays for entering an exit and sets its continuation value to zero. For a transition reward <span class="math inline">\(R(s,a,s')\)</span> and a candidate continuation value <span class="math inline">\(V\)</span>, score an action by</p>
+<p><span class="math display">\[
+\begin{aligned}
+Q_V(s,a)&amp;=\sum_{s'}T(s,a,s')\\
+&amp;\quad\cdot\bigl[R(s,a,s')+\gamma V(s')\bigr].
+\end{aligned}
+\]</span></p>
+<p>Averaging these scores under <span class="math inline">\(\pi(a\mid s)\)</span> evaluates a stochastic policy for one step. Maximizing them improves the choice. Moving a reward one step earlier changes its discount. Count the exit payoff only once.</p>
+</div>
+</div>
+</div>
+<p>The <strong>living reward</strong> on ordinary squares can change the best route even when the exits stay fixed. A large cost per step can make a quick exit through the fire worthwhile. A small cost makes waiting at a wall for a favorable slip affordable. The robot optimizes exactly the rewards we specify.</p>
+<!-- Artificial Intelligence 9, slides 29–45 -->
+</section>
+</section>
+<section id="value-and-policy-iteration" class="level2" data-number="9.3">
+<h2 data-number="9.3" class="anchored" data-anchor-id="value-and-policy-iteration"><span class="header-section-number">9.3</span> Value Iteration</h2>
+<section id="one-step-of-lookahead" class="level3" data-number="9.3.1">
+<h3 data-number="9.3.1" class="anchored" data-anchor-id="one-step-of-lookahead"><span class="header-section-number">9.3.1</span> One Step of Lookahead</h3>
+<p>Start with <span class="math inline">\(V_0=0\)</span>. A <strong>Bellman backup</strong> replaces the value at <span class="math inline">\(s\)</span> by the best one-step score using the current estimates of its successors. A synchronous sweep computes</p>
+<p><span class="math display">\[
+V_{k+1}(s)=R(s)+\gamma\max_{a\in A(s)}\sum_{s'\in S}P(s'\mid s,a)V_k(s').
+\]</span></p>
+<p>All entries on the right come from the old table. Under zero initialization, <span class="math inline">\(V_k\)</span> gives the best expected return for <span class="math inline">\(k\)</span> reward payments. A positive exit first affects its own value, then neighboring states and then states farther away.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Why Can the Diamond Have Value Greater than One?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Slides 32–37 use a <strong>different grid reward model</strong>. The discount is <span class="math inline">\(\gamma=0.9\)</span>. Ordinary cells pay zero, the upper-right cell pays <span class="math inline">\(+1\)</span> and the cell below pays <span class="math inline">\(-100\)</span>. Both special cells allow further moves, so the robot can collect their rewards repeatedly.</p>
+<p>The slides start their displayed update from the reward table <span class="math inline">\(R\)</span>, which equals <span class="math inline">\(V_1\)</span> under zero initialization.</p>
+<ul>
+<li><strong>Left of the diamond</strong>, choosing east reaches the diamond with probability <span class="math inline">\(0.8\)</span>. Both slips lead to cells with zero current value. The backup is <span class="math inline">\(0+0.9(0.8\cdot1)=0.72\)</span>.</li>
+<li><strong>On the diamond</strong>, choosing north hits the boundary. An eastward slip also hits the boundary. The robot therefore stays with probability <span class="math inline">\(0.8+0.1=0.9\)</span>. The backup is <span class="math inline">\(1+0.9(0.9\cdot1)=1.81\)</span>.</li>
+</ul>
+<p>The second value exceeds one because the robot can earn another reward next time. In the one-payment grid, the diamond’s value stays at one.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="convergence-and-stopping" class="level3" data-number="9.3.2">
+<h3 data-number="9.3.2" class="anchored" data-anchor-id="convergence-and-stopping"><span class="header-section-number">9.3.2</span> Convergence and Stopping</h3>
+<p>How much can one backup change when its input table is inaccurate? Write <span class="math inline">\(\|V-W\|_\infty=\max_s|V(s)-W(s)|\)</span>. Averaging over successors cannot increase this worst-case difference, and discounting shrinks it.</p>
+<div id="thm-ai-8-1" class="theorem">
+<p><span class="theorem-title"><strong>Theorem 9.1 (Contraction and Greedy Bounds)</strong></span> For a finite MDP with bounded rewards and <span class="math inline">\(0\le\gamma&lt;1\)</span>, <span class="math inline">\(B\)</span> is a <strong>contraction</strong>,</p>
+<p><span class="math display">\[
+\|BV-BW\|_\infty\le\gamma\|V-W\|_\infty.
+\]</span></p>
+<p>Its unique fixed point is <span class="math inline">\(V^*\)</span>, and value iteration converges to it from any initial table.</p>
+<p>If the latest sweep changes every entry by at most <span class="math inline">\(\epsilon\)</span>, then</p>
+<p><span class="math display">\[
+\|V_k-V^*\|_\infty
+\le\frac{\gamma\epsilon}{1-\gamma}.
+\]</span></p>
+<p>If <span class="math inline">\(\|V_k-V^*\|_\infty\le\lambda\)</span> and <span class="math inline">\(\pi_g\)</span> is greedy with respect to <span class="math inline">\(V_k\)</span>, the policy’s actual value satisfies</p>
+<p><span class="math display">\[
+\|V^{\pi_g}-V^*\|_\infty
+\le\frac{2\gamma\lambda}{1-\gamma}.
+\]</span></p>
+</div>
+<p>Here the latest change means <span class="math inline">\(\|V_k-V_{k-1}\|_\infty\)</span>. The value error tolerance <span class="math inline">\(\lambda\)</span> controls what may be lost by acting greedily. The first error bound tells us when the <strong>numbers</strong> are accurate. The second concerns the <strong>decisions</strong> made with them. A large gap between the two best actions can settle a decision long before the values have converged.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Why Do the Errors Shrink?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Suppose the tables differ by at most <span class="math inline">\(d\)</span> everywhere. For any one action the expected successor values differ by at most <span class="math inline">\(d\)</span>, since probabilities are nonnegative and sum to one. After discounting, its scores differ by at most <span class="math inline">\(\gamma d\)</span>. Taking the best score preserves this bound, even if the winning action changes.</p>
+<p>Apply contraction with <span class="math inline">\(W=V^*\)</span> repeatedly. From zero initialization,</p>
+<p><span class="math display">\[
+\|V_k-V^*\|_\infty
+\le\gamma^k\frac{R_{\max}}{1-\gamma}.
+\]</span></p>
+<p>For the stopping bound, start with <span class="math inline">\(\|V_k-V_{k-1}\|_\infty\le\epsilon\)</span>. The remaining changes are bounded by <span class="math inline">\(\gamma\epsilon,\gamma^2\epsilon,\ldots\)</span>. Summing them bounds the distance from <span class="math inline">\(V_k\)</span> to its limit.</p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Why Can the Policy Stabilize Before the Values?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>A table error of at most <span class="math inline">\(\lambda\)</span> changes each one-step action score by at most <span class="math inline">\(\gamma\lambda\)</span>. Comparing the true best action and the estimated best action can therefore lose at most <span class="math inline">\(2\gamma\lambda\)</span> on that decision, assuming optimal continuation.</p>
+<p>Following the greedy policy can repeat that loss. If <span class="math inline">\(D=\|V^*-V^{\pi_g}\|_\infty\)</span>, then <span class="math inline">\(D\le 2\gamma\lambda+\gamma D\)</span>. Rearranging gives the policy bound.</p>
+<p>Once <span class="math inline">\(2\gamma\lambda\)</span> is smaller than the smallest positive gap between an optimal and a strictly worse action in this finite MDP, no worse action can win. Several optimal actions can still tie.</p>
+</div>
+</div>
+</div>
+<p>A dense sweep costs <span class="math inline">\(O(|S|^2|A|)\)</span> for at most <span class="math inline">\(|A|\)</span> actions per state because it visits each state, each action and every possible successor. Recomputing the maximizing action at every sweep can waste effort once the best actions have stabilized.</p>
+<!-- Artificial Intelligence 9, slides 46–61 -->
+</section>
+</section>
+<section id="policy-iteration" class="level2" data-number="9.4">
+<h2 data-number="9.4" class="anchored" data-anchor-id="policy-iteration"><span class="header-section-number">9.4</span> Policy Iteration</h2>
+<section id="policy-evaluation" class="level3" data-number="9.4.1">
+<h3 data-number="9.4.1" class="anchored" data-anchor-id="policy-evaluation"><span class="header-section-number">9.4.1</span> Policy Evaluation</h3>
+<p>Start with a deterministic policy <span class="math inline">\(\pi\)</span>. Keep its actions fixed while solving for their consequences. Write <span class="math inline">\(B^\pi V\)</span> for the backup that uses action <span class="math inline">\(\pi(s)\)</span> at each state. Iterating <span class="math inline">\(V\leftarrow B^\pi V\)</span> evaluates the policy because <span class="math inline">\(B^\pi\)</span> also contracts distances by at most <span class="math inline">\(\gamma\)</span>.</p>
+<p>Stack the entries <span class="math inline">\(V^\pi(s)\)</span> in a column <span class="math inline">\(v^\pi\)</span> and the rewards <span class="math inline">\(R(s)\)</span> in a column <span class="math inline">\(r\)</span>. With rows indexed by current states and columns by successors, <span class="math inline">\(P^\pi_{ss'}=P(s'\mid s,\pi(s))\)</span>. Let <span class="math inline">\(I\)</span> denote the identity matrix.</p>
+<p><span class="math display">\[
+\begin{aligned}
+v^\pi&amp;=r+\gamma P^\pi v^\pi,\\
+(I-\gamma P^\pi)v^\pi&amp;=r,\\
+v^\pi&amp;=(I-\gamma P^\pi)^{-1}r.
+\end{aligned}
+\]</span></p>
+<p>Solving this linear system gives an exact evaluation. Iterative evaluation can stop early when only a rough ranking of actions is needed.</p>
+</section>
+<section id="policy-improvement" class="level3" data-number="9.4.2">
+<h3 data-number="9.4.2" class="anchored" data-anchor-id="policy-improvement"><span class="header-section-number">9.4.2</span> Policy Improvement</h3>
+<p>Given <span class="math inline">\(V^\pi\)</span>, act greedily with respect to it. For a state-only reward and positive discount, all actions share the immediate reward, so</p>
+<p><span class="math display">\[
+\pi'(s)\in\arg\max_a\sum_{s'}P(s'\mid s,a)V^\pi(s').
+\]</span></p>
+<p>Keep the previous action in a tie. Repeat evaluation and improvement until the policy stops changing.</p>
+<div id="prp-ai-9-improvement" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 9.1 (Policy Improvement)</strong></span> For a finite discounted MDP, the greedy update satisfies <span class="math inline">\(V^{\pi'}(s)\ge V^\pi(s)\)</span> at every state.</p>
+</div>
+<p>The old action was available to the maximization. Thus</p>
+<p><span class="math display">\[
+B^{\pi'}V^\pi=BV^\pi\ge B^\pi V^\pi=V^\pi.
+\]</span></p>
+<p>Every fixed-policy backup preserves the ordering of two value tables. Repeating the new backup therefore produces a nondecreasing sequence converging to <span class="math inline">\(V^{\pi'}\)</span>. If the policy changed strictly anywhere, its value improves there. With finitely many deterministic policies, exact iteration eventually stops. At that point <span class="math inline">\(V^\pi=BV^\pi\)</span>, hence <span class="math inline">\(V^\pi=V^*\)</span>.</p>
+</section>
+<section id="policy-iteration-versus-value-iteration" class="level3" data-number="9.4.3">
+<h3 data-number="9.4.3" class="anchored" data-anchor-id="policy-iteration-versus-value-iteration"><span class="header-section-number">9.4.3</span> Policy Iteration Versus Value Iteration</h3>
+<p><strong>Policy iteration</strong> spends more work evaluating a chosen policy before changing it. <strong>Value iteration</strong> combines improvement with a single backup. Taking a few evaluation sweeps between changes gives modified policy iteration. The broader idea of allowing evaluation and improvement to interact while both are unfinished is <strong>generalized policy iteration</strong>.</p>
+<!-- Artificial Intelligence 9, slides 62–69 -->
+</section>
+</section>
+<section id="asynchronous-and-approximate-planning" class="level2" data-number="9.5">
+<h2 data-number="9.5" class="anchored" data-anchor-id="asynchronous-and-approximate-planning"><span class="header-section-number">9.5</span> Asynchronous and Approximate Planning</h2>
+<p>A new estimate of the diamond changes decisions near the exit first. Which parts of a full sweep are worth doing now?</p>
+<ul>
+<li><strong>In-place updates</strong> use a single table. A later update can use an earlier result from the same sweep.</li>
+<li><strong>Prioritized sweeping</strong> favors states with large Bellman error <span class="math inline">\(|(BV)(s)-V(s)|\)</span>. When a value changes, reconsider predecessors that can reach that state.</li>
+<li><strong>Real-time dynamic programming</strong> backs up states along simulated or actual routes from likely starts.</li>
+</ul>
+<p>Asynchronous tabular value iteration retains the discounted convergence guarantee when every state keeps receiving updates with current values. Concentrating on a few routes may leave values elsewhere inaccurate.</p>
+<p>A <strong>sample backup</strong> replaces a full expectation with one observed successor. <strong>Approximate dynamic programming</strong> can also replace a table with a <a href="../../../content/notes/artificial-intelligence/6.html#def-ai-5-1">fitted predictor</a>. Fit the predictor to targets computed from the previous value function. This generalizes across states, but changing one prediction can change many others, so the tabular contraction proof no longer suffices.</p>
+<!-- Artificial Intelligence 9, slides 70–80 -->
+</section>
+<section id="from-planning-to-reinforcement-learning" class="level2" data-number="9.6">
+<h2 data-number="9.6" class="anchored" data-anchor-id="from-planning-to-reinforcement-learning"><span class="header-section-number">9.6</span> From Planning to Reinforcement Learning</h2>
+<p>Planning above assumes the transition probabilities and rewards are given. A robot on a new floor may have to discover its slip probabilities by acting. <strong>Reinforcement learning</strong> (RL) uses the resulting experience to estimate values or improve behavior.</p>
+<p>Two independent distinctions determine the problem and the method.</p>
+<ul>
+<li><strong>Passive learning</strong> evaluates a fixed policy. <strong>Active learning</strong> chooses actions to improve future return and must decide what to explore.</li>
+<li><strong>Model-based learning</strong> estimates the transition and reward laws and uses them for planning. <strong>Model-free learning</strong> estimates values or a policy directly from experience.</li>
+</ul>
+<p>A fixed policy can be evaluated either way. We can count where its actions lead or learn how much reward typically follows them.</p>
+<!-- Artificial Intelligence 9, slides 81–92 -->
+</section>
+<section id="passive-reinforcement-learning" class="level2" data-number="9.7">
+<h2 data-number="9.7" class="anchored" data-anchor-id="passive-reinforcement-learning"><span class="header-section-number">9.7</span> Policy Evaluation from Experience</h2>
+<section id="direct-utility-estimation" class="level3" data-number="9.7.1">
+<h3 data-number="9.7.1" class="anchored" data-anchor-id="direct-utility-estimation"><span class="header-section-number">9.7.1</span> Direct Utility Estimation</h3>
+<p>Follow <span class="math inline">\(\pi\)</span> for many episodes. For each first visit to state <span class="math inline">\(s\)</span> in an episode, record the discounted return from that visit onward. <strong>Monte Carlo</strong> evaluation averages those returns. It needs no model and no estimate at another state. It must wait for the episode to finish, and the distant future can contribute substantial variance.</p>
+</section>
+<section id="adaptive-dynamic-programming" class="level3" data-number="9.7.2">
+<h3 data-number="9.7.2" class="anchored" data-anchor-id="adaptive-dynamic-programming"><span class="header-section-number">9.7.2</span> Adaptive Dynamic Programming</h3>
+<p>Let <span class="math inline">\(N(s,a,u)\)</span> count observed transitions from <span class="math inline">\(s\)</span> to <span class="math inline">\(u\)</span> under action <span class="math inline">\(a\)</span> and <span class="math inline">\(N(s,a)\)</span> count the trials of that action. <strong>Adaptive dynamic programming</strong> (ADP) estimates</p>
+<p><span class="math display">\[
+\widehat T(s,a,u)=\frac{N(s,a,u)}{N(s,a)}
+\]</span></p>
+<p>for visited pairs, averages observed rewards and evaluates <span class="math inline">\(\pi\)</span> in the learned model. One observed slip can affect many states through replanning. Repeated planning costs computation, especially as the model grows.</p>
+</section>
+<section id="temporal-difference-learning" class="level3" data-number="9.7.3">
+<h3 data-number="9.7.3" class="anchored" data-anchor-id="temporal-difference-learning"><span class="header-section-number">9.7.3</span> Temporal-Difference Learning</h3>
+<p>If we trust the current estimate at the next square <span class="math inline">\(s'\)</span>, we can use it immediately. For an observed transition <span class="math inline">\((s,a,r,s')\)</span>, form the <strong>TD error</strong> and update with step size <span class="math inline">\(\alpha\)</span>,</p>
+<p><span class="math display">\[
+\begin{aligned}
+\delta&amp;=r+\gamma V(s')-V(s),\\
+V(s)&amp;\leftarrow V(s)+\alpha\delta.
+\end{aligned}
+\]</span></p>
+<p>Set <span class="math inline">\(V(s')=0\)</span> at true termination. Using another estimate in the target is called <strong>bootstrapping</strong>. It avoids waiting for a full return but passes on errors in that estimate.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Where Does the TD Update Come From?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>For a running mean <span class="math inline">\(\bar x_n\)</span> of <span class="math inline">\(n\)</span> samples, adding <span class="math inline">\(x_{n+1}\)</span> gives</p>
+<p><span class="math display">\[
+\begin{aligned}
+\bar x_{n+1}&amp;=\frac{n\bar x_n+x_{n+1}}{n+1}\\
+&amp;=\bar x_n+\frac{x_{n+1}-\bar x_n}{n+1}.
+\end{aligned}
+\]</span></p>
+<p>TD uses the same correction pattern with a one-step sample <span class="math inline">\(r+\gamma V(s')\)</span>. Under the fixed policy, the conditional mean of this sample is the policy’s Bellman backup of <span class="math inline">\(V\)</span>. The target itself changes as <span class="math inline">\(V\)</span> improves.</p>
+<p>For a finite discounted MDP with bounded rewards, tabular TD converges to <span class="math inline">\(V^\pi\)</span> under continued visits to all states being evaluated and suitable decreasing step sizes, such as the reciprocal of each state’s own visit count.</p>
+</div>
+</div>
+</div>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><img src="images/rl2-dqn-architecture.png" class="notes-slide-fig img-fluid figure-img" style="width:86.0%"></p>
-<figcaption>DQN architecture for Atari: convolutional feature layers followed by fully connected layers outputting <span class="math inline">\(Q(\phi(s), a; \theta)\)</span> for every joystick action.</figcaption>
-</figure>
-</div>
-<p>Naïve neural Q-learning oscillates or diverges due to correlated sequential transitions, non-stationary bootstrap targets (small <span class="math inline">\(Q\)</span> shifts abruptly flip <span class="math inline">\(\pi\)</span> and the data distribution), and unbounded reward scales. DQN stabilizes training via three mechanisms:</p>
-<ol type="1">
-<li><p><strong>Experience replay</strong>: Store <span class="math inline">\((\phi_t, a_t, r_t, \phi_{t+1})\)</span> in replay buffer <span class="math inline">\(D\)</span> (capacity <span class="math inline">\(10^6\)</span>) and sample random minibatches (<span class="math inline">\(\text{size } 32\)</span>, <code>RMSProp</code>) to break temporal correlations.</p></li>
-<li><p><strong>Fixed target network</strong> (<span class="math inline">\(\theta^-\)</span>): Compute bootstrap targets with frozen weights <span class="math inline">\(\theta^-\)</span>, synced <span class="math inline">\(\theta^- \leftarrow \theta\)</span> only every <span class="math inline">\(C\)</span> steps:</p>
-<p><span class="math display">\[
-L_i(\theta_i) = \mathbb{E}_{(s, a, r, s') \sim U(D)} \!\left[\Bigl(r + \gamma \max_{a'} Q(s', a'; \theta_i^-) - Q(s, a; \theta_i)\Bigr)^2\right].
-\]</span></p></li>
-<li><p><strong>Reward clipping</strong>: Clip immediate rewards to <span class="math inline">\([-1, +1]\)</span> to bound Q-values and condition backpropagated gradients.</p></li>
-</ol>
-<ul>
-<li>Atari 2600 benchmark (<span class="math inline">\(49\)</span> games, <span class="math inline">\(50\text{M}\)</span> frames, action selection every <span class="math inline">\(4\)</span>th frame): Surpasses professional human testers overall—excelling at reactive short-horizon games (<em>Video Pinball</em>: <span class="math inline">\(2539\%\)</span>), while struggling on sparse-reward, long-horizon exploration (<em>Montezuma’s Revenge</em>).</li>
-<li>Stabilization ablation (replay buffer is primary; combining replay + target <span class="math inline">\(\hat{Q}\)</span> compounds gains—e.g., <em>Breakout</em> score: <span class="math inline">\(3.2\)</span> neither <span class="math inline">\(\to 10.2\)</span> target only <span class="math inline">\(\to 240.7\)</span> replay only <span class="math inline">\(\to 316.8\)</span> both; <em>Seaquest</em>: <span class="math inline">\(275.8 \to 1003.0 \to 822.6 \to 2894.4\)</span>).</li>
-</ul>
-</section>
-</section>
-<section id="extensions-of-dqn" class="level2" data-number="9.4">
-<h2 data-number="9.4" class="anchored" data-anchor-id="extensions-of-dqn"><span class="header-section-number">9.4</span> Extensions of DQN</h2>
-<section id="maximization-bias-and-double-dqn" class="level3" data-number="9.4.1">
-<h3 data-number="9.4.1" class="anchored" data-anchor-id="maximization-bias-and-double-dqn"><span class="header-section-number">9.4.1</span> Maximization Bias and Double DQN</h3>
-<p>Using the same noisy estimator to both <em>select</em> and <em>evaluate</em> the maximizing action induces positive <strong>maximization bias</strong>, <span class="math inline">\(\mathbb{E}[\max_a \hat{Q}(s', a)] \ge \max_a \mathbb{E}[\hat{Q}(s', a)]\)</span>:</p>
-<ul>
-<li><p><strong>Double Q-Learning</strong> (van Hasselt, 2010): Train two independent tables <span class="math inline">\(Q_1, Q_2\)</span> (act <span class="math inline">\(\varepsilon\)</span>-greedily on <span class="math inline">\(Q_1 + Q_2\)</span>; randomly pick one per step to update while using the other to evaluate):</p>
-<p><span class="math display">\[
-Q_1(S_t, A_t) \leftarrow Q_1(S_t, A_t) + \alpha \Bigl[R_{t+1} + \gamma Q_2\bigl(S_{t+1},\, \arg\max_a Q_1(S_{t+1}, a)\bigr) - Q_1(S_t, A_t)\Bigr].
-\]</span></p></li>
-<li><p><strong>Double DQN</strong> (van Hasselt, Guez &amp; Silver, 2015): Reuses the existing online network <span class="math inline">\(w\)</span> for action selection and target network <span class="math inline">\(w^-\)</span> for value evaluation:</p>
-<p><span class="math display">\[
-y_t^{\text{DDQN}} = R_{t+1} + \gamma Q\bigl(S_{t+1},\, \arg\max_a Q(S_{t+1}, a; w);\, w^-\bigr).
-\]</span></p></li>
-</ul>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><img src="images/rl2-maximization-bias.png" class="notes-slide-fig img-fluid figure-img" style="width:78.0%"></p>
-<figcaption>Maximization bias example: noisy <span class="math inline">\(\mathcal{N}(-0.1, 1)\)</span> payoffs from state <span class="math inline">\(B\)</span> trick standard Q-learning into taking <code>wrong</code> from <span class="math inline">\(A\)</span>, whereas Double Q-learning rapidly converges to optimal.</figcaption>
+<p><a href="images/rl-td-vs-adp.png" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="Each trace estimates the value of one grid cell. In this experiment TD fluctuates more than ADP. Check the different horizontal scales before comparing how much experience each method needs."><img src="images/rl-td-vs-adp.png" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:97.0%" loading="lazy" alt="Gridworld state values over training epochs. The TD curves on the left fluctuate strongly at first. The ADP curves on the right settle sooner in this example."></a></p>
 </figure>
 </div>
-</section>
-<section id="prioritized-replay-dueling-nets-multi-step-and-r2d2" class="level3" data-number="9.4.2">
-<h3 data-number="9.4.2" class="anchored" data-anchor-id="prioritized-replay-dueling-nets-multi-step-and-r2d2"><span class="header-section-number">9.4.2</span> Prioritized Replay, Dueling Nets, Multi-Step, and R2D2</h3>
-<ul>
-<li><p><strong>Prioritized Experience Replay</strong> (Schaul et al., 2016): Sample high-“surprise” transitions from a priority queue according to TD error <span class="math inline">\(|\delta_i|\)</span> via <strong>stochastic prioritization</strong> (<span class="math inline">\(\alpha = 0\)</span> recovers uniform replay):</p>
-<p><span class="math display">\[
-P(i) = \frac{p_i^\alpha}{\sum_k p_k^\alpha}, \qquad p_i \propto |\delta_i| \quad (\text{or rank-based}).
-\]</span></p></li>
-<li><p><strong>Dueling Networks</strong> (Wang et al., 2016): Split the network into an action-independent state-value stream <span class="math inline">\(V(s; w)\)</span> (attends to global context, e.g., road ahead) and an action-advantage stream <span class="math inline">\(A(s, a; w)\)</span> (<span class="math inline">\(A^\pi(s,a) = Q^\pi(s,a) - V^\pi(s)\)</span>, attends only when immediate collision avoidance matters). Subtracting the mean resolves <strong>unidentifiability</strong> between <span class="math inline">\(V\)</span> and <span class="math inline">\(A\)</span>:</p>
-<p><span class="math display">\[
-Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a'; w)\right).
-\]</span></p></li>
-<li><p><strong>Multi-step returns</strong>: Replace <span class="math inline">\(1\)</span>-step reward with the truncated <span class="math inline">\(n\)</span>-step return <span class="math inline">\(R_t^{(n)} = \sum_{k=0}^{n-1} \gamma^k R_{t+k+1}\)</span> in the squared target <span class="math inline">\(\bigl(R_t^{(n)} + \gamma^n \max_{a'} Q(S_{t+n}, a'; w^-) - Q(S_t, A_t; w)\bigr)^2\)</span> to speed up credit assignment (<strong>Rainbow</strong> combines Double DQN, PER, Dueling, multi-step returns, distributional RL, and noisy nets).</p></li>
-<li><p><strong>Distributed DQN (Ape-X) &amp; R2D2</strong>: Decouple acting from learning by running hundreds of parallel CPU actors (e.g., <span class="math inline">\(256\)</span>) that push transitions with initial priorities into shared prioritized replay for a central learner; <strong>R2D2</strong> adds an <strong>LSTM</strong> layer after the CNN stack (with <span class="math inline">\(n = 5\)</span>-step Double Q-learning) to handle partial observability.</p></li>
-</ul>
+<figcaption>Each trace estimates the value of one grid cell. In this experiment TD fluctuates more than ADP. Check the different horizontal scales before comparing how much experience each method needs.</figcaption>
+</figure>
+</div>
+<p>A hybrid method can use both real transitions and simulated transitions from a learned model for TD updates. That trades more computation for more use of each trip. In <a href="../../../content/notes/artificial-intelligence/10.html">active RL</a> the next question is which trip to try.</p>
+<p><em>Figures adapted from Yang Gao, Artificial Intelligence, Lecture 9 (From MDPs to RL), slides 15, 16 and 90.</em></p>
 
 
 </section>
@@ -1484,215 +1804,24 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
 </main> <!-- /main -->
 <script>
 (function () {
-  // Review mode shows only headings and block titles; search narrows them.
-  function setupReview(content) {
-    const blocks = [...content.querySelectorAll(".theorem")];
-
-    // A heading with text of its own is a topic: the text up to the next block or subsection.
-    const topics = [];
-    content.querySelectorAll("section").forEach((section) => {
-      // Key Results only repeat blocks above; the other supplementary parts are original content.
-      if (section.closest(".theorem, .callout, #key-results")) return;
-      const head = section.firstElementChild;
-      if (!head || !/^H[2-6]$/.test(head.tagName)) return;
-      const body = [];
-      for (let el = head.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        body.push(el);
-      }
-      if (!body.length) return;
-      section.classList.add("notes-topic");
-      head.classList.add("notes-topic-head");
-      body.forEach((el) => el.classList.add("notes-topic-body"));
-      topics.push(section);
-    });
-
-    const items = [...blocks, ...topics];
-    if (items.length < 3) return;
-
-    // Side notes and text after a block belong to it, up to the next block or subsection.
-    const extras = new Map();
-    blocks.forEach((block) => {
-      const list = [];
-      for (let el = block.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        list.push(el);
-      }
-      extras.set(block, list);
-    });
-    const syncExtras = () => {
-      const review = document.body.classList.contains("notes-review");
-      const searching = document.body.classList.contains("notes-search");
-      extras.forEach((list, block) => {
-        const open = !block.classList.contains("notes-filtered")
-          && (review ? block.classList.contains("is-revealed") : searching);
-        list.forEach((el) => el.classList.toggle("notes-block-extra", open));
-      });
-    };
-
-    // A block's text shares a paragraph with its title, so wrap it to hide it separately.
-    blocks.forEach((block) => {
-      const title = block.querySelector(".theorem-title");
-      if (!title) return;
-      // A block that opens with a list or equation has no text beside its title.
-      let rest = title.nextSibling;
-      while (rest && !rest.textContent.trim()) rest = rest.nextSibling;
-      if (!rest) {
-        while (title.nextSibling) title.nextSibling.remove();
-        title.parentElement.classList.add("notes-title-only");
-        return;
-      }
-      const lead = document.createElement("span");
-      lead.className = "notes-block-lead";
-      while (title.nextSibling) lead.append(title.nextSibling);
-      title.after(lead);
-    });
-
-    const tools = document.createElement("div");
-    tools.className = "notes-review-tools";
-    tools.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Search this page"
-          aria-label="Search this page">
-      </label>
-      <p class="notes-review-status" aria-live="polite"></p>
-      <button type="button" class="notes-review-toggle" role="switch" aria-checked="false">
-        <span>Review mode</span>
-        <span class="notes-switch" aria-hidden="true"></span>
-      </button>`;
-    const toggle = tools.querySelector("button");
-    const search = tools.querySelector("input");
-    const status = tools.querySelector("p");
-
-    const margin = document.getElementById("quarto-margin-sidebar");
-    const header = content.querySelector("#title-block-header");
-    const place = () => {
-      const inMargin = margin && getComputedStyle(margin).display !== "none" && margin.offsetWidth > 0;
-      if (inMargin) margin.prepend(tools);
-      else if (header) header.after(tools);
-    };
-    place();
-    window.addEventListener("resize", place);
-
-    const searchText = new Map();
-    const textOf = (item) => {
-      if (!searchText.has(item)) {
-        const parts = item.matches(".theorem")
-          ? [item, ...extras.get(item)]
-          : [...item.children].filter((el) => el.matches(".notes-topic-head, .notes-topic-body"));
-        const text = parts.map((part) => {
-          const copy = part.cloneNode(true);
-          copy.querySelectorAll("mjx-container, .header-section-number").forEach((el) => el.remove());
-          return copy.textContent;
-        });
-        searchText.set(item, text.join(" ").toLowerCase());
-      }
-      return searchText.get(item);
-    };
-
-    const titleOf = (item) => (item.matches(".theorem") ? item.querySelector(".theorem-title") : item.firstElementChild);
-    const titles = items.map(titleOf).filter(Boolean);
-    const setRevealed = (item, on) => {
-      item.classList.toggle("is-revealed", on);
-      const title = titleOf(item);
-      if (title && document.body.classList.contains("notes-review")) {
-        title.setAttribute("aria-expanded", String(on));
-      }
-      syncExtras();
-    };
-
-    const setReview = (on) => {
-      document.body.classList.toggle("notes-review", on);
-      toggle.setAttribute("aria-checked", String(on));
-      items.forEach((item) => item.classList.remove("is-revealed"));
-      titles.forEach((title) => {
-        if (on) {
-          title.setAttribute("role", "button");
-          title.setAttribute("tabindex", "0");
-          title.setAttribute("aria-expanded", "false");
-        } else {
-          title.removeAttribute("role");
-          title.removeAttribute("tabindex");
-          title.removeAttribute("aria-expanded");
-        }
-      });
-      syncExtras();
-    };
-
-    // Searching shows matching items in full, and clearing it returns to the reading position.
-    let readingPosition = null;
-    const applySearch = () => {
-      const query = search.value.trim().toLowerCase();
-      const wasSearching = document.body.classList.contains("notes-search");
-      document.body.classList.toggle("notes-search", Boolean(query));
-      if (query && !wasSearching) {
-        readingPosition = window.scrollY;
-        content.scrollIntoView();
-      }
-      if (!query && wasSearching && readingPosition !== null) {
-        const position = readingPosition;
-        readingPosition = null;
-        requestAnimationFrame(() => window.scrollTo(0, position));
-      }
-      let shown = 0;
-      items.forEach((item) => {
-        const match = !query || textOf(item).includes(query);
-        item.classList.toggle("notes-filtered", !match);
-        if (match) shown += 1;
-      });
-      syncExtras();
-      status.textContent = query
-        ? shown ? `${shown} of ${items.length} match` : "No matches"
-        : "";
-    };
-
-    toggle.addEventListener("click", () => {
-      const on = !document.body.classList.contains("notes-review");
-      setReview(on);
-      if (on) content.scrollIntoView();
-    });
-
-    search.addEventListener("input", applySearch);
-
-    search.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        search.value = "";
-        applySearch();
-      }
-    });
-
-    blocks.forEach((block) => {
-      block.addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        const onTitle = event.target.closest(".theorem-title");
-        if (onTitle) setRevealed(block, !block.classList.contains("is-revealed"));
-        else if (!block.classList.contains("is-revealed")) setRevealed(block, true);
-      });
-    });
-
-    topics.forEach((topic) => {
-      titleOf(topic).addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        setRevealed(topic, !topic.classList.contains("is-revealed"));
-      });
-    });
-
-    items.forEach((item) => {
-      const title = titleOf(item);
-      if (!title) return;
-      title.addEventListener("keydown", (event) => {
-        if (document.body.classList.contains("notes-review") && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          setRevealed(item, !item.classList.contains("is-revealed"));
-        }
-      });
-    });
-  }
-
   const content = document.getElementById("quarto-document-content");
   if (!content) return;
+
+  // The sidebar can use a short label. The current breadcrumb uses the full page title.
+  const pageTitle = content.querySelector("#title-block-header h1.title")?.textContent.trim();
+  document.querySelectorAll(".quarto-page-breadcrumbs .breadcrumb-item:last-child a").forEach((link) => {
+    if (pageTitle) link.textContent = pageTitle;
+    link.setAttribute("aria-current", "page");
+  });
 
   // Separate a block's type and number from its name so each can be styled.
   const formatTheoremLabels = (root) => {
     root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      // A list or display equation can start in a new paragraph after the title.
+      const title = label.closest(".theorem-title");
+      if (title.parentElement.textContent.trim() === title.textContent.trim()) {
+        title.parentElement.classList.add("notes-title-only");
+      }
       const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
       if (!match) return;
       label.textContent = "";
@@ -1706,7 +1835,7 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
         const name = document.createElement("span");
         name.className = "notes-name";
         name.textContent = match[2];
-        label.append(name);
+        label.append(" ", name);
       }
     });
   };
@@ -1724,7 +1853,8 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
     }
     const tag = document.createElement("span");
     tag.className = "notes-tag";
-    tag.textContent = type;
+    tag.textContent = type + " ";
+    title.querySelector(".screen-reader-only")?.setAttribute("aria-hidden", "true");
     title.insertBefore(tag, text);
     const callout = title.closest(".callout");
     callout.dataset.noteType = type.toLowerCase();
@@ -1741,7 +1871,7 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
 
   // A list with nothing but links reads as a reference list, with each title split at its colon.
   content.querySelectorAll("section ul").forEach((list) => {
-    if (list.closest(".theorem, .callout, .supplementary-notes")) return;
+    if (list.closest(".theorem, .callout, .supplementary-notes, .results-list")) return;
     const rows = [...list.children];
     const onlyLinks = rows.length > 0 && rows.every((row) => {
       const copy = row.cloneNode(true);
@@ -1779,7 +1909,7 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
     next.nodeValue = next.nodeValue.slice(match[1].length);
   });
 
-  // The generated Definitions & Theorems page gets a filter instead of review mode.
+  // Filter the generated Definitions & Theorems index.
   function setupResultsFilter(slot) {
     // Only the index rows: hover previews add their own lists inside a row.
     const rows = [...content.querySelectorAll(".results-list > ul > li")];
@@ -1794,11 +1924,11 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
       return texts.get(row);
     };
     slot.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Filter, e.g. Fubini or lemma"
+      <label>
+        <input type="search" placeholder="Filter, e.g. Fubini or lemma"
           aria-label="Filter definitions and theorems">
       </label>
-      <p class="notes-review-status" aria-live="polite"></p>`;
+      <p aria-live="polite"></p>`;
     const input = slot.querySelector("input");
     const status = slot.querySelector("p");
     input.addEventListener("input", () => {
@@ -1823,7 +1953,7 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
 
   const resultsSlot = content.querySelector("#results-filter");
   if (resultsSlot) setupResultsFilter(resultsSlot);
-  else setupReview(content);
+
 
   // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
   if (window.tippy) {
@@ -1841,6 +1971,29 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
       return pageCache.get(url);
     };
 
+    // Quarto omits MathJax on text-only pages, including many results indexes.
+    // Share one load across hovers and wait for startup before typesetting a clone.
+    let mathReady;
+    const loadMath = async () => {
+      if (!window.MathJax?.startup && !window.MathJax?.typesetPromise) {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="mathjax"][src$="/tex-chtml.js"]');
+          const script = existing || document.createElement("script");
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", () => {
+            script.remove();
+            reject(new Error("MathJax failed to load"));
+          }, { once: true });
+          if (!existing) {
+            script.src = "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js";
+            document.head.append(script);
+          }
+        });
+      }
+      await window.MathJax.startup?.promise;
+      return window.MathJax;
+    };
+
     const previewCache = new Map();
     const loadPreview = async (pageUrl, id) => {
       const key = `${pageUrl}#${id}`;
@@ -1856,16 +2009,26 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
       formatTheoremLabels(clone);
       const wrapper = document.createElement("div");
       while (clone.firstChild) wrapper.append(clone.firstChild);
-      if (window.MathJax?.typesetPromise) {
-        await window.MathJax.typesetPromise([wrapper]);
-      } else if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(wrapper);
+      if (wrapper.querySelector(".math")) {
+        if (window.katex && window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(wrapper);
+        } else {
+          mathReady ??= loadMath().catch((error) => {
+            mathReady = null;
+            throw error;
+          });
+          const math = await mathReady;
+          await math.typesetPromise([wrapper]);
+        }
       }
       previewCache.set(key, wrapper);
       return wrapper;
     };
 
-    content.querySelectorAll('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)').forEach((link) => {
+    // Set up a preview only when a reader hovers over or focuses a link.
+    const prepare = (event) => {
+      const link = event.target.closest('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)');
+      if (!link || link._tippy) return;
       let parsed;
       try {
         parsed = new URL(link.getAttribute("href"), window.location.href);
@@ -1893,13 +2056,17 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
             instance.setContent(previewCache.get(key));
             return;
           }
-          loadPreview(pageUrl, id).then((node) => {
-            if (node) instance.setContent(node);
-            else instance.hide();
-          });
+          loadPreview(pageUrl, id)
+            .then((node) => {
+              if (node) instance.setContent(node);
+              else instance.hide();
+            })
+            .catch(() => instance.hide());
         },
       });
-    });
+    };
+    content.addEventListener("mouseenter", prepare, true);
+    content.addEventListener("focus", prepare, true);
   }
 
   // Mark each pseudocode function signature.
@@ -1915,27 +2082,27 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
       if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
     });
   });
+})();
+</script>
+<script>
+(() => {
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
 
-  // Reading progress along the top of the window.
-  const bar = document.createElement("div");
-  bar.className = "notes-progress";
-  bar.setAttribute("aria-hidden", "true");
-  document.body.append(bar);
-  let pending = false;
-  const update = () => {
-    pending = false;
-    const range = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
-  };
-  const schedule = () => {
-    if (!pending) {
-      pending = true;
-      requestAnimationFrame(update);
-    }
-  };
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  update();
+  // Quarto renders collapsible headers as divs. Use the visible title as the button name.
+  content.querySelectorAll('div.callout-header[data-bs-toggle="collapse"]').forEach((header) => {
+    header.setAttribute("role", "button");
+    header.tabIndex = 0;
+    if (header.querySelector(".callout-title-container")) header.removeAttribute("aria-label");
+  });
+
+  // Let Bootstrap handle the expanded state for keyboard activation too.
+  content.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.target.matches('div.callout-header[role="button"]')) return;
+    event.preventDefault();
+    if (!event.repeat) event.target.click();
+  });
 })();
 </script>
 <script id="quarto-html-after-body" type="application/javascript">
@@ -2464,17 +2631,50 @@ Q(s, a; w) = V(s; w) + \left(A(s, a; w) - \frac{1}{|A|} \sum_{a' \in A} A(s, a';
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../../../content/notes/artificial-intelligence/8.html" class="pagination-link" aria-label="From MDPs to RL">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">From MDPs to RL</span>
+      <a href="../../../content/notes/artificial-intelligence/8.html" class="pagination-link" aria-label="8 · Deep Learning II">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">8 · Deep Learning II</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../../../content/notes/artificial-intelligence/10.html" class="pagination-link" aria-label="Reinforcement Learning III">
-        <span class="nav-page-text">Reinforcement Learning III</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../../../content/notes/artificial-intelligence/10.html" class="pagination-link" aria-label="10 · Q-Learning and DQN">
+        <span class="nav-page-text">10 · Q-Learning and DQN</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>
 </div> <!-- /content -->
+<script src="../../../reading.js" defer=""></script>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

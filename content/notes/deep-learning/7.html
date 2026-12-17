@@ -6,9 +6,9 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Generating by gradual denoising: the DDPM forward and reverse processes, the variational bound and noise-prediction loss, score matching and denoising score matching, annealed Langevin dynamics, score SDEs and probability-flow ODEs, fast solvers and guidance, flow matching and rectified flow, and applications to images, video, and protein structure.">
+<meta name="description" content="Why noise prediction recovers a score, how an ODE can generate images and how flow matching learns a velocity directly.">
 
-<title>Diffusion Models and Flow Matching – Bobby</title>
+<title>Diffusion and Flow Matching – Bobby</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -53,8 +53,11 @@ ul.task-list li input[type="checkbox"] {
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-b01338a683c72af67f3cf1b7660a0e6d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-d692a8d63bfdfb1f14fa7cd959f36942.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -115,12 +118,16 @@ window.Quarto = {
 
 <link rel="stylesheet" href="../../../fonts/fonts.css">
 <link rel="stylesheet" href="../../../styles.css">
-<meta property="og:title" content="Diffusion Models and Flow Matching – Bobby">
-<meta property="og:description" content="Generating by gradual denoising: the DDPM forward and reverse processes, the variational bound and noise-prediction loss, score matching and denoising score matching, annealed Langevin dynamics, score SDEs and probability-flow ODEs, fast solvers and guidance, flow matching and rectified flow, and applications to images, video, and protein structure.">
+<meta property="og:title" content="Diffusion and Flow Matching – Bobby">
+<meta property="og:description" content="Why noise prediction recovers a score, how an ODE can generate images and how flow matching learns a velocity directly.">
+<meta property="og:image" content="https://bobby50792.com/content/notes/deep-learning/images/dl07-denoising.webp">
 <meta property="og:site_name" content="Bobby">
-<meta name="twitter:title" content="Diffusion Models and Flow Matching – Bobby">
-<meta name="twitter:description" content="Generating by gradual denoising: the DDPM forward and reverse processes, the variational bound and noise-prediction loss, score matching and denoising score matching, annealed Langevin dynamics, score SDEs and probability-flow ODEs, fast solvers and guidance, flow matching and rectified flow, and applications to images, video, and protein structure.">
-<meta name="twitter:card" content="summary">
+<meta property="og:image:alt" content="A cat becomes progressively harder to see through Gaussian noise. Arrows mark fixed forward corruption and learned reverse denoising.">
+<meta name="twitter:title" content="Diffusion and Flow Matching – Bobby">
+<meta name="twitter:description" content="Why noise prediction recovers a score, how an ODE can generate images and how flow matching learns a velocity directly.">
+<meta name="twitter:image" content="https://bobby50792.com/content/notes/deep-learning/images/dl07-denoising.webp">
+<meta name="twitter:image:alt" content="A cat becomes progressively harder to see through Gaussian noise. Arrows mark fixed forward corruption and learned reverse denoising.">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 
 <body class="nav-sidebar floating nav-fixed notes-studio quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
@@ -311,8 +318,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo light-content">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo dark-content">
+    <img src="../../../bobby.svg" alt="Bobby" class="navbar-logo light-content">
+    <img src="../../../bobby-dark.svg" alt="Bobby" class="navbar-logo dark-content">
     </a>
   </div>
           <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
@@ -325,8 +332,16 @@ window.Quarto = {
 <span class="menu-text">Notes</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#projects"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../../../content/explore/index.html"> 
 <span class="menu-text">Explore</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#about"> 
+<span class="menu-text">About</span></a>
   </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
@@ -348,7 +363,7 @@ window.Quarto = {
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/7.html">Diffusion &amp; Flow Matching</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/7.html">7 · Diffusion and Flows</a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -369,6 +384,9 @@ window.Quarto = {
             </button> 
       </div>
       <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+ <span class="menu-text">Mathematics &amp; Physics</span>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/calculus/index.html" class="sidebar-item-text sidebar-link">
@@ -599,43 +617,49 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Discrete Probability</span></a>
+ <span class="menu-text">1 · Discrete Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sampling and Concentration</span></a>
+ <span class="menu-text">2 · Sampling &amp; Concentration</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generating Functions</span></a>
+ <span class="menu-text">3 · Generating Functions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Probability</span></a>
+ <span class="menu-text">4 · Continuous Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Central Limit Theorem</span></a>
+ <span class="menu-text">5 · Central Limit Theorem</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">6 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Approximations</span></a>
+ <span class="menu-text">7 · Continuous Approximations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -667,91 +691,97 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinematics</span></a>
+ <span class="menu-text">1 · Kinematics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Newton’s Laws</span></a>
+ <span class="menu-text">2 · Newton’s Laws</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Momentum</span></a>
+ <span class="menu-text">3 · Linear Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Work</span></a>
+ <span class="menu-text">4 · Work and Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Angular Momentum</span></a>
+ <span class="menu-text">5 · Angular Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Collision Theory</span></a>
+ <span class="menu-text">6 · Collisions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rigid Body</span></a>
+ <span class="menu-text">7 · Rigid Body Motion</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Oscillation</span></a>
+ <span class="menu-text">8 · Oscillations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waves</span></a>
+ <span class="menu-text">9 · Waves</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Lagrangian &amp; Hamiltonian</span></a>
+ <span class="menu-text">10 · Analytical Mechanics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Special Relativity</span></a>
+ <span class="menu-text">11 · Special Relativity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Heat &amp; the First Law</span></a>
+ <span class="menu-text">12 · Heat &amp; the First Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinetic Theory</span></a>
+ <span class="menu-text">13 · Kinetic Theory</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Second Law</span></a>
+ <span class="menu-text">14 · Second Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/15.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Statistical Mechanics</span></a>
+ <span class="menu-text">15 · Statistical Mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -774,67 +804,91 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Vector Calculus</span></a>
+ <span class="menu-text">1 · Vector Calculus</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Electrostatics</span></a>
+ <span class="menu-text">2 · Fields and Potential</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Boundary-Value Problems</span></a>
+ <span class="menu-text">3 · Gauss’s Law &amp; Conductors</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Dielectrics</span></a>
+ <span class="menu-text">4 · Multipoles &amp; Images</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Magnetostatics</span></a>
+ <span class="menu-text">5 · Capacitance &amp; Screening</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Induction</span></a>
+ <span class="menu-text">6 · Electrostatic Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Maxwell’s Equations</span></a>
+ <span class="menu-text">7 · Dielectrics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">AC Circuits</span></a>
+ <span class="menu-text">8 · Magnetostatics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Resonators</span></a>
+ <span class="menu-text">9 · Dipoles and Induction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waveguides</span></a>
+ <span class="menu-text">10 · Maxwell’s Equations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Quantum Information</span></a>
+ <span class="menu-text">11 · AC &amp; Transmission Lines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Cylindrical Resonators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/waveguides.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A · Waveguides</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/quantum.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">B · Quantum Information</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -849,114 +903,13 @@ window.Quarto = {
   </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-10-label">Deep Learning</span></a>
-            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="true" aria-label="Toggle section: Deep Learning">
-              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
-            </button> 
-      </div>
-      <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Neural Networks</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">CNNs &amp; Training</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy-Based Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">GANs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Flows &amp; VAEs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">Diffusion &amp; Flow Matching</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sequence Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformers &amp; Pretraining</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Large Language Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Robot Learning</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Theory</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Systems</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Agents &amp; Safety</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Definitions &amp; Theorems</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-          <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-11-label">Applied Probability</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Applied Probability">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">Advanced Applied Probability</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Advanced Applied Probability">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
-      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
+      <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-applied-probability/1.html" class="sidebar-item-text sidebar-link">
@@ -995,6 +948,116 @@ window.Quarto = {
 </li>
       </ul>
   </li>
+          <li class="sidebar-item">
+ <span class="menu-text">Computer Science</span>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Deep Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="true" aria-label="Toggle section: Deep Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Overview</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Supervised Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Supervised Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Energy-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · GANs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Flows and VAEs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">7 · Diffusion and Flows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Sequence Modeling I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Sequence Modeling II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Large Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Robot Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Learning Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13 · Learning Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14 · Agents and Safety</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/machine-learning/index.html" class="sidebar-item-text sidebar-link">
@@ -1007,31 +1070,37 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">1 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generalization</span></a>
+ <span class="menu-text">2 · Generalization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Supervised Learning</span></a>
+ <span class="menu-text">3 · Supervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Unsupervised Learning</span></a>
+ <span class="menu-text">4 · Unsupervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Structural Intelligence</span></a>
+ <span class="menu-text">5 · Structural Intelligence</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1045,8 +1114,8 @@ window.Quarto = {
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-computer-graphics/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-13-label">Computer Graphics</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Computer Graphics">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Advanced Computer Graphics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Advanced Computer Graphics">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
@@ -1054,67 +1123,79 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Geometry</span></a>
+ <span class="menu-text">1 · Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformations</span></a>
+ <span class="menu-text">2 · Transformation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Geometry</span></a>
+ <span class="menu-text">3 · Learning + Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rasterization</span></a>
+ <span class="menu-text">4 · Rasterization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Shading</span></a>
+ <span class="menu-text">5 · Shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing I</span></a>
+ <span class="menu-text">6 · Ray Tracing I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing II</span></a>
+ <span class="menu-text">7 · Ray Tracing II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Advanced Rendering</span></a>
+ <span class="menu-text">8 · Rendering + Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation I</span></a>
+ <span class="menu-text">9 · Simulation I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation II</span></a>
+ <span class="menu-text">10 · Simulation II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Animation I</span></a>
+ <span class="menu-text">11 · Animation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Animation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1137,66 +1218,179 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Search</span></a>
+ <span class="menu-text">1 · Introduction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Logic</span></a>
+ <span class="menu-text">2 · Search</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Models</span></a>
+ <span class="menu-text">3 · Logic</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Inference</span></a>
+ <span class="menu-text">4 · Probabilistic Models</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Machine Learning</span></a>
+ <span class="menu-text">5 · Probabilistic Inference</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning I</span></a>
+ <span class="menu-text">6 · Machine Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning II</span></a>
+ <span class="menu-text">7 · Deep Learning I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">From MDPs to RL</span></a>
+ <span class="menu-text">8 · Deep Learning II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning II</span></a>
+ <span class="menu-text">9 · MDPs and RL</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning III</span></a>
+ <span class="menu-text">10 · Q-Learning and DQN</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Policy Gradients</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Human–AI Teamwork</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/embodied-artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-15-label">Embodied AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" aria-controls="quarto-sidebar-section-15" aria-expanded="false" aria-label="Toggle section: Embodied AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-15" aria-labelledby="quarto-sidebar-section-15-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Embodied Cognition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Child Development</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Basics and Simulators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · 3D Vision</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Active Perception</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Tactile Sensing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Audio &amp; Other Senses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · World Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Imitation Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Sim2Real</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · LLMs and VLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Explore &amp; Generalize</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Definitions &amp; Theorems</span></a>
   </div>
 </li>
@@ -1214,18 +1408,42 @@ window.Quarto = {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#denoising-diffusion-probabilistic-models" id="toc-denoising-diffusion-probabilistic-models" class="nav-link active" data-scroll-target="#denoising-diffusion-probabilistic-models"><span class="header-section-number">7.1</span> Denoising Diffusion Probabilistic Models</a></li>
-  <li><a href="#score-based-models" id="toc-score-based-models" class="nav-link" data-scroll-target="#score-based-models"><span class="header-section-number">7.2</span> Score-Based Models</a>
+  <li><a href="#denoising-diffusion-probabilistic-models" id="toc-denoising-diffusion-probabilistic-models" class="nav-link active" data-scroll-target="#denoising-diffusion-probabilistic-models"><span class="header-section-number">7.1</span> Denoising Diffusion Probabilistic Models</a>
   <ul class="collapse">
-  <li><a href="#annealed-langevin-dynamics" id="toc-annealed-langevin-dynamics" class="nav-link" data-scroll-target="#annealed-langevin-dynamics"><span class="header-section-number">7.2.1</span> Annealed Langevin Dynamics</a></li>
-  <li><a href="#score-sdes-and-the-probability-flow-ode" id="toc-score-sdes-and-the-probability-flow-ode" class="nav-link" data-scroll-target="#score-sdes-and-the-probability-flow-ode"><span class="header-section-number">7.2.2</span> Score SDEs and the Probability-Flow ODE</a></li>
+  <li><a href="#forward-corruption" id="toc-forward-corruption" class="nav-link" data-scroll-target="#forward-corruption"><span class="header-section-number">7.1.1</span> Forward Corruption</a></li>
+  <li><a href="#the-reverse-transition" id="toc-the-reverse-transition" class="nav-link" data-scroll-target="#the-reverse-transition"><span class="header-section-number">7.1.2</span> The Reverse Transition</a></li>
+  <li><a href="#training-and-sampling" id="toc-training-and-sampling" class="nav-link" data-scroll-target="#training-and-sampling"><span class="header-section-number">7.1.3</span> Training and Sampling</a></li>
   </ul></li>
-  <li><a href="#conditional-generation" id="toc-conditional-generation" class="nav-link" data-scroll-target="#conditional-generation"><span class="header-section-number">7.3</span> Conditional Generation</a></li>
-  <li><a href="#flow-matching" id="toc-flow-matching" class="nav-link" data-scroll-target="#flow-matching"><span class="header-section-number">7.4</span> Flow Matching</a></li>
-  <li><a href="#applications" id="toc-applications" class="nav-link" data-scroll-target="#applications"><span class="header-section-number">7.5</span> Applications</a></li>
-  <li><a href="#supplementary-notes" id="toc-supplementary-notes" class="nav-link" data-scroll-target="#supplementary-notes"><span class="header-section-number">7.6</span> Supplementary Notes</a>
+  <li><a href="#latent-variables-architecture-and-conditioning" id="toc-latent-variables-architecture-and-conditioning" class="nav-link" data-scroll-target="#latent-variables-architecture-and-conditioning"><span class="header-section-number">7.2</span> Latent Variables, Architecture and Conditioning</a>
   <ul class="collapse">
-  <li><a href="#key-results" id="toc-key-results" class="nav-link" data-scroll-target="#key-results"><span class="header-section-number">7.6.1</span> Key Results</a></li>
+  <li><a href="#ddpm-as-a-hierarchical-vae" id="toc-ddpm-as-a-hierarchical-vae" class="nav-link" data-scroll-target="#ddpm-as-a-hierarchical-vae"><span class="header-section-number">7.2.1</span> DDPM as a Hierarchical VAE</a></li>
+  <li><a href="#u-net-and-guidance" id="toc-u-net-and-guidance" class="nav-link" data-scroll-target="#u-net-and-guidance"><span class="header-section-number">7.2.2</span> U-Net and Guidance</a></li>
+  </ul></li>
+  <li><a href="#diffusion-sdes-and-score-matching" id="toc-diffusion-sdes-and-score-matching" class="nav-link" data-scroll-target="#diffusion-sdes-and-score-matching"><span class="header-section-number">7.3</span> Diffusion SDEs and Score Matching</a>
+  <ul class="collapse">
+  <li><a href="#continuous-corruption" id="toc-continuous-corruption" class="nav-link" data-scroll-target="#continuous-corruption"><span class="header-section-number">7.3.1</span> Continuous Corruption</a></li>
+  <li><a href="#removing-an-unknown-density" id="toc-removing-an-unknown-density" class="nav-link" data-scroll-target="#removing-an-unknown-density"><span class="header-section-number">7.3.2</span> Removing an Unknown Density</a></li>
+  <li><a href="#denoising-score-matching" id="toc-denoising-score-matching" class="nav-link" data-scroll-target="#denoising-score-matching"><span class="header-section-number">7.3.3</span> Denoising Score Matching</a></li>
+  <li><a href="#annealed-langevin-sampling" id="toc-annealed-langevin-sampling" class="nav-link" data-scroll-target="#annealed-langevin-sampling"><span class="header-section-number">7.3.4</span> Annealed Langevin Sampling</a></li>
+  </ul></li>
+  <li><a href="#reverse-sde-and-probability-flow-ode" id="toc-reverse-sde-and-probability-flow-ode" class="nav-link" data-scroll-target="#reverse-sde-and-probability-flow-ode"><span class="header-section-number">7.4</span> Reverse SDE and Probability-Flow ODE</a>
+  <ul class="collapse">
+  <li><a href="#fast-numerical-integration" id="toc-fast-numerical-integration" class="nav-link" data-scroll-target="#fast-numerical-integration"><span class="header-section-number">7.4.1</span> Fast Numerical Integration</a></li>
+  </ul></li>
+  <li><a href="#flow-matching" id="toc-flow-matching" class="nav-link" data-scroll-target="#flow-matching"><span class="header-section-number">7.5</span> Flow Matching</a>
+  <ul class="collapse">
+  <li><a href="#learning-a-velocity" id="toc-learning-a-velocity" class="nav-link" data-scroll-target="#learning-a-velocity"><span class="header-section-number">7.5.1</span> Learning a Velocity</a></li>
+  <li><a href="#paths-and-couplings" id="toc-paths-and-couplings" class="nav-link" data-scroll-target="#paths-and-couplings"><span class="header-section-number">7.5.2</span> Paths and Couplings</a></li>
+  </ul></li>
+  <li><a href="#video-and-text-to-image-generation" id="toc-video-and-text-to-image-generation" class="nav-link" data-scroll-target="#video-and-text-to-image-generation"><span class="header-section-number">7.6</span> Video and Text-to-Image Generation</a>
+  <ul class="collapse">
+  <li><a href="#video-and-diffusion-transformers" id="toc-video-and-diffusion-transformers" class="nav-link" data-scroll-target="#video-and-diffusion-transformers"><span class="header-section-number">7.6.1</span> Video and Diffusion Transformers</a></li>
+  <li><a href="#dalle" id="toc-dalle" class="nav-link" data-scroll-target="#dalle"><span class="header-section-number">7.6.2</span> DALL·E</a></li>
+  </ul></li>
+  <li><a href="#editing-and-other-generation-tasks" id="toc-editing-and-other-generation-tasks" class="nav-link" data-scroll-target="#editing-and-other-generation-tasks"><span class="header-section-number">7.7</span> Editing and Other Generation Tasks</a>
+  <ul class="collapse">
+  <li><a href="#sdedit-controlnet-and-stable-diffusion-3" id="toc-sdedit-controlnet-and-stable-diffusion-3" class="nav-link" data-scroll-target="#sdedit-controlnet-and-stable-diffusion-3"><span class="header-section-number">7.7.1</span> SDEdit, ControlNet and Stable Diffusion 3</a></li>
+  <li><a href="#generating-three-dimensional-structure" id="toc-generating-three-dimensional-structure" class="nav-link" data-scroll-target="#generating-three-dimensional-structure"><span class="header-section-number">7.7.2</span> Generating Three-Dimensional Structure</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1234,14 +1452,14 @@ window.Quarto = {
 <main class="content" id="quarto-document-content" tabindex="-1">
 
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/7.html">Diffusion &amp; Flow Matching</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/7.html">7 · Diffusion and Flows</a></li></ol></nav>
 <div class="quarto-title">
-<h1 class="title">Diffusion Models and Flow Matching</h1>
+<h1 class="title">Diffusion and Flow Matching</h1>
 </div>
 
 <div>
   <div class="description">
-    Generating by gradual denoising: the DDPM forward and reverse processes, the variational bound and noise-prediction loss, score matching and denoising score matching, annealed Langevin dynamics, score SDEs and probability-flow ODEs, fast solvers and guidance, flow matching and rectified flow, and applications to images, video, and protein structure.
+    Why noise prediction recovers a score, how an ODE can generate images and how flow matching learns a velocity directly.
   </div>
 </div>
 
@@ -1258,27 +1476,67 @@ window.Quarto = {
 </header>
 
 
-<p>A GAN or VAE generates an image in one big step from noise. A <strong>diffusion model</strong> takes hundreds of small ones. A fixed forward process destroys the data by adding a little Gaussian noise at a time, until nothing but noise remains, and a network learns to undo one small step at a time. Each step is a simple regression problem, so training is as stable as supervised learning, and the result has become the dominant generative model for images, video, and more. The same model can be read in three ways, tying together the earlier chapters: a hierarchical VAE (<a href="../../../content/notes/deep-learning/6.html">Ch. 6</a>), a learned score for Langevin sampling (<a href="../../../content/notes/deep-learning/4.html">Ch. 4</a>), and a continuous normalizing flow (<a href="../../../content/notes/deep-learning/6.html">Ch. 6</a>).</p>
+<!-- Deep Learning, Lecture 7, slides 2–11 -->
 <section id="denoising-diffusion-probabilistic-models" class="level2" data-number="7.1">
 <h2 data-number="7.1" class="anchored" data-anchor-id="denoising-diffusion-probabilistic-models"><span class="header-section-number">7.1</span> Denoising Diffusion Probabilistic Models</h2>
+<p>Take a clean photograph, add Gaussian noise and ask a network to predict the noise. Why learn a value we sampled ourselves? The clean photograph gives us a target during training. At generation time we have only a noisy state. The prediction then tells us which direction leads toward plausible images.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl07-denoising.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Follow the cat toward the right to create a training pair. Generation begins at the noisy end and repeatedly moves left."><img src="images/dl07-denoising.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:94.0%" loading="lazy" alt="A cat becomes progressively harder to see through Gaussian noise. Arrows mark fixed forward corruption and learned reverse denoising."></a></p>
+</figure>
+</div>
+<figcaption>Follow the cat toward the right to create a training pair. Generation begins at the noisy end and repeatedly moves left.</figcaption>
+</figure>
+</div>
+<section id="forward-corruption" class="level3" data-number="7.1.1">
+<h3 data-number="7.1.1" class="anchored" data-anchor-id="forward-corruption"><span class="header-section-number">7.1.1</span> Forward Corruption</h3>
 <div id="def-dl-7-1" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 7.1 (Denoising Diffusion Probabilistic Model)</strong></span> Fix a <strong>noise schedule</strong> <span class="math inline">\(\beta_1,\dots,\beta_T\in(0,1)\)</span> and set <span class="math inline">\(\alpha_t=1-\beta_t\)</span>, <span class="math inline">\(\bar\alpha_t=\prod_{s=1}^t\alpha_s\)</span>. A <strong>DDPM</strong> (Ho et al., 2020) consists of:</p>
+<p><span class="theorem-title"><strong>Definition 7.1 (Denoising Diffusion Probabilistic Model)</strong></span> A denoising diffusion probabilistic model (DDPM) uses times <span class="math inline">\(t=0,\ldots,T\)</span> with clean data <span class="math inline">\(x_0\)</span> and a nearly Gaussian endpoint <span class="math inline">\(x_T\)</span>. For noise variances <span class="math inline">\(0&lt;\beta_t&lt;1\)</span> write <span class="math inline">\(\alpha_t=1-\beta_t\)</span>.</p>
 <ul>
-<li>a fixed <strong>forward process</strong> that adds noise, <span class="math display">\[
-q(x_t\mid x_{t-1})=\mathcal N\bigl(\sqrt{1-\beta_t}\,x_{t-1},\;\beta_tI\bigr),
-\qquad\text{i.e.}\quad x_t=\sqrt{\alpha_t}\,x_{t-1}+\sqrt{\beta_t}\,\epsilon_t;
+<li>The fixed <strong>forward chain</strong> draws independent standard Gaussian vectors <span class="math inline">\(\epsilon_t\)</span> and sets <span class="math display">\[
+x_t=\sqrt{1-\beta_t}x_{t-1}+\sqrt{\beta_t}\epsilon_t .
 \]</span></li>
-<li>a learned <strong>reverse process</strong> that denoises, starting from <span class="math inline">\(p(x_T)=\mathcal N(0,I)\)</span>: <span class="math display">\[
-p_\theta(x_{t-1}\mid x_t)=\mathcal N\bigl(\mu_\theta(x_t,t),\;\sigma_t^2I\bigr).
-\]</span></li>
+<li>The learned <strong>reverse chain</strong> starts from a standard Gaussian and predicts a Gaussian for <span class="math inline">\(x_{t-1}\)</span> given <span class="math inline">\(x_t\)</span>, with mean <span class="math inline">\(\mu_\theta(x_t,t)\)</span> and variance <span class="math inline">\(\sigma_t^2 I\)</span>.</li>
 </ul>
 </div>
 <div id="prp-dl-7-1" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 7.1 (Jumping to Any Noise Level)</strong></span> <span class="math display">\[
-q(x_t\mid x_0)=\mathcal N\bigl(\sqrt{\bar\alpha_t}\,x_0,\;(1-\bar\alpha_t)I\bigr),
-\qquad\text{i.e.}\quad x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\epsilon,\quad\epsilon\sim\mathcal N(0,I).
+<p><span class="theorem-title"><strong>Proposition 7.1 (Jumping to Any Noise Level)</strong></span> Define cumulative signal retention <span class="math inline">\(\bar\alpha_t=\prod_{s=1}^t\alpha_s\)</span>, with <span class="math inline">\(\bar\alpha_0=1\)</span>. Set <span class="math inline">\(a_t=\sqrt{\bar\alpha_t}\)</span> and <span class="math inline">\(b_t=\sqrt{1-\bar\alpha_t}\)</span>. A single <span class="math inline">\(\epsilon\sim\mathcal N(0,I)\)</span> gives the right marginal at any chosen time,</p>
+<p><span class="math display">\[
+x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\epsilon.
 \]</span></p>
-<p>With <span class="math inline">\(\bar\alpha_T\approx0\)</span>, <span class="math inline">\(x_T\)</span> is essentially pure noise <span class="math inline">\(\mathcal N(0,I)\)</span>, whatever the data.</p>
+</div>
+<p><strong>Derivation.</strong> Each step multiplies the surviving signal by <span class="math inline">\(\sqrt{\alpha_t}\)</span>. If the previous noise variance is <span class="math inline">\(b_{t-1}^2\)</span>, independence gives the new variance</p>
+<p><span class="math display">\[
+\begin{aligned}
+\alpha_t b_{t-1}^2+\beta_t
+&amp;=\alpha_t(1-\bar\alpha_{t-1})+1-\alpha_t\\
+&amp;=1-\bar\alpha_t.
+\end{aligned}
+\]</span></p>
+<p>Thus <span class="math inline">\(\epsilon\)</span> represents the accumulated noise, which usually differs from the last draw <span class="math inline">\(\epsilon_t\)</span>. Training can jump directly to a randomly chosen time. The single-time formula specifies a marginal distribution. It does not prescribe a joint trajectory across multiple times.</p>
+</section>
+<section id="the-reverse-transition" class="level3" data-number="7.1.2">
+<h3 data-number="7.1.2" class="anchored" data-anchor-id="the-reverse-transition"><span class="header-section-number">7.1.2</span> The Reverse Transition</h3>
+<p>A noisy image can have many possible predecessors. Conditioning on the clean image during training gives a tractable distribution for the previous state. Use <span class="math inline">\(q\)</span> for the fixed corruption process and <span class="math inline">\(p_\theta\)</span> for the generative model.</p>
+<div id="prp-dl-7-2" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 7.2 (Forward Posterior)</strong></span> For <span class="math inline">\(t&gt;1\)</span>, conditioning the forward process on the clean image gives</p>
+<p><span class="math display">\[
+q(x_{t-1}\mid x_t,x_0)
+=\mathcal N(\tilde\mu_t(x_t,x_0),\tilde\beta_t I).
+\]</span></p>
+<p>For <span class="math inline">\(\epsilon=(x_t-\sqrt{\bar\alpha_t}x_0)/\sqrt{1-\bar\alpha_t}\)</span>, its mean and variance are</p>
+<p><span class="math display">\[
+\begin{aligned}
+\tilde\mu_t(x_t,x_0)
+&amp;=\frac{\sqrt{\bar\alpha_{t-1}}\beta_t}{1-\bar\alpha_t}x_0
++\frac{\sqrt{\alpha_t}(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}x_t\\
+&amp;=\frac{1}{\sqrt{1-\beta_t}}
+\left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon\right),\\
+\tilde\beta_t&amp;=\frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\,\beta_t.
+\end{aligned}
+\]</span></p>
 </div>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
@@ -1286,59 +1544,95 @@ q(x_t\mid x_0)=\mathcal N\bigl(\sqrt{\bar\alpha_t}\,x_0,\;(1-\bar\alpha_t)I\bigr
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Multiply the Two Gaussian Factors
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-1" class="callout-1-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>By induction on <span class="math inline">\(t\)</span>. If <span class="math inline">\(x_{t-1}=\sqrt{\bar\alpha_{t-1}}\,x_0+\sqrt{1-\bar\alpha_{t-1}}\,\epsilon'\)</span>, then</p>
+<p>Let <span class="math inline">\(y=x_{t-1}\)</span>. By the Markov property the conditional density is proportional to <span class="math inline">\(q(x_t\mid y)q(y\mid x_0)\)</span>. Its negative log, ignoring constants, is</p>
 <p><span class="math display">\[
-x_t=\sqrt{\alpha_t}\,x_{t-1}+\sqrt{1-\alpha_t}\,\epsilon_t=\sqrt{\bar\alpha_t}\,x_0+\Bigl(\sqrt{\alpha_t(1-\bar\alpha_{t-1})}\,\epsilon'+\sqrt{1-\alpha_t}\,\epsilon_t\Bigr).
+\frac{\|x_t-\sqrt{\alpha_t}y\|^2}{2\beta_t}
++\frac{\|y-a_{t-1}x_0\|^2}{2b_{t-1}^2}.
 \]</span></p>
-<p>The bracket is a sum of independent zero-mean Gaussians, with variance <span class="math inline">\(\alpha_t(1-\bar\alpha_{t-1})+1-\alpha_t=1-\bar\alpha_t\)</span>.</p>
-</div>
-</div>
-</div>
-<div id="prp-dl-7-2" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 7.2 (Forward Posterior)</strong></span> Given the clean data <span class="math inline">\(x_0\)</span>, one denoising step of the forward process is Gaussian:</p>
+<p>The precision is <span class="math inline">\(\alpha_t/\beta_t+1/b_{t-1}^2=1/\tilde\beta_t\)</span>. Completing the square gives the mean</p>
 <p><span class="math display">\[
-q(x_{t-1}\mid x_t,x_0)=\mathcal N\bigl(\tilde\mu_t(x_t,x_0),\;\tilde\beta_tI\bigr),
-\qquad
-\tilde\beta_t=\frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\,\beta_t,
+\tilde\beta_t\left(
+\frac{\sqrt{\alpha_t}}{\beta_t}x_t+
+\frac{a_{t-1}}{b_{t-1}^2}x_0\right).
 \]</span></p>
-<p><span class="math display">\[
-\tilde\mu_t=\frac{\sqrt{\bar\alpha_{t-1}}\,\beta_t}{1-\bar\alpha_t}\,x_0+\frac{\sqrt{\alpha_t}\,(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}\,x_t
-=\frac1{\sqrt{\alpha_t}}\Bigl(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon\Bigr),
-\]</span></p>
-<p>where <span class="math inline">\(\epsilon\)</span> is the noise in <span class="math inline">\(x_t=\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\,\epsilon\)</span>.</p>
+<p>Replace <span class="math inline">\(x_0\)</span> by <span class="math inline">\((x_t-b_t\epsilon)/a_t\)</span> and simplify.</p>
 </div>
+</div>
+</div>
+<p>The clean image and the actual <span class="math inline">\(\epsilon\)</span> are unavailable to the sampler. Replace <span class="math inline">\(\epsilon\)</span> in this mean with a predictor that sees only <span class="math inline">\(x_t\)</span> and <span class="math inline">\(t\)</span>.</p>
+<p><span class="math display">\[
+\mu_\theta(x_t,t)=
+\frac{1}{\sqrt{1-\beta_t}}
+\left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon_\theta(x_t,t)\right).
+\]</span></p>
+</section>
+<section id="training-and-sampling" class="level3" data-number="7.1.3">
+<h3 data-number="7.1.3" class="anchored" data-anchor-id="training-and-sampling"><span class="header-section-number">7.1.3</span> Training and Sampling</h3>
+<div id="prp-dl-7-3" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 7.3 (Noise-Prediction Loss)</strong></span> For fixed reverse variances, the intermediate denoising costs reduce to time-weighted noise prediction errors. The usual simplified loss samples <span class="math inline">\(t\)</span> uniformly and minimizes</p>
+<p><span class="math display">\[
+L_{\mathrm{simple}}(\theta)=
+\mathbb E_{t,x_0,\epsilon}\|\epsilon-\epsilon_\theta(x_t,t)\|^2.
+\]</span></p>
+<p>Its optimal prediction is <span class="math inline">\(\mathbb E[\epsilon\mid x_t,t]\)</span>.</p>
+</div>
+<ul>
+<li><strong>Training.</strong> Draw a clean example <span class="math inline">\(x_0\)</span>, time <span class="math inline">\(t\)</span> and noise <span class="math inline">\(\epsilon\)</span>. Compute <span class="math inline">\(x_t\)</span> directly, predict <span class="math inline">\(\epsilon_\theta(x_t,t)\)</span> and backpropagate the squared error. Several clean images could have led to the same noisy input. Squared loss learns the conditional mean over those possibilities.</li>
+<li><strong>Sampling.</strong> Draw <span class="math inline">\(x_T\sim\mathcal N(0,I)\)</span>. For decreasing <span class="math inline">\(t\)</span>, form <span class="math inline">\(\mu_\theta\)</span> and sample <span class="math inline">\(x_{t-1}=\mu_\theta+\sigma_t z\)</span> with fresh <span class="math inline">\(z\sim\mathcal N(0,I)\)</span> at intermediate steps. A common final step returns the mean. This fresh sampling noise serves a different purpose from the predicted corruption.</li>
+</ul>
+<p>A <strong>linear schedule</strong> varies the per-step variance <span class="math inline">\(\beta_t\)</span>. A <strong>cosine schedule</strong> prescribes the cumulative retention <span class="math inline">\(\bar\alpha_t\)</span>. The ratio <span class="math inline">\(\bar\alpha_t/(1-\bar\alpha_t)\)</span> compares signal and noise coefficients in squared units. The schedule should make <span class="math inline">\(\bar\alpha_T\)</span> small enough to justify the Gaussian starting law.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Variance and Alternative Prediction Targets
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-2" class="callout-2-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>By Bayes, <span class="math inline">\(q(x_{t-1}\mid x_t,x_0)\propto q(x_t\mid x_{t-1})\,q(x_{t-1}\mid x_0)\)</span>, and the exponent is</p>
+<p>Reverse variance <span class="math inline">\(\sigma_t^2\)</span> can be fixed at <span class="math inline">\(\beta_t\)</span> or, for <span class="math inline">\(t&gt;1\)</span>, at <span class="math inline">\(\tilde\beta_t\)</span>. Some models learn an interpolation between the corresponding log variances.</p>
+<p>At a fixed time abbreviate <span class="math inline">\(a=a_t\)</span>, <span class="math inline">\(b=b_t\)</span>. Since <span class="math inline">\(a^2+b^2=1\)</span>, we can replace the noise target by <span class="math inline">\(v=a\epsilon-bx_0\)</span> and invert the rotation,</p>
 <p><span class="math display">\[
--\frac12\Bigl[\frac{\|x_t-\sqrt{\alpha_t}x_{t-1}\|^2}{\beta_t}+\frac{\|x_{t-1}-\sqrt{\bar\alpha_{t-1}}x_0\|^2}{1-\bar\alpha_{t-1}}\Bigr],
+x_0=ax_t-bv,\qquad \epsilon=bx_t+av.
 \]</span></p>
-<p>quadratic in <span class="math inline">\(x_{t-1}\)</span>. The precision is <span class="math inline">\(\frac{\alpha_t}{\beta_t}+\frac1{1-\bar\alpha_{t-1}}=\frac{1-\bar\alpha_t}{\beta_t(1-\bar\alpha_{t-1})}\)</span> (using <span class="math inline">\(\alpha_t-\bar\alpha_t+\beta_t=1-\bar\alpha_t\)</span>), which gives <span class="math inline">\(\tilde\beta_t\)</span>. The mean is <span class="math inline">\(\tilde\beta_t\bigl(\frac{\sqrt{\alpha_t}}{\beta_t}x_t+\frac{\sqrt{\bar\alpha_{t-1}}}{1-\bar\alpha_{t-1}}x_0\bigr)\)</span>, which is the first form of <span class="math inline">\(\tilde\mu_t\)</span>.</p>
-<p>For the second form, substitute <span class="math inline">\(x_0=\bigl(x_t-\sqrt{1-\bar\alpha_t}\,\epsilon\bigr)/\sqrt{\bar\alpha_t}\)</span> and use <span class="math inline">\(\sqrt{\bar\alpha_{t-1}}/\sqrt{\bar\alpha_t}=1/\sqrt{\alpha_t}\)</span>. The coefficient of <span class="math inline">\(x_t\)</span> becomes <span class="math inline">\(\frac{\alpha_t(1-\bar\alpha_{t-1})+\beta_t}{(1-\bar\alpha_t)\sqrt{\alpha_t}}=\frac1{\sqrt{\alpha_t}}\)</span>, and the coefficient of <span class="math inline">\(\epsilon\)</span> becomes <span class="math inline">\(-\frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1-\bar\alpha_t}}\)</span>.</p>
+<p>Equivalent parameterizations can still give different training weights when each uses unweighted squared error.</p>
 </div>
 </div>
 </div>
+<!-- Deep Learning, Lecture 7, slides 12–15 -->
+</section>
+</section>
+<section id="latent-variables-architecture-and-conditioning" class="level2" data-number="7.2">
+<h2 data-number="7.2" class="anchored" data-anchor-id="latent-variables-architecture-and-conditioning"><span class="header-section-number">7.2</span> Latent Variables, Architecture and Conditioning</h2>
+<section id="ddpm-as-a-hierarchical-vae" class="level3" data-number="7.2.1">
+<h3 data-number="7.2.1" class="anchored" data-anchor-id="ddpm-as-a-hierarchical-vae"><span class="header-section-number">7.2.1</span> DDPM as a Hierarchical VAE</h3>
+<p>The noisy states <span class="math inline">\(x_1,\ldots,x_T\)</span> are latent variables. In this <a href="../../../content/notes/deep-learning/6.html#def-dl-6-5">VAE</a>, the forward encoder is fixed, each latent has the same dimension as the input, and the reverse network shares weights across times.</p>
 <div id="thm-dl-7-1" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 7.1 (Variational Bound of a Diffusion Model)</strong></span> Treat <span class="math inline">\(x_{1:T}\)</span> as latent variables with the forward process as a fixed encoder. Then</p>
+<p><span class="theorem-title"><strong>Theorem 7.1 (Variational Bound of a Diffusion Model)</strong></span> The negative <a href="../../../content/notes/deep-learning/6.html#thm-dl-6-2">evidence lower bound</a> gives a cost satisfying</p>
 <p><span class="math display">\[
-\mathbb E\bigl[-\log p_\theta(x_0)\bigr]\le\mathbb E_q\Bigl[\underbrace{\mathrm{KL}\bigl(q(x_T\mid x_0)\,\|\,p(x_T)\bigr)}_{L_T}+\sum_{t=2}^T\underbrace{\mathrm{KL}\bigl(q(x_{t-1}\mid x_t,x_0)\,\|\,p_\theta(x_{t-1}\mid x_t)\bigr)}_{L_{t-1}}\underbrace{-\log p_\theta(x_0\mid x_1)}_{L_0}\Bigr].
+-\log p_\theta(x_0)
+\le L_T+\sum_{t=2}^T L_{t-1}+L_0 .
 \]</span></p>
+<p>Here <span class="math inline">\(D_{\mathrm{KL}}\)</span> denotes KL divergence. The prior <span class="math inline">\(p(x_T)\)</span> is standard normal. Expectations below average over the indicated noisy states under the fixed forward chain,</p>
+<p><span class="math display">\[
+\begin{aligned}
+L_T&amp;=D_{\mathrm{KL}}(q(x_T\mid x_0)\|p(x_T)),\\
+L_{t-1}&amp;=\mathbb E_{q(x_t\mid x_0)}
+D_{\mathrm{KL}}\big(q(x_{t-1}\mid x_t,x_0)\\
+&amp;\hspace{8em}\|p_\theta(x_{t-1}\mid x_t)\big),\\
+L_0&amp;=-\mathbb E_{q(x_1\mid x_0)}\log p_\theta(x_0\mid x_1).
+\end{aligned}
+\]</span></p>
+<p>The three terms measure the endpoint mismatch, the denoising error at intermediate times and the final reconstruction cost.</p>
 </div>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
@@ -1346,34 +1640,97 @@ q(x_{t-1}\mid x_t,x_0)=\mathcal N\bigl(\tilde\mu_t(x_t,x_0),\;\tilde\beta_tI\big
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Split the Bound and Recover the Missing Weights
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-3" class="callout-3-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>The ELBO (<a href="../../../content/notes/deep-learning/6.html#thm-dl-6-2">Thm. 6.2</a>) with <span class="math inline">\(z=x_{1:T}\)</span> gives <span class="math inline">\(-\log p_\theta(x_0)\le\mathbb E_{q(x_{1:T}\mid x_0)}\Bigl[\log\frac{q(x_{1:T}\mid x_0)}{p_\theta(x_{0:T})}\Bigr]\)</span>. The forward chain is Markov, so by Bayes it can be <strong>reversed given <span class="math inline">\(x_0\)</span></strong>:</p>
+<p>Factor the fixed chain backwards given the observation,</p>
 <p><span class="math display">\[
-q(x_{1:T}\mid x_0)=q(x_T\mid x_0)\prod_{t=2}^Tq(x_{t-1}\mid x_t,x_0),
-\qquad
-p_\theta(x_{0:T})=p(x_T)\prod_{t=2}^Tp_\theta(x_{t-1}\mid x_t)\cdot p_\theta(x_0\mid x_1).
+\begin{aligned}
+&amp;q(x_{1:T}\mid x_0)\\
+&amp;=q(x_T\mid x_0)\prod_{t=2}^T q(x_{t-1}\mid x_t,x_0).
+\end{aligned}
 \]</span></p>
-<p>The log-ratio splits into <span class="math inline">\(\log\frac{q(x_T|x_0)}{p(x_T)}+\sum_{t\ge2}\log\frac{q(x_{t-1}|x_t,x_0)}{p_\theta(x_{t-1}|x_t)}-\log p_\theta(x_0|x_1)\)</span>, and each expectation of a log-ratio is a KL divergence. Writing the forward process in this reversed form is what makes every term a KL between <strong>two Gaussians</strong>.</p>
+<p>Take the expected log ratio of this expression to the reverse model’s joint density. Pair the endpoints, then pair each backward conditional with its learned counterpart. The leftover decoder factor yields <span class="math inline">\(L_0\)</span>.</p>
+<p>For the intermediate terms with fixed variance, only the squared mean gap in the <a href="../../../content/notes/deep-learning/6.html#prp-dl-6-3">Gaussian KL</a> depends on the network. Subtracting the two means cancels the <span class="math inline">\(x_t\)</span> terms. The resulting squared noise error has coefficient</p>
+<p><span class="math display">\[
+\lambda_t=\frac{\beta_t^2}
+{2\sigma_t^2(1-\beta_t)(1-\bar\alpha_t)}.
+\]</span></p>
+<p>The simple loss sets <span class="math inline">\(\lambda_t=1\)</span>. A learned variance needs its own likelihood terms.</p>
 </div>
 </div>
 </div>
-<div id="prp-dl-7-3" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 7.3 (Noise-Prediction Loss)</strong></span> <span class="math inline">\(L_T\)</span> has no parameters. Parameterize the reverse mean in the form of <a href="#prp-dl-7-2" class="quarto-xref">Proposition&nbsp;7.2</a>, with a network <span class="math inline">\(\epsilon_\theta\)</span> that predicts the noise:</p>
+</section>
+<section id="u-net-and-guidance" class="level3" data-number="7.2.2">
+<h3 data-number="7.2.2" class="anchored" data-anchor-id="u-net-and-guidance"><span class="header-section-number">7.2.2</span> U-Net and Guidance</h3>
+<p>A U-Net combines fine spatial features from early layers with broad context from its low-resolution layers. Skip connections preserve detail. A time embedding tells the same denoiser whether it is recovering a rough outline or refining texture. Cross-attention lets an image feature select information from condition tokens such as prompt words.</p>
+<p>For condition <span class="math inline">\(c\)</span>, Bayes’ rule splits the conditional score, the input gradient of log-density, into</p>
 <p><span class="math display">\[
-\mu_\theta(x_t,t)=\frac1{\sqrt{\alpha_t}}\Bigl(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t,t)\Bigr).
+\begin{aligned}
+\nabla_x\log p_t(x\mid c)
+&amp;=\nabla_x\log p_t(x)\\
+&amp;\quad+\nabla_x\log p_t(c\mid x).
+\end{aligned}
 \]</span></p>
-<p>Then, up to a constant,</p>
+<p>A separate classifier on noisy examples can supply the second gradient. Another approach uses a single network trained with and without the condition.</p>
+<div id="def-dl-7-3" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 7.2 (Classifier-Free Guidance)</strong></span> For <strong>classifier-free guidance</strong>, sometimes drop the condition during training. At generation evaluate the same model with the condition (<span class="math inline">\(\epsilon_c\)</span>) and without it (<span class="math inline">\(\epsilon_\emptyset\)</span>). For extra guidance <span class="math inline">\(w\ge0\)</span>, use</p>
 <p><span class="math display">\[
-L_{t-1}=\mathbb E_{x_0,\epsilon}\Bigl[\frac{\beta_t^2}{2\sigma_t^2\,\alpha_t(1-\bar\alpha_t)}\bigl\|\epsilon-\epsilon_\theta\bigl(\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\,\epsilon,\;t\bigr)\bigr\|^2\Bigr].
+\hat\epsilon=\epsilon_c+w(\epsilon_c-\epsilon_\emptyset).
 \]</span></p>
-<p>DDPM drops the weights and trains on the <strong>simple loss</strong></p>
+</div>
+<p>Here <span class="math inline">\(w=0\)</span> gives ordinary conditional prediction. In the convention starting from <span class="math inline">\(\epsilon_\emptyset\)</span>, the equivalent coefficient is <span class="math inline">\(1+w\)</span>. Strong guidance can increase prompt adherence at the cost of diversity.</p>
+<p><strong>Latent diffusion</strong> uses a pretrained autoencoder. Encode once, run the expensive denoising steps in compressed space and decode the final latent. At generation time the input to the loop is latent noise.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl07-latent.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="The green region is the repeated computation. A condition enters from the right. Pixel encoding and decoding sit outside the denoising loop."><img src="images/dl07-latent.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:78.0%" loading="lazy" alt="A latent diffusion diagram separates the pixel encoder and decoder, the denoising U-Net in latent space and a condition encoder connected through cross-attention."></a></p>
+</figure>
+</div>
+<figcaption>The green region is the repeated computation. A condition enters from the right. Pixel encoding and decoding sit outside the denoising loop.</figcaption>
+</figure>
+</div>
+<!-- Deep Learning, Lecture 7, slides 16–31 -->
+</section>
+</section>
+<section id="diffusion-sdes-and-score-matching" class="level2" data-number="7.3">
+<h2 data-number="7.3" class="anchored" data-anchor-id="diffusion-sdes-and-score-matching"><span class="header-section-number">7.3</span> Diffusion SDEs and Score Matching</h2>
+<section id="continuous-corruption" class="level3" data-number="7.3.1">
+<h3 data-number="7.3.1" class="anchored" data-anchor-id="continuous-corruption"><span class="header-section-number">7.3.1</span> Continuous Corruption</h3>
+<p>In continuous time the noisy state <span class="math inline">\(x_t\)</span> obeys a <strong>stochastic differential equation</strong> (SDE),</p>
 <p><span class="math display">\[
-L_{\text{simple}}=\mathbb E_{t\sim\mathrm{Unif}\{1..T\},\,x_0,\,\epsilon}\Bigl[\bigl\|\epsilon-\epsilon_\theta\bigl(\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\,\epsilon,\;t\bigr)\bigr\|^2\Bigr].
+dx=f(x,t)\,dt+g(t)\,dw.
+\]</span></p>
+<p>The drift <span class="math inline">\(f\)</span> describes systematic motion. The scalar <span class="math inline">\(g\)</span> sets the strength of random Brownian increments <span class="math inline">\(dw\)</span> with covariance <span class="math inline">\(I\,dt\)</span> for a forward step.</p>
+<ul>
+<li>A <strong>variance-preserving</strong> process takes <span class="math inline">\(f=-\beta(t)x/2\)</span>, <span class="math inline">\(g^2=\beta(t)\)</span>. Signal contraction offsets noise injection for unit-variance data.</li>
+<li>A <strong>variance-exploding</strong> process takes <span class="math inline">\(f=0\)</span>, <span class="math inline">\(g^2=d\sigma^2(t)/dt\)</span> for increasing noise variance. Noise accumulates without shrinking the signal.</li>
+</ul>
+<p>To reverse the process we need to know how probability varies around a noisy sample. Write <span class="math inline">\(p_t\)</span> for its marginal density and <span class="math inline">\(s_t=\nabla_x\log p_t\)</span> for its score.</p>
+</section>
+<section id="removing-an-unknown-density" class="level3" data-number="7.3.2">
+<h3 data-number="7.3.2" class="anchored" data-anchor-id="removing-an-unknown-density"><span class="header-section-number">7.3.2</span> Removing an Unknown Density</h3>
+<div id="def-dl-7-2" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 7.3 (Score Matching)</strong></span> The <strong>score</strong> of a smooth density <span class="math inline">\(p\)</span> is <span class="math inline">\(s(x)=\nabla_x\log p(x)\)</span>. Score matching fits a vector field <span class="math inline">\(s_\theta\)</span> by minimizing <span class="math inline">\(\tfrac12\mathbb E_p\|s_\theta-s\|^2\)</span>.</p>
+</div>
+<p>For an <a href="../../../content/notes/deep-learning/4.html#def-dl-4-4">energy model</a>, <span class="math inline">\(s_\theta=-\nabla_x E(x;\theta)\)</span>. Differentiation removes the partition function, but the target data score remains unknown. Two identities replace it with quantities available at training time.</p>
+<div id="thm-dl-7-2" class="theorem">
+<p><span class="theorem-title"><strong>Theorem 7.2 (Implicit Score Matching)</strong></span> At fixed time <span class="math inline">\(t\)</span>, write <span class="math inline">\(q(x_t)\)</span> for the noisy marginal, denoted <span class="math inline">\(p_t(x_t)\)</span> in the SDE. Assume smoothness, integrability and vanishing boundary terms. Then</p>
+<p><span class="math display">\[
+\begin{aligned}
+&amp;\mathbb E_{x_t}[s_\theta(x_t,t)^\top\nabla_{x_t}\log q(x_t)]\\
+&amp;\qquad=-\mathbb E_{x_t}[\nabla_{x_t}\cdot s_\theta(x_t,t)].
+\end{aligned}
+\]</span></p>
+<p>Expanding the squared error therefore gives the following objective up to a constant independent of <span class="math inline">\(\theta\)</span>,</p>
+<p><span class="math display">\[
+\mathbb E_{x_t}\left[
+\tfrac12\|s_\theta(x_t,t)\|^2+\nabla_{x_t}\cdot s_\theta(x_t,t)
+\right].
 \]</span></p>
 </div>
 <div class="callout callout-style-default callout-note callout-titled">
@@ -1382,98 +1739,173 @@ L_{\text{simple}}=\mathbb E_{t\sim\mathrm{Unif}\{1..T\},\,x_0,\,\epsilon}\Bigl[\
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Eliminate the Unknown Score by Parts
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-4" class="callout-4-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>For two Gaussians with the same fixed covariance <span class="math inline">\(\sigma_t^2I\)</span>, <a href="../../../content/notes/deep-learning/6.html#prp-dl-6-3">Prop. 6.3</a> gives <span class="math inline">\(\mathrm{KL}=\frac1{2\sigma_t^2}\|\tilde\mu_t-\mu_\theta\|^2+\text{const}\)</span>. Both means have the form <span class="math inline">\(\frac1{\sqrt{\alpha_t}}\bigl(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\,\cdot\,\bigr)\)</span>, so their difference is <span class="math inline">\(\frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1-\bar\alpha_t}}(\epsilon_\theta-\epsilon)\)</span>. Squaring gives the stated weight.</p>
+<p>In the expanded square the cross term is <span class="math inline">\(-\int s_\theta^\top\nabla_{x_t}q(x_t)\,dx_t\)</span>. Integrating each component by parts transfers the derivative to the network, giving <span class="math inline">\(\int q(x_t)\nabla_{x_t}\cdot s_\theta\,dx_t\)</span>.</p>
 </div>
 </div>
 </div>
-<div class="callout callout-style-default callout-tip callout-titled">
-<div class="callout-header d-flex align-content-center">
+<p>The divergence is the sum of the diagonal entries of the model’s input Jacobian. Evaluating that sum directly can be expensive for a large image. Known corruption lets us avoid it.</p>
+</section>
+<section id="denoising-score-matching" class="level3" data-number="7.3.3">
+<h3 data-number="7.3.3" class="anchored" data-anchor-id="denoising-score-matching"><span class="header-section-number">7.3.3</span> Denoising Score Matching</h3>
+<div id="thm-dl-7-3" class="theorem">
+<p><span class="theorem-title"><strong>Theorem 7.3 (Denoising Score Matching)</strong></span> For noisy marginal <span class="math inline">\(q(x_t)\)</span> and known corruption <span class="math inline">\(q(x_t\mid x_0)\)</span>, the marginal and conditional regression objectives differ by a constant <span class="math inline">\(c\)</span> independent of <span class="math inline">\(\theta\)</span>,</p>
+<p><span class="math display">\[
+\begin{aligned}
+&amp;\mathbb E_{x_t}\|s_\theta(x_t,t)-\nabla_{x_t}\log q(x_t)\|^2\\
+&amp;=\mathbb E_{x_0,x_t}\|s_\theta(x_t,t)-\nabla_{x_t}\log q(x_t\mid x_0)\|^2+c.
+\end{aligned}
+\]</span></p>
+<p>This assumes finite second moments and that differentiation and integration commute.</p>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Tip</span>DDPM in Two Loops
+<span class="screen-reader-only">Note</span>Why Conditional Regression Works
 </div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p><strong>Training</strong> (parallel over <span class="math inline">\(t\)</span>): repeat</p>
-<ol type="1">
-<li>take <span class="math inline">\(x_0\)</span> from the data, <span class="math inline">\(t\sim\mathrm{Unif}\{1,\dots,T\}\)</span>, <span class="math inline">\(\epsilon\sim\mathcal N(0,I)\)</span>;</li>
-<li>take a gradient step on <span class="math inline">\(\bigl\|\epsilon-\epsilon_\theta\bigl(\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\,\epsilon,t\bigr)\bigr\|^2\)</span>.</li>
-</ol>
-<p><strong>Sampling</strong> (sequential): <span class="math inline">\(x_T\sim\mathcal N(0,I)\)</span>; for <span class="math inline">\(t=T,\dots,1\)</span>,</p>
+<p>Differentiate <span class="math inline">\(q(x_t)=\int q(x_t\mid x_0)q(x_0)\,dx_0\)</span> and divide by <span class="math inline">\(q(x_t)\)</span>. The weights become posterior probabilities over clean inputs,</p>
 <p><span class="math display">\[
-x_{t-1}=\frac1{\sqrt{\alpha_t}}\Bigl(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t,t)\Bigr)+\sigma_tz,\qquad z\sim\mathcal N(0,I)\ (z=0\text{ at }t=1).
+\mathbb E[\nabla_{x_t}\log q(x_t\mid x_0)\mid x_t]
+=\nabla_{x_t}\log q(x_t).
+\]</span></p>
+<p>For any target <span class="math inline">\(Y\)</span>, the residual <span class="math inline">\(Y-\mathbb E[Y\mid X]\)</span> has zero expected inner product with any square-integrable function of <span class="math inline">\(X\)</span>. Replacing <span class="math inline">\(Y\)</span> by its conditional mean removes only the residual variance from squared loss.</p>
+</div>
+</div>
+</div>
+<p>The continuous-time slides write Gaussian corruption as <span class="math inline">\(x_t=\gamma_t x_0+\sigma_t\epsilon\)</span>. Here <span class="math inline">\(\gamma_t\)</span> and <span class="math inline">\(\sigma_t\)</span> play the roles of <span class="math inline">\(a_t\)</span> and <span class="math inline">\(b_t\)</span> in the discrete forward process. This <span class="math inline">\(\sigma_t\)</span> measures total <strong>forward</strong> noise. The earlier reverse variance <span class="math inline">\(\sigma_t^2 I\)</span> belonged to a single sampling step.</p>
+<div id="prp-dl-7-4" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 7.4 (Noise Prediction Is Score Estimation)</strong></span> Differentiate the log Gaussian with respect to its noisy input,</p>
+<p><span class="math display">\[
+\nabla_{x_t}\log q(x_t\mid x_0)
+=-\frac{x_t-\gamma_tx_0}{\sigma_t^2}
+=-\frac{\epsilon}{\sigma_t}.
+\]</span></p>
+<p>Thus a noise predictor gives the score estimate</p>
+<p><span class="math display">\[
+s_\theta(x_t,t)=-\frac{\epsilon_\theta(x_t,t)}{\sigma_t}.
 \]</span></p>
 </div>
-</div>
-<ul>
-<li><strong>Schedules.</strong> <span class="math inline">\(\beta_t\)</span> grows over time, linearly or by a cosine schedule. The reverse variance <span class="math inline">\(\sigma_t^2\)</span> can be fixed to <span class="math inline">\(\beta_t\)</span> or <span class="math inline">\(\tilde\beta_t\)</span>, or learned (Nichol and Dhariwal, 2021). The network can equivalently predict <span class="math inline">\(x_0\)</span> or a velocity <span class="math inline">\(v\)</span> instead of <span class="math inline">\(\epsilon\)</span>.</li>
-<li><strong>Architecture.</strong> <span class="math inline">\(\epsilon_\theta(x_t,t)\)</span> is a U-Net (<a href="../../../content/notes/deep-learning/3.html">Ch. 3</a>) with self-attention layers, receiving <span class="math inline">\(t\)</span> through sinusoidal or random Fourier embeddings; later models use transformers (DiT, below).</li>
-<li><strong>DDPM versus VAE.</strong> A DDPM is a hierarchical VAE, but
-<ul>
-<li>its encoder is <strong>fixed</strong>, so there is no posterior collapse and training is stable;</li>
-<li>its latents have the <strong>same dimension</strong> as the data, with no compression;</li>
-<li>one denoising network is <strong>shared</strong> across all time steps;</li>
-<li>training samples time steps <strong>in parallel</strong>, but sampling is <strong>sequential</strong> and slow (<span class="math inline">\(10^3\)</span> steps originally);</li>
-<li>it is trained on a <strong>reweighted</strong> variational bound, which gives better samples than the bound itself.</li>
-</ul></li>
-</ul>
 </section>
-<section id="score-based-models" class="level2" data-number="7.2">
-<h2 data-number="7.2" class="anchored" data-anchor-id="score-based-models"><span class="header-section-number">7.2</span> Score-Based Models</h2>
-<div id="def-dl-7-2" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 7.2 (Score Matching)</strong></span> The <strong>score</strong> of a density is <span class="math inline">\(\nabla_x\log p(x)\)</span>, a vector field pointing toward higher density. A <strong>score model</strong> <span class="math inline">\(s_\theta(x)\)</span> approximates it by minimizing the <strong>Fisher divergence</strong></p>
-<p><span class="math display">\[
-F(\theta)=\frac12\,\mathbb E_{x\sim p}\bigl\|s_\theta(x)-\nabla_x\log p(x)\bigr\|^2.
-\]</span></p>
+<section id="annealed-langevin-sampling" class="level3" data-number="7.3.4">
+<h3 data-number="7.3.4" class="anchored" data-anchor-id="annealed-langevin-sampling"><span class="header-section-number">7.3.4</span> Annealed Langevin Sampling</h3>
+<p>With two separated clusters, a clean-data score can tell a sample which way to move inside its cluster while providing little information in the empty gap. Large noise connects the regions but obscures local detail. A sequence of decreasing noise levels serves both purposes.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl07-annealing.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="Start with the broad distribution on the right. Follow the arrows toward the left as the noise decreases and the two clusters separate."><img src="images/dl07-annealing.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:72.0%" loading="lazy" alt="Three noise levels for a two-cluster distribution show perturbed observations above and score arrows below. Sampling proceeds from large to small noise."></a></p>
+</figure>
 </div>
-<ul>
-<li>For an EBM <span class="math inline">\(p_\theta=e^{-E_\theta}/Z\)</span>, <span class="math inline">\(\nabla_x\log p_\theta=-\nabla_xE_\theta\)</span>: <strong>the partition function disappears</strong>. The score is all Langevin dynamics needs (<a href="../../../content/notes/deep-learning/4.html#def-dl-4-6">Def. 4.6</a>): <span class="math inline">\(x_{k+1}=x_k+\delta\,s_\theta(x_k)+\sqrt{2\delta}\,z_k\)</span>.</li>
-<li>The difficulty is that <span class="math inline">\(\nabla_x\log p\)</span> of the data is unknown. Two identities remove it.</li>
-</ul>
-<div id="thm-dl-7-2" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 7.2 (Implicit Score Matching)</strong></span> If <span class="math inline">\(p\,s_\theta\to0\)</span> at infinity, then</p>
-<p><span class="math display">\[
-F(\theta)=\mathbb E_{x\sim p}\Bigl[\frac12\|s_\theta(x)\|^2+\nabla\cdot s_\theta(x)\Bigr]+\text{const},
-\]</span></p>
-<p>where <span class="math inline">\(\nabla\cdot s_\theta=\mathrm{tr}(\nabla_xs_\theta)\)</span>, which for <span class="math inline">\(s_\theta=\nabla\log p_\theta\)</span> is the trace of the Hessian of <span class="math inline">\(\log p_\theta\)</span>.</p>
+<figcaption>Start with the broad distribution on the right. Follow the arrows toward the left as the noise decreases and the two clusters separate.</figcaption>
+</figure>
 </div>
+<p>At each noise level, take several <a href="../../../content/notes/deep-learning/4.html#def-dl-4-6">Langevin steps</a> using the corresponding score estimate. Carry the resulting sample into the next lower level. Early iterations choose a broad region and later iterations refine the sample.</p>
+<!-- Deep Learning, Lecture 7, slides 32–37 -->
+</section>
+</section>
+<section id="reverse-sde-and-probability-flow-ode" class="level2" data-number="7.4">
+<h2 data-number="7.4" class="anchored" data-anchor-id="reverse-sde-and-probability-flow-ode"><span class="header-section-number">7.4</span> Reverse SDE and Probability-Flow ODE</h2>
+<p>Does every step require fresh randomness? An ordinary differential equation can transport the same sequence of marginal distributions as the stochastic reverse process.</p>
+<div id="thm-dl-7-4" class="theorem">
+<p><span class="theorem-title"><strong>Theorem 7.4 (Reverse SDE and Probability-Flow ODE)</strong></span> Under standard time-reversal regularity conditions, the reverse SDE run with <strong>decreasing</strong> time is</p>
+<p><span class="math display">\[
+dx=[f(x,t)-g(t)^2\nabla_x\log p_t(x)]\,dt
++g(t)\,d\bar w,
+\]</span></p>
+<p>where <span class="math inline">\(\bar w\)</span> denotes reverse-time Brownian motion. The deterministic probability-flow ODE is</p>
+<p><span class="math display">\[
+dx=[f(x,t)-\tfrac12 g(t)^2\nabla_x\log p_t(x)]\,dt.
+\]</span></p>
+<p>With exact scores and a common terminal distribution, both recover the same time marginals when solved exactly. Individual paths differ.</p>
+</div>
+<p>Time decreases in these sampling equations. For a backward step of magnitude <span class="math inline">\(h&gt;0\)</span>, use <span class="math inline">\(dt=-h\)</span> in the drift and a noise increment with covariance <span class="math inline">\(hI\)</span> in the SDE. Once the initial noise is fixed, the ODE path is deterministic.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Why the ODE Uses Half the Score
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-6" class="callout-6-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>Expand: <span class="math inline">\(F=\mathbb E_p\bigl[\frac12\|s_\theta\|^2\bigr]-\mathbb E_p\bigl[\nabla\log p\cdot s_\theta\bigr]+\frac12\mathbb E_p\|\nabla\log p\|^2\)</span>. The last term does not depend on <span class="math inline">\(\theta\)</span>. For the cross term, <span class="math inline">\(p\nabla\log p=\nabla p\)</span>, and integration by parts (the boundary term vanishes) gives</p>
+<p>Substitute <span class="math inline">\(\nabla p_t=p_t s_t\)</span> into the forward Fokker–Planck equation,</p>
 <p><span class="math display">\[
-\mathbb E_p\bigl[\nabla\log p\cdot s_\theta\bigr]=\int\nabla p\cdot s_\theta\,\mathrm dx=-\int p\,\nabla\cdot s_\theta\,\mathrm dx=-\mathbb E_p\bigl[\nabla\cdot s_\theta\bigr].
+\begin{aligned}
+\partial_t p_t
+&amp;=-\nabla\cdot(p_t f)+\tfrac12 g^2\Delta p_t\\
+&amp;=-\nabla\cdot[p_t(f-\tfrac12g^2 s_t)] .
+\end{aligned}
 \]</span></p>
+<p>This is the continuity equation for the claimed deterministic velocity. Here <span class="math inline">\(\Delta\)</span> is the spatial Laplacian. The <a href="../../../content/notes/deep-learning/6.html#thm-dl-6-1">continuous change of variables</a> allows likelihood evaluation along these trajectories. Numerical integration and trace estimation can each introduce error.</p>
 </div>
 </div>
 </div>
-<ul>
-<li>The divergence costs <span class="math inline">\(d\)</span> backward passes in <span class="math inline">\(d\)</span> dimensions. <strong>Sliced score matching</strong> estimates it with random projections: <span class="math inline">\(\nabla\cdot s_\theta=\mathbb E_{v\sim\mathcal N(0,I)}\bigl[v^\top(\nabla_xs_\theta)v\bigr]\)</span>.</li>
-</ul>
-<div id="thm-dl-7-3" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 7.3 (Denoising Score Matching)</strong></span> Corrupt the data with a known kernel, <span class="math inline">\(\tilde x\sim q_\sigma(\tilde x\mid x)\)</span>, <span class="math inline">\(x\sim p_{\text{data}}\)</span>, with marginal <span class="math inline">\(q_\sigma(\tilde x)\)</span>. Then</p>
+<section id="fast-numerical-integration" class="level3" data-number="7.4.1">
+<h3 data-number="7.4.1" class="anchored" data-anchor-id="fast-numerical-integration"><span class="header-section-number">7.4.1</span> Fast Numerical Integration</h3>
+<p>For a diffusion ODE with linear drift, DPM-Solver applies an integrating factor to handle the linear part analytically. It changes time to half the log signal-to-noise ratio and numerically approximates the remaining integral involving network predictions. Its first-order update corresponds to deterministic DDIM. Compare solvers at equal numbers of <strong>network evaluations</strong>, since a single higher-order step may use several calls.</p>
+<!-- Deep Learning, Lecture 7, slides 38–53 -->
+</section>
+</section>
+<section id="flow-matching" class="level2" data-number="7.5">
+<h2 data-number="7.5" class="anchored" data-anchor-id="flow-matching"><span class="header-section-number">7.5</span> Flow Matching</h2>
+<section id="learning-a-velocity" class="level3" data-number="7.5.1">
+<h3 data-number="7.5.1" class="anchored" data-anchor-id="learning-a-velocity"><span class="header-section-number">7.5.1</span> Learning a Velocity</h3>
+<p><strong>Time convention changes here.</strong> Noise is at <span class="math inline">\(t=0\)</span> and data at <span class="math inline">\(t=1\)</span>. Draw independent noise <span class="math inline">\(x_0\)</span> and data <span class="math inline">\(x_1\)</span>, choose <span class="math inline">\(t\)</span> uniformly in <span class="math inline">\([0,1]\)</span> and connect the endpoints by a straight line,</p>
 <p><span class="math display">\[
-\mathbb E_{q_\sigma(\tilde x)}\bigl\|s_\theta(\tilde x)-\nabla_{\tilde x}\log q_\sigma(\tilde x)\bigr\|^2
-=\mathbb E_{x,\tilde x}\bigl\|s_\theta(\tilde x)-\nabla_{\tilde x}\log q_\sigma(\tilde x\mid x)\bigr\|^2+\text{const}.
+x_t=(1-t)x_0+tx_1,\qquad \dot x_t=x_1-x_0.
 \]</span></p>
-<p>For Gaussian noise <span class="math inline">\(q_\sigma(\tilde x\mid x)=\mathcal N(x,\sigma^2I)\)</span>, the target is simply <span class="math inline">\(\nabla_{\tilde x}\log q_\sigma(\tilde x\mid x)=-\dfrac{\tilde x-x}{\sigma^2}\)</span>: <strong>point from the noisy sample back to the clean one</strong>.</p>
+<p>The location and velocity of this training pair are known without solving an ODE. The network sees the intermediate location and time. Which velocity should it learn if two paths cross in opposite directions?</p>
+<div id="def-dl-7-4" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 7.4 (Flow Matching)</strong></span> <strong>Flow matching</strong> fits <span class="math inline">\(u_\theta(t,x)\)</span> by squared error to a velocity <span class="math inline">\(u_t(x)\)</span> that transports a chosen density path <span class="math inline">\(p_t\)</span>. Such a field satisfies</p>
+<p><span class="math display">\[
+\partial_t p_t+\nabla\cdot(p_tu_t)=0 .
+\]</span></p>
+<p>The density path need not specify a unique velocity. Generation solves <span class="math inline">\(\dot x_t=u_\theta(t,x_t)\)</span> from an initial noise draw.</p>
+</div>
+<p>The <strong>continuity equation</strong> says density decreases wherever more probability flows out than in. A field transporting the full density can differ from the velocity of every individual training pair.</p>
+<div id="thm-dl-7-5" class="theorem">
+<p><span class="theorem-title"><strong>Theorem 7.5 (Conditional Flow Matching)</strong></span> Suppose <span class="math inline">\(x_1\)</span> has data distribution <span class="math inline">\(q_1\)</span> and <span class="math inline">\(x_t\)</span> conditional on <span class="math inline">\(x_1\)</span> has density <span class="math inline">\(p_t(x_t\mid x_1)\)</span> and velocity <span class="math inline">\(u_t(x_t\mid x_1)\)</span>. Under regularity allowing differentiation through the mixture, the marginal velocity is</p>
+<p><span class="math display">\[
+u_t(x)=\mathbb E_{x_1\mid x_t=x}[u_t(x\mid x_1)].
+\]</span></p>
+<p>For square-integrable velocities, the objectives satisfy</p>
+<p><span class="math display">\[
+\begin{aligned}
+\mathcal L_{\mathrm{FM}}(\theta)
+&amp;=\mathbb E\|u_\theta(t,x_t)-u_t(x_t)\|^2,\\
+\mathcal L_{\mathrm{CFM}}(\theta)
+&amp;=\mathbb E\|u_\theta(t,x_t)-u_t(x_t\mid x_1)\|^2,\\
+\mathcal L_{\mathrm{FM}}(\theta)
+&amp;=\mathcal L_{\mathrm{CFM}}(\theta)+\mathrm{const}.
+\end{aligned}
+\]</span></p>
+<p>The constant is independent of <span class="math inline">\(\theta\)</span>. The expectations sample <span class="math inline">\(t\)</span>, <span class="math inline">\(x_1\)</span> and <span class="math inline">\(x_t\)</span> as above.</p>
+</div>
+<p>For straight paths, minimize <span class="math inline">\(\mathbb E\|u_\theta(t,x_t)-(x_1-x_0)\|^2\)</span>. The learned field estimates the mean of all velocities compatible with its input. Integrate this field only at sampling time for ordinary flow matching.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl07-paths.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-4" title="The crossing colored lines describe training pairs. At a shared point the network learns an average velocity. The resulting trajectories on the right can bend."><img src="images/dl07-paths.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:84.0%" loading="lazy" alt="Red and blue conditional paths cross between two point clouds. The marginal ODE trajectories in the adjacent panel separate smoothly without crossing."></a></p>
+</figure>
+</div>
+<figcaption>The crossing colored lines describe training pairs. At a shared point the network learns an average velocity. The resulting trajectories on the right can bend.</figcaption>
+</figure>
 </div>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
@@ -1481,107 +1913,15 @@ F(\theta)=\mathbb E_{x\sim p}\Bigl[\frac12\|s_\theta(x)\|^2+\nabla\cdot s_\theta
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Why Averaging Preserves the Density Path
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-7" class="callout-7-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>The <span class="math inline">\(\|s_\theta\|^2\)</span> terms agree, and the remaining squared terms do not involve <span class="math inline">\(\theta\)</span>, so it suffices to match the cross terms. Using <span class="math inline">\(q\nabla\log q=\nabla q\)</span>, the definition of the marginal, and swapping the gradient and integrals:</p>
-<p><span class="math display">\[
-\begin{aligned}
-\int q_\sigma(\tilde x)\,\nabla_{\tilde x}\log q_\sigma(\tilde x)^\top s_\theta(\tilde x)\,\mathrm d\tilde x
-&amp;=\int\nabla_{\tilde x}\Bigl(\int p_{\text{data}}(x)\,q_\sigma(\tilde x\mid x)\,\mathrm dx\Bigr)^\top s_\theta(\tilde x)\,\mathrm d\tilde x\\
-&amp;=\iint p_{\text{data}}(x)\,q_\sigma(\tilde x\mid x)\,\nabla_{\tilde x}\log q_\sigma(\tilde x\mid x)^\top s_\theta(\tilde x)\,\mathrm dx\,\mathrm d\tilde x\\
-&amp;=\mathbb E_{x,\tilde x}\bigl[\nabla_{\tilde x}\log q_\sigma(\tilde x\mid x)^\top s_\theta(\tilde x)\bigr].
-\end{aligned}
-\]</span></p>
+<p>Weight each conditional continuity equation by <span class="math inline">\(q_1(x_1)\)</span> and integrate over <span class="math inline">\(x_1\)</span>. The density terms sum to <span class="math inline">\(p_t(x)\)</span>. The fluxes sum to <span class="math inline">\(p_t(x)\mathbb E_{x_1\mid x_t=x}[u_t(x\mid x_1)]\)</span>. The same orthogonality argument as in denoising score matching removes the conditional residual from the regression objective.</p>
 </div>
 </div>
-</div>
-<div id="prp-dl-7-4" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 7.4 (Noise Prediction Is Score Estimation)</strong></span> For the DDPM corruption <span class="math inline">\(q(x_t\mid x_0)\)</span> of <a href="#prp-dl-7-1" class="quarto-xref">Proposition&nbsp;7.1</a>, <span class="math inline">\(\nabla_{x_t}\log q(x_t\mid x_0)=-\epsilon/\sqrt{1-\bar\alpha_t}\)</span>. Hence the DDPM loss is denoising score matching at every noise level, and the trained noise predictor gives the score of the noisy marginal:</p>
-<p><span class="math display">\[
-s_\theta(x_t,t)=-\frac{\epsilon_\theta(x_t,t)}{\sqrt{1-\bar\alpha_t}}\approx\nabla_{x_t}\log q_t(x_t).
-\]</span></p>
-</div>
-<section id="annealed-langevin-dynamics" class="level3" data-number="7.2.1">
-<h3 data-number="7.2.1" class="anchored" data-anchor-id="annealed-langevin-dynamics"><span class="header-section-number">7.2.1</span> Annealed Langevin Dynamics</h3>
-<ul>
-<li><strong>Pitfall.</strong> The Fisher divergence weights errors by <span class="math inline">\(p(x)\)</span>, so the learned score is accurate only where data is dense. Langevin chains start in low-density regions where the score is wrong, and they mix poorly between separated modes.</li>
-<li><strong>Fix: perturb the data with noise.</strong> Large noise fills the low-density regions and connects the modes, but distorts the data; small noise is faithful but leaves the gaps. So use <strong>many scales</strong> <span class="math inline">\(\sigma_1&gt;\sigma_2&gt;\dots&gt;\sigma_L\)</span> and train one <strong>noise-conditional score network</strong> <span class="math inline">\(s_\theta(x,\sigma)\)</span> on all of them by denoising score matching (NCSN, Song and Ermon, 2019).</li>
-<li><strong>Annealed Langevin dynamics.</strong> Run a few Langevin steps at <span class="math inline">\(\sigma_1\)</span>, use the result to start the chain at <span class="math inline">\(\sigma_2\)</span>, and so on down to <span class="math inline">\(\sigma_L\)</span>. Starting with large noise gives mode coverage and faster mixing. The schedule of decreasing noise mirrors the reverse DDPM chain, and <a href="#prp-dl-7-4" class="quarto-xref">Proposition&nbsp;7.4</a> shows the two learn the same objects.</li>
-</ul>
-</section>
-<section id="score-sdes-and-the-probability-flow-ode" class="level3" data-number="7.2.2">
-<h3 data-number="7.2.2" class="anchored" data-anchor-id="score-sdes-and-the-probability-flow-ode"><span class="header-section-number">7.2.2</span> Score SDEs and the Probability-Flow ODE</h3>
-<p>In the limit of infinitely many small steps, the forward process becomes a stochastic differential equation (Song et al., 2021):</p>
-<p><span class="math display">\[
-\mathrm dx=f(x,t)\,\mathrm dt+g(t)\,\mathrm dw.
-\]</span></p>
-<ul>
-<li><strong>Variance preserving</strong> (VP): <span class="math inline">\(f=-\frac12\beta(t)x\)</span>, <span class="math inline">\(g=\sqrt{\beta(t)}\)</span>, the continuum limit of DDPM.</li>
-<li><strong>Variance exploding</strong> (VE): <span class="math inline">\(f=0\)</span>, <span class="math inline">\(g=\sqrt{\mathrm d\sigma^2(t)/\mathrm dt}\)</span>, the continuum limit of NCSN.</li>
-</ul>
-<div id="thm-dl-7-4" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 7.4 (Reverse SDE and Probability-Flow ODE)</strong></span> Let <span class="math inline">\(p_t\)</span> be the marginals of the forward SDE. The <strong>reverse-time SDE</strong></p>
-<p><span class="math display">\[
-\mathrm dx=\bigl[f(x,t)-g(t)^2\,\nabla_x\log p_t(x)\bigr]\mathrm dt+g(t)\,\mathrm d\bar w
-\]</span></p>
-<p>and the deterministic <strong>probability-flow ODE</strong></p>
-<p><span class="math display">\[
-\frac{\mathrm dx}{\mathrm dt}=f(x,t)-\frac12g(t)^2\,\nabla_x\log p_t(x)
-\]</span></p>
-<p>both have the same marginals <span class="math inline">\(p_t\)</span> at every time. Replacing <span class="math inline">\(\nabla_x\log p_t\)</span> by <span class="math inline">\(s_\theta(x,t)\)</span> turns either one into a sampler.</p>
-</div>
-<ul>
-<li>The ODE is a <strong>continuous normalizing flow</strong> (<a href="../../../content/notes/deep-learning/6.html#thm-dl-6-1">Ch. 6</a>): it gives <strong>exact likelihoods</strong> by the instantaneous change of variables (with the Skilling–Hutchinson trace estimator), and a deterministic, invertible map from noise to data in which smooth changes of the latent give semantically smooth changes of the image.</li>
-<li><strong>Fast solvers.</strong> The ODE can be integrated with far fewer steps than the <span class="math inline">\(10^3\)</span> of ancestral sampling. <strong>DPM-Solver</strong> notes that the linear part of the ODE can be solved exactly (an <strong>exponential integrator</strong>): multiply by the integrating factor, change the time variable to the log signal-to-noise ratio, and approximate only the integral of the network output. Its first-order version is <strong>DDIM</strong>; second- and third-order versions cost more per step but reach good samples in about <span class="math inline">\(10\)</span>–<span class="math inline">\(20\)</span> steps.</li>
-</ul>
-</section>
-</section>
-<section id="conditional-generation" class="level2" data-number="7.3">
-<h2 data-number="7.3" class="anchored" data-anchor-id="conditional-generation"><span class="header-section-number">7.3</span> Conditional Generation</h2>
-<ul>
-<li><strong>Conditioning the network.</strong> Feed the condition <span class="math inline">\(y\)</span> (a class, a caption, a low-resolution image) into <span class="math inline">\(\epsilon_\theta(x_t,t,y)\)</span>, typically through cross-attention.</li>
-<li><strong>Classifier guidance.</strong> By Bayes, <span class="math inline">\(\nabla_x\log p_t(x\mid y)=\nabla_x\log p_t(x)+\nabla_x\log p_t(y\mid x)\)</span>: add the gradient of a classifier trained on noisy inputs, scaled up to strengthen the condition.</li>
-</ul>
-<div id="def-dl-7-3" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 7.3 (Classifier-Free Guidance)</strong></span> Train one network both with the condition <span class="math inline">\(c\)</span> and without it (replace <span class="math inline">\(c\)</span> by a null token <span class="math inline">\(\emptyset\)</span> at random, e.g.&nbsp;10% of the time). At sampling time use</p>
-<p><span class="math display">\[
-\hat\epsilon=(1+w)\,\epsilon_\theta(x_t,t,c)-w\,\epsilon_\theta(x_t,t,\emptyset),
-\]</span></p>
-<p>with guidance strength <span class="math inline">\(w&gt;0\)</span>.</p>
-</div>
-<ul>
-<li>In score terms, <span class="math inline">\(\hat s=s(x\mid c)+w\bigl(s(x\mid c)-s(x)\bigr)\)</span>, and <span class="math inline">\(s(x\mid c)-s(x)=\nabla\log p(c\mid x)\)</span> is an <strong>implicit classifier</strong>. Sampling follows <span class="math inline">\(p(x\mid c)\,p(c\mid x)^w\)</span>: larger <span class="math inline">\(w\)</span> gives images that match the prompt more closely, at the cost of diversity.</li>
-<li><strong>Latent diffusion</strong> (Stable Diffusion; Rombach et al., 2022). Train an autoencoder once, then run the diffusion in its compact latent space. This cuts the cost of high-resolution generation by an order of magnitude.</li>
-<li><strong>Editing.</strong> <strong>SDEdit</strong> adds noise to a rough guide image (a sketch, or an image to restyle) up to some time <span class="math inline">\(t_0\)</span> and runs the reverse process from there: small <span class="math inline">\(t_0\)</span> stays faithful to the guide, large <span class="math inline">\(t_0\)</span> gives realism. <strong>ControlNet</strong> attaches a trainable copy of the encoder to a frozen text-to-image model to condition on edges, depth, or pose.</li>
-</ul>
-</section>
-<section id="flow-matching" class="level2" data-number="7.4">
-<h2 data-number="7.4" class="anchored" data-anchor-id="flow-matching"><span class="header-section-number">7.4</span> Flow Matching</h2>
-<p>A continuous normalizing flow <span class="math inline">\(\mathrm dx_t/\mathrm dt=v_\theta(t,x_t)\)</span> (<a href="../../../content/notes/deep-learning/6.html#thm-dl-6-1">Ch. 6</a>) is expressive, but maximum-likelihood training must simulate the ODE at every step and estimate divergences in high dimension. <strong>Flow matching</strong> trains the same vector field <strong>without simulation</strong>, by regression, in the same way denoising score matching trains a score.</p>
-<div id="def-dl-7-4" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 7.4 (Flow Matching)</strong></span> Let <span class="math inline">\(p_t\)</span>, <span class="math inline">\(t\in[0,1]\)</span>, be a <strong>probability path</strong> from <span class="math inline">\(p_0=\mathcal N(0,I)\)</span> to <span class="math inline">\(p_1=p_{\text{data}}\)</span>, generated by a vector field <span class="math inline">\(u_t\)</span>, meaning the <strong>continuity equation</strong> <span class="math inline">\(\partial_tp_t+\nabla\cdot(p_tu_t)=0\)</span> holds. <strong>Flow matching</strong> regresses a network onto this field:</p>
-<p><span class="math display">\[
-\mathcal L_{\text{FM}}(\theta)=\mathbb E_{t\sim\mathrm{Unif}[0,1],\,x\sim p_t}\bigl\|v_\theta(t,x)-u_t(x)\bigr\|^2.
-\]</span></p>
-<p>Samples are generated by integrating <span class="math inline">\(\dot x=v_\theta(t,x)\)</span> from <span class="math inline">\(x_0\sim\mathcal N(0,I)\)</span> to <span class="math inline">\(t=1\)</span>.</p>
-</div>
-<ul>
-<li>Many vector fields connect the same two endpoints, and <span class="math inline">\(u_t\)</span> is unknown for any of them. The fix is to build the path out of simple per-example paths.</li>
-</ul>
-<div id="thm-dl-7-5" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 7.5 (Conditional Flow Matching)</strong></span> Choose, for each data point <span class="math inline">\(x_1\)</span>, a conditional path <span class="math inline">\(p_t(x\mid x_1)\)</span> generated by a field <span class="math inline">\(u_t(x\mid x_1)\)</span>, with <span class="math inline">\(p_0(\cdot\mid x_1)=\mathcal N(0,I)\)</span> and <span class="math inline">\(p_1(\cdot\mid x_1)\)</span> concentrated at <span class="math inline">\(x_1\)</span>. Then:</p>
-<ol type="1">
-<li>the marginal path <span class="math inline">\(p_t(x)=\int p_t(x\mid x_1)\,p_{\text{data}}(x_1)\,\mathrm dx_1\)</span> is generated by the <strong>posterior-averaged field</strong> <span class="math display">\[
-u_t(x)=\mathbb E\bigl[u_t(x\mid x_1)\,\big|\,x_t=x\bigr]=\int u_t(x\mid x_1)\frac{p_t(x\mid x_1)\,p_{\text{data}}(x_1)}{p_t(x)}\,\mathrm dx_1;
-\]</span></li>
-<li>the <strong>conditional flow matching</strong> loss <span class="math display">\[
-\mathcal L_{\text{CFM}}(\theta)=\mathbb E_{t,\,x_1\sim p_{\text{data}},\,x\sim p_t(\cdot\mid x_1)}\bigl\|v_\theta(t,x)-u_t(x\mid x_1)\bigr\|^2
-\]</span> satisfies <span class="math inline">\(\mathcal L_{\text{CFM}}=\mathcal L_{\text{FM}}+\text{const}\)</span>, so it has the same gradients.</li>
-</ol>
 </div>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
@@ -1589,81 +1929,63 @@ u_t(x)=\mathbb E\bigl[u_t(x\mid x_1)\,\big|\,x_t=x\bigr]=\int u_t(x\mid x_1)\fra
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Extension — Two Destinations and a Curved Average
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-8" class="callout-8-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p><strong>1.</strong> Each conditional path satisfies its own continuity equation. Integrate over <span class="math inline">\(x_1\)</span>:</p>
+<p>Take independent standard normal <span class="math inline">\(x_0\)</span> and equally likely <span class="math inline">\(x_1=\pm c\)</span> for <span class="math inline">\(c&gt;0\)</span>. At <span class="math inline">\(t&lt;1\)</span> the two conditional Gaussians have means <span class="math inline">\(\pm tc\)</span> and variance <span class="math inline">\((1-t)^2\)</span>. Their log likelihood ratio is <span class="math inline">\(2tcx/(1-t)^2\)</span>. Thus</p>
 <p><span class="math display">\[
-\partial_tp_t(x)=\int\partial_tp_t(x\mid x_1)\,p_{\text{data}}(x_1)\,\mathrm dx_1=-\nabla\cdot\int u_t(x\mid x_1)\,p_t(x\mid x_1)\,p_{\text{data}}(x_1)\,\mathrm dx_1=-\nabla\cdot\bigl(p_t\,u_t\bigr).
+\begin{aligned}
+m_t(x)&amp;=c\tanh\left(\frac{tcx}{(1-t)^2}\right),\\
+u_t(x)&amp;=\frac{m_t(x)-x}{1-t},
+\end{aligned}
 \]</span></p>
-<p><strong>2.</strong> Expand both squares. The <span class="math inline">\(\|v_\theta\|^2\)</span> terms are equal, since <span class="math inline">\(x\sim p_t\)</span> either way, and <span class="math inline">\(\|u_t\|^2\)</span> terms do not involve <span class="math inline">\(\theta\)</span>. For the cross term, by the formula for <span class="math inline">\(u_t\)</span> in part 1,</p>
+<p>where <span class="math inline">\(m_t(x)\)</span> is the conditional mean destination. The mixture weights change during motion, even though each training pair has constant velocity.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="paths-and-couplings" class="level3" data-number="7.5.2">
+<h3 data-number="7.5.2" class="anchored" data-anchor-id="paths-and-couplings"><span class="header-section-number">7.5.2</span> Paths and Couplings</h3>
+<p>A conditional Gaussian path has <span class="math inline">\(x_t=\mu_t(x_1)+\sigma_t x_0\)</span> with standard Gaussian <span class="math inline">\(x_0\)</span> independent of <span class="math inline">\(x_1\)</span>. For <span class="math inline">\(\sigma_t&gt;0\)</span>, substituting the implied <span class="math inline">\(x_0\)</span> into its derivative gives</p>
 <p><span class="math display">\[
-\mathbb E_{x\sim p_t}\bigl\langle v_\theta,u_t(x)\bigr\rangle=\int\Bigl\langle v_\theta(t,x),\int u_t(x\mid x_1)\,p_t(x\mid x_1)\,p_{\text{data}}(x_1)\,\mathrm dx_1\Bigr\rangle\mathrm dx=\mathbb E_{x_1,\,x\sim p_t(\cdot|x_1)}\bigl\langle v_\theta,u_t(x\mid x_1)\bigr\rangle.
+u_t(x_t\mid x_1)=\dot\mu_t+\frac{\dot\sigma_t}{\sigma_t}(x_t-\mu_t).
 \]</span></p>
-<p>This mirrors the proof of <a href="#thm-dl-7-3" class="quarto-xref">Theorem&nbsp;7.3</a>.</p>
-</div>
-</div>
-</div>
+<p>Taking <span class="math inline">\(\mu_t=tx_1\)</span> and <span class="math inline">\(\sigma_t=1-(1-\sigma_{\min})t\)</span> leaves residual noise of scale <span class="math inline">\(\sigma_{\min}\)</span> at the data end. Setting it to zero gives the straight interpolation.</p>
+<p>A <strong>coupling</strong> specifies how to pair the two endpoints. Independent pairing is easy. Minibatch optimal transport matches nearby points and can reduce conflicts between training velocities. <strong>Reflow</strong> pairs noise with endpoints produced by an earlier model and retrains on the resulting lines. Straighter learned trajectories can need fewer solver steps.</p>
+<!-- Deep Learning, Lecture 7, slides 54–73 -->
+</section>
+</section>
+<section id="video-and-text-to-image-generation" class="level2" data-number="7.6">
+<h2 data-number="7.6" class="anchored" data-anchor-id="video-and-text-to-image-generation"><span class="header-section-number">7.6</span> Video and Text-to-Image Generation</h2>
+<section id="video-and-diffusion-transformers" class="level3" data-number="7.6.1">
+<h3 data-number="7.6.1" class="anchored" data-anchor-id="video-and-diffusion-transformers"><span class="header-section-number">7.6.1</span> Video and Diffusion Transformers</h3>
+<p>A video has frames, channels, height and width. Denoising independent frames may produce sharp pictures in which an object changes identity. A video generator must also preserve motion and temporal consistency.</p>
+<p><strong>Imagen Video</strong> cascades generators for spatial and temporal super-resolution. Separating spatial operations within frames from temporal operations across frames reduces cost. <strong>Sora</strong> compresses video and processes spacetime patches with a diffusion Transformer (DiT). More compute can improve visual detail while long sequences still show inconsistent interactions or disappearing objects.</p>
+</section>
+<section id="dalle" class="level3" data-number="7.6.2">
+<h3 data-number="7.6.2" class="anchored" data-anchor-id="dalle"><span class="header-section-number">7.6.2</span> DALL·E</h3>
+<p><strong>DALL·E 2</strong> uses a prior to predict a <a href="../../../content/notes/deep-learning/9.html">CLIP</a> image representation from text. A diffusion decoder turns that representation into an image, followed by super-resolution. Multiple images can share one high-level description, so fixing the prompt need not determine composition or texture.</p>
+<p><strong>DALL·E 3</strong> changes the training descriptions. A captioner produces detailed synthetic captions for images, adding supervision for attributes and relationships that short original captions omit.</p>
+<!-- Deep Learning, Lecture 7, slides 74–88 -->
+</section>
+</section>
+<section id="editing-and-other-generation-tasks" class="level2" data-number="7.7">
+<h2 data-number="7.7" class="anchored" data-anchor-id="editing-and-other-generation-tasks"><span class="header-section-number">7.7</span> Editing and Other Generation Tasks</h2>
+<section id="sdedit-controlnet-and-stable-diffusion-3" class="level3" data-number="7.7.1">
+<h3 data-number="7.7.1" class="anchored" data-anchor-id="sdedit-controlnet-and-stable-diffusion-3"><span class="header-section-number">7.7.1</span> SDEdit, ControlNet and Stable Diffusion 3</h3>
 <ul>
-<li><strong>Gaussian conditional paths.</strong> Take <span class="math inline">\(x_t=\mu_t(x_1)+\sigma_t(x_1)\,x_0\)</span> with <span class="math inline">\(x_0\sim\mathcal N(0,I)\)</span>. Then <span class="math inline">\(u_t(x\mid x_1)=\frac{\dot\sigma_t}{\sigma_t}\bigl(x-\mu_t\bigr)+\dot\mu_t\)</span>.</li>
-<li><strong>Optimal-transport path.</strong> <span class="math inline">\(\mu_t=tx_1\)</span> and <span class="math inline">\(\sigma_t=1-(1-\sigma_{\min})t\)</span> move every point in a <strong>straight line</strong> at constant speed: <span class="math inline">\(x_t=tx_1+(1-(1-\sigma_{\min})t)\,x_0\)</span> and <span class="math inline">\(u_t=x_1-(1-\sigma_{\min})x_0\)</span>. With <span class="math inline">\(\sigma_{\min}=0\)</span> this is <strong>rectified flow</strong>: interpolate <span class="math inline">\(x_t=(1-t)x_0+tx_1\)</span> and regress <span class="math inline">\(v_\theta(t,x_t)\)</span> onto <span class="math inline">\(x_1-x_0\)</span>. Diffusion paths are another choice of <span class="math inline">\(\mu_t,\sigma_t\)</span>, with curved trajectories.</li>
-<li>Unlike a likelihood-trained CNF, which puts no preference on the vector field, CFM <strong>chooses</strong> a field through the conditional paths.</li>
-</ul>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-9-contents" aria-controls="callout-9" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Two Data Points
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-9" class="callout-9-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>In one dimension, let <span class="math inline">\(p_{\text{data}}\)</span> put mass <span class="math inline">\(\frac12\)</span> on each of <span class="math inline">\(\pm a\)</span>, and use rectified flow, <span class="math inline">\(x_t=(1-t)x_0+tx_1\)</span>. Each <strong>conditional</strong> path is a straight line, with <span class="math inline">\(u_t(x\mid x_1)=\frac{x_1-x}{1-t}\)</span>. Given <span class="math inline">\(x_1=\pm a\)</span>, <span class="math inline">\(x_t\sim\mathcal N\bigl(\pm ta,(1-t)^2\bigr)\)</span>, so the posterior of the endpoint is a logistic function and</p>
-<p><span class="math display">\[
-\mathbb E[x_1\mid x_t=x]=a\tanh\Bigl(\frac{tax}{(1-t)^2}\Bigr),
-\qquad
-u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
-\]</span></p>
-<p>At <span class="math inline">\(t=0\)</span> the <strong>marginal</strong> field is <span class="math inline">\(u_0(x)=-x\)</span>: before the endpoint can be guessed, the samples first contract toward the middle; later the tanh sharpens and they split toward <span class="math inline">\(\pm a\)</span>. The conditional lines cross each other, but the marginal trajectories cannot cross (ODE solutions are unique), so they bend. That curvature is what forces many integration steps at sampling time.</p>
-</div>
-</div>
-</div>
-<ul>
-<li><strong>The cost of crossing paths.</strong> The conditional target <span class="math inline">\(u_t(x\mid x_1)\)</span> can differ greatly from the marginal <span class="math inline">\(u_t(x)\)</span>, which gives high-variance gradients and slow training. Curved marginal paths are hard to integrate and need many steps.</li>
-<li><strong>Better couplings.</strong> Pairing <span class="math inline">\(x_0\)</span> and <span class="math inline">\(x_1\)</span> independently is only one choice. Coupling them by (minibatch) <strong>optimal transport</strong> makes paths cross less: lower training variance and straighter, faster sampling. Rectified flow’s <strong>reflow</strong> step retrains on (noise, generated sample) pairs from the current model to straighten the paths further.</li>
+<li><strong>SDEdit</strong> partially corrupts a guide image, then denoises from that intermediate time. More noise permits larger changes but preserves less of the guide.</li>
+<li><strong>ControlNet</strong> adds a trainable conditioning branch to a frozen diffusion backbone. A depth map, edge map or pose specifies spatial constraints that a caption might leave ambiguous.</li>
+<li><strong>Stable Diffusion 3</strong> uses rectified flow and lets image and text tokens exchange information while retaining modality-specific transformations. <strong>Logit-normal sampling</strong> draws <span class="math inline">\(u\)</span> from a Gaussian and sets <span class="math inline">\(t=\sigma(u)\)</span> using the sigmoid. Changing that Gaussian changes which times contribute most often to the training loss.</li>
 </ul>
 </section>
-<section id="applications" class="level2" data-number="7.5">
-<h2 data-number="7.5" class="anchored" data-anchor-id="applications"><span class="header-section-number">7.5</span> Applications</h2>
-<ul>
-<li><strong>Diffusion transformers</strong> (DiT, Peebles and Xie, 2023): replace the U-Net by a transformer on patches of the latent. Sample quality improves steadily with compute, a scaling law. <strong>Stable Diffusion 3</strong> (2024) combines a multimodal DiT with <strong>rectified flow</strong>, reweighting time steps with a logit-normal distribution.</li>
-<li><strong>Video.</strong> Video is <span class="math inline">\(T\times C\times H\times W\)</span>: slower to sample, and it must stay coherent over time. <strong>Imagen Video</strong> (2022) cascades 7 models (a base model plus 3 spatial and 3 temporal super-resolution models) with space-time separable blocks, generating whole blocks of frames together. <strong>Sora</strong> (2024) compresses video into a latent space, cuts it into spacetime patches, and treats them as tokens of a DiT; quality improves markedly with compute, but basic physical interactions and long-video coherence are still often wrong.</li>
-<li><strong>Text-to-image with CLIP.</strong> <strong>DALL·E 2</strong> (2022) uses CLIP’s joint image–text embedding (contrastive learning, <a href="../../../content/notes/deep-learning/9.html">Ch. 9</a>): a prior generates an image embedding from the caption (autoregressively or by diffusion), then cascaded diffusion decoders generate a <span class="math inline">\(64^2\)</span> image and upsample it to <span class="math inline">\(1024^2\)</span>. <strong>DALL·E 3</strong> recaptions its training set with a captioner fine-tuned to write long, descriptive synthetic captions, which greatly improves prompt following.</li>
-<li><strong>Discrete data.</strong> Diffusion also generates text, for example by adding noise to word embeddings and denoising the whole sequence jointly.</li>
-<li><strong>Protein structure.</strong> AlphaFold (2020) predicts distributions of distances and torsion angles between residues from multiple sequence alignments; AlphaFold2 (2021) is end-to-end, with “triangle” updates that respect <span class="math inline">\(d(a,b)+d(b,c)\ge d(a,c)\)</span>; <strong>AlphaFold3</strong> (2024) drops the hand-built geometry and <strong>generates</strong> 3D atom coordinates with a diffusion model, like generating an image.</li>
-</ul>
-</section>
-<section id="supplementary-notes" class="level2 supplementary-notes" data-number="7.6">
-<h2 class="supplementary-notes anchored" data-number="7.6" data-anchor-id="supplementary-notes"><span class="header-section-number">7.6</span> Supplementary Notes</h2>
-<section id="key-results" class="level3" data-number="7.6.1">
-<h3 data-number="7.6.1" class="anchored" data-anchor-id="key-results"><span class="header-section-number">7.6.1</span> Key Results</h3>
-<ul>
-<li><a href="#prp-dl-7-1" class="quarto-xref">Proposition&nbsp;7.1</a>: <span class="math inline">\(x_t=\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\,\epsilon\)</span>.</li>
-<li><a href="#prp-dl-7-2" class="quarto-xref">Proposition&nbsp;7.2</a>: <span class="math inline">\(\tilde\mu_t=\frac1{\sqrt{\alpha_t}}\bigl(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon\bigr)\)</span>, <span class="math inline">\(\tilde\beta_t=\frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\beta_t\)</span>.</li>
-<li><a href="#thm-dl-7-1" class="quarto-xref">Theorem&nbsp;7.1</a>: bound <span class="math inline">\(L_T+\sum_tL_{t-1}+L_0\)</span>, each a Gaussian KL.</li>
-<li><a href="#prp-dl-7-3" class="quarto-xref">Proposition&nbsp;7.3</a>: <span class="math inline">\(L_{\text{simple}}=\mathbb E\|\epsilon-\epsilon_\theta(\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\epsilon,t)\|^2\)</span>.</li>
-<li><a href="#thm-dl-7-2" class="quarto-xref">Theorem&nbsp;7.2</a>: <span class="math inline">\(F=\mathbb E_p[\frac12\|s_\theta\|^2+\nabla\cdot s_\theta]+C\)</span>.</li>
-<li><a href="#thm-dl-7-3" class="quarto-xref">Theorem&nbsp;7.3</a>: denoising score matching target <span class="math inline">\(-(\tilde x-x)/\sigma^2\)</span>; <a href="#prp-dl-7-4" class="quarto-xref">Proposition&nbsp;7.4</a>: <span class="math inline">\(s_\theta=-\epsilon_\theta/\sqrt{1-\bar\alpha_t}\)</span>.</li>
-<li><a href="#thm-dl-7-4" class="quarto-xref">Theorem&nbsp;7.4</a>: probability-flow ODE <span class="math inline">\(\dot x=f-\frac12g^2\nabla\log p_t\)</span>.</li>
-<li><a href="#def-dl-7-3" class="quarto-xref">Definition&nbsp;7.3</a>: <span class="math inline">\(\hat\epsilon=(1+w)\epsilon_\theta(x,t,c)-w\epsilon_\theta(x,t,\emptyset)\)</span>.</li>
-<li><a href="#thm-dl-7-5" class="quarto-xref">Theorem&nbsp;7.5</a>: <span class="math inline">\(\mathcal L_{\text{CFM}}=\mathcal L_{\text{FM}}+C\)</span>; rectified flow regresses <span class="math inline">\(v_\theta((1-t)x_0+tx_1,t)\)</span> onto <span class="math inline">\(x_1-x_0\)</span>.</li>
-</ul>
+<section id="generating-three-dimensional-structure" class="level3" data-number="7.7.2">
+<h3 data-number="7.7.2" class="anchored" data-anchor-id="generating-three-dimensional-structure"><span class="header-section-number">7.7.2</span> Generating Three-Dimensional Structure</h3>
+<p>The lecture ends with a change in what gets generated. Early AlphaFold models predicted distributions over geometric quantities such as distances and angles. AlphaFold2 predicts structure end to end, with triangular updates sharing information between pairs through a third position. AlphaFold3 uses diffusion to generate three-dimensional coordinates. The denoising principle applies to spatial configurations as well as pixel grids.</p>
+<p><em>Figures from Pang Tongyao, Deep Learning, Lecture 7, PDF pages 3, 15, 30 and 48.</em></p>
 
 
 </section>
@@ -1672,215 +1994,24 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
 </main> <!-- /main -->
 <script>
 (function () {
-  // Review mode shows only headings and block titles; search narrows them.
-  function setupReview(content) {
-    const blocks = [...content.querySelectorAll(".theorem")];
-
-    // A heading with text of its own is a topic: the text up to the next block or subsection.
-    const topics = [];
-    content.querySelectorAll("section").forEach((section) => {
-      // Key Results only repeat blocks above; the other supplementary parts are original content.
-      if (section.closest(".theorem, .callout, #key-results")) return;
-      const head = section.firstElementChild;
-      if (!head || !/^H[2-6]$/.test(head.tagName)) return;
-      const body = [];
-      for (let el = head.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        body.push(el);
-      }
-      if (!body.length) return;
-      section.classList.add("notes-topic");
-      head.classList.add("notes-topic-head");
-      body.forEach((el) => el.classList.add("notes-topic-body"));
-      topics.push(section);
-    });
-
-    const items = [...blocks, ...topics];
-    if (items.length < 3) return;
-
-    // Side notes and text after a block belong to it, up to the next block or subsection.
-    const extras = new Map();
-    blocks.forEach((block) => {
-      const list = [];
-      for (let el = block.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        list.push(el);
-      }
-      extras.set(block, list);
-    });
-    const syncExtras = () => {
-      const review = document.body.classList.contains("notes-review");
-      const searching = document.body.classList.contains("notes-search");
-      extras.forEach((list, block) => {
-        const open = !block.classList.contains("notes-filtered")
-          && (review ? block.classList.contains("is-revealed") : searching);
-        list.forEach((el) => el.classList.toggle("notes-block-extra", open));
-      });
-    };
-
-    // A block's text shares a paragraph with its title, so wrap it to hide it separately.
-    blocks.forEach((block) => {
-      const title = block.querySelector(".theorem-title");
-      if (!title) return;
-      // A block that opens with a list or equation has no text beside its title.
-      let rest = title.nextSibling;
-      while (rest && !rest.textContent.trim()) rest = rest.nextSibling;
-      if (!rest) {
-        while (title.nextSibling) title.nextSibling.remove();
-        title.parentElement.classList.add("notes-title-only");
-        return;
-      }
-      const lead = document.createElement("span");
-      lead.className = "notes-block-lead";
-      while (title.nextSibling) lead.append(title.nextSibling);
-      title.after(lead);
-    });
-
-    const tools = document.createElement("div");
-    tools.className = "notes-review-tools";
-    tools.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Search this page"
-          aria-label="Search this page">
-      </label>
-      <p class="notes-review-status" aria-live="polite"></p>
-      <button type="button" class="notes-review-toggle" role="switch" aria-checked="false">
-        <span>Review mode</span>
-        <span class="notes-switch" aria-hidden="true"></span>
-      </button>`;
-    const toggle = tools.querySelector("button");
-    const search = tools.querySelector("input");
-    const status = tools.querySelector("p");
-
-    const margin = document.getElementById("quarto-margin-sidebar");
-    const header = content.querySelector("#title-block-header");
-    const place = () => {
-      const inMargin = margin && getComputedStyle(margin).display !== "none" && margin.offsetWidth > 0;
-      if (inMargin) margin.prepend(tools);
-      else if (header) header.after(tools);
-    };
-    place();
-    window.addEventListener("resize", place);
-
-    const searchText = new Map();
-    const textOf = (item) => {
-      if (!searchText.has(item)) {
-        const parts = item.matches(".theorem")
-          ? [item, ...extras.get(item)]
-          : [...item.children].filter((el) => el.matches(".notes-topic-head, .notes-topic-body"));
-        const text = parts.map((part) => {
-          const copy = part.cloneNode(true);
-          copy.querySelectorAll("mjx-container, .header-section-number").forEach((el) => el.remove());
-          return copy.textContent;
-        });
-        searchText.set(item, text.join(" ").toLowerCase());
-      }
-      return searchText.get(item);
-    };
-
-    const titleOf = (item) => (item.matches(".theorem") ? item.querySelector(".theorem-title") : item.firstElementChild);
-    const titles = items.map(titleOf).filter(Boolean);
-    const setRevealed = (item, on) => {
-      item.classList.toggle("is-revealed", on);
-      const title = titleOf(item);
-      if (title && document.body.classList.contains("notes-review")) {
-        title.setAttribute("aria-expanded", String(on));
-      }
-      syncExtras();
-    };
-
-    const setReview = (on) => {
-      document.body.classList.toggle("notes-review", on);
-      toggle.setAttribute("aria-checked", String(on));
-      items.forEach((item) => item.classList.remove("is-revealed"));
-      titles.forEach((title) => {
-        if (on) {
-          title.setAttribute("role", "button");
-          title.setAttribute("tabindex", "0");
-          title.setAttribute("aria-expanded", "false");
-        } else {
-          title.removeAttribute("role");
-          title.removeAttribute("tabindex");
-          title.removeAttribute("aria-expanded");
-        }
-      });
-      syncExtras();
-    };
-
-    // Searching shows matching items in full, and clearing it returns to the reading position.
-    let readingPosition = null;
-    const applySearch = () => {
-      const query = search.value.trim().toLowerCase();
-      const wasSearching = document.body.classList.contains("notes-search");
-      document.body.classList.toggle("notes-search", Boolean(query));
-      if (query && !wasSearching) {
-        readingPosition = window.scrollY;
-        content.scrollIntoView();
-      }
-      if (!query && wasSearching && readingPosition !== null) {
-        const position = readingPosition;
-        readingPosition = null;
-        requestAnimationFrame(() => window.scrollTo(0, position));
-      }
-      let shown = 0;
-      items.forEach((item) => {
-        const match = !query || textOf(item).includes(query);
-        item.classList.toggle("notes-filtered", !match);
-        if (match) shown += 1;
-      });
-      syncExtras();
-      status.textContent = query
-        ? shown ? `${shown} of ${items.length} match` : "No matches"
-        : "";
-    };
-
-    toggle.addEventListener("click", () => {
-      const on = !document.body.classList.contains("notes-review");
-      setReview(on);
-      if (on) content.scrollIntoView();
-    });
-
-    search.addEventListener("input", applySearch);
-
-    search.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        search.value = "";
-        applySearch();
-      }
-    });
-
-    blocks.forEach((block) => {
-      block.addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        const onTitle = event.target.closest(".theorem-title");
-        if (onTitle) setRevealed(block, !block.classList.contains("is-revealed"));
-        else if (!block.classList.contains("is-revealed")) setRevealed(block, true);
-      });
-    });
-
-    topics.forEach((topic) => {
-      titleOf(topic).addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        setRevealed(topic, !topic.classList.contains("is-revealed"));
-      });
-    });
-
-    items.forEach((item) => {
-      const title = titleOf(item);
-      if (!title) return;
-      title.addEventListener("keydown", (event) => {
-        if (document.body.classList.contains("notes-review") && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          setRevealed(item, !item.classList.contains("is-revealed"));
-        }
-      });
-    });
-  }
-
   const content = document.getElementById("quarto-document-content");
   if (!content) return;
+
+  // The sidebar can use a short label. The current breadcrumb uses the full page title.
+  const pageTitle = content.querySelector("#title-block-header h1.title")?.textContent.trim();
+  document.querySelectorAll(".quarto-page-breadcrumbs .breadcrumb-item:last-child a").forEach((link) => {
+    if (pageTitle) link.textContent = pageTitle;
+    link.setAttribute("aria-current", "page");
+  });
 
   // Separate a block's type and number from its name so each can be styled.
   const formatTheoremLabels = (root) => {
     root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      // A list or display equation can start in a new paragraph after the title.
+      const title = label.closest(".theorem-title");
+      if (title.parentElement.textContent.trim() === title.textContent.trim()) {
+        title.parentElement.classList.add("notes-title-only");
+      }
       const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
       if (!match) return;
       label.textContent = "";
@@ -1894,7 +2025,7 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
         const name = document.createElement("span");
         name.className = "notes-name";
         name.textContent = match[2];
-        label.append(name);
+        label.append(" ", name);
       }
     });
   };
@@ -1912,7 +2043,8 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
     }
     const tag = document.createElement("span");
     tag.className = "notes-tag";
-    tag.textContent = type;
+    tag.textContent = type + " ";
+    title.querySelector(".screen-reader-only")?.setAttribute("aria-hidden", "true");
     title.insertBefore(tag, text);
     const callout = title.closest(".callout");
     callout.dataset.noteType = type.toLowerCase();
@@ -1929,7 +2061,7 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
 
   // A list with nothing but links reads as a reference list, with each title split at its colon.
   content.querySelectorAll("section ul").forEach((list) => {
-    if (list.closest(".theorem, .callout, .supplementary-notes")) return;
+    if (list.closest(".theorem, .callout, .supplementary-notes, .results-list")) return;
     const rows = [...list.children];
     const onlyLinks = rows.length > 0 && rows.every((row) => {
       const copy = row.cloneNode(true);
@@ -1967,7 +2099,7 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
     next.nodeValue = next.nodeValue.slice(match[1].length);
   });
 
-  // The generated Definitions & Theorems page gets a filter instead of review mode.
+  // Filter the generated Definitions & Theorems index.
   function setupResultsFilter(slot) {
     // Only the index rows: hover previews add their own lists inside a row.
     const rows = [...content.querySelectorAll(".results-list > ul > li")];
@@ -1982,11 +2114,11 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
       return texts.get(row);
     };
     slot.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Filter, e.g. Fubini or lemma"
+      <label>
+        <input type="search" placeholder="Filter, e.g. Fubini or lemma"
           aria-label="Filter definitions and theorems">
       </label>
-      <p class="notes-review-status" aria-live="polite"></p>`;
+      <p aria-live="polite"></p>`;
     const input = slot.querySelector("input");
     const status = slot.querySelector("p");
     input.addEventListener("input", () => {
@@ -2011,7 +2143,7 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
 
   const resultsSlot = content.querySelector("#results-filter");
   if (resultsSlot) setupResultsFilter(resultsSlot);
-  else setupReview(content);
+
 
   // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
   if (window.tippy) {
@@ -2029,6 +2161,29 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
       return pageCache.get(url);
     };
 
+    // Quarto omits MathJax on text-only pages, including many results indexes.
+    // Share one load across hovers and wait for startup before typesetting a clone.
+    let mathReady;
+    const loadMath = async () => {
+      if (!window.MathJax?.startup && !window.MathJax?.typesetPromise) {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="mathjax"][src$="/tex-chtml.js"]');
+          const script = existing || document.createElement("script");
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", () => {
+            script.remove();
+            reject(new Error("MathJax failed to load"));
+          }, { once: true });
+          if (!existing) {
+            script.src = "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js";
+            document.head.append(script);
+          }
+        });
+      }
+      await window.MathJax.startup?.promise;
+      return window.MathJax;
+    };
+
     const previewCache = new Map();
     const loadPreview = async (pageUrl, id) => {
       const key = `${pageUrl}#${id}`;
@@ -2044,16 +2199,26 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
       formatTheoremLabels(clone);
       const wrapper = document.createElement("div");
       while (clone.firstChild) wrapper.append(clone.firstChild);
-      if (window.MathJax?.typesetPromise) {
-        await window.MathJax.typesetPromise([wrapper]);
-      } else if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(wrapper);
+      if (wrapper.querySelector(".math")) {
+        if (window.katex && window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(wrapper);
+        } else {
+          mathReady ??= loadMath().catch((error) => {
+            mathReady = null;
+            throw error;
+          });
+          const math = await mathReady;
+          await math.typesetPromise([wrapper]);
+        }
       }
       previewCache.set(key, wrapper);
       return wrapper;
     };
 
-    content.querySelectorAll('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)').forEach((link) => {
+    // Set up a preview only when a reader hovers over or focuses a link.
+    const prepare = (event) => {
+      const link = event.target.closest('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)');
+      if (!link || link._tippy) return;
       let parsed;
       try {
         parsed = new URL(link.getAttribute("href"), window.location.href);
@@ -2081,13 +2246,17 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
             instance.setContent(previewCache.get(key));
             return;
           }
-          loadPreview(pageUrl, id).then((node) => {
-            if (node) instance.setContent(node);
-            else instance.hide();
-          });
+          loadPreview(pageUrl, id)
+            .then((node) => {
+              if (node) instance.setContent(node);
+              else instance.hide();
+            })
+            .catch(() => instance.hide());
         },
       });
-    });
+    };
+    content.addEventListener("mouseenter", prepare, true);
+    content.addEventListener("focus", prepare, true);
   }
 
   // Mark each pseudocode function signature.
@@ -2103,27 +2272,27 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
       if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
     });
   });
+})();
+</script>
+<script>
+(() => {
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
 
-  // Reading progress along the top of the window.
-  const bar = document.createElement("div");
-  bar.className = "notes-progress";
-  bar.setAttribute("aria-hidden", "true");
-  document.body.append(bar);
-  let pending = false;
-  const update = () => {
-    pending = false;
-    const range = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
-  };
-  const schedule = () => {
-    if (!pending) {
-      pending = true;
-      requestAnimationFrame(update);
-    }
-  };
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  update();
+  // Quarto renders collapsible headers as divs. Use the visible title as the button name.
+  content.querySelectorAll('div.callout-header[data-bs-toggle="collapse"]').forEach((header) => {
+    header.setAttribute("role", "button");
+    header.tabIndex = 0;
+    if (header.querySelector(".callout-title-container")) header.removeAttribute("aria-label");
+  });
+
+  // Let Bootstrap handle the expanded state for keyboard activation too.
+  content.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.target.matches('div.callout-header[role="button"]')) return;
+    event.preventDefault();
+    if (!event.repeat) event.target.click();
+  });
 })();
 </script>
 <script id="quarto-html-after-body" type="application/javascript">
@@ -2652,17 +2821,50 @@ u_t(x)=\frac{a\tanh\bigl(tax/(1-t)^2\bigr)-x}{1-t}.
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../../../content/notes/deep-learning/6.html" class="pagination-link" aria-label="Flows &amp; VAEs">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Flows &amp; VAEs</span>
+      <a href="../../../content/notes/deep-learning/6.html" class="pagination-link" aria-label="6 · Flows and VAEs">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">6 · Flows and VAEs</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../../../content/notes/deep-learning/8.html" class="pagination-link" aria-label="Sequence Models">
-        <span class="nav-page-text">Sequence Models</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../../../content/notes/deep-learning/8.html" class="pagination-link" aria-label="8 · Sequence Modeling I">
+        <span class="nav-page-text">8 · Sequence Modeling I</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>
 </div> <!-- /content -->
+<script src="../../../reading.js" defer=""></script>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

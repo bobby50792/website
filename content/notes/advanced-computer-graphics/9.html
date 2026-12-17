@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Physical simulation overview, particle systems and collisions, mass-spring systems, and numerical ODE solvers.">
+<meta name="description" content="Model a flying particle, resolve a bounce and connect particles into cloth. Check whether a solver adds energy to the motion.">
 
 <title>Simulation I – Bobby</title>
 <style>
@@ -26,41 +26,6 @@ ul.task-list li input[type="checkbox"] {
   width: 0.8em;
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
-}
-/* CSS for syntax highlighting */
-html { -webkit-text-size-adjust: 100%; }
-pre > code.sourceCode { white-space: pre; position: relative; }
-pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
-pre > code.sourceCode > span:empty { height: 1.2em; }
-.sourceCode { overflow: visible; }
-code.sourceCode > span { color: inherit; text-decoration: inherit; }
-div.sourceCode { margin: 1em 0; }
-pre.sourceCode { margin: 0; }
-@media screen {
-div.sourceCode { overflow: auto; }
-}
-@media print {
-pre > code.sourceCode { white-space: pre-wrap; }
-pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
-}
-pre.numberSource code
-  { counter-reset: source-line 0; }
-pre.numberSource code > span
-  { position: relative; left: -4em; counter-increment: source-line; }
-pre.numberSource code > span > a:first-child::before
-  { content: counter(source-line);
-    position: relative; left: -1em; text-align: right; vertical-align: baseline;
-    border: none; display: inline-block;
-    -webkit-touch-callout: none; -webkit-user-select: none;
-    -khtml-user-select: none; -moz-user-select: none;
-    -ms-user-select: none; user-select: none;
-    padding: 0 4px; width: 4em;
-  }
-pre.numberSource { margin-left: 3em;  padding-left: 4px; }
-div.sourceCode
-  {   }
-@media screen {
-pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
 }
 </style>
 
@@ -88,8 +53,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-b01338a683c72af67f3cf1b7660a0e6d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-d692a8d63bfdfb1f14fa7cd959f36942.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -151,11 +119,15 @@ window.Quarto = {
 <link rel="stylesheet" href="../../../fonts/fonts.css">
 <link rel="stylesheet" href="../../../styles.css">
 <meta property="og:title" content="Simulation I – Bobby">
-<meta property="og:description" content="Physical simulation overview, particle systems and collisions, mass-spring systems, and numerical ODE solvers.">
+<meta property="og:description" content="Model a flying particle, resolve a bounce and connect particles into cloth. Check whether a solver adds energy to the motion.">
+<meta property="og:image" content="https://bobby50792.com/content/notes/advanced-computer-graphics/images/acg09-bounce.webp">
 <meta property="og:site_name" content="Bobby">
+<meta property="og:image:alt" content="Incoming and outgoing velocities have identical horizontal arrows. The downward arrow becomes a shorter upward arrow.">
 <meta name="twitter:title" content="Simulation I – Bobby">
-<meta name="twitter:description" content="Physical simulation overview, particle systems and collisions, mass-spring systems, and numerical ODE solvers.">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:description" content="Model a flying particle, resolve a bounce and connect particles into cloth. Check whether a solver adds energy to the motion.">
+<meta name="twitter:image" content="https://bobby50792.com/content/notes/advanced-computer-graphics/images/acg09-bounce.webp">
+<meta name="twitter:image:alt" content="Incoming and outgoing velocities have identical horizontal arrows. The downward arrow becomes a shorter upward arrow.">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 
 <body class="nav-sidebar floating nav-fixed notes-studio quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
@@ -346,8 +318,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo light-content">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo dark-content">
+    <img src="../../../bobby.svg" alt="Bobby" class="navbar-logo light-content">
+    <img src="../../../bobby-dark.svg" alt="Bobby" class="navbar-logo dark-content">
     </a>
   </div>
           <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
@@ -360,8 +332,16 @@ window.Quarto = {
 <span class="menu-text">Notes</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#projects"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../../../content/explore/index.html"> 
 <span class="menu-text">Explore</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#about"> 
+<span class="menu-text">About</span></a>
   </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
@@ -383,7 +363,7 @@ window.Quarto = {
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/9.html">Simulation I</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Advanced Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/9.html">9 · Simulation I</a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -404,6 +384,9 @@ window.Quarto = {
             </button> 
       </div>
       <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+ <span class="menu-text">Mathematics &amp; Physics</span>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/calculus/index.html" class="sidebar-item-text sidebar-link">
@@ -634,43 +617,49 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Discrete Probability</span></a>
+ <span class="menu-text">1 · Discrete Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sampling and Concentration</span></a>
+ <span class="menu-text">2 · Sampling &amp; Concentration</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generating Functions</span></a>
+ <span class="menu-text">3 · Generating Functions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Probability</span></a>
+ <span class="menu-text">4 · Continuous Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Central Limit Theorem</span></a>
+ <span class="menu-text">5 · Central Limit Theorem</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">6 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Approximations</span></a>
+ <span class="menu-text">7 · Continuous Approximations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -702,91 +691,97 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinematics</span></a>
+ <span class="menu-text">1 · Kinematics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Newton’s Laws</span></a>
+ <span class="menu-text">2 · Newton’s Laws</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Momentum</span></a>
+ <span class="menu-text">3 · Linear Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Work</span></a>
+ <span class="menu-text">4 · Work and Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Angular Momentum</span></a>
+ <span class="menu-text">5 · Angular Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Collision Theory</span></a>
+ <span class="menu-text">6 · Collisions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rigid Body</span></a>
+ <span class="menu-text">7 · Rigid Body Motion</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Oscillation</span></a>
+ <span class="menu-text">8 · Oscillations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waves</span></a>
+ <span class="menu-text">9 · Waves</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Lagrangian &amp; Hamiltonian</span></a>
+ <span class="menu-text">10 · Analytical Mechanics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Special Relativity</span></a>
+ <span class="menu-text">11 · Special Relativity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Heat &amp; the First Law</span></a>
+ <span class="menu-text">12 · Heat &amp; the First Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinetic Theory</span></a>
+ <span class="menu-text">13 · Kinetic Theory</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Second Law</span></a>
+ <span class="menu-text">14 · Second Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/15.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Statistical Mechanics</span></a>
+ <span class="menu-text">15 · Statistical Mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -809,67 +804,91 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Vector Calculus</span></a>
+ <span class="menu-text">1 · Vector Calculus</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Electrostatics</span></a>
+ <span class="menu-text">2 · Fields and Potential</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Boundary-Value Problems</span></a>
+ <span class="menu-text">3 · Gauss’s Law &amp; Conductors</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Dielectrics</span></a>
+ <span class="menu-text">4 · Multipoles &amp; Images</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Magnetostatics</span></a>
+ <span class="menu-text">5 · Capacitance &amp; Screening</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Induction</span></a>
+ <span class="menu-text">6 · Electrostatic Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Maxwell’s Equations</span></a>
+ <span class="menu-text">7 · Dielectrics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">AC Circuits</span></a>
+ <span class="menu-text">8 · Magnetostatics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Resonators</span></a>
+ <span class="menu-text">9 · Dipoles and Induction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waveguides</span></a>
+ <span class="menu-text">10 · Maxwell’s Equations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Quantum Information</span></a>
+ <span class="menu-text">11 · AC &amp; Transmission Lines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Cylindrical Resonators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/waveguides.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A · Waveguides</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/quantum.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">B · Quantum Information</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -884,114 +903,13 @@ window.Quarto = {
   </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-10-label">Deep Learning</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">Advanced Applied Probability</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Advanced Applied Probability">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
       <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 ">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Neural Networks</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">CNNs &amp; Training</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy-Based Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">GANs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Flows &amp; VAEs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Diffusion &amp; Flow Matching</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sequence Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformers &amp; Pretraining</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Large Language Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Robot Learning</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Theory</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Systems</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Agents &amp; Safety</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Definitions &amp; Theorems</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-          <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-11-label">Applied Probability</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Applied Probability">
-              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
-            </button> 
-      </div>
-      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-applied-probability/1.html" class="sidebar-item-text sidebar-link">
@@ -1030,6 +948,116 @@ window.Quarto = {
 </li>
       </ul>
   </li>
+          <li class="sidebar-item">
+ <span class="menu-text">Computer Science</span>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Deep Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Overview</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Supervised Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Supervised Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Energy-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · GANs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Flows and VAEs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Diffusion and Flows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Sequence Modeling I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Sequence Modeling II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Large Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Robot Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Learning Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13 · Learning Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14 · Agents and Safety</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/machine-learning/index.html" class="sidebar-item-text sidebar-link">
@@ -1042,31 +1070,37 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">1 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generalization</span></a>
+ <span class="menu-text">2 · Generalization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Supervised Learning</span></a>
+ <span class="menu-text">3 · Supervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Unsupervised Learning</span></a>
+ <span class="menu-text">4 · Unsupervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Structural Intelligence</span></a>
+ <span class="menu-text">5 · Structural Intelligence</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1080,8 +1114,8 @@ window.Quarto = {
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-computer-graphics/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-13-label">Computer Graphics</span></a>
-            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="true" aria-label="Toggle section: Computer Graphics">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Advanced Computer Graphics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="true" aria-label="Toggle section: Advanced Computer Graphics">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
@@ -1089,67 +1123,79 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Geometry</span></a>
+ <span class="menu-text">1 · Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformations</span></a>
+ <span class="menu-text">2 · Transformation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Geometry</span></a>
+ <span class="menu-text">3 · Learning + Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rasterization</span></a>
+ <span class="menu-text">4 · Rasterization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Shading</span></a>
+ <span class="menu-text">5 · Shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing I</span></a>
+ <span class="menu-text">6 · Ray Tracing I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing II</span></a>
+ <span class="menu-text">7 · Ray Tracing II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Advanced Rendering</span></a>
+ <span class="menu-text">8 · Rendering + Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/9.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">Simulation I</span></a>
+ <span class="menu-text">9 · Simulation I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation II</span></a>
+ <span class="menu-text">10 · Simulation II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Animation I</span></a>
+ <span class="menu-text">11 · Animation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Animation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1172,66 +1218,179 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Search</span></a>
+ <span class="menu-text">1 · Introduction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Logic</span></a>
+ <span class="menu-text">2 · Search</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Models</span></a>
+ <span class="menu-text">3 · Logic</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Inference</span></a>
+ <span class="menu-text">4 · Probabilistic Models</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Machine Learning</span></a>
+ <span class="menu-text">5 · Probabilistic Inference</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning I</span></a>
+ <span class="menu-text">6 · Machine Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning II</span></a>
+ <span class="menu-text">7 · Deep Learning I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">From MDPs to RL</span></a>
+ <span class="menu-text">8 · Deep Learning II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning II</span></a>
+ <span class="menu-text">9 · MDPs and RL</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning III</span></a>
+ <span class="menu-text">10 · Q-Learning and DQN</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Policy Gradients</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Human–AI Teamwork</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/embodied-artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-15-label">Embodied AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" aria-controls="quarto-sidebar-section-15" aria-expanded="false" aria-label="Toggle section: Embodied AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-15" aria-labelledby="quarto-sidebar-section-15-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Embodied Cognition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Child Development</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Basics and Simulators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · 3D Vision</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Active Perception</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Tactile Sensing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Audio &amp; Other Senses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · World Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Imitation Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Sim2Real</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · LLMs and VLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Explore &amp; Generalize</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Definitions &amp; Theorems</span></a>
   </div>
 </li>
@@ -1249,29 +1408,33 @@ window.Quarto = {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#physical-simulation-overview" id="toc-physical-simulation-overview" class="nav-link active" data-scroll-target="#physical-simulation-overview"><span class="header-section-number">9.1</span> Physical Simulation Overview</a>
-  <ul class="collapse">
-  <li><a href="#types-of-dynamics-and-discretizations" id="toc-types-of-dynamics-and-discretizations" class="nav-link" data-scroll-target="#types-of-dynamics-and-discretizations"><span class="header-section-number">9.1.1</span> Types of Dynamics and Discretizations</a></li>
-  </ul></li>
+  <li><a href="#physical-simulation" id="toc-physical-simulation" class="nav-link active" data-scroll-target="#physical-simulation"><span class="header-section-number">9.1</span> Physical Simulation</a></li>
   <li><a href="#particle-systems" id="toc-particle-systems" class="nav-link" data-scroll-target="#particle-systems"><span class="header-section-number">9.2</span> Particle Systems</a>
   <ul class="collapse">
-  <li><a href="#forces" id="toc-forces" class="nav-link" data-scroll-target="#forces"><span class="header-section-number">9.2.1</span> Forces</a></li>
-  <li><a href="#collision-detection" id="toc-collision-detection" class="nav-link" data-scroll-target="#collision-detection"><span class="header-section-number">9.2.2</span> Collision Detection</a></li>
-  <li><a href="#collision-response-and-friction" id="toc-collision-response-and-friction" class="nav-link" data-scroll-target="#collision-response-and-friction"><span class="header-section-number">9.2.3</span> Collision Response and Friction</a></li>
-  <li><a href="#crowds-and-emergent-behavior" id="toc-crowds-and-emergent-behavior" class="nav-link" data-scroll-target="#crowds-and-emergent-behavior"><span class="header-section-number">9.2.4</span> Crowds and Emergent Behavior</a></li>
+  <li><a href="#from-one-drop-to-a-spray" id="toc-from-one-drop-to-a-spray" class="nav-link" data-scroll-target="#from-one-drop-to-a-spray"><span class="header-section-number">9.2.1</span> From One Drop to a Spray</a></li>
+  <li><a href="#what-determines-the-force" id="toc-what-determines-the-force" class="nav-link" data-scroll-target="#what-determines-the-force"><span class="header-section-number">9.2.2</span> What Determines the Force?</a></li>
   </ul></li>
-  <li><a href="#mass-spring-systems" id="toc-mass-spring-systems" class="nav-link" data-scroll-target="#mass-spring-systems"><span class="header-section-number">9.3</span> Mass-Spring Systems</a>
+  <li><a href="#collisions-and-friction" id="toc-collisions-and-friction" class="nav-link" data-scroll-target="#collisions-and-friction"><span class="header-section-number">9.3</span> Collisions and Friction</a>
   <ul class="collapse">
-  <li><a href="#spring-and-damping-forces" id="toc-spring-and-damping-forces" class="nav-link" data-scroll-target="#spring-and-damping-forces"><span class="header-section-number">9.3.1</span> Spring and Damping Forces</a></li>
-  <li><a href="#structures-from-springs" id="toc-structures-from-springs" class="nav-link" data-scroll-target="#structures-from-springs"><span class="header-section-number">9.3.2</span> Structures from Springs</a></li>
+  <li><a href="#collision-detection" id="toc-collision-detection" class="nav-link" data-scroll-target="#collision-detection"><span class="header-section-number">9.3.1</span> Collision Detection</a></li>
+  <li><a href="#impulse-and-restitution" id="toc-impulse-and-restitution" class="nav-link" data-scroll-target="#impulse-and-restitution"><span class="header-section-number">9.3.2</span> Impulse and Restitution</a></li>
+  <li><a href="#pointplane-collision-in-3d" id="toc-pointplane-collision-in-3d" class="nav-link" data-scroll-target="#pointplane-collision-in-3d"><span class="header-section-number">9.3.3</span> Point–Plane Collision in 3D</a></li>
+  <li><a href="#collisional-friction" id="toc-collisional-friction" class="nav-link" data-scroll-target="#collisional-friction"><span class="header-section-number">9.3.4</span> Collisional Friction</a></li>
+  <li><a href="#spheresphere-contact" id="toc-spheresphere-contact" class="nav-link" data-scroll-target="#spheresphere-contact"><span class="header-section-number">9.3.5</span> Sphere–Sphere Contact</a></li>
   </ul></li>
-  <li><a href="#ode-solvers" id="toc-ode-solvers" class="nav-link" data-scroll-target="#ode-solvers"><span class="header-section-number">9.4</span> ODE Solvers</a>
+  <li><a href="#crowds-and-emergent-behavior" id="toc-crowds-and-emergent-behavior" class="nav-link" data-scroll-target="#crowds-and-emergent-behavior"><span class="header-section-number">9.4</span> Crowds and Emergent Behavior</a></li>
+  <li><a href="#mass-spring-systems" id="toc-mass-spring-systems" class="nav-link" data-scroll-target="#mass-spring-systems"><span class="header-section-number">9.5</span> Mass–Spring Systems</a>
   <ul class="collapse">
-  <li><a href="#reduction-to-a-first-order-system" id="toc-reduction-to-a-first-order-system" class="nav-link" data-scroll-target="#reduction-to-a-first-order-system"><span class="header-section-number">9.4.1</span> Reduction to a First-Order System</a></li>
-  <li><a href="#explicit-forward-euler-method" id="toc-explicit-forward-euler-method" class="nav-link" data-scroll-target="#explicit-forward-euler-method"><span class="header-section-number">9.4.2</span> Explicit (Forward) Euler Method</a></li>
-  <li><a href="#higher-order-explicit-methods" id="toc-higher-order-explicit-methods" class="nav-link" data-scroll-target="#higher-order-explicit-methods"><span class="header-section-number">9.4.3</span> Higher-Order Explicit Methods</a></li>
-  <li><a href="#implicit-backward-euler-and-variational-integration" id="toc-implicit-backward-euler-and-variational-integration" class="nav-link" data-scroll-target="#implicit-backward-euler-and-variational-integration"><span class="header-section-number">9.4.4</span> Implicit (Backward) Euler and Variational Integration</a></li>
-  <li><a href="#extension-to-rigid-bodies" id="toc-extension-to-rigid-bodies" class="nav-link" data-scroll-target="#extension-to-rigid-bodies"><span class="header-section-number">9.4.5</span> Extension to Rigid Bodies</a></li>
+  <li><a href="#spring-and-damping-forces" id="toc-spring-and-damping-forces" class="nav-link" data-scroll-target="#spring-and-damping-forces"><span class="header-section-number">9.5.1</span> Spring and Damping Forces</a></li>
+  <li><a href="#from-hair-to-cloth" id="toc-from-hair-to-cloth" class="nav-link" data-scroll-target="#from-hair-to-cloth"><span class="header-section-number">9.5.2</span> From Hair to Cloth</a></li>
+  </ul></li>
+  <li><a href="#solving-ordinary-differential-equations" id="toc-solving-ordinary-differential-equations" class="nav-link" data-scroll-target="#solving-ordinary-differential-equations"><span class="header-section-number">9.6</span> Solving Ordinary Differential Equations</a>
+  <ul class="collapse">
+  <li><a href="#from-forces-to-a-state-update" id="toc-from-forces-to-a-state-update" class="nav-link" data-scroll-target="#from-forces-to-a-state-update"><span class="header-section-number">9.6.1</span> From Forces to a State Update</a></li>
+  <li><a href="#explicit-forward-euler-method" id="toc-explicit-forward-euler-method" class="nav-link" data-scroll-target="#explicit-forward-euler-method"><span class="header-section-number">9.6.2</span> Forward Euler</a></li>
+  <li><a href="#trapezoid-midpoint-and-rungekutta" id="toc-trapezoid-midpoint-and-rungekutta" class="nav-link" data-scroll-target="#trapezoid-midpoint-and-rungekutta"><span class="header-section-number">9.6.3</span> Trapezoid, Midpoint and Runge–Kutta</a></li>
+  <li><a href="#backward-euler-and-variational-integration" id="toc-backward-euler-and-variational-integration" class="nav-link" data-scroll-target="#backward-euler-and-variational-integration"><span class="header-section-number">9.6.4</span> Backward Euler and Variational Integration</a></li>
+  <li><a href="#rigid-body-simulation" id="toc-rigid-body-simulation" class="nav-link" data-scroll-target="#rigid-body-simulation"><span class="header-section-number">9.6.5</span> Rigid Body Simulation</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1280,14 +1443,14 @@ window.Quarto = {
 <main class="content" id="quarto-document-content" tabindex="-1">
 
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/9.html">Simulation I</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/index.html">Advanced Computer Graphics</a></li><li class="breadcrumb-item"><a href="../../../content/notes/advanced-computer-graphics/9.html">9 · Simulation I</a></li></ol></nav>
 <div class="quarto-title">
 <h1 class="title">Simulation I</h1>
 </div>
 
 <div>
   <div class="description">
-    Physical simulation overview, particle systems and collisions, mass-spring systems, and numerical ODE solvers.
+    Model a flying particle, resolve a bounce and connect particles into cloth. Check whether a solver adds energy to the motion.
   </div>
 </div>
 
@@ -1304,430 +1467,373 @@ window.Quarto = {
 </header>
 
 
-<section id="physical-simulation-overview" class="level2" data-number="9.1">
-<h2 data-number="9.1" class="anchored" data-anchor-id="physical-simulation-overview"><span class="header-section-number">9.1</span> Physical Simulation Overview</h2>
-<p><strong>Physical simulation</strong> (physically based animation) generates motion by numerically solving equations of motion—starting from Newton’s second law, <span class="math inline">\(\mathbf{F} = m\mathbf{a}\)</span>—rather than hand-authoring keyframes. Over a small step <span class="math inline">\(\Delta t\)</span> with constant acceleration,</p>
-<p><span class="math display">\[
-\mathbf{x}^{t+\Delta t} = \mathbf{x}^t + \Delta t\,\mathbf{v}^t + \frac{1}{2}(\Delta t)^2 \mathbf{a}^t.
-\]</span></p>
-<p>Simulation produces realistic motion automatically, but is difficult to control artistically.</p>
-<section id="types-of-dynamics-and-discretizations" class="level3" data-number="9.1.1">
-<h3 data-number="9.1.1" class="anchored" data-anchor-id="types-of-dynamics-and-discretizations"><span class="header-section-number">9.1.1</span> Types of Dynamics and Discretizations</h3>
-<p>Dynamics fall into three categories: point dynamics, rigid bodies, and deformable bodies (cloth, hair, elastic/plastic solids, fluids, and smoke). Spatial discretization depends on the phenomenon:</p>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Method</th>
-<th style="text-align: left;">Rigid Bodies</th>
-<th style="text-align: left;">Cloth &amp; Hair</th>
-<th style="text-align: left;">Soft Bodies</th>
-<th style="text-align: left;">Fluids</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Mesh</td>
-<td style="text-align: left;">Contacts, fracture</td>
-<td style="text-align: left;">Cloth, hair</td>
-<td style="text-align: left;">Elastic, plastic</td>
-<td style="text-align: left;">Drops &amp; waves (real-time)</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Particle</td>
-<td style="text-align: left;">Fracture (meshless)</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">Smoke (real-time), splashes</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Grid</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">Contact simplification</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">Smoke, drops &amp; waves, splashes</td>
-</tr>
-</tbody>
-</table>
-<p>In practice, <strong>hybrid methods</strong> combine meshes, particles, and grids, while <strong>coupling</strong> models two-way interaction across domains (e.g., rigid–fluid coupling).</p>
-</section>
+<!-- ACG Lecture 10, slides 5–24 -->
+<section id="physical-simulation" class="level2" data-number="9.1">
+<h2 data-number="9.1" class="anchored" data-anchor-id="physical-simulation"><span class="header-section-number">9.1</span> Physical Simulation</h2>
+<p>Freeze a video as a tablecloth leaves someone’s hands. <a href="../../../content/notes/advanced-computer-graphics/8.html">NeRF and 3D Gaussian splatting</a> can reconstruct how the scene looks from another camera. To predict where the cloth lands after a gust of wind, we need its velocity, the forces on it and a model of contact with the table.</p>
+<p><strong>Physical simulation</strong> generates motion by advancing a state through time. For mass <span class="math inline">\(m\)</span> under net force <span class="math inline">\(\mathbf F\)</span>, Newton’s law gives the acceleration <span class="math inline">\(\mathbf a=\mathbf F/m\)</span>. The challenge is deciding which parts can move independently and how they interact.</p>
+<ul>
+<li>A <strong>point mass</strong> has a position and a velocity. One point might represent a drop of water.</li>
+<li>A <strong>rigid body</strong> can also rotate. A tumbling table keeps all distances within it fixed.</li>
+<li>A <strong>deformable body</strong> changes shape. Different parts of the cloth can touch the table at different times.</li>
+</ul>
+<p>A <strong>mesh</strong> records the connections in a sheet. Free <strong>particles</strong> can change neighbors in a splash. A <strong>grid</strong> samples fields such as air velocity at fixed locations. <a href="../../../content/notes/advanced-computer-graphics/10.html#hybrid-lagrangianeulerian-methods">Hybrid methods</a> combine these representations. <strong>Two-way coupling</strong> means that each system affects the other, as when a block displaces water and the water pushes the block up.</p>
+<!-- ACG Lecture 10, slides 25–38 -->
 </section>
 <section id="particle-systems" class="level2" data-number="9.2">
 <h2 data-number="9.2" class="anchored" data-anchor-id="particle-systems"><span class="header-section-number">9.2</span> Particle Systems</h2>
-<p>A <strong>particle</strong> approximates a body as a point carrying physical attributes (mass <span class="math inline">\(m\)</span>, position <span class="math inline">\(\mathbf{x}\)</span>, velocity <span class="math inline">\(\mathbf{v}\)</span>, force <span class="math inline">\(\mathbf{F}\)</span>) and auxiliary attributes (age, color, agent type).</p>
-<p>A <strong>particle system</strong> evolves a collection of such particles under external fields and inter-particle forces:</p>
-<ul>
-<li>Spawned by emitters with controlled randomness, typically with finite lifetimes.</li>
-<li>Often independent of one another, making simulation fast and simple.</li>
-<li>Decoupled from rendering—can be drawn as points, sprites, fluid surfaces, or agents.</li>
-</ul>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> each frame <span class="kw">in</span> animation:</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    create_new_particles()                 <span class="co"># if needed</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    calculate_forces(particles)</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    update_positions_and_velocities(particles, dt)</span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    remove_dead_particles()                <span class="co"># if needed</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    render(particles)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<section id="forces" class="level3" data-number="9.2.1">
-<h3 data-number="9.2.1" class="anchored" data-anchor-id="forces"><span class="header-section-number">9.2.1</span> Forces</h3>
-<p>Classified by state dependence:</p>
-<ul>
-<li>Constant forces: gravity <span class="math inline">\(\mathbf{f} = m\mathbf{g}\)</span>.</li>
-<li>Time-dependent forces: unsteady wind <span class="math inline">\(\mathbf{f}_{\text{wind}} = \mathbf{f}(\mathbf{x}, t)\)</span>.</li>
-<li>Position-dependent forces: force fields, spatially varying wind.</li>
-<li>Velocity-dependent forces: drag <span class="math inline">\(\mathbf{f}_{\text{drag}} = -k_{\text{drag}}\mathbf{v}_{\text{rel}}\)</span>, friction.</li>
-<li>Position- and velocity-dependent forces: damped springs <span class="math inline">\(\mathbf{f}_{\text{spring}} = -k\mathbf{x} - k_d\dot{\mathbf{x}}\)</span>.</li>
-</ul>
-<p>Alternatively, grouped by physical role:</p>
-<ul>
-<li>Attraction and repulsion: gravity, electromagnetism, springs, propulsion.</li>
-<li>Damping: friction, air drag, viscosity.</li>
-<li>Collisions: walls, containers, dynamic objects, and character body parts.</li>
-</ul>
+<section id="from-one-drop-to-a-spray" class="level3" data-number="9.2.1">
+<h3 data-number="9.2.1" class="anchored" data-anchor-id="from-one-drop-to-a-spray"><span class="header-section-number">9.2.1</span> From One Drop to a Spray</h3>
+<p>A sprinkler emits many drops with slightly different speeds and directions. One simulation step creates new drops, evaluates their forces, advances them through time, handles collisions and retires expired drops. A renderer can draw the survivors as points or small textured images. Age, color and size can change independently of the trajectory.</p>
+<p>For a particle at position <span class="math inline">\(\mathbf x\)</span> with velocity <span class="math inline">\(\mathbf v\)</span>, a dot denotes differentiation with respect to time <span class="math inline">\(t\)</span>,</p>
+<p><span class="math display">\[
+\dot{\mathbf x}=\mathbf v,\qquad
+\dot{\mathbf v}=\frac{\mathbf F(\mathbf x,\mathbf v,t)}{m}.
+\]</span></p>
+<p>If acceleration stays constant during a time step of length <span class="math inline">\(h\)</span>, the exact displacement is <span class="math inline">\(h\mathbf v+\tfrac12 h^2\mathbf a\)</span>, using the starting velocity. A drop crossing a gust experiences changing acceleration.</p>
 </section>
-<section id="collision-detection" class="level3" data-number="9.2.2">
-<h3 data-number="9.2.2" class="anchored" data-anchor-id="collision-detection"><span class="header-section-number">9.2.2</span> Collision Detection</h3>
-<p>Testing whether a particle has entered an obstacle reduces to a signed inside–outside test <span class="math inline">\(s\)</span>:</p>
-<ul>
-<li>Plane (point <span class="math inline">\(\mathbf{p}\)</span>, outward unit normal <span class="math inline">\(\mathbf{n}\)</span>): <span class="math inline">\(s = (\mathbf{x} - \mathbf{p}) \cdot \mathbf{n}\)</span>; outside if <span class="math inline">\(s &gt; 0\)</span>, inside if <span class="math inline">\(s &lt; 0\)</span>.</li>
-<li>Box or convex polyhedron: inside if the particle lies on the interior side of all face planes.</li>
-<li>Sphere (center <span class="math inline">\(\mathbf{c}\)</span>, radius <span class="math inline">\(r\)</span>): <span class="math inline">\(s = \|\mathbf{q} - \mathbf{c}\| - r\)</span>; outside if <span class="math inline">\(s &gt; 0\)</span>, inside if <span class="math inline">\(s &lt; 0\)</span>.</li>
-</ul>
+<section id="what-determines-the-force" class="level3" data-number="9.2.2">
+<h3 data-number="9.2.2" class="anchored" data-anchor-id="what-determines-the-force"><span class="header-section-number">9.2.2</span> What Determines the Force?</h3>
+<p><strong>Gravity</strong> gives <span class="math inline">\(m\mathbf g\)</span> for gravitational acceleration <span class="math inline">\(\mathbf g\)</span>. A <strong>wind field</strong> specifies air velocity <span class="math inline">\(\mathbf u(\mathbf x,t)\)</span> at each place and time. With drag coefficient <span class="math inline">\(k\geq 0\)</span>, linear <strong>drag</strong> gives</p>
+<p><span class="math display">\[
+\mathbf F_{\rm drag}=-k(\mathbf v-\mathbf u).
+\]</span></p>
+<p>A stationary drop accelerates in the wind. A drop moving with the wind feels no drag. <strong>Interaction forces</strong> also depend on other particles. Gravity between two masses depends on separation, while a damped spring responds to both separation and relative velocity.</p>
+<!-- ACG Lecture 10, slides 39–54 -->
 </section>
-<section id="collision-response-and-friction" class="level3" data-number="9.2.3">
-<h3 data-number="9.2.3" class="anchored" data-anchor-id="collision-response-and-friction"><span class="header-section-number">9.2.3</span> Collision Response and Friction</h3>
-<p>Collision response returns colliding bodies to a non-colliding state while satisfying four goals:</p>
+</section>
+<section id="collisions-and-friction" class="level2" data-number="9.3">
+<h2 data-number="9.3" class="anchored" data-anchor-id="collisions-and-friction"><span class="header-section-number">9.3</span> Collisions and Friction</h2>
+<section id="collision-detection" class="level3" data-number="9.3.1">
+<h3 data-number="9.3.1" class="anchored" data-anchor-id="collision-detection"><span class="header-section-number">9.3.1</span> Collision Detection</h3>
+<p>A renderer shows a drop above the table in one frame and below it in the next. Did it pass through the tabletop? A test at the two frame times can miss a collision with a thin object. A <strong>swept test</strong> considers the whole path between samples.</p>
+<p>For an instantaneous test, a signed distance <span class="math inline">\(s\)</span> is positive outside a solid, zero at contact and negative inside.</p>
 <ul>
-<li>Remove interpenetration.</li>
-<li>Conserve linear and angular momentum.</li>
-<li>Produce post-impact relative velocities consistent with material properties.</li>
-<li>Look physically plausible.</li>
+<li>A <strong>plane</strong> through <span class="math inline">\(\mathbf p\)</span> with outward unit normal <span class="math inline">\(\mathbf n\)</span> gives <span class="math inline">\(s=(\mathbf x-\mathbf p)\cdot\mathbf n\)</span>.</li>
+<li>A point is inside a <strong>box</strong> if it lies on the inner side of all six face planes.</li>
+<li>A <strong>sphere</strong> with center <span class="math inline">\(\mathbf c\)</span> and radius <span class="math inline">\(r\)</span> gives <span class="math inline">\(s=\|\mathbf x-\mathbf c\|-r\)</span>.</li>
 </ul>
+<p>An overlapping particle might already be moving out. Correct any penetration, and apply a bounce only if the particle is approaching the surface.</p>
+</section>
+<section id="impulse-and-restitution" class="level3" data-number="9.3.2">
+<h3 data-number="9.3.2" class="anchored" data-anchor-id="impulse-and-restitution"><span class="header-section-number">9.3.2</span> Impulse and Restitution</h3>
+<p>A collision can change velocity in a tiny fraction of a frame. Its <strong>impulse</strong> is the integral of the contact force over that interval, equal to the change in momentum from contact.</p>
 <div id="def-acg-9-1" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 9.1 (1D Impulse-Based Collision Response)</strong></span> For two bodies with masses <span class="math inline">\(m_a, m_b\)</span>, pre-impact velocities <span class="math inline">\(u_a, u_b\)</span>, post-impact velocities <span class="math inline">\(v_a, v_b\)</span>, and <strong>coefficient of restitution</strong> <span class="math inline">\(c_R \in [0, 1]\)</span> (<span class="math inline">\(0\)</span> completely inelastic; <span class="math inline">\(1\)</span> completely elastic), restitution and momentum conservation give</p>
+<p><span class="theorem-title"><strong>Definition 9.1 (1D Impulse-Based Collision Response)</strong></span> Place body <span class="math inline">\(a\)</span> to the left of body <span class="math inline">\(b\)</span> on a line. Their masses are <span class="math inline">\(m_a,m_b\)</span> and their incoming velocities satisfy <span class="math inline">\(u_a&gt;u_b\)</span>. Write <span class="math inline">\(v_a,v_b\)</span> for the outgoing velocities. The coefficient of restitution <span class="math inline">\(c_R\)</span> satisfies</p>
 <p><span class="math display">\[
-c_R = -\frac{v_b - v_a}{u_b - u_a},
-\qquad
-m_a u_a + m_b u_b = m_a v_a + m_b v_b.
+v_b-v_a=c_R(u_a-u_b).
 \]</span></p>
-<p>Solving for the post-impact velocities yields</p>
+<p>At <span class="math inline">\(c_R=0\)</span> the bodies leave with the same normal velocity. At <span class="math inline">\(c_R=1\)</span> the relative speed is fully restored. An impulse of magnitude <span class="math inline">\(j\)</span> pushes the bodies apart,</p>
 <p><span class="math display">\[
-\begin{aligned}
-v_a &amp;= \frac{m_a u_a + m_b u_b - m_b c_R (u_a - u_b)}{m_a + m_b}, \\
-v_b &amp;= \frac{m_a u_a + m_b u_b - m_a c_R (u_b - u_a)}{m_a + m_b}.
-\end{aligned}
+\begin{gathered}
+j=\frac{(1+c_R)(u_a-u_b)}{1/m_a+1/m_b},\\
+v_a=u_a-\frac{j}{m_a},\qquad v_b=u_b+\frac{j}{m_b}.
+\end{gathered}
 \]</span></p>
-<p>Equivalently, body <span class="math inline">\(a\)</span> receives impulse <span class="math inline">\(j = m_a(v_a - u_a)\)</span> and body <span class="math inline">\(b\)</span> receives <span class="math inline">\(-j\)</span>.</p>
 </div>
-<p>For an infinitely heavy kinematic obstacle (<span class="math inline">\(m_b \to \infty\)</span>):</p>
-<ul>
-<li>Moving obstacle: <span class="math inline">\(v_b = u_b\)</span> and <span class="math inline">\(v_a = u_b - c_R(u_a - u_b)\)</span>.</li>
-<li>Stationary obstacle (<span class="math inline">\(u_b = 0\)</span>): <span class="math inline">\(v_a = -c_R u_a\)</span>.</li>
-</ul>
-<section id="pointplane-collision-in-3d" class="level4" data-number="9.2.3.1">
-<h4 data-number="9.2.3.1" class="anchored" data-anchor-id="pointplane-collision-in-3d"><span class="header-section-number">9.2.3.1</span> Point–Plane Collision in 3D</h4>
-<p>Because surfaces are locally planar, 3D collisions apply the 1D law along the normal <span class="math inline">\(\mathbf{N}\)</span> and leave tangential velocity unchanged (without friction).</p>
-<ol type="1">
-<li><p>Confirm the particle is approaching the plane rather than separating: <span class="math inline">\(\mathbf{V} \cdot \mathbf{N} &lt; 0\)</span>.</p></li>
-<li><p>Split velocity into normal and tangential components:</p>
-<p><span class="math display">\[
-\mathbf{V}_N = (\mathbf{V} \cdot \mathbf{N})\mathbf{N},
-\qquad
-\mathbf{V}_T = \mathbf{V} - \mathbf{V}_N.
-\]</span></p></li>
-<li><p>Update the normal component (and project the position back to the plane if penetrating):</p>
-<p><span class="math display">\[
-\mathbf{V}' = \mathbf{V}_T - c_R \mathbf{V}_N.
-\]</span></p></li>
-</ol>
-</section>
-<section id="collisional-friction" class="level4" data-number="9.2.3.2">
-<h4 data-number="9.2.3.2" class="anchored" data-anchor-id="collisional-friction"><span class="header-section-number">9.2.3.2</span> Collisional Friction</h4>
-<p>With normal collision impulse <span class="math inline">\(\mathbf{j}_n\)</span> and kinetic friction coefficient <span class="math inline">\(\mu\)</span>, friction opposes tangential motion and is clamped at zero so it never reverses velocity:</p>
-<p><span class="math display">\[
-\mathbf{V}' = \max\!\left(0,\; 1 - \frac{\mu \|\mathbf{j}_n\|}{m \|\mathbf{V}_T\|}\right)\mathbf{V}_T - c_R \mathbf{V}_N.
-\]</span></p>
-<p>To include static friction, evaluate the formula first with the larger static coefficient <span class="math inline">\(\mu_s\)</span>:</p>
-<ul>
-<li>If the <span class="math inline">\(\max\)</span> clamps to <span class="math inline">\(0\)</span>, static friction halts tangential slip.</li>
-<li>Otherwise, recompute using the smaller kinetic coefficient <span class="math inline">\(\mu_k\)</span>.</li>
-</ul>
-</section>
-<section id="inter-particle-interactions-and-spheresphere-collisions" class="level4" data-number="9.2.3.3">
-<h4 data-number="9.2.3.3" class="anchored" data-anchor-id="inter-particle-interactions-and-spheresphere-collisions"><span class="header-section-number">9.2.3.3</span> Inter-Particle Interactions and Sphere–Sphere Collisions</h4>
-<ul>
-<li>Detection: Point particles almost never collide; treating particles as spheres allows collision detection whenever center distance <span class="math inline">\(\le r_1 + r_2\)</span>.</li>
-<li>Continuous resolution: Given distances at <span class="math inline">\(t^n\)</span> and <span class="math inline">\(t^n + \Delta t\)</span>, linearly solve for the contact time <span class="math inline">\(t \in (t^n, t^n + \Delta t)\)</span> where center distance equals <span class="math inline">\(r_1 + r_2\)</span>, apply momentum-conserving response along the line of centers, and re-evolve positions over the remainder of <span class="math inline">\(\Delta t\)</span>.</li>
-<li>Non-contact forces: Pairwise distance-dependent forces also model gravitation, magnetism, and fluid pressure toward constant density.</li>
-</ul>
-</section>
-</section>
-<section id="crowds-and-emergent-behavior" class="level3" data-number="9.2.4">
-<h3 data-number="9.2.4" class="anchored" data-anchor-id="crowds-and-emergent-behavior"><span class="header-section-number">9.2.4</span> Crowds and Emergent Behavior</h3>
-<p>Particles can represent autonomous agents (flocks, herds, pedestrians), producing collective group motion from local rules.</p>
-<ul>
-<li><p>Flocking (Boids, Reynolds): Each agent responds to attraction toward neighbors’ center, repulsion from overly close neighbors, and alignment with neighbors’ average trajectory.</p></li>
-<li><p>Social force model (pedestrians): The force on pedestrian <span class="math inline">\(\alpha\)</span> combines four terms:</p>
-<p><span class="math display">\[
-\begin{aligned}
-\mathbf{F}_\alpha(t)
-&amp;= \underbrace{\mathbf{F}_\alpha^0(\mathbf{v}_\alpha, v_\alpha^0 \mathbf{e}_\alpha)}_{\text{Desired motion}}
-+ \underbrace{\sum_\beta \mathbf{F}_{\alpha\beta}(\mathbf{e}_\alpha, \mathbf{r}_\alpha - \mathbf{r}_\beta)}_{\text{Social force}} \\
-&amp;\quad + \underbrace{\sum_B \mathbf{F}_{\alpha B}(\mathbf{e}_\alpha, \mathbf{r}_\alpha - \mathbf{r}_B^\alpha)}_{\text{Obstacle avoidance}}
-+ \underbrace{\sum_i \mathbf{F}_{\alpha i}(\mathbf{e}_\alpha, \mathbf{r}_\alpha - \mathbf{r}_i, t)}_{\text{Attractive forces}}.
-\end{aligned}
-\]</span></p></li>
-</ul>
-<p>Key design details of pedestrian social forces:</p>
-<ul>
-<li>Social repulsion uses an elliptical personal-space shape to leave room ahead, applied only to visible agents unobstructed by obstacles.</li>
-<li>Obstacle avoidance strengthens potential fields or thickens collision geometry; attractive forces (inverted repulsion) model friends, performers, or displays.</li>
-<li>Emergent behaviors include door oscillation and lane formation.</li>
-</ul>
-</section>
-</section>
-<section id="mass-spring-systems" class="level2" data-number="9.3">
-<h2 data-number="9.3" class="anchored" data-anchor-id="mass-spring-systems"><span class="header-section-number">9.3</span> Mass-Spring Systems</h2>
-<p>Coupling particles into a network of pairwise springs models connected deformable objects such as strings, hair, cloth, and soft bodies. Using dot notation for position <span class="math inline">\(\mathbf{x}\)</span>, velocity is <span class="math inline">\(\dot{\mathbf{x}} = \mathbf{v}\)</span> and acceleration is <span class="math inline">\(\ddot{\mathbf{x}} = \mathbf{a}\)</span>.</p>
-<section id="spring-and-damping-forces" class="level3" data-number="9.3.1">
-<h3 data-number="9.3.1" class="anchored" data-anchor-id="spring-and-damping-forces"><span class="header-section-number">9.3.1</span> Spring and Damping Forces</h3>
-<div id="def-acg-9-2" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 9.2 (Hookean Spring with Rest Length)</strong></span> For particles at <span class="math inline">\(\mathbf{a}\)</span> and <span class="math inline">\(\mathbf{b}\)</span> connected by a spring of stiffness <span class="math inline">\(k_s\)</span> and rest length <span class="math inline">\(l\)</span>, Hooke’s law gives</p>
-<p><span class="math display">\[
-\mathbf{f}_{a \to b} = k_s \frac{\mathbf{b} - \mathbf{a}}{\|\mathbf{b} - \mathbf{a}\|}\bigl(\|\mathbf{b} - \mathbf{a}\| - l\bigr),
-\qquad
-\mathbf{f}_{b \to a} = -\mathbf{f}_{a \to b}.
-\]</span></p>
-<p>Setting <span class="math inline">\(l = 0\)</span> yields the idealized zero-length spring <span class="math inline">\(\mathbf{f}_{a \to b} = k_s(\mathbf{b} - \mathbf{a})\)</span>, which collapses to zero length. Without damping, a spring oscillates indefinitely.</p>
-</div>
-<p>Simple motion damping <span class="math inline">\(\mathbf{f} = -k_d \dot{\mathbf{b}}\)</span> acts as global viscous drag—it slows down all motion, including rigid falling and global rotation.</p>
-<p>To damp only internal spring oscillation, project the relative velocity onto the spring axis:</p>
-<div id="def-acg-9-3" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 9.3 (Internal Spring Damping)</strong></span> With damping coefficient <span class="math inline">\(k_d\)</span>, the internal damping force on particle <span class="math inline">\(b\)</span> from spring <span class="math inline">\((a, b)\)</span> is</p>
-<p><span class="math display">\[
-\mathbf{f}_b = -k_d \left[(\dot{\mathbf{b}} - \dot{\mathbf{a}}) \cdot \frac{\mathbf{b} - \mathbf{a}}{\|\mathbf{b} - \mathbf{a}\|}\right]\frac{\mathbf{b} - \mathbf{a}}{\|\mathbf{b} - \mathbf{a}\|},
-\]</span></p>
-<p>with <span class="math inline">\(\mathbf{f}_a = -\mathbf{f}_b\)</span> on particle <span class="math inline">\(a\)</span>. Because it opposes only changes in spring length, global translation and rotation remain undamped.</p>
-</div>
-</section>
-<section id="structures-from-springs" class="level3" data-number="9.3.2">
-<h3 data-number="9.3.2" class="anchored" data-anchor-id="structures-from-springs"><span class="header-section-number">9.3.2</span> Structures from Springs</h3>
-<p>Macroscopic mechanical behavior is dictated by spring connectivity:</p>
-<ul>
-<li>Strings and hair: Structural springs along a chain preserve segment lengths (with slight elastic oscillation). Bending resistance uses angular forces or weaker bending springs linking mass <span class="math inline">\(n\)</span> to <span class="math inline">\(n+2\)</span> with rest length <span class="math inline">\(2L_0\)</span>.</li>
-<li>Cloth sheets:
-<ul>
-<li>Structural springs (grid edges) resist stretching, but neither shearing nor bending.</li>
-<li>Shear springs (diagonals) resist shearing; using both diagonals removes anisotropic bias.</li>
-<li>Bending springs (weaker skip-one links connecting vertices two steps apart) resist out-of-plane bending.</li>
-</ul></li>
-<li>Volumetric blocks: 3D spring lattices model elastic soft bodies.</li>
-</ul>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Practical Limitations of Mass-Spring Cloth
+<span class="screen-reader-only">Note</span>Deriving the Contact Impulse
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-1" class="callout-1-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<ul>
-<li>Discretization dependence: Refining the mesh can alter macroscopic stiffness unless parameters are carefully scaled.</li>
-<li>Collisions: Dense external contacts and self-contacts require fast collision detection and robust numerical treatment.</li>
-</ul>
+<p>Equal and opposite impulses conserve the pair’s momentum. Subtract the velocity updates to find the new separation speed,</p>
+<p><span class="math display">\[
+v_b-v_a=u_b-u_a+j\left(\frac1{m_a}+\frac1{m_b}\right).
+\]</span></p>
+<p>Set this equal to <span class="math inline">\(c_R(u_a-u_b)\)</span> and solve for <span class="math inline">\(j\)</span>. For a prescribed wall velocity <span class="math inline">\(u_b\)</span>, set the inverse mass <span class="math inline">\(1/m_b\)</span> to zero. Then <span class="math inline">\(v_a=u_b-c_R(u_a-u_b)\)</span>. A stationary wall gives <span class="math inline">\(v_a=-c_Ru_a\)</span>.</p>
 </div>
 </div>
 </div>
 </section>
-</section>
-<section id="ode-solvers" class="level2" data-number="9.4">
-<h2 data-number="9.4" class="anchored" data-anchor-id="ode-solvers"><span class="header-section-number">9.4</span> ODE Solvers</h2>
-<p>Physical simulation solves an ordinary differential equation (ODE) initial value problem: given <span class="math inline">\(\frac{d\mathbf{x}}{dt} = f(\mathbf{x}(t), t)\)</span> and <span class="math inline">\(\mathbf{x}(t_0) = \mathbf{x}_0\)</span>, find <span class="math inline">\(\mathbf{x}(t)\)</span> for <span class="math inline">\(t &gt; t_0\)</span>.</p>
-<section id="reduction-to-a-first-order-system" class="level3" data-number="9.4.1">
-<h3 data-number="9.4.1" class="anchored" data-anchor-id="reduction-to-a-first-order-system"><span class="header-section-number">9.4.1</span> Reduction to a First-Order System</h3>
-<p>Stacking position and velocity turns second-order Newton’s law (<span class="math inline">\(\mathbf{F} = m\frac{d^2\mathbf{x}}{dt^2}\)</span>) into a first-order system. For one 3D particle (<span class="math inline">\(\mathbf{X} \in \mathbb{R}^6\)</span>),</p>
+<section id="pointplane-collision-in-3d" class="level3" data-number="9.3.3">
+<h3 data-number="9.3.3" class="anchored" data-anchor-id="pointplane-collision-in-3d"><span class="header-section-number">9.3.3</span> Point–Plane Collision in 3D</h3>
+<p>Let <span class="math inline">\(\mathbf V\)</span> be the particle’s velocity <strong>relative to the surface</strong>. At contact, <span class="math inline">\(\mathbf V\cdot\mathbf n&lt;0\)</span> means the particle is approaching. For a smooth plane, only motion along the normal contributes to the impact.</p>
 <p><span class="math display">\[
-\mathbf{X} = \begin{pmatrix} \mathbf{x} \\ \mathbf{v} \end{pmatrix},
-\qquad
-\frac{d}{dt}\mathbf{X} = f(\mathbf{X}, t) = \begin{pmatrix} \mathbf{v} \\ \mathbf{F}(\mathbf{x}, \mathbf{v}, t) / m \end{pmatrix}.
+\underbrace{\mathbf V_N}_{\text{normal}}
+=(\mathbf V\cdot\mathbf n)\mathbf n,\qquad
+\underbrace{\mathbf V_T}_{\text{tangent}}
+=\mathbf V-\mathbf V_N.
 \]</span></p>
-<p>For <span class="math inline">\(N\)</span> particles, stack all positions and velocities into <span class="math inline">\(\mathbf{X} \in \mathbb{R}^{6N}\)</span>:</p>
-<p><span class="math display">\[
-\mathbf{X} = \begin{pmatrix} \mathbf{x}_1 \\ \mathbf{v}_1 \\ \vdots \\ \mathbf{x}_N \\ \mathbf{v}_N \end{pmatrix},
-\qquad
-\frac{d}{dt}\mathbf{X} = f(\mathbf{X}, t) = \begin{pmatrix} \mathbf{v}_1 \\ \mathbf{F}^1(\mathbf{X}, t)/m_1 \\ \vdots \\ \mathbf{v}_N \\ \mathbf{F}^N(\mathbf{X}, t)/m_N \end{pmatrix}.
-\]</span></p>
-</section>
-<section id="explicit-forward-euler-method" class="level3" data-number="9.4.2">
-<h3 data-number="9.4.2" class="anchored" data-anchor-id="explicit-forward-euler-method"><span class="header-section-number">9.4.2</span> Explicit (Forward) Euler Method</h3>
-<p>Replace <span class="math inline">\(dt\)</span> with a finite step size <span class="math inline">\(h\)</span> and advance along the current tangent:</p>
-<p><span class="math display">\[
-t_{n+1} = t_n + h,
-\qquad
-\mathbf{X}_{n+1} = \mathbf{X}_n + h\,f(\mathbf{X}_n, t_n).
-\]</span></p>
-<section id="accuracy-analysis" class="level4" data-number="9.4.2.1">
-<h4 data-number="9.4.2.1" class="anchored" data-anchor-id="accuracy-analysis"><span class="header-section-number">9.4.2.1</span> Accuracy Analysis</h4>
-<p>Expanding the exact solution in a Taylor series,</p>
-<p><span class="math display">\[
-\mathbf{X}(t_0 + h) = \mathbf{X}(t_0) + h\left.\frac{d\mathbf{X}}{dt}\right|_{t_0} + \frac{h^2}{2!}\left.\frac{d^2\mathbf{X}}{dt^2}\right|_{t_0} + \frac{h^3}{3!}\left.\frac{d^3\mathbf{X}}{dt^3}\right|_{t_0} + \cdots,
-\]</span></p>
-<p>reveals two limitations:</p>
-<ul>
-<li><strong>First-order</strong> accuracy: Local error is <span class="math inline">\(O(h^2)\)</span> per step; halving <span class="math inline">\(h\)</span> quarters per-step error across twice as many steps, giving <span class="math inline">\(O(h)\)</span> global error (<span class="math inline">\(100\times\)</span> accuracy requires <span class="math inline">\(100\times\)</span> steps).</li>
-<li>Tangent drift: Stepping along tangents leaves curved trajectories—for <span class="math inline">\(f(\mathbf{X}, t) = (-y, x)^\top\)</span> (exact circles), forward Euler spirals outward for every <span class="math inline">\(h &gt; 0\)</span>.</li>
-</ul>
-</section>
-<section id="stability-analysis" class="level4" data-number="9.4.2.2">
-<h4 data-number="9.4.2.2" class="anchored" data-anchor-id="stability-analysis"><span class="header-section-number">9.4.2.2</span> Stability Analysis</h4>
-<p>On the scalar test equation <span class="math inline">\(\frac{dx}{dt} = -kx\)</span> (<span class="math inline">\(k &gt; 0\)</span>, exact solution <span class="math inline">\(x(t) = x_0 e^{-kt}\)</span>), one forward Euler step gives <span class="math inline">\(x_{t+h} = (1 - hk)x_t\)</span>, so</p>
-<p><span class="math display">\[
-x(t) = x_0(1 - hk)^{t/h}.
-\]</span></p>
-<ul>
-<li><span class="math inline">\(0 \le 1 - hk &lt; 1 \iff h &lt; 1/k\)</span>: smooth decay.</li>
-<li><span class="math inline">\(-1 \le 1 - hk \le 0 \iff 1/k \le h \le 2/k\)</span>: bounded oscillation.</li>
-<li><span class="math inline">\(1 - hk &lt; -1 \iff h &gt; 2/k\)</span>: exponential explosion.</li>
-</ul>
-<p>In graphics, moderate accuracy error is often acceptable visually, whereas <strong>instability</strong> causes divergence and cannot be ignored.</p>
-</section>
-</section>
-<section id="higher-order-explicit-methods" class="level3" data-number="9.4.3">
-<h3 data-number="9.4.3" class="anchored" data-anchor-id="higher-order-explicit-methods"><span class="header-section-number">9.4.3</span> Higher-Order Explicit Methods</h3>
-<p>Because <span class="math inline">\(f(\mathbf{X}, t)\)</span> varies across a step, evaluating additional slopes improves accuracy.</p>
-<ul>
-<li><p>Trapezoid method: Take an Euler step to estimate the arrival slope, then average start and end slopes:</p>
-<p><span class="math display">\[
-\begin{aligned}
-f_0 &amp;= f(\mathbf{X}_0, t_0), \qquad f_1 = f(\mathbf{X}_0 + h f_0,\, t_0 + h), \\
-\mathbf{X}(t_0 + h) &amp;= \mathbf{X}_0 + \frac{h}{2}(f_0 + f_1) + O(h^3).
-\end{aligned}
-\]</span></p></li>
-<li><p>Midpoint method: Take a half Euler step to sample the midpoint slope, then take a full step from <span class="math inline">\(\mathbf{X}_0\)</span>:</p>
-<p><span class="math display">\[
-\begin{aligned}
-f_0 &amp;= f(\mathbf{X}_0, t_0), \qquad f_1 = f\!\left(\mathbf{X}_0 + \frac{h}{2}f_0,\, t_0 + \frac{h}{2}\right), \\
-\mathbf{X}(t_0 + h) &amp;= \mathbf{X}_0 + h f_1 + O(h^3).
-\end{aligned}
-\]</span></p></li>
-</ul>
-<p>Both achieve second-order global accuracy <span class="math inline">\(O(h^2)\)</span> with slightly different trajectories, and remain conditionally stable.</p>
-<div id="def-acg-9-4" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 9.4 (Fourth-Order Runge–Kutta (RK4))</strong></span> For <span class="math inline">\(\frac{dy}{dt} = f(t, y)\)</span> with <span class="math inline">\(y(t_0) = y_0\)</span>, RK4 combines four slope evaluations per step for strong nonlinear accuracy:</p>
-<p><span class="math display">\[
-y_{n+1} = y_n + \frac{h}{6}(k_1 + 2k_2 + 2k_3 + k_4),
-\qquad
-t_{n+1} = t_n + h,
-\]</span></p>
-<p>where</p>
-<p><span class="math display">\[
-\begin{aligned}
-k_1 &amp;= f(t_n,\, y_n), &amp;
-k_2 &amp;= f\!\left(t_n + \frac{h}{2},\, y_n + \frac{h}{2}k_1\right), \\
-k_3 &amp;= f\!\left(t_n + \frac{h}{2},\, y_n + \frac{h}{2}k_2\right), &amp;
-k_4 &amp;= f(t_n + h,\, y_n + h k_3).
-\end{aligned}
-\]</span></p>
+<!-- Slide 50 -->
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/acg09-bounce.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="A smooth plane preserves the sideways component. The incoming normal component reverses and shrinks according to the restitution coefficient."><img src="images/acg09-bounce.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:83.0%" loading="lazy" alt="Incoming and outgoing velocities have identical horizontal arrows. The downward arrow becomes a shorter upward arrow."></a></p>
+</figure>
 </div>
-<section id="adaptive-step-size" class="level4" data-number="9.4.3.1">
-<h4 data-number="9.4.3.1" class="anchored" data-anchor-id="adaptive-step-size"><span class="header-section-number">9.4.3.1</span> Adaptive Step Size</h4>
-<p>To adapt step size automatically, repeat until the error falls below a threshold:</p>
-<ol type="1">
-<li>Compute one Euler step <span class="math inline">\(\mathbf{X}_T\)</span> of size <span class="math inline">\(T\)</span> and two half steps <span class="math inline">\(\mathbf{X}_{T/2}\)</span> of size <span class="math inline">\(T/2\)</span>.</li>
-<li>Measure the discrepancy <span class="math inline">\(\|\mathbf{X}_T - \mathbf{X}_{T/2}\|\)</span>.</li>
-<li>If the discrepancy exceeds the threshold, reduce <span class="math inline">\(T\)</span> and retry.</li>
-</ol>
-<p>Practical in general, though stiff systems may still force impractically small steps.</p>
+<figcaption>A smooth plane preserves the sideways component. The incoming normal component reverses and shrinks according to the restitution coefficient.</figcaption>
+</figure>
+</div>
+<p>The outgoing relative velocity is <span class="math inline">\(\mathbf V'=\mathbf V_T-c_R\mathbf V_N\)</span>. Add the surface velocity back to get world velocity. Even at <span class="math inline">\(c_R=0\)</span>, the particle can slide along the surface.</p>
 </section>
-</section>
-<section id="implicit-backward-euler-and-variational-integration" class="level3" data-number="9.4.4">
-<h3 data-number="9.4.4" class="anchored" data-anchor-id="implicit-backward-euler-and-variational-integration"><span class="header-section-number">9.4.4</span> Implicit (Backward) Euler and Variational Integration</h3>
-<p><strong>Implicit (backward) Euler</strong> evaluates the derivative at the unknown next state:</p>
-<p><span class="math display">\[
-\frac{\mathbf{X}_{i+1} - \mathbf{X}_i}{h} = f(\mathbf{X}_{i+1}, t + h)
-\iff
-\mathbf{X}_{i+1} - h\,f(\mathbf{X}_{i+1}, t + h) = \mathbf{X}_i.
-\]</span></p>
-<p>Geometrically, it finds the state <span class="math inline">\(\mathbf{X}_{i+1}\)</span> whose tangent points backward to <span class="math inline">\(\mathbf{X}_i\)</span>.</p>
-<p>On the test equation <span class="math inline">\(\frac{dx}{dt} = -kx\)</span>,</p>
-<p><span class="math display">\[
-\frac{x_{t+h} - x_t}{h} = -k x_{t+h}
-\implies
-x_{t+h} = \frac{x_t}{1 + hk}
-\implies
-x(t) = x_0(1 + hk)^{-t/h}.
-\]</span></p>
-<p>Because <span class="math inline">\(0 &lt; (1 + hk)^{-1} \le 1\)</span> for all <span class="math inline">\(h, k &gt; 0\)</span>, implicit Euler is <strong>unconditionally stable</strong>.</p>
+<section id="collisional-friction" class="level3" data-number="9.3.4">
+<h3 data-number="9.3.4" class="anchored" data-anchor-id="collisional-friction"><span class="header-section-number">9.3.4</span> Collisional Friction</h3>
+<p>For a particle hitting a prescribed surface, the normal impulse magnitude is <span class="math inline">\(j_n=m(1+c_R)\|\mathbf V_N\|\)</span>. Stopping the slide takes a tangential impulse of magnitude <span class="math inline">\(m\|\mathbf V_T\|\)</span>. Can friction supply it?</p>
 <ul>
-<li>Pros: Unconditional stability permits large time steps on stiff systems.</li>
-<li>Cons: Requires solving a system of equations each step; accuracy remains <span class="math inline">\(O(h)\)</span>; introduces artificial energy loss (<strong>numerical viscosity</strong>).</li>
+<li><strong>Stick</strong> if <span class="math inline">\(m\|\mathbf V_T\|\leq\mu_s j_n\)</span>, where <span class="math inline">\(\mu_s\)</span> is the static friction coefficient. The outgoing tangential velocity is zero.</li>
+<li><strong>Slide</strong> otherwise. Kinetic friction with coefficient <span class="math inline">\(\mu_k\leq\mu_s\)</span> reduces the tangential speed by <span class="math inline">\(\mu_k j_n/m\)</span>, down to a minimum of zero.</li>
 </ul>
+</section>
+<section id="spheresphere-contact" class="level3" data-number="9.3.5">
+<h3 data-number="9.3.5" class="anchored" data-anchor-id="spheresphere-contact"><span class="header-section-number">9.3.5</span> Sphere–Sphere Contact</h3>
+<p>Two ideal points rarely collide. Giving particles radii <span class="math inline">\(r_a,r_b\)</span> means they touch when their centers are <span class="math inline">\(r_a+r_b\)</span> apart. At impact, project the velocities onto the line of centers and use <a href="#def-acg-9-1" class="quarto-xref">Definition&nbsp;9.1</a> along that line. For smooth spheres, leave tangential velocities unchanged.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Finding the First Contact Between Frames
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Let <span class="math inline">\(\mathbf d\)</span> be the initial vector from the first center to the second, and <span class="math inline">\(\mathbf w\)</span> the second velocity minus the first. With constant velocities, solve the quadratic</p>
+<p><span class="math display">\[
+\|\mathbf d+\tau\mathbf w\|^2=(r_a+r_b)^2
+\]</span></p>
+<p>for the earliest approaching contact time <span class="math inline">\(\tau\)</span> in <span class="math inline">\([0,h]\)</span>. Move to that instant, apply the impulse and advance through the remaining <span class="math inline">\(h-\tau\)</span>. Interpolating only the two endpoint distances can miss a glancing collision.</p>
+</div>
+</div>
+</div>
+<!-- ACG Lecture 10, slides 55–66 -->
+</section>
+</section>
+<section id="crowds-and-emergent-behavior" class="level2" data-number="9.4">
+<h2 data-number="9.4" class="anchored" data-anchor-id="crowds-and-emergent-behavior"><span class="header-section-number">9.4</span> Crowds and Emergent Behavior</h2>
+<p>How do pedestrians form lanes without anyone assigning them a lane? Each particle can represent an agent that steers in response to its neighbors.</p>
+<p><strong>Flocking</strong> combines three local rules. Separation keeps nearby birds apart, alignment steers toward their average velocity and cohesion steers toward their center.</p>
+<p><strong>Social forces</strong> steer a pedestrian toward a desired velocity. Other people and obstacles repel the pedestrian. A friend or shop window can attract them. Allowing more personal space ahead than behind makes the response directional. Lanes and alternating flows through a doorway can emerge from these local interactions.</p>
+<p>A galaxy uses the same particle update loop with mutual gravitational attraction. The choice of interaction determines which collective behavior emerges.</p>
+<!-- ACG Lecture 10, slides 67–87 -->
+</section>
+<section id="mass-spring-systems" class="level2" data-number="9.5">
+<h2 data-number="9.5" class="anchored" data-anchor-id="mass-spring-systems"><span class="header-section-number">9.5</span> Mass–Spring Systems</h2>
+<p>Pull a string at one end. The nearest segment stretches, pulls on the next mass and sends a disturbance along the chain. Connecting many such chains gives us a model for hair or cloth.</p>
+<section id="spring-and-damping-forces" class="level3" data-number="9.5.1">
+<h3 data-number="9.5.1" class="anchored" data-anchor-id="spring-and-damping-forces"><span class="header-section-number">9.5.1</span> Spring and Damping Forces</h3>
+<p>A zero-length spring pulls its endpoints together. A fabric thread should exert no force at its natural length.</p>
+<div id="def-acg-9-2" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 9.2 (Hookean Spring with Rest Length)</strong></span> Let <span class="math inline">\(\mathbf a,\mathbf b\)</span> be two endpoint positions. Write <span class="math inline">\(L=\|\mathbf b-\mathbf a\|\)</span> for the current length and <span class="math inline">\(\mathbf n=(\mathbf b-\mathbf a)/L\)</span> for the unit direction from <span class="math inline">\(a\)</span> to <span class="math inline">\(b\)</span>, assuming <span class="math inline">\(L&gt;0\)</span>. With rest length <span class="math inline">\(\ell\)</span> and stiffness <span class="math inline">\(k_s\)</span>, the elastic forces are</p>
+<p><span class="math display">\[
+\mathbf f_b=-k_s(L-\ell)\mathbf n,\qquad
+\mathbf f_a=-\mathbf f_b.
+\]</span></p>
+<p>A stretched spring pulls <span class="math inline">\(b\)</span> toward <span class="math inline">\(a\)</span>. A compressed spring pushes <span class="math inline">\(b\)</span> away. With zero rest length the force on <span class="math inline">\(b\)</span> reduces to <span class="math inline">\(-k_s(\mathbf b-\mathbf a)\)</span>.</p>
+</div>
+<p>The direction needs a separate degeneracy check at coincident endpoints. For distinct endpoints, a frictionless spring keeps exchanging kinetic and potential energy. Drag can suppress vibration, but also slows the fall of the entire sheet. How do we damp only the stretching motion?</p>
+<div id="def-acg-9-3" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 9.3 (Internal Spring Damping)</strong></span> The rate of change of length is <span class="math inline">\(\dot L=(\dot{\mathbf b}-\dot{\mathbf a})\cdot\mathbf n\)</span>. An internal damper with coefficient <span class="math inline">\(k_d\geq 0\)</span> adds</p>
+<p><span class="math display">\[
+\mathbf f_b^{\,d}=-k_d\dot L\,\mathbf n,\qquad
+\mathbf f_a^{\,d}=-\mathbf f_b^{\,d}.
+\]</span></p>
+<p>Together the endpoints dissipate power <span class="math inline">\(k_d\dot L^2\)</span>. Rigid translation and rotation leave <span class="math inline">\(L\)</span> unchanged, so neither activates the damper.</p>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Checking Both Force Signs with Energy
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The spring stores energy <span class="math inline">\(E=\tfrac12 k_s(L-\ell)^2\)</span>. Since <span class="math inline">\(\nabla_{\mathbf b}L=\mathbf n\)</span>, the force on endpoint <span class="math inline">\(b\)</span> is <span class="math inline">\(-\nabla_{\mathbf b}E=-k_s(L-\ell)\mathbf n\)</span>. The total power delivered by both damping forces is</p>
+<p><span class="math display">\[
+\mathbf f_b^{\,d}\cdot(\dot{\mathbf b}-\dot{\mathbf a})=-k_d\dot L^2\leq 0.
+\]</span></p>
+<p>A positive sign here would make oscillations grow.</p>
+</div>
+</div>
+</div>
+<p>For a single mass moving along the spring axis with extension <span class="math inline">\(x=L-\ell\)</span> and the other end fixed, the equation becomes <span class="math inline">\(m\ddot x+k_d\dot x+k_s x=0\)</span>. The same relationship appears when a <a href="../../../content/notes/advanced-computer-graphics/12.html#joint-tracking-and-whole-body-balance">joint controller</a> pulls an angle back toward a target.</p>
+</section>
+<section id="from-hair-to-cloth" class="level3" data-number="9.5.2">
+<h3 data-number="9.5.2" class="anchored" data-anchor-id="from-hair-to-cloth"><span class="header-section-number">9.5.2</span> From Hair to Cloth</h3>
+<p>A hair strand uses a chain of springs and a resistance to bending. Now connect the edges of a square with four springs. Slide the top edge sideways until the square becomes a parallelogram. Every side can keep its original length. <strong>Which spring would detect the shear?</strong></p>
+<!-- Slide 85 -->
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/acg09-springs.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="Black edge springs resist stretch. Cyan diagonals change length under shear. Red links skip one particle and resist folding. Their arcs show connectivity."><img src="images/acg09-springs.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:51.0%" loading="lazy" alt="A square cloth lattice with neighboring, diagonal and two-step spring connections."></a></p>
+</figure>
+</div>
+<figcaption>Black edge springs resist stretch. Cyan diagonals change length under shear. Red links skip one particle and resist folding. Their arcs show connectivity.</figcaption>
+</figure>
+</div>
+<p>Both diagonals help reduce directional bias. Weaker bending links allow cloth to fold more easily than it stretches. Refining the mesh can change the effective stiffness, so test the same material at different resolutions. A separate collision solver keeps distant patches of the same sheet from passing through one another.</p>
+<!-- ACG Lecture 10, slides 88–108 -->
+</section>
+</section>
+<section id="solving-ordinary-differential-equations" class="level2" data-number="9.6">
+<h2 data-number="9.6" class="anchored" data-anchor-id="solving-ordinary-differential-equations"><span class="header-section-number">9.6</span> Solving Ordinary Differential Equations</h2>
+<section id="from-forces-to-a-state-update" class="level3" data-number="9.6.1">
+<h3 data-number="9.6.1" class="anchored" data-anchor-id="from-forces-to-a-state-update"><span class="header-section-number">9.6.1</span> From Forces to a State Update</h3>
+<p>A force tells us how fast the velocity changes <strong>now</strong>. To predict the next frame, we need a step through time. Stack position and velocity into a state <span class="math inline">\(\mathbf X\)</span> to obtain a first-order ordinary differential equation (ODE),</p>
+<p><span class="math display">\[
+\mathbf X=\begin{pmatrix}\mathbf x\\\mathbf v\end{pmatrix},\qquad
+\dot{\mathbf X}=f(\mathbf X,t)=
+\begin{pmatrix}\mathbf v\\ \mathbf F(\mathbf x,\mathbf v,t)/m\end{pmatrix}.
+\]</span></p>
+<p>For <span class="math inline">\(N\)</span> particles in 3D this gives <span class="math inline">\(6N\)</span> state components. Evaluate interacting forces from the same state before moving any particle. Otherwise the result may depend on the order in which we visit the particles.</p>
+</section>
+<section id="explicit-forward-euler-method" class="level3" data-number="9.6.2">
+<h3 data-number="9.6.2" class="anchored" data-anchor-id="explicit-forward-euler-method"><span class="header-section-number">9.6.2</span> Forward Euler</h3>
+<p>Write <span class="math inline">\(\mathbf X_n\)</span> for the state at time <span class="math inline">\(t_n\)</span>. <strong>Forward Euler</strong> follows the current tangent for time <span class="math inline">\(h\)</span>,</p>
+<p><span class="math display">\[
+\mathbf X_{n+1}=\mathbf X_n+h f(\mathbf X_n,t_n).
+\]</span></p>
+<p>This advances position with the old velocity, missing the <span class="math inline">\(\tfrac12 h^2\mathbf a\)</span> displacement under constant acceleration. <a href="../../../content/notes/advanced-computer-graphics/12.html#simulation-and-feedback">Semi-implicit Euler</a> advances velocity first and uses the new velocity to update position.</p>
+<p><strong>Accuracy.</strong> Taylor expansion of the exact solution gives</p>
+<p><span class="math display">\[
+\mathbf X(t+h)=\mathbf X(t)+h\dot{\mathbf X}(t)
++\tfrac12 h^2\ddot{\mathbf X}(t)+O(h^3).
+\]</span></p>
+<p>Euler discards terms starting at <span class="math inline">\(h^2\)</span>. Over a fixed duration <span class="math inline">\(T\)</span>, the <span class="math inline">\(T/h\)</span> steps accumulate a global error of order <span class="math inline">\(h\)</span> for smooth dynamics with bounded error amplification.</p>
+<p><strong>Stability.</strong> Consider <span class="math inline">\(\dot x=-kx\)</span> with decay rate <span class="math inline">\(k&gt;0\)</span>. The exact solution decays exponentially. Euler gives <span class="math inline">\(x_{n+1}=(1-hk)x_n\)</span>. The multiplier tells us when a small disturbance grows.</p>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 25%">
-<col style="width: 25%">
-<col style="width: 25%">
-<col style="width: 25%">
+<col style="width: 50%">
+<col style="width: 50%">
 </colgroup>
 <thead>
 <tr class="header">
-<th style="text-align: left;">Method</th>
-<th style="text-align: left;">Global Order</th>
-<th style="text-align: left;">Stability</th>
-<th style="text-align: left;">Key Trade-off</th>
+<th style="text-align: left;">Step size</th>
+<th style="text-align: left;">Numerical motion</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td style="text-align: left;">Explicit Euler</td>
-<td style="text-align: left;"><span class="math inline">\(O(h)\)</span></td>
-<td style="text-align: left;">Conditional (<span class="math inline">\(h &lt; 2/k\)</span>)</td>
-<td style="text-align: left;">Cheapest; drifts outward / artificial energy gain</td>
+<td style="text-align: left;"><span class="math inline">\(0&lt;hk\leq 1\)</span></td>
+<td style="text-align: left;">Decays without changing sign, reaching zero in one step at equality</td>
 </tr>
 <tr class="even">
-<td style="text-align: left;">Midpoint / Trapezoid</td>
+<td style="text-align: left;"><span class="math inline">\(1&lt;hk&lt;2\)</span></td>
+<td style="text-align: left;">Alternates in sign with decreasing amplitude</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><span class="math inline">\(hk=2\)</span></td>
+<td style="text-align: left;">Alternates forever at constant amplitude</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><span class="math inline">\(hk&gt;2\)</span></td>
+<td style="text-align: left;">Grows in magnitude</td>
+</tr>
+</tbody>
+</table>
+<p>A <strong>stiff</strong> system contains fast modes that can force tiny explicit steps even when the visible motion changes slowly.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Why Does an Undamped Spring Gain Energy?
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Choose units so the spring equation is <span class="math inline">\(\ddot x=-x\)</span>, and write <span class="math inline">\(v=\dot x\)</span>. The exact motion keeps <span class="math inline">\(x^2+v^2\)</span> constant. Forward Euler gives</p>
+<p><span class="math display">\[
+(x+hv)^2+(v-hx)^2=(1+h^2)(x^2+v^2).
+\]</span></p>
+<p>Every nonzero step increases the energy of a moving or stretched spring. Smaller steps slow the drift. Increasing physical damping to hide it would change the material.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="trapezoid-midpoint-and-rungekutta" class="level3" data-number="9.6.3">
+<h3 data-number="9.6.3" class="anchored" data-anchor-id="trapezoid-midpoint-and-rungekutta"><span class="header-section-number">9.6.3</span> Trapezoid, Midpoint and Runge–Kutta</h3>
+<p>The slope changes along the step. With initial slope <span class="math inline">\(f_0=f(\mathbf X_n,t_n)\)</span>, two methods use a second evaluation to estimate a better average slope <span class="math inline">\(s\)</span> in <span class="math inline">\(\mathbf X_{n+1}=\mathbf X_n+hs\)</span>.</p>
+<ul>
+<li><strong>Explicit trapezoid</strong> averages the initial slope and the slope at a predicted endpoint, <span class="math inline">\(s=\tfrac12[f_0+f(\mathbf X_n+hf_0,t_n+h)]\)</span>.</li>
+<li><strong>Explicit midpoint</strong> estimates the slope halfway through the step, <span class="math inline">\(s=f(\mathbf X_n+\tfrac h2 f_0,t_n+\tfrac h2)\)</span>.</li>
+</ul>
+<p>Both give second-order accuracy for smooth motion. Runge–Kutta methods combine several slope estimates to cancel more error terms.</p>
+<div id="def-acg-9-4" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 9.4 (Fourth-Order Runge–Kutta (RK4))</strong></span> RK4 samples the start, two estimates of the midpoint and an estimate of the endpoint. Each <span class="math inline">\(k_i\)</span> is a slope,</p>
+<p><span class="math display">\[
+\begin{aligned}
+k_1&amp;=f(\mathbf X_n,t_n),\\
+k_2&amp;=f(\mathbf X_n+\tfrac h2 k_1,t_n+\tfrac h2),\\
+k_3&amp;=f(\mathbf X_n+\tfrac h2 k_2,t_n+\tfrac h2),\\
+k_4&amp;=f(\mathbf X_n+h k_3,t_n+h).
+\end{aligned}
+\]</span></p>
+<p>The weighted update is</p>
+<p><span class="math display">\[
+\mathbf X_{n+1}=\mathbf X_n+\frac h6(k_1+2k_2+2k_3+k_4).
+\]</span></p>
+</div>
+<p><strong>Adaptive step size.</strong> Compare one step of length <span class="math inline">\(h\)</span> with two steps of length <span class="math inline">\(h/2\)</span> from the same start. Both end at <span class="math inline">\(t_n+h\)</span>. A large discrepancy calls for a smaller step and a retry. A small discrepancy permits a larger step within stability limits.</p>
+<!-- ACG Lecture 10, slides 109–117 -->
+</section>
+<section id="backward-euler-and-variational-integration" class="level3" data-number="9.6.4">
+<h3 data-number="9.6.4" class="anchored" data-anchor-id="backward-euler-and-variational-integration"><span class="header-section-number">9.6.4</span> Backward Euler and Variational Integration</h3>
+<p><strong>Backward Euler</strong> evaluates the slope at the unknown destination. Find the new state whose tangent, traced backward by one step, reaches the old state,</p>
+<p><span class="math display">\[
+\mathbf X_{n+1}=\mathbf X_n+h f(\mathbf X_{n+1},t_n+h).
+\]</span></p>
+<p>On <span class="math inline">\(\dot x=-kx\)</span>, solving <span class="math inline">\((1+hk)x_{n+1}=x_n\)</span> gives multiplier <span class="math inline">\(1/(1+hk)\)</span>. This lies between zero and one for every positive step size. Large steps can still suppress visible oscillations through <strong>numerical damping</strong>.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Method</th>
+<th style="text-align: left;">Global error for smooth motion</th>
+<th style="text-align: left;">Work per step</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Forward Euler</td>
+<td style="text-align: left;"><span class="math inline">\(O(h)\)</span></td>
+<td style="text-align: left;">One slope</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Explicit trapezoid or midpoint</td>
 <td style="text-align: left;"><span class="math inline">\(O(h^2)\)</span></td>
-<td style="text-align: left;">Conditional</td>
-<td style="text-align: left;">Two <span class="math inline">\(f\)</span> evaluations per step; improved accuracy</td>
+<td style="text-align: left;">Two slopes</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">RK4</td>
 <td style="text-align: left;"><span class="math inline">\(O(h^4)\)</span></td>
-<td style="text-align: left;">Conditional</td>
-<td style="text-align: left;">Four <span class="math inline">\(f\)</span> evaluations; accurate on nonlinear systems</td>
+<td style="text-align: left;">Four slopes</td>
 </tr>
 <tr class="even">
-<td style="text-align: left;">Implicit Euler</td>
+<td style="text-align: left;">Backward Euler</td>
 <td style="text-align: left;"><span class="math inline">\(O(h)\)</span></td>
-<td style="text-align: left;">Unconditional</td>
-<td style="text-align: left;">Requires linear/nonlinear solve; introduces numerical damping</td>
+<td style="text-align: left;">Solve for the destination</td>
 </tr>
 </tbody>
 </table>
-<p>Compared with explicit methods (artificial driving) and implicit Euler (artificial damping), <strong>variational integrators</strong> preserve energy behavior much more faithfully over long horizons.</p>
+<p>For a swinging pendulum, artificial energy gain makes the arc grow and excessive damping makes it die away. <strong>Variational integrators</strong> derive the step from a discrete action principle and can limit long-term energy drift in conservative systems.</p>
 </section>
-<section id="extension-to-rigid-bodies" class="level3" data-number="9.4.5">
-<h3 data-number="9.4.5" class="anchored" data-anchor-id="extension-to-rigid-bodies"><span class="header-section-number">9.4.5</span> Extension to Rigid Bodies</h3>
-<p>A planar rigid body extends the same first-order ODE by adding orientation <span class="math inline">\(\theta\)</span> and angular velocity <span class="math inline">\(\omega\)</span>:</p>
+<section id="rigid-body-simulation" class="level3" data-number="9.6.5">
+<h3 data-number="9.6.5" class="anchored" data-anchor-id="rigid-body-simulation"><span class="header-section-number">9.6.5</span> Rigid Body Simulation</h3>
+<p>Push a board through its center of mass and it translates. Move the same push off center and it also turns. For a planar body with mass <span class="math inline">\(M\)</span> and moment of inertia <span class="math inline">\(I\)</span> about its center, the net force <span class="math inline">\(\mathbf F\)</span> drives the center position <span class="math inline">\(\mathbf x\)</span>, and net torque <span class="math inline">\(\Gamma\)</span> about the center drives orientation <span class="math inline">\(\theta\)</span>. With linear velocity <span class="math inline">\(\mathbf v\)</span> and angular velocity <span class="math inline">\(\omega\)</span>,</p>
 <p><span class="math display">\[
-\frac{d}{dt}
-\begin{pmatrix} \mathbf{X} \\ \theta \\ \dot{\mathbf{X}} \\ \omega \end{pmatrix}
-=
-\begin{pmatrix} \dot{\mathbf{X}} \\ \omega \\ \mathbf{F}/M \\ \Gamma/I \end{pmatrix},
+\begin{aligned}
+\dot{\mathbf x}&amp;=\mathbf v,&amp;\dot{\mathbf v}&amp;=\mathbf F/M,\\
+\dot\theta&amp;=\omega,&amp;\dot\omega&amp;=\Gamma/I.
+\end{aligned}
 \]</span></p>
-<p>where <span class="math inline">\(M\)</span> is mass, <span class="math inline">\(\mathbf{F}\)</span> is force, <span class="math inline">\(\Gamma\)</span> is torque, and <span class="math inline">\(I\)</span> is moment of inertia.</p>
-<!-- ## Supplementary Notes {.supplementary-notes}
-
-### Key Results -->
+<p>The same time integrators advance this larger state. A <a href="../../../content/notes/advanced-computer-graphics/10.html#def-acg-10-1">deformable solid</a> also needs a way to measure how different parts stretch relative to one another.</p>
+<p><em>Figures adapted from Li Yi, Advanced Computer Graphics, Lecture 10 (Simulation I), slides 50 and 85.</em></p>
 
 
 </section>
@@ -1736,215 +1842,24 @@ x(t) = x_0(1 + hk)^{-t/h}.
 </main> <!-- /main -->
 <script>
 (function () {
-  // Review mode shows only headings and block titles; search narrows them.
-  function setupReview(content) {
-    const blocks = [...content.querySelectorAll(".theorem")];
-
-    // A heading with text of its own is a topic: the text up to the next block or subsection.
-    const topics = [];
-    content.querySelectorAll("section").forEach((section) => {
-      // Key Results only repeat blocks above; the other supplementary parts are original content.
-      if (section.closest(".theorem, .callout, #key-results")) return;
-      const head = section.firstElementChild;
-      if (!head || !/^H[2-6]$/.test(head.tagName)) return;
-      const body = [];
-      for (let el = head.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        body.push(el);
-      }
-      if (!body.length) return;
-      section.classList.add("notes-topic");
-      head.classList.add("notes-topic-head");
-      body.forEach((el) => el.classList.add("notes-topic-body"));
-      topics.push(section);
-    });
-
-    const items = [...blocks, ...topics];
-    if (items.length < 3) return;
-
-    // Side notes and text after a block belong to it, up to the next block or subsection.
-    const extras = new Map();
-    blocks.forEach((block) => {
-      const list = [];
-      for (let el = block.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        list.push(el);
-      }
-      extras.set(block, list);
-    });
-    const syncExtras = () => {
-      const review = document.body.classList.contains("notes-review");
-      const searching = document.body.classList.contains("notes-search");
-      extras.forEach((list, block) => {
-        const open = !block.classList.contains("notes-filtered")
-          && (review ? block.classList.contains("is-revealed") : searching);
-        list.forEach((el) => el.classList.toggle("notes-block-extra", open));
-      });
-    };
-
-    // A block's text shares a paragraph with its title, so wrap it to hide it separately.
-    blocks.forEach((block) => {
-      const title = block.querySelector(".theorem-title");
-      if (!title) return;
-      // A block that opens with a list or equation has no text beside its title.
-      let rest = title.nextSibling;
-      while (rest && !rest.textContent.trim()) rest = rest.nextSibling;
-      if (!rest) {
-        while (title.nextSibling) title.nextSibling.remove();
-        title.parentElement.classList.add("notes-title-only");
-        return;
-      }
-      const lead = document.createElement("span");
-      lead.className = "notes-block-lead";
-      while (title.nextSibling) lead.append(title.nextSibling);
-      title.after(lead);
-    });
-
-    const tools = document.createElement("div");
-    tools.className = "notes-review-tools";
-    tools.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Search this page"
-          aria-label="Search this page">
-      </label>
-      <p class="notes-review-status" aria-live="polite"></p>
-      <button type="button" class="notes-review-toggle" role="switch" aria-checked="false">
-        <span>Review mode</span>
-        <span class="notes-switch" aria-hidden="true"></span>
-      </button>`;
-    const toggle = tools.querySelector("button");
-    const search = tools.querySelector("input");
-    const status = tools.querySelector("p");
-
-    const margin = document.getElementById("quarto-margin-sidebar");
-    const header = content.querySelector("#title-block-header");
-    const place = () => {
-      const inMargin = margin && getComputedStyle(margin).display !== "none" && margin.offsetWidth > 0;
-      if (inMargin) margin.prepend(tools);
-      else if (header) header.after(tools);
-    };
-    place();
-    window.addEventListener("resize", place);
-
-    const searchText = new Map();
-    const textOf = (item) => {
-      if (!searchText.has(item)) {
-        const parts = item.matches(".theorem")
-          ? [item, ...extras.get(item)]
-          : [...item.children].filter((el) => el.matches(".notes-topic-head, .notes-topic-body"));
-        const text = parts.map((part) => {
-          const copy = part.cloneNode(true);
-          copy.querySelectorAll("mjx-container, .header-section-number").forEach((el) => el.remove());
-          return copy.textContent;
-        });
-        searchText.set(item, text.join(" ").toLowerCase());
-      }
-      return searchText.get(item);
-    };
-
-    const titleOf = (item) => (item.matches(".theorem") ? item.querySelector(".theorem-title") : item.firstElementChild);
-    const titles = items.map(titleOf).filter(Boolean);
-    const setRevealed = (item, on) => {
-      item.classList.toggle("is-revealed", on);
-      const title = titleOf(item);
-      if (title && document.body.classList.contains("notes-review")) {
-        title.setAttribute("aria-expanded", String(on));
-      }
-      syncExtras();
-    };
-
-    const setReview = (on) => {
-      document.body.classList.toggle("notes-review", on);
-      toggle.setAttribute("aria-checked", String(on));
-      items.forEach((item) => item.classList.remove("is-revealed"));
-      titles.forEach((title) => {
-        if (on) {
-          title.setAttribute("role", "button");
-          title.setAttribute("tabindex", "0");
-          title.setAttribute("aria-expanded", "false");
-        } else {
-          title.removeAttribute("role");
-          title.removeAttribute("tabindex");
-          title.removeAttribute("aria-expanded");
-        }
-      });
-      syncExtras();
-    };
-
-    // Searching shows matching items in full, and clearing it returns to the reading position.
-    let readingPosition = null;
-    const applySearch = () => {
-      const query = search.value.trim().toLowerCase();
-      const wasSearching = document.body.classList.contains("notes-search");
-      document.body.classList.toggle("notes-search", Boolean(query));
-      if (query && !wasSearching) {
-        readingPosition = window.scrollY;
-        content.scrollIntoView();
-      }
-      if (!query && wasSearching && readingPosition !== null) {
-        const position = readingPosition;
-        readingPosition = null;
-        requestAnimationFrame(() => window.scrollTo(0, position));
-      }
-      let shown = 0;
-      items.forEach((item) => {
-        const match = !query || textOf(item).includes(query);
-        item.classList.toggle("notes-filtered", !match);
-        if (match) shown += 1;
-      });
-      syncExtras();
-      status.textContent = query
-        ? shown ? `${shown} of ${items.length} match` : "No matches"
-        : "";
-    };
-
-    toggle.addEventListener("click", () => {
-      const on = !document.body.classList.contains("notes-review");
-      setReview(on);
-      if (on) content.scrollIntoView();
-    });
-
-    search.addEventListener("input", applySearch);
-
-    search.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        search.value = "";
-        applySearch();
-      }
-    });
-
-    blocks.forEach((block) => {
-      block.addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        const onTitle = event.target.closest(".theorem-title");
-        if (onTitle) setRevealed(block, !block.classList.contains("is-revealed"));
-        else if (!block.classList.contains("is-revealed")) setRevealed(block, true);
-      });
-    });
-
-    topics.forEach((topic) => {
-      titleOf(topic).addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        setRevealed(topic, !topic.classList.contains("is-revealed"));
-      });
-    });
-
-    items.forEach((item) => {
-      const title = titleOf(item);
-      if (!title) return;
-      title.addEventListener("keydown", (event) => {
-        if (document.body.classList.contains("notes-review") && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          setRevealed(item, !item.classList.contains("is-revealed"));
-        }
-      });
-    });
-  }
-
   const content = document.getElementById("quarto-document-content");
   if (!content) return;
+
+  // The sidebar can use a short label. The current breadcrumb uses the full page title.
+  const pageTitle = content.querySelector("#title-block-header h1.title")?.textContent.trim();
+  document.querySelectorAll(".quarto-page-breadcrumbs .breadcrumb-item:last-child a").forEach((link) => {
+    if (pageTitle) link.textContent = pageTitle;
+    link.setAttribute("aria-current", "page");
+  });
 
   // Separate a block's type and number from its name so each can be styled.
   const formatTheoremLabels = (root) => {
     root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      // A list or display equation can start in a new paragraph after the title.
+      const title = label.closest(".theorem-title");
+      if (title.parentElement.textContent.trim() === title.textContent.trim()) {
+        title.parentElement.classList.add("notes-title-only");
+      }
       const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
       if (!match) return;
       label.textContent = "";
@@ -1958,7 +1873,7 @@ x(t) = x_0(1 + hk)^{-t/h}.
         const name = document.createElement("span");
         name.className = "notes-name";
         name.textContent = match[2];
-        label.append(name);
+        label.append(" ", name);
       }
     });
   };
@@ -1976,7 +1891,8 @@ x(t) = x_0(1 + hk)^{-t/h}.
     }
     const tag = document.createElement("span");
     tag.className = "notes-tag";
-    tag.textContent = type;
+    tag.textContent = type + " ";
+    title.querySelector(".screen-reader-only")?.setAttribute("aria-hidden", "true");
     title.insertBefore(tag, text);
     const callout = title.closest(".callout");
     callout.dataset.noteType = type.toLowerCase();
@@ -1993,7 +1909,7 @@ x(t) = x_0(1 + hk)^{-t/h}.
 
   // A list with nothing but links reads as a reference list, with each title split at its colon.
   content.querySelectorAll("section ul").forEach((list) => {
-    if (list.closest(".theorem, .callout, .supplementary-notes")) return;
+    if (list.closest(".theorem, .callout, .supplementary-notes, .results-list")) return;
     const rows = [...list.children];
     const onlyLinks = rows.length > 0 && rows.every((row) => {
       const copy = row.cloneNode(true);
@@ -2031,7 +1947,7 @@ x(t) = x_0(1 + hk)^{-t/h}.
     next.nodeValue = next.nodeValue.slice(match[1].length);
   });
 
-  // The generated Definitions & Theorems page gets a filter instead of review mode.
+  // Filter the generated Definitions & Theorems index.
   function setupResultsFilter(slot) {
     // Only the index rows: hover previews add their own lists inside a row.
     const rows = [...content.querySelectorAll(".results-list > ul > li")];
@@ -2046,11 +1962,11 @@ x(t) = x_0(1 + hk)^{-t/h}.
       return texts.get(row);
     };
     slot.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Filter, e.g. Fubini or lemma"
+      <label>
+        <input type="search" placeholder="Filter, e.g. Fubini or lemma"
           aria-label="Filter definitions and theorems">
       </label>
-      <p class="notes-review-status" aria-live="polite"></p>`;
+      <p aria-live="polite"></p>`;
     const input = slot.querySelector("input");
     const status = slot.querySelector("p");
     input.addEventListener("input", () => {
@@ -2075,7 +1991,7 @@ x(t) = x_0(1 + hk)^{-t/h}.
 
   const resultsSlot = content.querySelector("#results-filter");
   if (resultsSlot) setupResultsFilter(resultsSlot);
-  else setupReview(content);
+
 
   // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
   if (window.tippy) {
@@ -2093,6 +2009,29 @@ x(t) = x_0(1 + hk)^{-t/h}.
       return pageCache.get(url);
     };
 
+    // Quarto omits MathJax on text-only pages, including many results indexes.
+    // Share one load across hovers and wait for startup before typesetting a clone.
+    let mathReady;
+    const loadMath = async () => {
+      if (!window.MathJax?.startup && !window.MathJax?.typesetPromise) {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="mathjax"][src$="/tex-chtml.js"]');
+          const script = existing || document.createElement("script");
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", () => {
+            script.remove();
+            reject(new Error("MathJax failed to load"));
+          }, { once: true });
+          if (!existing) {
+            script.src = "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js";
+            document.head.append(script);
+          }
+        });
+      }
+      await window.MathJax.startup?.promise;
+      return window.MathJax;
+    };
+
     const previewCache = new Map();
     const loadPreview = async (pageUrl, id) => {
       const key = `${pageUrl}#${id}`;
@@ -2108,16 +2047,26 @@ x(t) = x_0(1 + hk)^{-t/h}.
       formatTheoremLabels(clone);
       const wrapper = document.createElement("div");
       while (clone.firstChild) wrapper.append(clone.firstChild);
-      if (window.MathJax?.typesetPromise) {
-        await window.MathJax.typesetPromise([wrapper]);
-      } else if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(wrapper);
+      if (wrapper.querySelector(".math")) {
+        if (window.katex && window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(wrapper);
+        } else {
+          mathReady ??= loadMath().catch((error) => {
+            mathReady = null;
+            throw error;
+          });
+          const math = await mathReady;
+          await math.typesetPromise([wrapper]);
+        }
       }
       previewCache.set(key, wrapper);
       return wrapper;
     };
 
-    content.querySelectorAll('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)').forEach((link) => {
+    // Set up a preview only when a reader hovers over or focuses a link.
+    const prepare = (event) => {
+      const link = event.target.closest('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)');
+      if (!link || link._tippy) return;
       let parsed;
       try {
         parsed = new URL(link.getAttribute("href"), window.location.href);
@@ -2145,13 +2094,17 @@ x(t) = x_0(1 + hk)^{-t/h}.
             instance.setContent(previewCache.get(key));
             return;
           }
-          loadPreview(pageUrl, id).then((node) => {
-            if (node) instance.setContent(node);
-            else instance.hide();
-          });
+          loadPreview(pageUrl, id)
+            .then((node) => {
+              if (node) instance.setContent(node);
+              else instance.hide();
+            })
+            .catch(() => instance.hide());
         },
       });
-    });
+    };
+    content.addEventListener("mouseenter", prepare, true);
+    content.addEventListener("focus", prepare, true);
   }
 
   // Mark each pseudocode function signature.
@@ -2167,27 +2120,27 @@ x(t) = x_0(1 + hk)^{-t/h}.
       if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
     });
   });
+})();
+</script>
+<script>
+(() => {
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
 
-  // Reading progress along the top of the window.
-  const bar = document.createElement("div");
-  bar.className = "notes-progress";
-  bar.setAttribute("aria-hidden", "true");
-  document.body.append(bar);
-  let pending = false;
-  const update = () => {
-    pending = false;
-    const range = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
-  };
-  const schedule = () => {
-    if (!pending) {
-      pending = true;
-      requestAnimationFrame(update);
-    }
-  };
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  update();
+  // Quarto renders collapsible headers as divs. Use the visible title as the button name.
+  content.querySelectorAll('div.callout-header[data-bs-toggle="collapse"]').forEach((header) => {
+    header.setAttribute("role", "button");
+    header.tabIndex = 0;
+    if (header.querySelector(".callout-title-container")) header.removeAttribute("aria-label");
+  });
+
+  // Let Bootstrap handle the expanded state for keyboard activation too.
+  content.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.target.matches('div.callout-header[role="button"]')) return;
+    event.preventDefault();
+    if (!event.repeat) event.target.click();
+  });
 })();
 </script>
 <script id="quarto-html-after-body" type="application/javascript">
@@ -2716,17 +2669,50 @@ x(t) = x_0(1 + hk)^{-t/h}.
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../../../content/notes/advanced-computer-graphics/8.html" class="pagination-link" aria-label="Advanced Rendering">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Advanced Rendering</span>
+      <a href="../../../content/notes/advanced-computer-graphics/8.html" class="pagination-link" aria-label="8 · Rendering + Learning">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">8 · Rendering + Learning</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../../../content/notes/advanced-computer-graphics/10.html" class="pagination-link" aria-label="Simulation II">
-        <span class="nav-page-text">Simulation II</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../../../content/notes/advanced-computer-graphics/10.html" class="pagination-link" aria-label="10 · Simulation II">
+        <span class="nav-page-text">10 · Simulation II</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>
 </div> <!-- /content -->
+<script src="../../../reading.js" defer=""></script>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

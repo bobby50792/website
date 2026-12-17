@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Implicit generative models trained against a learned discriminator: the minimax objective and its Jensen–Shannon optimum, evaluation by Inception Score and FID, mode collapse and unstable training, practical tricks, Wasserstein GANs with weight clipping and gradient penalty, large-scale GANs, and conditional and unpaired image translation.">
+<meta name="description" content="What a discriminator estimates, when its gradients fail, and how distribution distances and conditioning change a generator.">
 
 <title>Generative Adversarial Networks – Bobby</title>
 <style>
@@ -53,8 +53,11 @@ ul.task-list li input[type="checkbox"] {
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-b01338a683c72af67f3cf1b7660a0e6d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-d692a8d63bfdfb1f14fa7cd959f36942.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -116,11 +119,15 @@ window.Quarto = {
 <link rel="stylesheet" href="../../../fonts/fonts.css">
 <link rel="stylesheet" href="../../../styles.css">
 <meta property="og:title" content="Generative Adversarial Networks – Bobby">
-<meta property="og:description" content="Implicit generative models trained against a learned discriminator: the minimax objective and its Jensen–Shannon optimum, evaluation by Inception Score and FID, mode collapse and unstable training, practical tricks, Wasserstein GANs with weight clipping and gradient penalty, large-scale GANs, and conditional and unpaired image translation.">
+<meta property="og:description" content="What a discriminator estimates, when its gradients fail, and how distribution distances and conditioning change a generator.">
+<meta property="og:image" content="https://bobby50792.com/content/notes/deep-learning/images/dl05-equilibrium.webp">
 <meta property="og:site_name" content="Bobby">
+<meta property="og:image:alt" content="Four stages of a one-dimensional GAN. Lines below the curves map evenly spaced latent values to samples, ending with matching data and generator densities.">
 <meta name="twitter:title" content="Generative Adversarial Networks – Bobby">
-<meta name="twitter:description" content="Implicit generative models trained against a learned discriminator: the minimax objective and its Jensen–Shannon optimum, evaluation by Inception Score and FID, mode collapse and unstable training, practical tricks, Wasserstein GANs with weight clipping and gradient penalty, large-scale GANs, and conditional and unpaired image translation.">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:description" content="What a discriminator estimates, when its gradients fail, and how distribution distances and conditioning change a generator.">
+<meta name="twitter:image" content="https://bobby50792.com/content/notes/deep-learning/images/dl05-equilibrium.webp">
+<meta name="twitter:image:alt" content="Four stages of a one-dimensional GAN. Lines below the curves map evenly spaced latent values to samples, ending with matching data and generator densities.">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 
 <body class="nav-sidebar floating nav-fixed notes-studio quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
@@ -311,8 +318,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo light-content">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo dark-content">
+    <img src="../../../bobby.svg" alt="Bobby" class="navbar-logo light-content">
+    <img src="../../../bobby-dark.svg" alt="Bobby" class="navbar-logo dark-content">
     </a>
   </div>
           <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
@@ -325,8 +332,16 @@ window.Quarto = {
 <span class="menu-text">Notes</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#projects"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../../../content/explore/index.html"> 
 <span class="menu-text">Explore</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#about"> 
+<span class="menu-text">About</span></a>
   </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
@@ -348,7 +363,7 @@ window.Quarto = {
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/5.html">GANs</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/5.html">5 · GANs</a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -369,6 +384,9 @@ window.Quarto = {
             </button> 
       </div>
       <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+ <span class="menu-text">Mathematics &amp; Physics</span>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/calculus/index.html" class="sidebar-item-text sidebar-link">
@@ -599,43 +617,49 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Discrete Probability</span></a>
+ <span class="menu-text">1 · Discrete Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sampling and Concentration</span></a>
+ <span class="menu-text">2 · Sampling &amp; Concentration</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generating Functions</span></a>
+ <span class="menu-text">3 · Generating Functions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Probability</span></a>
+ <span class="menu-text">4 · Continuous Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Central Limit Theorem</span></a>
+ <span class="menu-text">5 · Central Limit Theorem</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">6 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Approximations</span></a>
+ <span class="menu-text">7 · Continuous Approximations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -667,91 +691,97 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinematics</span></a>
+ <span class="menu-text">1 · Kinematics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Newton’s Laws</span></a>
+ <span class="menu-text">2 · Newton’s Laws</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Momentum</span></a>
+ <span class="menu-text">3 · Linear Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Work</span></a>
+ <span class="menu-text">4 · Work and Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Angular Momentum</span></a>
+ <span class="menu-text">5 · Angular Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Collision Theory</span></a>
+ <span class="menu-text">6 · Collisions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rigid Body</span></a>
+ <span class="menu-text">7 · Rigid Body Motion</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Oscillation</span></a>
+ <span class="menu-text">8 · Oscillations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waves</span></a>
+ <span class="menu-text">9 · Waves</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Lagrangian &amp; Hamiltonian</span></a>
+ <span class="menu-text">10 · Analytical Mechanics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Special Relativity</span></a>
+ <span class="menu-text">11 · Special Relativity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Heat &amp; the First Law</span></a>
+ <span class="menu-text">12 · Heat &amp; the First Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinetic Theory</span></a>
+ <span class="menu-text">13 · Kinetic Theory</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Second Law</span></a>
+ <span class="menu-text">14 · Second Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/15.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Statistical Mechanics</span></a>
+ <span class="menu-text">15 · Statistical Mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -774,67 +804,91 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Vector Calculus</span></a>
+ <span class="menu-text">1 · Vector Calculus</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Electrostatics</span></a>
+ <span class="menu-text">2 · Fields and Potential</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Boundary-Value Problems</span></a>
+ <span class="menu-text">3 · Gauss’s Law &amp; Conductors</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Dielectrics</span></a>
+ <span class="menu-text">4 · Multipoles &amp; Images</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Magnetostatics</span></a>
+ <span class="menu-text">5 · Capacitance &amp; Screening</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Induction</span></a>
+ <span class="menu-text">6 · Electrostatic Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Maxwell’s Equations</span></a>
+ <span class="menu-text">7 · Dielectrics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">AC Circuits</span></a>
+ <span class="menu-text">8 · Magnetostatics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Resonators</span></a>
+ <span class="menu-text">9 · Dipoles and Induction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waveguides</span></a>
+ <span class="menu-text">10 · Maxwell’s Equations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Quantum Information</span></a>
+ <span class="menu-text">11 · AC &amp; Transmission Lines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Cylindrical Resonators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/waveguides.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A · Waveguides</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/quantum.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">B · Quantum Information</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -849,114 +903,13 @@ window.Quarto = {
   </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-10-label">Deep Learning</span></a>
-            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="true" aria-label="Toggle section: Deep Learning">
-              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
-            </button> 
-      </div>
-      <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Neural Networks</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">CNNs &amp; Training</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy-Based Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">GANs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Flows &amp; VAEs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Diffusion &amp; Flow Matching</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sequence Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformers &amp; Pretraining</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Large Language Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Robot Learning</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Theory</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Systems</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Agents &amp; Safety</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Definitions &amp; Theorems</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-          <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-11-label">Applied Probability</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Applied Probability">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">Advanced Applied Probability</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Advanced Applied Probability">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
-      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
+      <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-applied-probability/1.html" class="sidebar-item-text sidebar-link">
@@ -995,6 +948,116 @@ window.Quarto = {
 </li>
       </ul>
   </li>
+          <li class="sidebar-item">
+ <span class="menu-text">Computer Science</span>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Deep Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="true" aria-label="Toggle section: Deep Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Overview</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Supervised Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Supervised Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Energy-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">5 · GANs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Flows and VAEs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Diffusion and Flows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Sequence Modeling I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Sequence Modeling II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Large Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Robot Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Learning Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13 · Learning Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14 · Agents and Safety</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/machine-learning/index.html" class="sidebar-item-text sidebar-link">
@@ -1007,31 +1070,37 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">1 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generalization</span></a>
+ <span class="menu-text">2 · Generalization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Supervised Learning</span></a>
+ <span class="menu-text">3 · Supervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Unsupervised Learning</span></a>
+ <span class="menu-text">4 · Unsupervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Structural Intelligence</span></a>
+ <span class="menu-text">5 · Structural Intelligence</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1045,8 +1114,8 @@ window.Quarto = {
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-computer-graphics/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-13-label">Computer Graphics</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Computer Graphics">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Advanced Computer Graphics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Advanced Computer Graphics">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
@@ -1054,67 +1123,79 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Geometry</span></a>
+ <span class="menu-text">1 · Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformations</span></a>
+ <span class="menu-text">2 · Transformation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Geometry</span></a>
+ <span class="menu-text">3 · Learning + Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rasterization</span></a>
+ <span class="menu-text">4 · Rasterization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Shading</span></a>
+ <span class="menu-text">5 · Shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing I</span></a>
+ <span class="menu-text">6 · Ray Tracing I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing II</span></a>
+ <span class="menu-text">7 · Ray Tracing II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Advanced Rendering</span></a>
+ <span class="menu-text">8 · Rendering + Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation I</span></a>
+ <span class="menu-text">9 · Simulation I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation II</span></a>
+ <span class="menu-text">10 · Simulation II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Animation I</span></a>
+ <span class="menu-text">11 · Animation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Animation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1137,66 +1218,179 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Search</span></a>
+ <span class="menu-text">1 · Introduction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Logic</span></a>
+ <span class="menu-text">2 · Search</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Models</span></a>
+ <span class="menu-text">3 · Logic</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Inference</span></a>
+ <span class="menu-text">4 · Probabilistic Models</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Machine Learning</span></a>
+ <span class="menu-text">5 · Probabilistic Inference</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning I</span></a>
+ <span class="menu-text">6 · Machine Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning II</span></a>
+ <span class="menu-text">7 · Deep Learning I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">From MDPs to RL</span></a>
+ <span class="menu-text">8 · Deep Learning II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning II</span></a>
+ <span class="menu-text">9 · MDPs and RL</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning III</span></a>
+ <span class="menu-text">10 · Q-Learning and DQN</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Policy Gradients</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Human–AI Teamwork</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/embodied-artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-15-label">Embodied AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" aria-controls="quarto-sidebar-section-15" aria-expanded="false" aria-label="Toggle section: Embodied AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-15" aria-labelledby="quarto-sidebar-section-15-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Embodied Cognition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Child Development</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Basics and Simulators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · 3D Vision</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Active Perception</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Tactile Sensing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Audio &amp; Other Senses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · World Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Imitation Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Sim2Real</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · LLMs and VLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Explore &amp; Generalize</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Definitions &amp; Theorems</span></a>
   </div>
 </li>
@@ -1214,21 +1408,28 @@ window.Quarto = {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#the-gan-objective" id="toc-the-gan-objective" class="nav-link active" data-scroll-target="#the-gan-objective"><span class="header-section-number">5.1</span> The GAN Objective</a></li>
-  <li><a href="#problems-with-gans" id="toc-problems-with-gans" class="nav-link" data-scroll-target="#problems-with-gans"><span class="header-section-number">5.2</span> Problems with GANs</a>
+  <li><a href="#implicit-generation-and-the-gan-game" id="toc-implicit-generation-and-the-gan-game" class="nav-link active" data-scroll-target="#implicit-generation-and-the-gan-game"><span class="header-section-number">5.1</span> Implicit Generation and the GAN Game</a></li>
+  <li><a href="#the-optimal-discriminator" id="toc-the-optimal-discriminator" class="nav-link" data-scroll-target="#the-optimal-discriminator"><span class="header-section-number">5.2</span> The Optimal Discriminator</a>
   <ul class="collapse">
-  <li><a href="#evaluation" id="toc-evaluation" class="nav-link" data-scroll-target="#evaluation"><span class="header-section-number">5.2.1</span> Evaluation</a></li>
-  <li><a href="#mode-collapse" id="toc-mode-collapse" class="nav-link" data-scroll-target="#mode-collapse"><span class="header-section-number">5.2.2</span> Mode Collapse</a></li>
-  <li><a href="#training-instability" id="toc-training-instability" class="nav-link" data-scroll-target="#training-instability"><span class="header-section-number">5.2.3</span> Training Instability</a></li>
-  <li><a href="#vanishing-gradients" id="toc-vanishing-gradients" class="nav-link" data-scroll-target="#vanishing-gradients"><span class="header-section-number">5.2.4</span> Vanishing Gradients</a></li>
+  <li><a href="#jensenshannon-divergence" id="toc-jensenshannon-divergence" class="nav-link" data-scroll-target="#jensenshannon-divergence"><span class="header-section-number">5.2.1</span> Jensen–Shannon Divergence</a></li>
   </ul></li>
-  <li><a href="#training-techniques" id="toc-training-techniques" class="nav-link" data-scroll-target="#training-techniques"><span class="header-section-number">5.3</span> Training Techniques</a></li>
-  <li><a href="#wasserstein-gans" id="toc-wasserstein-gans" class="nav-link" data-scroll-target="#wasserstein-gans"><span class="header-section-number">5.4</span> Wasserstein GANs</a></li>
-  <li><a href="#large-scale-and-modern-gans" id="toc-large-scale-and-modern-gans" class="nav-link" data-scroll-target="#large-scale-and-modern-gans"><span class="header-section-number">5.5</span> Large-Scale and Modern GANs</a></li>
-  <li><a href="#extensions-and-applications" id="toc-extensions-and-applications" class="nav-link" data-scroll-target="#extensions-and-applications"><span class="header-section-number">5.6</span> Extensions and Applications</a></li>
-  <li><a href="#supplementary-notes" id="toc-supplementary-notes" class="nav-link" data-scroll-target="#supplementary-notes"><span class="header-section-number">5.7</span> Supplementary Notes</a>
+  <li><a href="#evaluating-and-diagnosing-a-gan" id="toc-evaluating-and-diagnosing-a-gan" class="nav-link" data-scroll-target="#evaluating-and-diagnosing-a-gan"><span class="header-section-number">5.3</span> Evaluating and Diagnosing a GAN</a>
   <ul class="collapse">
-  <li><a href="#key-results" id="toc-key-results" class="nav-link" data-scroll-target="#key-results"><span class="header-section-number">5.7.1</span> Key Results</a></li>
+  <li><a href="#quality-and-coverage" id="toc-quality-and-coverage" class="nav-link" data-scroll-target="#quality-and-coverage"><span class="header-section-number">5.3.1</span> Quality and Coverage</a></li>
+  <li><a href="#mode-collapse-and-oscillation" id="toc-mode-collapse-and-oscillation" class="nav-link" data-scroll-target="#mode-collapse-and-oscillation"><span class="header-section-number">5.3.2</span> Mode Collapse and Oscillation</a></li>
+  <li><a href="#vanishing-generator-gradients" id="toc-vanishing-generator-gradients" class="nav-link" data-scroll-target="#vanishing-generator-gradients"><span class="header-section-number">5.3.3</span> Vanishing Generator Gradients</a></li>
+  </ul></li>
+  <li><a href="#stabilizing-adversarial-training" id="toc-stabilizing-adversarial-training" class="nav-link" data-scroll-target="#stabilizing-adversarial-training"><span class="header-section-number">5.4</span> Stabilizing Adversarial Training</a></li>
+  <li><a href="#wasserstein-distance-and-wgan" id="toc-wasserstein-distance-and-wgan" class="nav-link" data-scroll-target="#wasserstein-distance-and-wgan"><span class="header-section-number">5.5</span> Wasserstein Distance and WGAN</a>
+  <ul class="collapse">
+  <li><a href="#disjoint-supports" id="toc-disjoint-supports" class="nav-link" data-scroll-target="#disjoint-supports"><span class="header-section-number">5.5.1</span> Disjoint Supports</a></li>
+  <li><a href="#a-lipschitz-critic" id="toc-a-lipschitz-critic" class="nav-link" data-scroll-target="#a-lipschitz-critic"><span class="header-section-number">5.5.2</span> A Lipschitz Critic</a></li>
+  </ul></li>
+  <li><a href="#large-scale-gans" id="toc-large-scale-gans" class="nav-link" data-scroll-target="#large-scale-gans"><span class="header-section-number">5.6</span> Large-Scale GANs</a></li>
+  <li><a href="#learning-representations-and-controlling-outputs" id="toc-learning-representations-and-controlling-outputs" class="nav-link" data-scroll-target="#learning-representations-and-controlling-outputs"><span class="header-section-number">5.7</span> Learning Representations and Controlling Outputs</a>
+  <ul class="collapse">
+  <li><a href="#labels-and-latent-codes" id="toc-labels-and-latent-codes" class="nav-link" data-scroll-target="#labels-and-latent-codes"><span class="header-section-number">5.7.1</span> Labels and Latent Codes</a></li>
+  <li><a href="#paired-and-unpaired-translation" id="toc-paired-and-unpaired-translation" class="nav-link" data-scroll-target="#paired-and-unpaired-translation"><span class="header-section-number">5.7.2</span> Paired and Unpaired Translation</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1237,14 +1438,14 @@ window.Quarto = {
 <main class="content" id="quarto-document-content" tabindex="-1">
 
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/5.html">GANs</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/index.html">Deep Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/deep-learning/5.html">5 · GANs</a></li></ol></nav>
 <div class="quarto-title">
 <h1 class="title">Generative Adversarial Networks</h1>
 </div>
 
 <div>
   <div class="description">
-    Implicit generative models trained against a learned discriminator: the minimax objective and its Jensen–Shannon optimum, evaluation by Inception Score and FID, mode collapse and unstable training, practical tricks, Wasserstein GANs with weight clipping and gradient penalty, large-scale GANs, and conditional and unpaired image translation.
+    What a discriminator estimates, when its gradients fail, and how distribution distances and conditioning change a generator.
   </div>
 </div>
 
@@ -1261,33 +1462,70 @@ window.Quarto = {
 </header>
 
 
-<p>An energy-based model (<a href="../../../content/notes/deep-learning/4.html">Ch. 4</a>) gives a density, but sampling from it needs slow MCMC. If the goal is only to <strong>produce good samples</strong>, why model the density at all? A generative adversarial network learns a <strong>sampler</strong> directly, and replaces the likelihood with a learned judge: a classifier that tries to tell real data from generated data.</p>
-<section id="the-gan-objective" class="level2" data-number="5.1">
-<h2 data-number="5.1" class="anchored" data-anchor-id="the-gan-objective"><span class="header-section-number">5.1</span> The GAN Objective</h2>
+<!-- Deep Learning, Lecture 5, slides 3–13 -->
+<section id="implicit-generation-and-the-gan-game" class="level2" data-number="5.1">
+<h2 data-number="5.1" class="anchored" data-anchor-id="implicit-generation-and-the-gan-game"><span class="header-section-number">5.1</span> Implicit Generation and the GAN Game</h2>
+<p>A program draws a random vector and turns it into a handwritten digit. It can show us its next sample immediately. How could we train it if it cannot tell us the probability of an observed image?</p>
 <div id="def-dl-5-1" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 5.1 (Implicit Generative Model)</strong></span> An <strong>implicit generative model</strong> is a network <span class="math inline">\(G(z;\theta)\)</span> that maps noise <span class="math inline">\(z\sim p(z)=\mathcal N(0,I)\)</span> to a sample <span class="math inline">\(x=G(z;\theta)\)</span>. It defines a distribution <span class="math inline">\(p_G\)</span> only through sampling, with no formula for <span class="math inline">\(p_G(x)\)</span>. It is trained by <strong>likelihood-free learning</strong>: minimize a discrepancy <span class="math inline">\(\mathcal D(p_G,p_{\text{data}})\)</span> that can be estimated from samples alone.</p>
+<p><span class="theorem-title"><strong>Definition 5.1 (Implicit Generative Model)</strong></span> An <strong>implicit generative model</strong> defines a distribution <span class="math inline">\(p_G\)</span> through a sampling procedure. Draw a latent variable <span class="math inline">\(z\)</span> from a simple prior and return <span class="math inline">\(\hat x=G(z;\theta)\)</span> with learned parameters <span class="math inline">\(\theta\)</span>. Sampling may be cheap even when computing a likelihood for an observed image is difficult.</p>
 </div>
-<ul>
-<li><strong>Choosing the discrepancy.</strong> A natural judge of “how close is <span class="math inline">\(x\)</span> to the training images” is a <strong>binary classifier</strong> <span class="math inline">\(D(x;\phi)\in[0,1]\)</span>, the probability that <span class="math inline">\(x\)</span> came from the data. If <span class="math inline">\(D\)</span> is differentiable, <span class="math inline">\(\theta\)</span> can be trained by gradient descent to make <span class="math inline">\(D(G(z;\theta))\)</span> large.</li>
-<li><strong>Choosing the negatives.</strong> The classifier needs negative examples, and random images are far too easy. The generator itself supplies them: as it improves, the negatives get harder and the classifier gets sharper.</li>
-</ul>
+<p>An <a href="../../../content/notes/deep-learning/4.html#def-dl-4-4">energy model</a> supplies a score and needs a sampler. Here we can already sample. To learn a score, mix equal numbers of real and generated images and train a classifier to identify their source.</p>
 <div id="def-dl-5-2" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 5.2 (Generative Adversarial Network)</strong></span> A <strong>generative adversarial network</strong> (GAN, Goodfellow et al., 2014) trains a generator <span class="math inline">\(G(z;\theta)\)</span> and a discriminator <span class="math inline">\(D(x;\phi)\)</span> on the minimax objective</p>
+<p><span class="theorem-title"><strong>Definition 5.2 (Generative Adversarial Network)</strong></span> A generative adversarial network (GAN) pairs the generator <span class="math inline">\(G(z;\theta)\)</span> with a discriminator <span class="math inline">\(D(x;\phi)\)</span> predicting the probability that <span class="math inline">\(x\)</span> is real. Write <span class="math inline">\(p_{\mathrm{data}}\)</span> for the data distribution. The original game is <span class="math inline">\(\min_\theta\max_\phi L(\theta,\phi)\)</span>, where</p>
 <p><span class="math display">\[
-\min_\theta\max_\phi\;L(\theta,\phi)=\mathbb E_{x\sim p_{\text{data}}}\bigl[\log D(x;\phi)\bigr]+\mathbb E_{z\sim p(z)}\bigl[\log\bigl(1-D(G(z;\theta);\phi)\bigr)\bigr].
+\begin{aligned}
+L(\theta,\phi)
+&amp;=\mathbb E_{x\sim p_{\mathrm{data}}}\log D(x;\phi)\\
+&amp;\quad+\mathbb E_{\hat x\sim p_G}\log(1-D(\hat x;\phi)).
+\end{aligned}
 \]</span></p>
-<p>Training alternates two steps:</p>
-<ol type="1">
-<li><strong>Discriminator step:</strong> with <span class="math inline">\(G\)</span> fixed, ascend <span class="math inline">\(L\)</span> in <span class="math inline">\(\phi\)</span>. This is logistic regression on real examples (label <span class="math inline">\(1\)</span>) and generated examples (label <span class="math inline">\(0\)</span>).</li>
-<li><strong>Generator step:</strong> with <span class="math inline">\(D\)</span> fixed, update <span class="math inline">\(\theta\)</span> so that <span class="math inline">\(D\)</span> calls generated samples real.</li>
-</ol>
 </div>
+<p>The first term rewards recognizing real examples. The second rewards rejecting generated ones. During generator training, a larger <span class="math inline">\(D(G(z))\)</span> reduces the second term.</p>
+<ol type="1">
+<li><strong>Discriminator step.</strong> Hold <span class="math inline">\(G\)</span> fixed. Use real images labeled one and generated images labeled zero. Detach the generated batch from the generator’s computation graph.</li>
+<li><strong>Generator step.</strong> Hold the weights of <span class="math inline">\(D\)</span> fixed and differentiate its verdict with respect to its input. This time the graph through <span class="math inline">\(G(z)\)</span> must stay connected.</li>
+</ol>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl05-equilibrium.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Compare the black data curve with the green generated curve. The blue posterior becomes one half throughout their common support when the two laws agree."><img src="images/dl05-equilibrium.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:88.0%" loading="lazy" alt="Four stages of a one-dimensional GAN. Lines below the curves map evenly spaced latent values to samples, ending with matching data and generator densities."></a></p>
+</figure>
+</div>
+<figcaption>Compare the black data curve with the green generated curve. The blue posterior becomes one half throughout their common support when the two laws agree.</figcaption>
+</figure>
+</div>
+<!-- Deep Learning, Lecture 5, slides 14–21 -->
+</section>
+<section id="the-optimal-discriminator" class="level2" data-number="5.2">
+<h2 data-number="5.2" class="anchored" data-anchor-id="the-optimal-discriminator"><span class="header-section-number">5.2</span> The Optimal Discriminator</h2>
 <div id="thm-dl-5-1" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 5.1 (Optimal Discriminator)</strong></span> For a fixed generator, the discriminator that maximizes <span class="math inline">\(L\)</span> is</p>
+<p><span class="theorem-title"><strong>Theorem 5.1 (Optimal Discriminator)</strong></span> For fixed <span class="math inline">\(G\)</span>, use densities <span class="math inline">\(p_{\mathrm{data}}\)</span> and <span class="math inline">\(p_G\)</span> with respect to a common measure. Wherever their sum is positive, an unrestricted optimal discriminator returns</p>
 <p><span class="math display">\[
-D^\star(x)=\frac{p_{\text{data}}(x)}{p_{\text{data}}(x)+p_G(x)}.
+D(x;\phi^\star)=\frac{p_{\mathrm{data}}(x)}{p_{\mathrm{data}}(x)+p_G(x)}.
 \]</span></p>
-<p>In particular, <span class="math inline">\(D^\star\equiv\frac12\)</span> when the generator is perfect.</p>
+</div>
+<p><strong>Derivation.</strong> Fix <span class="math inline">\(x\)</span> and write <span class="math inline">\(d=D(x;\phi)\)</span>. Maximize <span class="math inline">\(p_{\mathrm{data}}(x)\log d+p_G(x)\log(1-d)\)</span>. The second derivative is negative when both densities are positive. Setting <span class="math inline">\(p_{\mathrm{data}}(x)/d-p_G(x)/(1-d)=0\)</span> gives the ratio. Where just one source has positive density, the solution is the corresponding endpoint.</p>
+<p>If a digit style occurs twice as frequently in generated samples as in real data, the optimal verdict there is <span class="math inline">\(1/3\)</span>. Even a realistic image can receive a low score when the generator overproduces its style.</p>
+<section id="jensenshannon-divergence" class="level3" data-number="5.2.1">
+<h3 data-number="5.2.1" class="anchored" data-anchor-id="jensenshannon-divergence"><span class="header-section-number">5.2.1</span> Jensen–Shannon Divergence</h3>
+<div id="def-dl-5-3" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 5.3 (Jensen–Shannon Divergence)</strong></span> For distributions <span class="math inline">\(p,q\)</span>, the Jensen–Shannon divergence averages two KL divergences to their mixture <span class="math inline">\(m=(p+q)/2\)</span>.</p>
+<p><span class="math display">\[
+\mathrm{JSD}(p\|q)=
+\tfrac12\mathrm{KL}(p\|m)+\tfrac12\mathrm{KL}(q\|m).
+\]</span></p>
+</div>
+<p>Here <span class="math inline">\(\mathrm{KL}(p\|m)=\mathbb E_{x\sim p}\log[p(x)/m(x)]\)</span>. Comparison to <span class="math inline">\(m\)</span> is well defined even when the two sources occupy disjoint regions.</p>
+<div id="prp-dl-5-1" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 5.1 (Properties of the JSD)</strong></span> <span class="math inline">\(\mathrm{JSD}(p\|q)=\mathrm{JSD}(q\|p)\)</span>. With natural logs its range is <span class="math inline">\([0,\log 2]\)</span>. It vanishes exactly at equality and reaches its ceiling for mutually singular laws.</p>
+</div>
+<div id="thm-dl-5-2" class="theorem">
+<p><span class="theorem-title"><strong>Theorem 5.2 (Global Optimum of the GAN)</strong></span> With <span class="math inline">\(D\)</span> optimized, the generator faces the objective</p>
+<p><span class="math display">\[
+L(\theta)=2\,\mathrm{JSD}(p_G\|p_{\mathrm{data}})-\log 4.
+\]</span></p>
+<p>If the generator family can realize <span class="math inline">\(p_{\mathrm{data}}\)</span>, the global minimax optimum satisfies <span class="math inline">\(p_{G^\star}=p_{\mathrm{data}}\)</span> and <span class="math inline">\(L^\star=-\log4\)</span>.</p>
 </div>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
@@ -1295,408 +1533,282 @@ D^\star(x)=\frac{p_{\text{data}}(x)}{p_{\text{data}}(x)+p_G(x)}.
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Derive the Constant and Both Bounds
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-1" class="callout-1-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>Write <span class="math inline">\(L=\int\bigl[p_{\text{data}}(x)\log D(x)+p_G(x)\log(1-D(x))\bigr]\,\mathrm dx\)</span> and maximize the integrand separately at each <span class="math inline">\(x\)</span>. The function <span class="math inline">\(a\log D+b\log(1-D)\)</span> on <span class="math inline">\((0,1)\)</span> is concave, with derivative <span class="math inline">\(a/D-b/(1-D)\)</span>, which vanishes at <span class="math inline">\(D=a/(a+b)\)</span>.</p>
+<p>Let <span class="math inline">\(p=p_{\mathrm{data}}\)</span>, <span class="math inline">\(q=p_G\)</span> and <span class="math inline">\(m=(p+q)/2\)</span>. Substitute <span class="math inline">\(D^*=p/(2m)\)</span> and <span class="math inline">\(1-D^*=q/(2m)\)</span>. Each expectation contributes a KL divergence minus <span class="math inline">\(\log2\)</span>. Nonnegativity of KL gives the minimum and its equality condition. Both ratios <span class="math inline">\(p/m\)</span> and <span class="math inline">\(q/m\)</span> are at most two. They attain two almost surely under their respective laws exactly when the sources have no shared mass.</p>
+<p>For a discrete law <span class="math inline">\(p\)</span>, write <span class="math inline">\(H(p)=-\sum_x p(x)\log p(x)\)</span> for entropy. When the entropies are finite, expanding the logarithms gives <span class="math inline">\(\mathrm{JSD}=H(m)-[H(p)+H(q)]/2\)</span>.</p>
 </div>
 </div>
 </div>
-<div id="def-dl-5-3" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 5.3 (Jensen–Shannon Divergence)</strong></span> With the mixture <span class="math inline">\(m=\frac12(p+q)\)</span>, the <strong>Jensen–Shannon divergence</strong> is</p>
-<p><span class="math display">\[
-\mathrm{JSD}(p\,\|\,q)=\frac12\mathrm{KL}(p\,\|\,m)+\frac12\mathrm{KL}(q\,\|\,m).
-\]</span></p>
+<p>At equilibrium <span class="math inline">\(D(x;\phi^\star)=1/2\)</span> throughout the common support. A discriminator that always guesses one half can also be undertrained. The equilibrium argument assumes the discriminator has reached its optimum for the proposed generator.</p>
+<!-- Deep Learning, Lecture 5, slides 22–38 -->
+</section>
+</section>
+<section id="evaluating-and-diagnosing-a-gan" class="level2" data-number="5.3">
+<h2 data-number="5.3" class="anchored" data-anchor-id="evaluating-and-diagnosing-a-gan"><span class="header-section-number">5.3</span> Evaluating and Diagnosing a GAN</h2>
+<section id="quality-and-coverage" class="level3" data-number="5.3.1">
+<h3 data-number="5.3.1" class="anchored" data-anchor-id="quality-and-coverage"><span class="header-section-number">5.3.1</span> Quality and Coverage</h3>
+<div id="def-dl-5-4" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 5.4 (Inception Score and FID)</strong></span> Use a frozen Inception network. Let <span class="math inline">\(r_x\)</span> be its class distribution for image <span class="math inline">\(x\)</span>, and <span class="math inline">\(\bar r\)</span> the average over generated samples.</p>
+<ul>
+<li><strong>Inception Score</strong> is <span class="math inline">\(\exp(\mathbb E_{x\sim p_G}\mathrm{KL}(r_x\|\bar r))\)</span>. It rewards confident labels across a diverse mix of classes.</li>
+<li><strong>Fréchet Inception Distance</strong> compares Gaussian fits to the real and generated feature vectors. Smaller values indicate closer means and covariances.</li>
+</ul>
 </div>
-<p>Recall that <span class="math inline">\(\mathrm{KL}(p\|q)=\mathbb E_{x\sim p}\bigl[\log\frac{p(x)}{q(x)}\bigr]\)</span> is asymmetric: <span class="math inline">\(\mathrm{KL}(p\|q)\)</span> is the <strong>forward</strong> (inclusive) KL and <span class="math inline">\(\mathrm{KL}(q\|p)\)</span> the <strong>reverse</strong> (exclusive) KL (<a href="../../../content/notes/deep-learning/6.html">Ch. 6</a> compares them). JSD symmetrizes KL by comparing both distributions with their average.</p>
-<div id="prp-dl-5-1" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 5.1 (Properties of the JSD)</strong></span> For discrete distributions <span class="math inline">\(p,q\)</span> with Shannon entropy <span class="math inline">\(H\)</span>:</p>
-<ol type="1">
-<li><span class="math inline">\(\mathrm{JSD}(p\|q)=H\bigl(\frac{p+q}2\bigr)-\frac12\bigl(H(p)+H(q)\bigr)\)</span>;</li>
-<li>it is symmetric, and <span class="math inline">\(0\le\mathrm{JSD}(p\|q)\le\log2\)</span>, with <span class="math inline">\(0\)</span> iff <span class="math inline">\(p=q\)</span> and <span class="math inline">\(\log2\)</span> iff <span class="math inline">\(p\)</span> and <span class="math inline">\(q\)</span> have disjoint supports;</li>
-<li><span class="math inline">\(\sqrt{\mathrm{JSD}}\)</span> is a metric (it satisfies the triangle inequality).</li>
-</ol>
-</div>
+<p>Higher IS rewards classes that are individually clear and collectively varied. One memorized image per class could still score well. Lower FID indicates agreement with the reference set in the chosen feature statistics. Very different distributions can share first and second moments.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof of 1 and 2
+<span class="screen-reader-only">Note</span>Extension — Computing FID
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-2" class="callout-2-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p><strong>1.</strong> Expand both KL terms with <span class="math inline">\(m=\frac{p+q}2\)</span>:</p>
+<p>Denote real and generated feature means by <span class="math inline">\(\mu_r,\mu_g\)</span> and their covariances by <span class="math inline">\(A,B\)</span>. With <span class="math inline">\(C=(A^{1/2}BA^{1/2})^{1/2}\)</span>,</p>
 <p><span class="math display">\[
-\mathrm{JSD}=\frac12\sum_x\Bigl[p\log p+q\log q-(p+q)\log m\Bigr]=-\frac12H(p)-\frac12H(q)+H(m),
+\begin{aligned}
+\mathrm{FID}&amp;=\|\mu_r-\mu_g\|^2\\
+&amp;\quad+\mathrm{tr}(A+B-2C).
+\end{aligned}
 \]</span></p>
-<p>using <span class="math inline">\(\sum_x(p+q)\log m=2\sum_xm\log m=-2H(m)\)</span>.</p>
-<p><strong>2.</strong> Each KL is <span class="math inline">\(\ge0\)</span>, so <span class="math inline">\(\mathrm{JSD}\ge0\)</span>, with equality iff <span class="math inline">\(p=m=q\)</span>. For the upper bound, <span class="math inline">\(\frac{2p}{p+q}\le2\)</span>, so</p>
-<p><span class="math display">\[
-\mathrm{JSD}=\frac12\sum_x\Bigl[p\log\frac{2p}{p+q}+q\log\frac{2q}{p+q}\Bigr]\le\frac12\sum_x(p+q)\log2=\log2,
-\]</span></p>
-<p>with equality iff at every <span class="math inline">\(x\)</span> one of <span class="math inline">\(p(x),q(x)\)</span> is zero.</p>
-<p>Part 3 is harder: it follows from showing that JSD is a negative-definite kernel (Endres and Schindelin, 2003), so <span class="math inline">\(\sqrt{\mathrm{JSD}}\)</span> is a distance in a Hilbert-space embedding.</p>
+<p>The covariance term can detect lost variation even if the means agree.</p>
 </div>
 </div>
 </div>
-<div id="thm-dl-5-2" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 5.2 (Global Optimum of the GAN)</strong></span> With the optimal discriminator plugged in,</p>
-<p><span class="math display">\[
-L(\theta,\phi^\star)=2\,\mathrm{JSD}\bigl(p_{\text{data}}\,\|\,p_G\bigr)-\log4.
-\]</span></p>
-<p>Hence the generator’s global optimum is <span class="math inline">\(p_G=p_{\text{data}}\)</span>, with value <span class="math inline">\(-\log4\)</span> and <span class="math inline">\(D^\star\equiv\frac12\)</span>.</p>
+</section>
+<section id="mode-collapse-and-oscillation" class="level3" data-number="5.3.2">
+<h3 data-number="5.3.2" class="anchored" data-anchor-id="mode-collapse-and-oscillation"><span class="header-section-number">5.3.2</span> Mode Collapse and Oscillation</h3>
+<p>A generator produces a convincing 2 for nearly every latent draw. This is <strong>mode collapse</strong>. It can also cover all ten digit labels while producing only one handwriting style per label. Hold the network fixed, draw fresh seeds and inspect variation within each class.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl05-collapse.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="The ring on the left has eight groups. Inspect each later panel separately. A generator can visit every group over time while covering very few at any one checkpoint."><img src="images/dl05-collapse.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:96.0%" loading="lazy" alt="The first panel shows eight evenly spaced modes. Five successive generator snapshots show mass concentrated near different individual modes."></a></p>
+</figure>
 </div>
+<figcaption>The ring on the left has eight groups. Inspect each later panel separately. A generator can visit every group over time while covering very few at any one checkpoint.</figcaption>
+</figure>
+</div>
+<p>Training is a game. A generator can concentrate on the discriminator’s current weakness. Once the discriminator learns to recognize that region, the generator moves elsewhere. Neither player’s loss alone measures progress toward matching the full distribution.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
+<span class="screen-reader-only">Note</span>Extension — Why a Game Can Spiral Outward
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-3" class="callout-3-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>Substitute <span class="math inline">\(D^\star\)</span> from <a href="#thm-dl-5-1" class="quarto-xref">Theorem&nbsp;5.1</a> and multiply numerator and denominator by <span class="math inline">\(\frac12\)</span>:</p>
+<p>In <span class="math inline">\(\min_x\max_y xy\)</span>, simultaneous descent and ascent with step <span class="math inline">\(\eta\)</span> give <span class="math inline">\(x'=x-\eta y\)</span> and <span class="math inline">\(y'=y+\eta x\)</span>. Squaring and adding yields</p>
+<p><span class="math display">\[
+(x')^2+(y')^2=(1+\eta^2)(x^2+y^2).
+\]</span></p>
+<p>Both players follow their local gradients and still move away from the equilibrium.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="vanishing-generator-gradients" class="level3" data-number="5.3.3">
+<h3 data-number="5.3.3" class="anchored" data-anchor-id="vanishing-generator-gradients"><span class="header-section-number">5.3.3</span> Vanishing Generator Gradients</h3>
+<div id="prp-dl-5-2" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 5.2 (Non-Saturating Generator Loss)</strong></span> Write <span class="math inline">\(D=D(\hat x;\phi)=\sigma(a)\)</span> for logit <span class="math inline">\(a\)</span> at a generated example <span class="math inline">\(\hat x=G(z;\theta)\)</span>. The original generator minimizes <span class="math inline">\(\log(1-D)\)</span>. The <strong>non-saturating</strong> alternative minimizes <span class="math inline">\(-\log D\)</span>. Their derivatives with respect to <span class="math inline">\(a\)</span> are</p>
 <p><span class="math display">\[
 \begin{aligned}
-L&amp;=\mathbb E_{p_{\text{data}}}\Bigl[\log\frac{p_{\text{data}}}{p_{\text{data}}+p_G}\Bigr]+\mathbb E_{p_G}\Bigl[\log\frac{p_G}{p_{\text{data}}+p_G}\Bigr]\\
-&amp;=\mathbb E_{p_{\text{data}}}\Bigl[\log\frac{p_{\text{data}}}{m}\Bigr]+\mathbb E_{p_G}\Bigl[\log\frac{p_G}{m}\Bigr]-2\log2
-=\mathrm{KL}(p_{\text{data}}\|m)+\mathrm{KL}(p_G\|m)-\log4,
+\partial_a\log(1-D)&amp;=-D,\\
+\partial_a(-\log D)&amp;=D-1 .
 \end{aligned}
 \]</span></p>
-<p>which is <span class="math inline">\(2\,\mathrm{JSD}-\log4\)</span>. JSD is minimized, with value <span class="math inline">\(0\)</span>, exactly when <span class="math inline">\(p_G=p_{\text{data}}\)</span>.</p>
 </div>
-</div>
-</div>
-<div id="prp-dl-5-2" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 5.2 (Non-Saturating Generator Loss)</strong></span> Let <span class="math inline">\(D=\sigma(a)\)</span> with logit <span class="math inline">\(a\)</span>. The minimax generator loss <span class="math inline">\(\log(1-D)\)</span> has <span class="math inline">\(\frac{\partial}{\partial a}\log(1-\sigma(a))=-\sigma(a)\)</span>, which vanishes when the discriminator confidently rejects a sample (<span class="math inline">\(D\approx0\)</span>). The <strong>non-saturating</strong> loss</p>
+<p>For a confidently rejected sample, <span class="math inline">\(D\approx0\)</span>. The first derivative is almost zero and the second is close to <span class="math inline">\(-1\)</span>. The non-saturating objective improves the signal at the logit. A flat input gradient <span class="math inline">\(\nabla_x a\)</span> can still block that signal before it reaches the generator.</p>
+<!-- Deep Learning, Lecture 5, slides 39–54 -->
+</section>
+</section>
+<section id="stabilizing-adversarial-training" class="level2" data-number="5.4">
+<h2 data-number="5.4" class="anchored" data-anchor-id="stabilizing-adversarial-training"><span class="header-section-number">5.4</span> Stabilizing Adversarial Training</h2>
+<p><strong>DCGAN</strong> uses strided convolutions in the discriminator and learned upsampling in the generator. Its discriminator uses LeakyReLU to retain negative-side gradients. The generator uses ReLU internally and a final <span class="math inline">\(\tanh\)</span> for pixels scaled to <span class="math inline">\([-1,1]\)</span>. Batch normalization in intermediate layers helps control activation scale.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Observed failure</th>
+<th style="text-align: left;">Intervention</th>
+<th style="text-align: left;">What changes</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">The discriminator’s verdict fluctuates</td>
+<td style="text-align: left;">Feature matching</td>
+<td style="text-align: left;">Train <span class="math inline">\(G\)</span> to match mean intermediate features of real and generated batches.</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Many outputs look alike</td>
+<td style="text-align: left;">Minibatch discrimination</td>
+<td style="text-align: left;">Give <span class="math inline">\(D\)</span> evidence about similarity across examples.</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Parameters circle an equilibrium</td>
+<td style="text-align: left;">Historical averaging</td>
+<td style="text-align: left;">Penalize departure from the running average of parameters.</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Real examples receive extreme logits</td>
+<td style="text-align: left;">One-sided label smoothing</td>
+<td style="text-align: left;">Use a real target below one while keeping the fake target at zero.</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">A generated image changes with its batch companions</td>
+<td style="text-align: left;">Virtual batch normalization</td>
+<td style="text-align: left;">Compare each example with a fixed reference batch.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why smooth only real labels?</strong> If the targets for real and generated examples are <span class="math inline">\(\alpha\)</span> and <span class="math inline">\(\beta\)</span>, the pointwise optimum becomes</p>
 <p><span class="math display">\[
-L_G=-\mathbb E_z\bigl[\log D(G(z))\bigr],
-\qquad
-\frac{\partial}{\partial a}\bigl(-\log\sigma(a)\bigr)=-(1-\sigma(a))\approx-1,
+D(x;\phi^\star)=\frac{\alpha p_{\mathrm{data}}(x)+\beta p_G(x)}{p_{\mathrm{data}}(x)+p_G(x)}.
 \]</span></p>
-<p>has the same fixed point but a strong gradient exactly when the generator is bad. It is the loss used in practice.</p>
+<p>Where <span class="math inline">\(p_{\mathrm{data}}(x)=0\)</span> and <span class="math inline">\(p_G(x)&gt;0\)</span>, the classifier returns <span class="math inline">\(\beta\)</span>. A positive fake target would reward the generator even in a region occupied only by fakes.</p>
+<!-- Deep Learning, Lecture 5, slides 55–69 -->
+</section>
+<section id="wasserstein-distance-and-wgan" class="level2" data-number="5.5">
+<h2 data-number="5.5" class="anchored" data-anchor-id="wasserstein-distance-and-wgan"><span class="header-section-number">5.5</span> Wasserstein Distance and WGAN</h2>
+<section id="disjoint-supports" class="level3" data-number="5.5.1">
+<h3 data-number="5.5.1" class="anchored" data-anchor-id="disjoint-supports"><span class="header-section-number">5.5.1</span> Disjoint Supports</h3>
+<p>Put all real mass at zero and all generated mass at <span class="math inline">\(t\)</span>. Moving <span class="math inline">\(t\)</span> from 10 to 0.01 makes every generated sample closer to the target, yet JSD stays at <span class="math inline">\(\log 2\)</span> for all <span class="math inline">\(t\ne0\)</span>. How can a loss measure the distance still to travel?</p>
+<div id="def-dl-5-5" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 5.5 (Wasserstein Distance)</strong></span> Write <span class="math inline">\(P\)</span> and <span class="math inline">\(Q\)</span> for the two laws, here <span class="math inline">\(p_{\mathrm{data}}\)</span> and <span class="math inline">\(p_G\)</span>. A coupling <span class="math inline">\(\gamma\)</span> pairs <span class="math inline">\(x\sim P\)</span> with <span class="math inline">\(y\sim Q\)</span> while preserving both marginals. Over the set <span class="math inline">\(\Pi(P,Q)\)</span> of couplings, the Wasserstein-1 distance is the cheapest average transport cost</p>
+<p><span class="math display">\[
+W(P,Q)=\inf_{\gamma\in\Pi(P,Q)}
+\mathbb E_\gamma\|x-y\| .
+\]</span></p>
 </div>
-<ul>
-<li><strong>Why GANs are attractive:</strong> they focus entirely on generation; the loss is itself a neural network, far more expressive than pixel-wise errors; and the framework connects to EBMs, to game theory (a two-player minimax game), and to actor–critic reinforcement learning.</li>
-<li><strong>There is no free lunch.</strong> GANs are hard to evaluate, prone to losing diversity, and unstable to train. The next section explains each problem.</li>
-</ul>
-</section>
-<section id="problems-with-gans" class="level2" data-number="5.2">
-<h2 data-number="5.2" class="anchored" data-anchor-id="problems-with-gans"><span class="header-section-number">5.2</span> Problems with GANs</h2>
-<section id="evaluation" class="level3" data-number="5.2.1">
-<h3 data-number="5.2.1" class="anchored" data-anchor-id="evaluation"><span class="header-section-number">5.2.1</span> Evaluation</h3>
-<p>A GAN gives no <span class="math inline">\(p_G(x)\)</span>, so likelihood-based evaluation is impossible. The standard metrics use a pretrained classifier instead.</p>
-<div id="def-dl-5-4" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 5.4 (Inception Score and FID)</strong></span> Let <span class="math inline">\(f(y\mid x)\)</span> be the Inception-v3 ImageNet classifier.</p>
-<ul>
-<li><strong>Inception Score</strong> (IS, higher is better): with <span class="math inline">\(p_f(y)=\mathbb E_{x\sim p_G}f(y\mid x)\)</span>, <span class="math display">\[
-\mathrm{IS}=\exp\Bigl(\mathbb E_{x\sim p_G}\,\mathrm{KL}\bigl(f(y\mid x)\,\|\,p_f(y)\bigr)\Bigr).
-\]</span> It is high when each sample is classified confidently (low-entropy <span class="math inline">\(f(y\mid x)\)</span>: good quality) and the samples spread over classes (near-uniform <span class="math inline">\(p_f(y)\)</span>: diversity).</li>
-<li><strong>Fréchet Inception Distance</strong> (FID, lower is better): fit Gaussians <span class="math inline">\((\mu_r,\Sigma_r)\)</span> and <span class="math inline">\((\mu_g,\Sigma_g)\)</span> to the 2048-dimensional pool3 features of real and generated images, and compute the Wasserstein-2 distance between them: <span class="math display">\[
-\mathrm{FID}=\|\mu_r-\mu_g\|^2+\mathrm{tr}\Bigl(\Sigma_r+\Sigma_g-2\bigl(\Sigma_r\Sigma_g\bigr)^{1/2}\Bigr).
-\]</span></li>
-</ul>
+<p>For the two point masses the only possible pairing costs <span class="math inline">\(|t|\)</span>. For a histogram, each excess unit must move to a site with a deficit.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl05-transport.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="At four equally spaced sites compare the orange and green counts. Site three needs two units from the left and one from the right."><img src="images/dl05-transport.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:77.0%" loading="lazy" alt="A sequence of paired histograms shows two units moving right from the first bin and one unit moving left from the fourth."></a></p>
+</figure>
 </div>
-<ul>
-<li>IS never looks at the real data: a generator that memorizes one training image per class gets a top score. FID compares with the data’s feature statistics, so it also penalizes missing modes, and it became the standard metric.</li>
-</ul>
-</section>
-<section id="mode-collapse" class="level3" data-number="5.2.2">
-<h3 data-number="5.2.2" class="anchored" data-anchor-id="mode-collapse"><span class="header-section-number">5.2.2</span> Mode Collapse</h3>
-<p>The generator may converge to a few samples, or keep jumping among a few modes. Producing a handful of perfect images is a “cheating” strategy that the discriminator punishes only slowly. It is an intrinsic weakness of the JSD objective, and no fundamental fix is known.</p>
-</section>
-<section id="training-instability" class="level3" data-number="5.2.3">
-<h3 data-number="5.2.3" class="anchored" data-anchor-id="training-instability"><span class="header-section-number">5.2.3</span> Training Instability</h3>
-<p>Simultaneous gradient steps on a minimax game need not converge, and unlike maximum likelihood there is no loss value that signals progress or tells when to stop.</p>
+<figcaption>At four equally spaced sites compare the orange and green counts. Site three needs two units from the left and one from the right.</figcaption>
+</figure>
+</div>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Gradient Descent–Ascent on a Bilinear Game
+<span class="screen-reader-only">Note</span>How to Read the Transport Plan
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-4" class="callout-4-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>Take <span class="math inline">\(\min_x\max_y\,xy\)</span>, with the generator controlling <span class="math inline">\(x\)</span> and the discriminator <span class="math inline">\(y\)</span>. The unique equilibrium is <span class="math inline">\(x=y=0\)</span>. Simultaneous updates with step <span class="math inline">\(\eta\)</span> are</p>
-<p><span class="math display">\[
-x\leftarrow x-\eta y,\qquad y\leftarrow y+\eta x,
-\]</span></p>
-<p>and then <span class="math inline">\(x'^2+y'^2=(1+\eta^2)(x^2+y^2)\)</span>: the iterates <strong>spiral outward</strong> for every <span class="math inline">\(\eta&gt;0\)</span>. In the limit <span class="math inline">\(\eta\to0\)</span>, the flow <span class="math inline">\(\dot x=-y\)</span>, <span class="math inline">\(\dot y=x\)</span> circles forever around the equilibrium. Each player’s step is locally sensible, yet the pair never settles. (Some GAN games have no Nash equilibrium at all; Farnia and Ozdaglar, 2020.)</p>
+<p>The two histograms count <span class="math inline">\((3,2,1,4)\)</span> and <span class="math inline">\((1,2,4,3)\)</span> units. The imbalance to the left of each gap forces at least two, two and one crossings respectively. Shipping directly to site three attains that bound. Each unit carries probability <span class="math inline">\(1/10\)</span>, giving <span class="math inline">\(W=5/10\)</span>. The continuous one-dimensional analogue integrates the absolute difference of the cumulative distribution functions.</p>
 </div>
 </div>
 </div>
 </section>
-<section id="vanishing-gradients" class="level3" data-number="5.2.4">
-<h3 data-number="5.2.4" class="anchored" data-anchor-id="vanishing-gradients"><span class="header-section-number">5.2.4</span> Vanishing Gradients</h3>
-<ul>
-<li>The generator maps a low-dimensional <span class="math inline">\(z\)</span> into a high-dimensional image space, so <span class="math inline">\(p_G\)</span> lives on a <strong>low-dimensional manifold</strong>, and so (approximately) does <span class="math inline">\(p_{\text{data}}\)</span>. Two such manifolds almost never overlap.</li>
-<li>Then a discriminator can separate them perfectly, the JSD is stuck at <span class="math inline">\(\log2\)</span> (<a href="#prp-dl-5-1" class="quarto-xref">Proposition&nbsp;5.1</a>), and a confident sigmoid passes back almost no gradient.</li>
-<li>So the discriminator must <strong>not</strong> learn too fast. In particular, training <span class="math inline">\(D\)</span> to optimality before every generator step is a bad idea.</li>
-</ul>
-</section>
-</section>
-<section id="training-techniques" class="level2" data-number="5.3">
-<h2 data-number="5.3" class="anchored" data-anchor-id="training-techniques"><span class="header-section-number">5.3</span> Training Techniques</h2>
-<div class="callout callout-style-default callout-tip callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Tip</span>DCGAN Guidelines (Radford et al., 2016)
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p>The first architecture that made GANs work reliably:</p>
-<ul>
-<li>fully convolutional networks: no pooling (use strided convolutions) and no fully connected hidden layers;</li>
-<li>batch normalization, but not on the generator output or the discriminator input, and with separate batches for real and fake data;</li>
-<li>ReLU in the generator with <span class="math inline">\(\tanh\)</span> at the output; LeakyReLU (slope <span class="math inline">\(0.2\)</span>) in the discriminator to avoid dead gradients;</li>
-<li>Adam with learning rate <span class="math inline">\(2\times10^{-4}\)</span> and <span class="math inline">\(\beta_1=0.5\)</span>; batch size <span class="math inline">\(128\)</span>.</li>
-</ul>
-</div>
-</div>
-<p><strong>Improved techniques</strong> (Salimans et al., 2016):</p>
-<ul>
-<li><strong>Feature matching.</strong> Instead of maximizing <span class="math inline">\(D(G(z))\)</span>, match the discriminator’s last-layer features: <span class="math inline">\(L(\theta)=\bigl\|\mathbb E_{x\sim p_G}f(x;\phi)-\mathbb E_{x\sim p_{\text{data}}}f(x;\phi)\bigr\|^2\)</span>. Features carry more information than a single score.</li>
-<li><strong>Minibatch discrimination.</strong> A collapsed generator produces samples that cluster within a minibatch. Give the discriminator side features measuring each sample’s closeness to the others in the batch, <span class="math inline">\(o(x_i)_b=\sum_j\exp\bigl(-\|M_{i,b}-M_{j,b}\|_1\bigr)\)</span>, where <span class="math inline">\(M=f(x)T\)</span> for a learned tensor <span class="math inline">\(T\)</span>.</li>
-<li><strong>Historical averaging.</strong> Penalize <span class="math inline">\(\bigl\|\theta-\frac1T\sum_{t}\theta_t\bigr\|^2\)</span>, inspired by fictitious play in game theory. Tricks that stabilize reinforcement learning (such as target networks) tend to help here too.</li>
-<li><strong>One-sided label smoothing.</strong> Use target <span class="math inline">\(0.9\)</span> instead of <span class="math inline">\(1\)</span> for real data, but keep <span class="math inline">\(0\)</span> for fake data. With targets <span class="math inline">\(\alpha\)</span> (real) and <span class="math inline">\(\beta\)</span> (fake), the optimal discriminator is <span class="math inline">\(D^\star=\frac{\alpha p_{\text{data}}+\beta p_G}{p_{\text{data}}+p_G}\)</span>. If <span class="math inline">\(\beta&gt;0\)</span>, then where <span class="math inline">\(p_{\text{data}}=0\)</span> we get <span class="math inline">\(D^\star=\beta\)</span>, and the generator has no incentive to move its mass away from there.</li>
-<li><strong>Virtual batch normalization.</strong> Batch statistics make generated samples depend on each other. Normalize with a fixed reference batch (combined with the current one).</li>
-</ul>
-</section>
-<section id="wasserstein-gans" class="level2" data-number="5.4">
-<h2 data-number="5.4" class="anchored" data-anchor-id="wasserstein-gans"><span class="header-section-number">5.4</span> Wasserstein GANs</h2>
-<p>The JSD gives no useful gradient when the two distributions are disjoint. A better objective should still measure <strong>how far apart</strong> they are.</p>
-<div id="def-dl-5-5" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 5.5 (Wasserstein Distance)</strong></span> Let <span class="math inline">\(\Pi(P,Q)\)</span> be the set of joint distributions (couplings) with marginals <span class="math inline">\(P\)</span> and <span class="math inline">\(Q\)</span>. The <strong>Wasserstein-1</strong> or <strong>earth mover’s distance</strong> is</p>
-<p><span class="math display">\[
-W(P,Q)=\inf_{\gamma\in\Pi(P,Q)}\mathbb E_{(x,y)\sim\gamma}\bigl[\|x-y\|\bigr].
-\]</span></p>
-</div>
-<ul>
-<li>Picture <span class="math inline">\(P\)</span> and <span class="math inline">\(Q\)</span> as two piles of dirt. A coupling <span class="math inline">\(\gamma(x,y)\)</span> is a transport plan (how much dirt moves from <span class="math inline">\(x\)</span> to <span class="math inline">\(y\)</span>), and <span class="math inline">\(W\)</span> is the least total work to reshape <span class="math inline">\(P\)</span> into <span class="math inline">\(Q\)</span>.</li>
-</ul>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Earth Mover’s Distance on Four Points
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-6" class="callout-6-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>On the points <span class="math inline">\(1,2,3,4\)</span>, let <span class="math inline">\(P\propto(3,2,1,4)\)</span> and <span class="math inline">\(Q\propto(1,2,4,3)\)</span>, both normalized by <span class="math inline">\(Z=10\)</span>. Sweep from left to right and track how much dirt must cross each gap:</p>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th style="text-align: center;">gap</th>
-<th style="text-align: center;">cumulative <span class="math inline">\(P\)</span></th>
-<th style="text-align: center;">cumulative <span class="math inline">\(Q\)</span></th>
-<th style="text-align: center;">dirt crossing</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: center;"><span class="math inline">\(1\to2\)</span></td>
-<td style="text-align: center;"><span class="math inline">\(3\)</span></td>
-<td style="text-align: center;"><span class="math inline">\(1\)</span></td>
-<td style="text-align: center;"><span class="math inline">\(2\)</span> to the right</td>
-</tr>
-<tr class="even">
-<td style="text-align: center;"><span class="math inline">\(2\to3\)</span></td>
-<td style="text-align: center;"><span class="math inline">\(5\)</span></td>
-<td style="text-align: center;"><span class="math inline">\(3\)</span></td>
-<td style="text-align: center;"><span class="math inline">\(2\)</span> to the right</td>
-</tr>
-<tr class="odd">
-<td style="text-align: center;"><span class="math inline">\(3\to4\)</span></td>
-<td style="text-align: center;"><span class="math inline">\(6\)</span></td>
-<td style="text-align: center;"><span class="math inline">\(7\)</span></td>
-<td style="text-align: center;"><span class="math inline">\(1\)</span> to the left</td>
-</tr>
-</tbody>
-</table>
-<p>The total work is <span class="math inline">\((2+2+1)/Z=0.5\)</span>. In one dimension this is a general formula: <span class="math inline">\(W(P,Q)=\int|F_P(t)-F_Q(t)|\,\mathrm dt\)</span>, the area between the two CDFs.</p>
-</div>
-</div>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Two Parallel Segments
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-7" class="callout-7-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>Let <span class="math inline">\(P\)</span> be uniform on the segment <span class="math inline">\(\{0\}\times[0,1]\)</span> and <span class="math inline">\(Q\)</span> uniform on <span class="math inline">\(\{\theta\}\times[0,1]\)</span> with <span class="math inline">\(\theta\neq0\)</span>. The supports are disjoint, so</p>
-<ul>
-<li><span class="math inline">\(\mathrm{KL}(P\|Q)=\mathrm{KL}(Q\|P)=\infty\)</span>;</li>
-<li><span class="math inline">\(\mathrm{JSD}(P\|Q)=\log2\)</span> for every <span class="math inline">\(\theta\neq0\)</span>, a constant with zero gradient;</li>
-<li><span class="math inline">\(W(P,Q)=|\theta|\)</span>: move every point horizontally by <span class="math inline">\(\theta\)</span>.</li>
-</ul>
-<p>Only the Wasserstein distance shrinks smoothly as <span class="math inline">\(\theta\to0\)</span>, which is exactly what gradient descent on <span class="math inline">\(\theta\)</span> needs.</p>
-</div>
-</div>
-</div>
+<section id="a-lipschitz-critic" class="level3" data-number="5.5.2">
+<h3 data-number="5.5.2" class="anchored" data-anchor-id="a-lipschitz-critic"><span class="header-section-number">5.5.2</span> A Lipschitz Critic</h3>
 <div id="thm-dl-5-3" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 5.3 (Kantorovich–Rubinstein Duality)</strong></span> <span class="math display">\[
-W(P,Q)=\sup_{\|f\|_L\le1}\;\mathbb E_{x\sim P}[f(x)]-\mathbb E_{x\sim Q}[f(x)],
+<p><span class="theorem-title"><strong>Theorem 5.3 (Kantorovich–Rubinstein Duality)</strong></span> For probability laws on Euclidean space with finite first moments and any <span class="math inline">\(K&gt;0\)</span>,</p>
+<p><span class="math display">\[
+\begin{aligned}
+W(p_{\mathrm{data}},p_G)
+=\frac1K\sup_{\|f\|_L\le K}\big[
+&amp;\mathbb E_{x\sim p_{\mathrm{data}}}f(x)\\
+&amp;-\mathbb E_{x\sim p_G}f(x)\big].
+\end{aligned}
 \]</span></p>
-<p>where the supremum is over <span class="math inline">\(1\)</span>-Lipschitz functions, <span class="math inline">\(|f(x)-f(y)|\le\|x-y\|\)</span>.</p>
+<p>Here <span class="math inline">\(\|f\|_L\le K\)</span> means <span class="math inline">\(|f(x)-f(y)|\le K\|x-y\|\)</span> for all pairs.</p>
 </div>
-<ul>
-<li>The easy direction: for any coupling <span class="math inline">\(\gamma\)</span> and <span class="math inline">\(1\)</span>-Lipschitz <span class="math inline">\(f\)</span>, <span class="math inline">\(\mathbb E_Pf-\mathbb E_Qf=\mathbb E_\gamma[f(x)-f(y)]\le\mathbb E_\gamma\|x-y\|\)</span>. Equality for the best pair is the content of the theorem.</li>
-<li>The dual form makes the triangle inequality immediate: <span class="math inline">\(\sup_f(\mathbb E_pf-\mathbb E_rf)\le\sup_f(\mathbb E_pf-\mathbb E_qf)+\sup_f(\mathbb E_qf-\mathbb E_rf)\)</span>.</li>
-</ul>
+<p>Dividing the critic by <span class="math inline">\(K\)</span> reduces the formula to the 1-Lipschitz case. For any such critic and coupling <span class="math inline">\(\gamma\)</span>, the score gap is <span class="math inline">\(\mathbb E_\gamma[f(x)-f(y)]\le\mathbb E_\gamma\|x-y\|\)</span>. Duality says the best score gap equals the minimum transport cost.</p>
 <div id="def-dl-5-6" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 5.6 (Wasserstein GAN)</strong></span> A <strong>Wasserstein GAN</strong> (WGAN, Arjovsky et al., 2017) replaces the discriminator with a <strong>critic</strong> <span class="math inline">\(f(x;\phi)\)</span>, which outputs an unbounded score, and solves</p>
-<p><span class="math display">\[
-\min_\theta\max_{\phi:\,\|f_\phi\|_L\le1}\;\mathbb E_{x\sim p_{\text{data}}}\bigl[f(x;\phi)\bigr]-\mathbb E_{z}\bigl[f(G(z;\theta);\phi)\bigr].
-\]</span></p>
-<p>The inner maximum estimates <span class="math inline">\(W(p_{\text{data}},p_G)\)</span> by <a href="#thm-dl-5-3" class="quarto-xref">Theorem&nbsp;5.3</a>. The original paper enforces the Lipschitz constraint by <strong>clipping</strong> every weight to <span class="math inline">\([-c,c]\)</span> (<span class="math inline">\(c=0.01\)</span>), uses RMSProp without momentum (learning rate <span class="math inline">\(5\times10^{-5}\)</span>), and takes <span class="math inline">\(n_{\text{critic}}=5\)</span> critic steps per generator step.</p>
+<p><span class="theorem-title"><strong>Definition 5.6 (Wasserstein GAN)</strong></span> In a <strong>Wasserstein GAN</strong>, a real-valued critic <span class="math inline">\(f\)</span> maximizes the score gap subject to Lipschitz control. The generator minimizes <span class="math inline">\(-\mathbb E_z f(G(z))\)</span>. A larger critic score marks a more favorable sample.</p>
 </div>
-<ul>
-<li><strong>Pros:</strong> fixes the vanishing gradients of JSD, reduces mode collapse, is robust to architecture choices, and the critic loss correlates with sample quality. Most lastingly, it introduced <strong>Lipschitz control</strong> as a way to stabilize GAN training.</li>
-<li><strong>Cons:</strong> weight clipping is crude: a small <span class="math inline">\(c\)</span> limits capacity and slows training, a large <span class="math inline">\(c\)</span> makes the constraint meaningless.</li>
-</ul>
-<p><strong>WGAN-GP</strong> (Gulrajani et al., 2017). The optimal critic has gradient norm <span class="math inline">\(1\)</span> almost everywhere along the transport paths. So replace clipping with a <strong>gradient penalty</strong> on random interpolates <span class="math inline">\(\tilde x=(1-\epsilon)x+\epsilon\hat x\)</span>, <span class="math inline">\(x\sim p_{\text{data}}\)</span>, <span class="math inline">\(\hat x\sim p_G\)</span>, <span class="math inline">\(\epsilon\sim\mathrm{Unif}(0,1)\)</span>:</p>
+<p>A critic outputs an unrestricted real score. Several critic updates per generator update can improve the estimate. Early WGAN implementations clipped weights, which can severely restrict the functions available.</p>
+<p><strong>WGAN-GP</strong> takes real <span class="math inline">\(x\)</span>, generated <span class="math inline">\(y\)</span> and uniform <span class="math inline">\(u\in[0,1]\)</span>. For an intermediate point <span class="math inline">\(s=ux+(1-u)y\)</span>, subtract the following penalty from the maximized critic objective with strength <span class="math inline">\(\lambda&gt;0\)</span>,</p>
 <p><span class="math display">\[
-L(\phi)=\mathbb E_{\hat x\sim p_G}f(\hat x;\phi)-\mathbb E_{x\sim p_{\text{data}}}f(x;\phi)+\lambda\,\mathbb E_{\tilde x}\Bigl[\bigl(\|\nabla_{\tilde x}f(\tilde x;\phi)\|_2-1\bigr)^2\Bigr]
+\lambda\,\mathbb E_s(\|\nabla_s f(s)\|_2-1)^2.
 \]</span></p>
-<p>(minimized by the critic). It trains stably with many architectures, even ResNets with Adam. The penalty is per sample, so the critic must not use batch normalization (use layer norm instead), and the gradient of a gradient makes each step more expensive.</p>
+<p>This encourages unit slope along sampled paths. A global Lipschitz bound would constrain every pair of inputs.</p>
 <div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Why Adding Noise Helps
+<span class="screen-reader-only">Note</span>Extension — Why Add Noise to Both Sources?
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
-<div id="callout-8" class="callout-8-contents callout-collapse collapse">
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>Let <span class="math inline">\(\epsilon\sim\mathcal N(0,\sigma^2I)\)</span> with <span class="math inline">\(V=\mathbb E\|\epsilon\|^2\)</span>, and let <span class="math inline">\(p_{x+\epsilon}\)</span> be the distribution of <span class="math inline">\(x+\epsilon\)</span>.</p>
-<p><strong>Noise moves little mass.</strong> Couple <span class="math inline">\(x\)</span> with <span class="math inline">\(x+\epsilon\)</span>: <span class="math inline">\(W(p_x,p_{x+\epsilon})\le\mathbb E\|\epsilon\|\le\sqrt{\mathbb E\|\epsilon\|^2}=\sqrt V\)</span> by Jensen.</p>
-<p><strong>JSD controls <span class="math inline">\(W\)</span> after smoothing.</strong> Suppose the noisy distributions live in a ball of diameter <span class="math inline">\(C\)</span>. Leave the shared mass <span class="math inline">\(\min(p,q)\)</span> in place and move the rest at most <span class="math inline">\(C\)</span>, so <span class="math inline">\(W(p,q)\le C\cdot\mathrm{TV}(p,q)\)</span> with <span class="math inline">\(\mathrm{TV}=\frac12\int|p-q|\)</span>. By Pinsker’s inequality <span class="math inline">\(\mathrm{TV}(p,m)\le\sqrt{\mathrm{KL}(p\|m)/2}\)</span> and the triangle inequality through <span class="math inline">\(m=\frac{p+q}2\)</span>, <span class="math inline">\(\mathrm{TV}(p,q)\le\sqrt{2\,\mathrm{JSD}(p\|q)}\)</span>. Putting these together with the triangle inequality for <span class="math inline">\(W\)</span>:</p>
+<p>Perturb both sources with independent noise of the same law and second moment <span class="math inline">\(V\)</span>. Pairing points with their perturbations costs at most <span class="math inline">\(\sqrt V\)</span> per source. Write <span class="math inline">\(P',Q'\)</span> for the resulting laws. If their joint support has diameter <span class="math inline">\(C\)</span>, moving just the unshared mass costs at most <span class="math inline">\(C\)</span> times their total variation distance.</p>
+<p>Apply Pinsker’s inequality to each law and the mixture. The triangle inequality then gives</p>
 <p><span class="math display">\[
-W(p_r,p_g)\le W(p_r,p_{r+\epsilon})+W(p_{r+\epsilon},p_{g+\epsilon})+W(p_{g+\epsilon},p_g)\le2\sqrt V+2C\sqrt{\mathrm{JSD}\bigl(p_{r+\epsilon}\,\|\,p_{g+\epsilon}\bigr)}.
+\begin{aligned}
+\delta&amp;=\sqrt{2\,\mathrm{JSD}(P'\|Q')},\\
+W(P,Q)&amp;\le 2\sqrt V+C\delta .
+\end{aligned}
 \]</span></p>
-<p><strong>The trick.</strong> Add the same noise (“instance noise”) to real and generated samples before the discriminator. The noisy distributions overlap, so the JSD has useful gradients, and minimizing it now provably pulls <span class="math inline">\(W(p_r,p_g)\)</span> down. <strong>The cost:</strong> the bound never goes below <span class="math inline">\(2\sqrt V\)</span>, so the noise must be annealed toward zero, or the generator ends up matching a blurred version of the data.</p>
+<p>Noise can create overlap early and be reduced as training progresses. The diameter argument requires bounded support and does not directly cover Gaussian perturbations.</p>
 </div>
 </div>
 </div>
+<!-- Deep Learning, Lecture 5, slides 70–79 -->
 </section>
-<section id="large-scale-and-modern-gans" class="level2" data-number="5.5">
-<h2 data-number="5.5" class="anchored" data-anchor-id="large-scale-and-modern-gans"><span class="header-section-number">5.5</span> Large-Scale and Modern GANs</h2>
-<ul>
-<li><strong>BigGAN</strong> (2019): about <span class="math inline">\(10^8\)</span> parameters trained on TPUs. As large a batch and as wide a model as possible; class-conditional batch norm; orthogonal initialization and <strong>spectral normalization</strong> of weights (another Lipschitz control); a <strong>hinge loss</strong> <span class="math inline">\(\max(0,1-t\,D(x))\)</span> that ignores examples the discriminator already gets right with confidence; and the <strong>truncation trick</strong>, sampling <span class="math inline">\(z\)</span> from a truncated Gaussian to trade diversity for quality.</li>
-<li><strong>StyleGAN</strong> and <strong>GigaGAN</strong> (2023): about <span class="math inline">\(6.5\times10^8\)</span> parameters, text-to-image generation with attention and adaptive convolutions, a 512px image in <span class="math inline">\(0.13\)</span> s. Smooth latent spaces allow interpolation and style mixing between images.</li>
-<li><strong>R3GAN</strong> (2024): a modern GAN with few tricks and a (simplified) convergence guarantee. It uses a <strong>relativistic pairwise loss</strong> <span class="math inline">\(\mathbb E_{z,x}\bigl[f\bigl(D(G(z))-D(x)\bigr)\bigr]\)</span>, which improves mode coverage, plus <strong>zero-centered gradient penalties</strong> <span class="math inline">\(R_1=\frac\gamma2\mathbb E_{p_{\text{data}}}\|\nabla_xD\|^2\)</span> and <span class="math inline">\(R_2=\frac\gamma2\mathbb E_{p_G}\|\nabla_xD\|^2\)</span>, on a ConvNeXt-style architecture.</li>
-</ul>
 </section>
-<section id="extensions-and-applications" class="level2" data-number="5.6">
-<h2 data-number="5.6" class="anchored" data-anchor-id="extensions-and-applications"><span class="header-section-number">5.6</span> Extensions and Applications</h2>
+<section id="large-scale-gans" class="level2" data-number="5.6">
+<h2 data-number="5.6" class="anchored" data-anchor-id="large-scale-gans"><span class="header-section-number">5.6</span> Large-Scale GANs</h2>
 <ul>
-<li><strong>Semi-supervised learning.</strong> With <span class="math inline">\(K\)</span> labeled classes, let the discriminator output <span class="math inline">\(K+1\)</span> logits, the last meaning “fake”. Labeled data trains the first <span class="math inline">\(K\)</span> classes as usual; unlabeled real data is trained to have low probability of class <span class="math inline">\(K+1\)</span>. The extra labels give a much better discriminator and better samples.</li>
-<li><strong>BiGAN</strong> (adversarial feature learning). Learn an encoder <span class="math inline">\(E:x\to z\)</span> along with <span class="math inline">\(G:z\to x\)</span>. The discriminator <span class="math inline">\(D(x,z)\)</span> sees either <span class="math inline">\((G(z),z)\)</span> or <span class="math inline">\((x,E(x))\)</span> and must tell them apart; at the optimum <span class="math inline">\(E\)</span> inverts <span class="math inline">\(G\)</span>, giving a learned representation. BigBiGAN scales this up with BigGAN components.</li>
-<li><strong>Pix2Pix</strong> (paired translation). Given pairs <span class="math inline">\((z,x)\)</span>, e.g.&nbsp;edge map and photo, train <span class="math inline">\(G:z\to x\)</span> with a <strong>conditional</strong> discriminator <span class="math inline">\(D(z,x)\)</span> versus <span class="math inline">\(D(z,G(z))\)</span>, a U-Net generator whose skip connections preserve the input’s structure, and an extra <span class="math inline">\(L_1\)</span> loss <span class="math inline">\(\|x-G(z)\|_1\)</span>.</li>
-<li><strong>CycleGAN</strong> (unpaired translation). With only two unpaired collections <span class="math inline">\(X\)</span> and <span class="math inline">\(Y\)</span> (horses and zebras), train two generators <span class="math inline">\(G:X\to Y\)</span> and <span class="math inline">\(F:Y\to X\)</span> with discriminators <span class="math inline">\(D_X,D_Y\)</span>, plus a <strong>cycle-consistency loss</strong> <span class="math display">\[
-L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\bigr\|_1
-\]</span> so that translating and translating back returns the original.</li>
-<li><strong>DragGAN</strong> (2023): edit an image by dragging points. With a trained generator fixed, search over the latent <span class="math inline">\(z'\)</span> so that the chosen points move along the drags, with no fine-tuning.</li>
+<li><strong>BigGAN</strong> uses large batches, class-conditioned normalization and spectral normalization. Restricting latent draws to a more typical region can improve fidelity while reducing variety.</li>
+<li><strong>GigaGAN</strong> uses attention and adaptive convolutions to condition generation on text. A separate upsampler learns to restore high-frequency detail. Interpolating codes tests how smoothly the output changes.</li>
+<li><strong>R3GAN</strong> compares the score of a real example with that of a generated one. Its zero-centered penalties discourage large input gradients at both kinds of sample. WGAN-GP targets unit slope between samples, a different constraint.</li>
 </ul>
-<div class="callout callout-style-default callout-tip callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Tip</span>GANs Among Generative Models
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th style="text-align: left;"></th>
-<th style="text-align: left;">density <span class="math inline">\(p(x)\)</span></th>
-<th style="text-align: left;">sampling</th>
-<th style="text-align: left;">training</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">EBM (<a href="../../../content/notes/deep-learning/4.html">Ch. 4</a>)</td>
-<td style="text-align: left;">unnormalized, most general</td>
-<td style="text-align: left;">slow MCMC</td>
-<td style="text-align: left;">needs model samples, slow</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">GAN</td>
-<td style="text-align: left;">none (implicit)</td>
-<td style="text-align: left;">one forward pass</td>
-<td style="text-align: left;">adversarial, unstable, many tricks</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">VAE (<a href="../../../content/notes/deep-learning/6.html">Ch. 6</a>)</td>
-<td style="text-align: left;">lower bound</td>
-<td style="text-align: left;">one forward pass</td>
-<td style="text-align: left;">stable, but approximate inference</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Flow (<a href="../../../content/notes/deep-learning/6.html">Ch. 6</a>)</td>
-<td style="text-align: left;">exact</td>
-<td style="text-align: left;">one forward pass</td>
-<td style="text-align: left;">stable, restricted architectures</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Diffusion (<a href="../../../content/notes/deep-learning/7.html">Ch. 7</a>)</td>
-<td style="text-align: left;">bound, via score</td>
-<td style="text-align: left;">many denoising steps</td>
-<td style="text-align: left;">stable regression</td>
-</tr>
-</tbody>
-</table>
-<p>Every model trades off sampling speed, expressiveness, and ease of training.</p>
-</div>
-</div>
+<!-- Deep Learning, Lecture 5, slides 80–96 -->
 </section>
-<section id="supplementary-notes" class="level2 supplementary-notes" data-number="5.7">
-<h2 class="supplementary-notes anchored" data-number="5.7" data-anchor-id="supplementary-notes"><span class="header-section-number">5.7</span> Supplementary Notes</h2>
-<section id="key-results" class="level3" data-number="5.7.1">
-<h3 data-number="5.7.1" class="anchored" data-anchor-id="key-results"><span class="header-section-number">5.7.1</span> Key Results</h3>
-<ul>
-<li><a href="#def-dl-5-2" class="quarto-xref">Definition&nbsp;5.2</a>: <span class="math inline">\(\min_G\max_D\mathbb E_{p_{\text{data}}}\log D(x)+\mathbb E_z\log(1-D(G(z)))\)</span>.</li>
-<li><a href="#thm-dl-5-1" class="quarto-xref">Theorem&nbsp;5.1</a>: <span class="math inline">\(D^\star=p_{\text{data}}/(p_{\text{data}}+p_G)\)</span>.</li>
-<li><a href="#thm-dl-5-2" class="quarto-xref">Theorem&nbsp;5.2</a>: <span class="math inline">\(L(G,D^\star)=2\,\mathrm{JSD}(p_{\text{data}}\|p_G)-\log4\)</span>, optimum <span class="math inline">\(p_G=p_{\text{data}}\)</span>.</li>
-<li><a href="#prp-dl-5-1" class="quarto-xref">Proposition&nbsp;5.1</a>: <span class="math inline">\(\mathrm{JSD}=H(m)-\frac12(H(p)+H(q))\in[0,\log2]\)</span>.</li>
-<li><a href="#prp-dl-5-2" class="quarto-xref">Proposition&nbsp;5.2</a>: non-saturating loss <span class="math inline">\(-\mathbb E\log D(G(z))\)</span>.</li>
-<li><a href="#def-dl-5-4" class="quarto-xref">Definition&nbsp;5.4</a>: <span class="math inline">\(\mathrm{FID}=\|\mu_r-\mu_g\|^2+\mathrm{tr}(\Sigma_r+\Sigma_g-2(\Sigma_r\Sigma_g)^{1/2})\)</span>, lower is better.</li>
-<li><a href="#def-dl-5-5" class="quarto-xref">Definition&nbsp;5.5</a>, <a href="#thm-dl-5-3" class="quarto-xref">Theorem&nbsp;5.3</a>: <span class="math inline">\(W(P,Q)=\inf_\gamma\mathbb E\|x-y\|=\sup_{\|f\|_L\le1}\mathbb E_Pf-\mathbb E_Qf\)</span>.</li>
-<li><a href="#def-dl-5-6" class="quarto-xref">Definition&nbsp;5.6</a>: WGAN critic with Lipschitz constraint; WGAN-GP penalty <span class="math inline">\(\lambda\mathbb E(\|\nabla f(\tilde x)\|-1)^2\)</span>.</li>
-</ul>
+<section id="learning-representations-and-controlling-outputs" class="level2" data-number="5.7">
+<h2 data-number="5.7" class="anchored" data-anchor-id="learning-representations-and-controlling-outputs"><span class="header-section-number">5.7</span> Learning Representations and Controlling Outputs</h2>
+<section id="labels-and-latent-codes" class="level3" data-number="5.7.1">
+<h3 data-number="5.7.1" class="anchored" data-anchor-id="labels-and-latent-codes"><span class="header-section-number">5.7.1</span> Labels and Latent Codes</h3>
+<p><strong>Semi-supervised GANs</strong> extend a classifier for <span class="math inline">\(K\)</span> real classes with a fake class. A labeled real digit teaches the correct class. An unlabeled real digit still teaches that its probability mass belongs somewhere in the first <span class="math inline">\(K\)</span> classes.</p>
+<p><strong>BiGAN</strong> learns an encoder <span class="math inline">\(E\)</span> and a generator <span class="math inline">\(G\)</span>. Its discriminator distinguishes <span class="math inline">\((x,E(x))\)</span> from <span class="math inline">\((G(z),z)\)</span>. Matching these joint laws encourages deterministic <span class="math inline">\(E\)</span> and <span class="math inline">\(G\)</span> to invert each other on the sampled supports. BigBiGAN extends this idea to larger models.</p>
+<p>A <strong>conditional GAN</strong> supplies class <span class="math inline">\(c\)</span> to both players. The discriminator compares <span class="math inline">\((x,c)\)</span> with <span class="math inline">\((G(z,c),c)\)</span>. If it sees only images, a generator could swap the labels 2 and 5 without changing the marginal distribution when both labels occur equally often.</p>
+</section>
+<section id="paired-and-unpaired-translation" class="level3" data-number="5.7.2">
+<h3 data-number="5.7.2" class="anchored" data-anchor-id="paired-and-unpaired-translation"><span class="header-section-number">5.7.2</span> Paired and Unpaired Translation</h3>
+<p><strong>Pix2Pix</strong> learns from matched inputs and outputs, such as a sketch <span class="math inline">\(s\)</span> and photograph <span class="math inline">\(x\)</span>. A U-Net carries layout across resolutions. The discriminator checks whether the pair belongs together, and an extra <span class="math inline">\(\|x-G(s)\|_1\)</span> loss directly rewards alignment.</p>
+<p><strong>CycleGAN</strong> uses unpaired collections <span class="math inline">\(X\)</span> and <span class="math inline">\(Y\)</span>. It learns two maps <span class="math inline">\(G:X\to Y\)</span> and <span class="math inline">\(F:Y\to X\)</span>, with an adversarial loss in each domain and cycle penalties encouraging <span class="math inline">\(F(G(x))\approx x\)</span> and <span class="math inline">\(G(F(y))\approx y\)</span>. Several reversible mappings can fit both collections.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/dl05-translation.webp" class="lightbox" data-gallery="quarto-lightbox-gallery-4" title="Stripes on the rider expose the ambiguity. Recovering the original scene leaves open which object should change on the outward trip."><img src="images/dl05-translation.webp" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:56.0%" loading="lazy" alt="A horse and rider alongside a translated image with zebra stripes across both the horse and the rider."></a></p>
+</figure>
+</div>
+<figcaption>Stripes on the rider expose the ambiguity. Recovering the original scene leaves open which object should change on the outward trip.</figcaption>
+</figure>
+</div>
+<p><strong>DragGAN</strong> takes a trained generator and changes its latent code to move selected image points toward target locations. The weights stay fixed. The quality of the edit depends on which variations the generator already represents.</p>
+<p><em>Figures from Yi Wu, Deep Learning, Lecture 5, PDF pages 11, 30, 57 and 95.</em></p>
 
 
 </section>
@@ -1705,215 +1817,24 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
 </main> <!-- /main -->
 <script>
 (function () {
-  // Review mode shows only headings and block titles; search narrows them.
-  function setupReview(content) {
-    const blocks = [...content.querySelectorAll(".theorem")];
-
-    // A heading with text of its own is a topic: the text up to the next block or subsection.
-    const topics = [];
-    content.querySelectorAll("section").forEach((section) => {
-      // Key Results only repeat blocks above; the other supplementary parts are original content.
-      if (section.closest(".theorem, .callout, #key-results")) return;
-      const head = section.firstElementChild;
-      if (!head || !/^H[2-6]$/.test(head.tagName)) return;
-      const body = [];
-      for (let el = head.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        body.push(el);
-      }
-      if (!body.length) return;
-      section.classList.add("notes-topic");
-      head.classList.add("notes-topic-head");
-      body.forEach((el) => el.classList.add("notes-topic-body"));
-      topics.push(section);
-    });
-
-    const items = [...blocks, ...topics];
-    if (items.length < 3) return;
-
-    // Side notes and text after a block belong to it, up to the next block or subsection.
-    const extras = new Map();
-    blocks.forEach((block) => {
-      const list = [];
-      for (let el = block.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        list.push(el);
-      }
-      extras.set(block, list);
-    });
-    const syncExtras = () => {
-      const review = document.body.classList.contains("notes-review");
-      const searching = document.body.classList.contains("notes-search");
-      extras.forEach((list, block) => {
-        const open = !block.classList.contains("notes-filtered")
-          && (review ? block.classList.contains("is-revealed") : searching);
-        list.forEach((el) => el.classList.toggle("notes-block-extra", open));
-      });
-    };
-
-    // A block's text shares a paragraph with its title, so wrap it to hide it separately.
-    blocks.forEach((block) => {
-      const title = block.querySelector(".theorem-title");
-      if (!title) return;
-      // A block that opens with a list or equation has no text beside its title.
-      let rest = title.nextSibling;
-      while (rest && !rest.textContent.trim()) rest = rest.nextSibling;
-      if (!rest) {
-        while (title.nextSibling) title.nextSibling.remove();
-        title.parentElement.classList.add("notes-title-only");
-        return;
-      }
-      const lead = document.createElement("span");
-      lead.className = "notes-block-lead";
-      while (title.nextSibling) lead.append(title.nextSibling);
-      title.after(lead);
-    });
-
-    const tools = document.createElement("div");
-    tools.className = "notes-review-tools";
-    tools.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Search this page"
-          aria-label="Search this page">
-      </label>
-      <p class="notes-review-status" aria-live="polite"></p>
-      <button type="button" class="notes-review-toggle" role="switch" aria-checked="false">
-        <span>Review mode</span>
-        <span class="notes-switch" aria-hidden="true"></span>
-      </button>`;
-    const toggle = tools.querySelector("button");
-    const search = tools.querySelector("input");
-    const status = tools.querySelector("p");
-
-    const margin = document.getElementById("quarto-margin-sidebar");
-    const header = content.querySelector("#title-block-header");
-    const place = () => {
-      const inMargin = margin && getComputedStyle(margin).display !== "none" && margin.offsetWidth > 0;
-      if (inMargin) margin.prepend(tools);
-      else if (header) header.after(tools);
-    };
-    place();
-    window.addEventListener("resize", place);
-
-    const searchText = new Map();
-    const textOf = (item) => {
-      if (!searchText.has(item)) {
-        const parts = item.matches(".theorem")
-          ? [item, ...extras.get(item)]
-          : [...item.children].filter((el) => el.matches(".notes-topic-head, .notes-topic-body"));
-        const text = parts.map((part) => {
-          const copy = part.cloneNode(true);
-          copy.querySelectorAll("mjx-container, .header-section-number").forEach((el) => el.remove());
-          return copy.textContent;
-        });
-        searchText.set(item, text.join(" ").toLowerCase());
-      }
-      return searchText.get(item);
-    };
-
-    const titleOf = (item) => (item.matches(".theorem") ? item.querySelector(".theorem-title") : item.firstElementChild);
-    const titles = items.map(titleOf).filter(Boolean);
-    const setRevealed = (item, on) => {
-      item.classList.toggle("is-revealed", on);
-      const title = titleOf(item);
-      if (title && document.body.classList.contains("notes-review")) {
-        title.setAttribute("aria-expanded", String(on));
-      }
-      syncExtras();
-    };
-
-    const setReview = (on) => {
-      document.body.classList.toggle("notes-review", on);
-      toggle.setAttribute("aria-checked", String(on));
-      items.forEach((item) => item.classList.remove("is-revealed"));
-      titles.forEach((title) => {
-        if (on) {
-          title.setAttribute("role", "button");
-          title.setAttribute("tabindex", "0");
-          title.setAttribute("aria-expanded", "false");
-        } else {
-          title.removeAttribute("role");
-          title.removeAttribute("tabindex");
-          title.removeAttribute("aria-expanded");
-        }
-      });
-      syncExtras();
-    };
-
-    // Searching shows matching items in full, and clearing it returns to the reading position.
-    let readingPosition = null;
-    const applySearch = () => {
-      const query = search.value.trim().toLowerCase();
-      const wasSearching = document.body.classList.contains("notes-search");
-      document.body.classList.toggle("notes-search", Boolean(query));
-      if (query && !wasSearching) {
-        readingPosition = window.scrollY;
-        content.scrollIntoView();
-      }
-      if (!query && wasSearching && readingPosition !== null) {
-        const position = readingPosition;
-        readingPosition = null;
-        requestAnimationFrame(() => window.scrollTo(0, position));
-      }
-      let shown = 0;
-      items.forEach((item) => {
-        const match = !query || textOf(item).includes(query);
-        item.classList.toggle("notes-filtered", !match);
-        if (match) shown += 1;
-      });
-      syncExtras();
-      status.textContent = query
-        ? shown ? `${shown} of ${items.length} match` : "No matches"
-        : "";
-    };
-
-    toggle.addEventListener("click", () => {
-      const on = !document.body.classList.contains("notes-review");
-      setReview(on);
-      if (on) content.scrollIntoView();
-    });
-
-    search.addEventListener("input", applySearch);
-
-    search.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        search.value = "";
-        applySearch();
-      }
-    });
-
-    blocks.forEach((block) => {
-      block.addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        const onTitle = event.target.closest(".theorem-title");
-        if (onTitle) setRevealed(block, !block.classList.contains("is-revealed"));
-        else if (!block.classList.contains("is-revealed")) setRevealed(block, true);
-      });
-    });
-
-    topics.forEach((topic) => {
-      titleOf(topic).addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        setRevealed(topic, !topic.classList.contains("is-revealed"));
-      });
-    });
-
-    items.forEach((item) => {
-      const title = titleOf(item);
-      if (!title) return;
-      title.addEventListener("keydown", (event) => {
-        if (document.body.classList.contains("notes-review") && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          setRevealed(item, !item.classList.contains("is-revealed"));
-        }
-      });
-    });
-  }
-
   const content = document.getElementById("quarto-document-content");
   if (!content) return;
+
+  // The sidebar can use a short label. The current breadcrumb uses the full page title.
+  const pageTitle = content.querySelector("#title-block-header h1.title")?.textContent.trim();
+  document.querySelectorAll(".quarto-page-breadcrumbs .breadcrumb-item:last-child a").forEach((link) => {
+    if (pageTitle) link.textContent = pageTitle;
+    link.setAttribute("aria-current", "page");
+  });
 
   // Separate a block's type and number from its name so each can be styled.
   const formatTheoremLabels = (root) => {
     root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      // A list or display equation can start in a new paragraph after the title.
+      const title = label.closest(".theorem-title");
+      if (title.parentElement.textContent.trim() === title.textContent.trim()) {
+        title.parentElement.classList.add("notes-title-only");
+      }
       const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
       if (!match) return;
       label.textContent = "";
@@ -1927,7 +1848,7 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
         const name = document.createElement("span");
         name.className = "notes-name";
         name.textContent = match[2];
-        label.append(name);
+        label.append(" ", name);
       }
     });
   };
@@ -1945,7 +1866,8 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
     }
     const tag = document.createElement("span");
     tag.className = "notes-tag";
-    tag.textContent = type;
+    tag.textContent = type + " ";
+    title.querySelector(".screen-reader-only")?.setAttribute("aria-hidden", "true");
     title.insertBefore(tag, text);
     const callout = title.closest(".callout");
     callout.dataset.noteType = type.toLowerCase();
@@ -1962,7 +1884,7 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
 
   // A list with nothing but links reads as a reference list, with each title split at its colon.
   content.querySelectorAll("section ul").forEach((list) => {
-    if (list.closest(".theorem, .callout, .supplementary-notes")) return;
+    if (list.closest(".theorem, .callout, .supplementary-notes, .results-list")) return;
     const rows = [...list.children];
     const onlyLinks = rows.length > 0 && rows.every((row) => {
       const copy = row.cloneNode(true);
@@ -2000,7 +1922,7 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
     next.nodeValue = next.nodeValue.slice(match[1].length);
   });
 
-  // The generated Definitions & Theorems page gets a filter instead of review mode.
+  // Filter the generated Definitions & Theorems index.
   function setupResultsFilter(slot) {
     // Only the index rows: hover previews add their own lists inside a row.
     const rows = [...content.querySelectorAll(".results-list > ul > li")];
@@ -2015,11 +1937,11 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
       return texts.get(row);
     };
     slot.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Filter, e.g. Fubini or lemma"
+      <label>
+        <input type="search" placeholder="Filter, e.g. Fubini or lemma"
           aria-label="Filter definitions and theorems">
       </label>
-      <p class="notes-review-status" aria-live="polite"></p>`;
+      <p aria-live="polite"></p>`;
     const input = slot.querySelector("input");
     const status = slot.querySelector("p");
     input.addEventListener("input", () => {
@@ -2044,7 +1966,7 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
 
   const resultsSlot = content.querySelector("#results-filter");
   if (resultsSlot) setupResultsFilter(resultsSlot);
-  else setupReview(content);
+
 
   // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
   if (window.tippy) {
@@ -2062,6 +1984,29 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
       return pageCache.get(url);
     };
 
+    // Quarto omits MathJax on text-only pages, including many results indexes.
+    // Share one load across hovers and wait for startup before typesetting a clone.
+    let mathReady;
+    const loadMath = async () => {
+      if (!window.MathJax?.startup && !window.MathJax?.typesetPromise) {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="mathjax"][src$="/tex-chtml.js"]');
+          const script = existing || document.createElement("script");
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", () => {
+            script.remove();
+            reject(new Error("MathJax failed to load"));
+          }, { once: true });
+          if (!existing) {
+            script.src = "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js";
+            document.head.append(script);
+          }
+        });
+      }
+      await window.MathJax.startup?.promise;
+      return window.MathJax;
+    };
+
     const previewCache = new Map();
     const loadPreview = async (pageUrl, id) => {
       const key = `${pageUrl}#${id}`;
@@ -2077,16 +2022,26 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
       formatTheoremLabels(clone);
       const wrapper = document.createElement("div");
       while (clone.firstChild) wrapper.append(clone.firstChild);
-      if (window.MathJax?.typesetPromise) {
-        await window.MathJax.typesetPromise([wrapper]);
-      } else if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(wrapper);
+      if (wrapper.querySelector(".math")) {
+        if (window.katex && window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(wrapper);
+        } else {
+          mathReady ??= loadMath().catch((error) => {
+            mathReady = null;
+            throw error;
+          });
+          const math = await mathReady;
+          await math.typesetPromise([wrapper]);
+        }
       }
       previewCache.set(key, wrapper);
       return wrapper;
     };
 
-    content.querySelectorAll('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)').forEach((link) => {
+    // Set up a preview only when a reader hovers over or focuses a link.
+    const prepare = (event) => {
+      const link = event.target.closest('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)');
+      if (!link || link._tippy) return;
       let parsed;
       try {
         parsed = new URL(link.getAttribute("href"), window.location.href);
@@ -2114,13 +2069,17 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
             instance.setContent(previewCache.get(key));
             return;
           }
-          loadPreview(pageUrl, id).then((node) => {
-            if (node) instance.setContent(node);
-            else instance.hide();
-          });
+          loadPreview(pageUrl, id)
+            .then((node) => {
+              if (node) instance.setContent(node);
+              else instance.hide();
+            })
+            .catch(() => instance.hide());
         },
       });
-    });
+    };
+    content.addEventListener("mouseenter", prepare, true);
+    content.addEventListener("focus", prepare, true);
   }
 
   // Mark each pseudocode function signature.
@@ -2136,27 +2095,27 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
       if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
     });
   });
+})();
+</script>
+<script>
+(() => {
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
 
-  // Reading progress along the top of the window.
-  const bar = document.createElement("div");
-  bar.className = "notes-progress";
-  bar.setAttribute("aria-hidden", "true");
-  document.body.append(bar);
-  let pending = false;
-  const update = () => {
-    pending = false;
-    const range = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
-  };
-  const schedule = () => {
-    if (!pending) {
-      pending = true;
-      requestAnimationFrame(update);
-    }
-  };
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  update();
+  // Quarto renders collapsible headers as divs. Use the visible title as the button name.
+  content.querySelectorAll('div.callout-header[data-bs-toggle="collapse"]').forEach((header) => {
+    header.setAttribute("role", "button");
+    header.tabIndex = 0;
+    if (header.querySelector(".callout-title-container")) header.removeAttribute("aria-label");
+  });
+
+  // Let Bootstrap handle the expanded state for keyboard activation too.
+  content.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.target.matches('div.callout-header[role="button"]')) return;
+    event.preventDefault();
+    if (!event.repeat) event.target.click();
+  });
 })();
 </script>
 <script id="quarto-html-after-body" type="application/javascript">
@@ -2685,17 +2644,50 @@ L_{\text{cyc}}=\mathbb E_x\bigl\|F(G(x))-x\bigr\|_1+\mathbb E_y\bigl\|G(F(y))-y\
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../../../content/notes/deep-learning/4.html" class="pagination-link" aria-label="Energy-Based Models">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Energy-Based Models</span>
+      <a href="../../../content/notes/deep-learning/4.html" class="pagination-link" aria-label="4 · Energy-Based Models">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">4 · Energy-Based Models</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../../../content/notes/deep-learning/6.html" class="pagination-link" aria-label="Flows &amp; VAEs">
-        <span class="nav-page-text">Flows &amp; VAEs</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../../../content/notes/deep-learning/6.html" class="pagination-link" aria-label="6 · Flows and VAEs">
+        <span class="nav-page-text">6 · Flows and VAEs</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>
 </div> <!-- /content -->
+<script src="../../../reading.js" defer=""></script>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

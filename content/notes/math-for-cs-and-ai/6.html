@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Gradient descent and its exact dynamics on quadratic objectives, learning rates and the condition number, smoothness, convexity and the Polyak–Łojasiewicz condition, logistic regression, and stochastic gradient descent as a Markov chain, with its noise floor and learning rate schedules.">
+<meta name="description" content="How curvature sets a safe learning rate, why the fastest step can oscillate and how sampling noise changes convergence.">
 
 <title>Optimization – Bobby</title>
 <style>
@@ -53,8 +53,11 @@ ul.task-list li input[type="checkbox"] {
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-b01338a683c72af67f3cf1b7660a0e6d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-d692a8d63bfdfb1f14fa7cd959f36942.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -116,11 +119,15 @@ window.Quarto = {
 <link rel="stylesheet" href="../../../fonts/fonts.css">
 <link rel="stylesheet" href="../../../styles.css">
 <meta property="og:title" content="Optimization – Bobby">
-<meta property="og:description" content="Gradient descent and its exact dynamics on quadratic objectives, learning rates and the condition number, smoothness, convexity and the Polyak–Łojasiewicz condition, logistic regression, and stochastic gradient descent as a Markov chain, with its noise floor and learning rate schedules.">
+<meta property="og:description" content="How curvature sets a safe learning rate, why the fastest step can oscillate and how sampling noise changes convergence.">
+<meta property="og:image" content="https://bobby50792.com/content/notes/math-for-cs-and-ai/images/06-dynamics.svg">
 <meta property="og:site_name" content="Bobby">
+<meta property="og:image:alt" content="Three error sequences over eight steps. Positive and negative multipliers of magnitude 0.6 decay, while a multiplier of minus 1.08 produces growing oscillations.">
 <meta name="twitter:title" content="Optimization – Bobby">
-<meta name="twitter:description" content="Gradient descent and its exact dynamics on quadratic objectives, learning rates and the condition number, smoothness, convexity and the Polyak–Łojasiewicz condition, logistic regression, and stochastic gradient descent as a Markov chain, with its noise floor and learning rate schedules.">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:description" content="How curvature sets a safe learning rate, why the fastest step can oscillate and how sampling noise changes convergence.">
+<meta name="twitter:image" content="https://bobby50792.com/content/notes/math-for-cs-and-ai/images/06-dynamics.svg">
+<meta name="twitter:image:alt" content="Three error sequences over eight steps. Positive and negative multipliers of magnitude 0.6 decay, while a multiplier of minus 1.08 produces growing oscillations.">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 
 <body class="nav-sidebar floating nav-fixed notes-studio quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
@@ -311,8 +318,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo light-content">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo dark-content">
+    <img src="../../../bobby.svg" alt="Bobby" class="navbar-logo light-content">
+    <img src="../../../bobby-dark.svg" alt="Bobby" class="navbar-logo dark-content">
     </a>
   </div>
           <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
@@ -325,8 +332,16 @@ window.Quarto = {
 <span class="menu-text">Notes</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#projects"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../../../content/explore/index.html"> 
 <span class="menu-text">Explore</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#about"> 
+<span class="menu-text">About</span></a>
   </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
@@ -348,7 +363,7 @@ window.Quarto = {
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/math-for-cs-and-ai/index.html">Math for CS and AI</a></li><li class="breadcrumb-item"><a href="../../../content/notes/math-for-cs-and-ai/6.html">Optimization</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/math-for-cs-and-ai/index.html">Math for CS and AI</a></li><li class="breadcrumb-item"><a href="../../../content/notes/math-for-cs-and-ai/6.html">6 · Optimization</a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -369,6 +384,9 @@ window.Quarto = {
             </button> 
       </div>
       <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+ <span class="menu-text">Mathematics &amp; Physics</span>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/calculus/index.html" class="sidebar-item-text sidebar-link">
@@ -599,43 +617,49 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Discrete Probability</span></a>
+ <span class="menu-text">1 · Discrete Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sampling and Concentration</span></a>
+ <span class="menu-text">2 · Sampling &amp; Concentration</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generating Functions</span></a>
+ <span class="menu-text">3 · Generating Functions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Probability</span></a>
+ <span class="menu-text">4 · Continuous Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Central Limit Theorem</span></a>
+ <span class="menu-text">5 · Central Limit Theorem</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/6.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">6 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Approximations</span></a>
+ <span class="menu-text">7 · Continuous Approximations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -667,91 +691,97 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinematics</span></a>
+ <span class="menu-text">1 · Kinematics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Newton’s Laws</span></a>
+ <span class="menu-text">2 · Newton’s Laws</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Momentum</span></a>
+ <span class="menu-text">3 · Linear Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Work</span></a>
+ <span class="menu-text">4 · Work and Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Angular Momentum</span></a>
+ <span class="menu-text">5 · Angular Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Collision Theory</span></a>
+ <span class="menu-text">6 · Collisions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rigid Body</span></a>
+ <span class="menu-text">7 · Rigid Body Motion</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Oscillation</span></a>
+ <span class="menu-text">8 · Oscillations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waves</span></a>
+ <span class="menu-text">9 · Waves</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Lagrangian &amp; Hamiltonian</span></a>
+ <span class="menu-text">10 · Analytical Mechanics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Special Relativity</span></a>
+ <span class="menu-text">11 · Special Relativity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Heat &amp; the First Law</span></a>
+ <span class="menu-text">12 · Heat &amp; the First Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinetic Theory</span></a>
+ <span class="menu-text">13 · Kinetic Theory</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Second Law</span></a>
+ <span class="menu-text">14 · Second Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/15.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Statistical Mechanics</span></a>
+ <span class="menu-text">15 · Statistical Mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -774,67 +804,91 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Vector Calculus</span></a>
+ <span class="menu-text">1 · Vector Calculus</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Electrostatics</span></a>
+ <span class="menu-text">2 · Fields and Potential</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Boundary-Value Problems</span></a>
+ <span class="menu-text">3 · Gauss’s Law &amp; Conductors</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Dielectrics</span></a>
+ <span class="menu-text">4 · Multipoles &amp; Images</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Magnetostatics</span></a>
+ <span class="menu-text">5 · Capacitance &amp; Screening</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Induction</span></a>
+ <span class="menu-text">6 · Electrostatic Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Maxwell’s Equations</span></a>
+ <span class="menu-text">7 · Dielectrics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">AC Circuits</span></a>
+ <span class="menu-text">8 · Magnetostatics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Resonators</span></a>
+ <span class="menu-text">9 · Dipoles and Induction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waveguides</span></a>
+ <span class="menu-text">10 · Maxwell’s Equations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Quantum Information</span></a>
+ <span class="menu-text">11 · AC &amp; Transmission Lines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Cylindrical Resonators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/waveguides.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A · Waveguides</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/quantum.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">B · Quantum Information</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -849,114 +903,13 @@ window.Quarto = {
   </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-10-label">Deep Learning</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">Advanced Applied Probability</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Advanced Applied Probability">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
       <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 ">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Neural Networks</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">CNNs &amp; Training</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy-Based Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">GANs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Flows &amp; VAEs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Diffusion &amp; Flow Matching</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sequence Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformers &amp; Pretraining</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Large Language Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Robot Learning</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Theory</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Systems</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Agents &amp; Safety</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Definitions &amp; Theorems</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-          <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-11-label">Applied Probability</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Applied Probability">
-              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
-            </button> 
-      </div>
-      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-applied-probability/1.html" class="sidebar-item-text sidebar-link">
@@ -995,6 +948,116 @@ window.Quarto = {
 </li>
       </ul>
   </li>
+          <li class="sidebar-item">
+ <span class="menu-text">Computer Science</span>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Deep Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Overview</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Supervised Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Supervised Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Energy-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · GANs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Flows and VAEs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Diffusion and Flows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Sequence Modeling I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Sequence Modeling II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Large Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Robot Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Learning Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13 · Learning Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14 · Agents and Safety</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/machine-learning/index.html" class="sidebar-item-text sidebar-link">
@@ -1007,31 +1070,37 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">1 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generalization</span></a>
+ <span class="menu-text">2 · Generalization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Supervised Learning</span></a>
+ <span class="menu-text">3 · Supervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Unsupervised Learning</span></a>
+ <span class="menu-text">4 · Unsupervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Structural Intelligence</span></a>
+ <span class="menu-text">5 · Structural Intelligence</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1045,8 +1114,8 @@ window.Quarto = {
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-computer-graphics/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-13-label">Computer Graphics</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Computer Graphics">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Advanced Computer Graphics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Advanced Computer Graphics">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
@@ -1054,67 +1123,79 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Geometry</span></a>
+ <span class="menu-text">1 · Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformations</span></a>
+ <span class="menu-text">2 · Transformation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Geometry</span></a>
+ <span class="menu-text">3 · Learning + Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rasterization</span></a>
+ <span class="menu-text">4 · Rasterization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Shading</span></a>
+ <span class="menu-text">5 · Shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing I</span></a>
+ <span class="menu-text">6 · Ray Tracing I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing II</span></a>
+ <span class="menu-text">7 · Ray Tracing II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Advanced Rendering</span></a>
+ <span class="menu-text">8 · Rendering + Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation I</span></a>
+ <span class="menu-text">9 · Simulation I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation II</span></a>
+ <span class="menu-text">10 · Simulation II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Animation I</span></a>
+ <span class="menu-text">11 · Animation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Animation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1137,66 +1218,179 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Search</span></a>
+ <span class="menu-text">1 · Introduction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Logic</span></a>
+ <span class="menu-text">2 · Search</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Models</span></a>
+ <span class="menu-text">3 · Logic</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Inference</span></a>
+ <span class="menu-text">4 · Probabilistic Models</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Machine Learning</span></a>
+ <span class="menu-text">5 · Probabilistic Inference</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning I</span></a>
+ <span class="menu-text">6 · Machine Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning II</span></a>
+ <span class="menu-text">7 · Deep Learning I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">From MDPs to RL</span></a>
+ <span class="menu-text">8 · Deep Learning II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning II</span></a>
+ <span class="menu-text">9 · MDPs and RL</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning III</span></a>
+ <span class="menu-text">10 · Q-Learning and DQN</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Policy Gradients</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Human–AI Teamwork</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/embodied-artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-15-label">Embodied AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" aria-controls="quarto-sidebar-section-15" aria-expanded="false" aria-label="Toggle section: Embodied AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-15" aria-labelledby="quarto-sidebar-section-15-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Embodied Cognition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Child Development</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Basics and Simulators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · 3D Vision</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Active Perception</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Tactile Sensing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Audio &amp; Other Senses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · World Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Imitation Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Sim2Real</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · LLMs and VLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Explore &amp; Generalize</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Definitions &amp; Theorems</span></a>
   </div>
 </li>
@@ -1220,20 +1414,17 @@ window.Quarto = {
   <li><a href="#linear-regression-and-quadratic-objectives" id="toc-linear-regression-and-quadratic-objectives" class="nav-link" data-scroll-target="#linear-regression-and-quadratic-objectives"><span class="header-section-number">6.1.2</span> Linear Regression and Quadratic Objectives</a></li>
   <li><a href="#exact-dynamics-on-quadratics" id="toc-exact-dynamics-on-quadratics" class="nav-link" data-scroll-target="#exact-dynamics-on-quadratics"><span class="header-section-number">6.1.3</span> Exact Dynamics on Quadratics</a></li>
   <li><a href="#the-optimal-learning-rate-and-the-condition-number" id="toc-the-optimal-learning-rate-and-the-condition-number" class="nav-link" data-scroll-target="#the-optimal-learning-rate-and-the-condition-number"><span class="header-section-number">6.1.4</span> The Optimal Learning Rate and the Condition Number</a></li>
-  <li><a href="#smooth-functions" id="toc-smooth-functions" class="nav-link" data-scroll-target="#smooth-functions"><span class="header-section-number">6.1.5</span> Smooth Functions</a></li>
+  <li><a href="#smoothness-and-the-descent-lemma" id="toc-smoothness-and-the-descent-lemma" class="nav-link" data-scroll-target="#smoothness-and-the-descent-lemma"><span class="header-section-number">6.1.5</span> Smoothness and the Descent Lemma</a></li>
   <li><a href="#smooth-convex-optimization" id="toc-smooth-convex-optimization" class="nav-link" data-scroll-target="#smooth-convex-optimization"><span class="header-section-number">6.1.6</span> Smooth Convex Optimization</a></li>
   <li><a href="#logistic-regression" id="toc-logistic-regression" class="nav-link" data-scroll-target="#logistic-regression"><span class="header-section-number">6.1.7</span> Logistic Regression</a></li>
-  <li><a href="#convergence-for-smooth-strongly-convex-functions" id="toc-convergence-for-smooth-strongly-convex-functions" class="nav-link" data-scroll-target="#convergence-for-smooth-strongly-convex-functions"><span class="header-section-number">6.1.8</span> Convergence for Smooth Strongly Convex Functions</a></li>
+  <li><a href="#strong-convexity-and-the-polyakłojasiewicz-condition" id="toc-strong-convexity-and-the-polyakłojasiewicz-condition" class="nav-link" data-scroll-target="#strong-convexity-and-the-polyakłojasiewicz-condition"><span class="header-section-number">6.1.8</span> Strong Convexity and the Polyak–Łojasiewicz Condition</a></li>
   </ul></li>
   <li><a href="#stochastic-gradient-descent" id="toc-stochastic-gradient-descent" class="nav-link" data-scroll-target="#stochastic-gradient-descent"><span class="header-section-number">6.2</span> Stochastic Gradient Descent</a>
   <ul class="collapse">
   <li><a href="#sgd-as-a-stochastic-process" id="toc-sgd-as-a-stochastic-process" class="nav-link" data-scroll-target="#sgd-as-a-stochastic-process"><span class="header-section-number">6.2.1</span> SGD as a Stochastic Process</a></li>
-  <li><a href="#sgd-for-smooth-strongly-convex-functions" id="toc-sgd-for-smooth-strongly-convex-functions" class="nav-link" data-scroll-target="#sgd-for-smooth-strongly-convex-functions"><span class="header-section-number">6.2.2</span> SGD for Smooth Strongly Convex Functions</a></li>
-  <li><a href="#learning-rates-for-sgd" id="toc-learning-rates-for-sgd" class="nav-link" data-scroll-target="#learning-rates-for-sgd"><span class="header-section-number">6.2.3</span> Learning Rates for SGD</a></li>
-  </ul></li>
-  <li><a href="#supplementary-notes" id="toc-supplementary-notes" class="nav-link" data-scroll-target="#supplementary-notes"><span class="header-section-number">6.3</span> Supplementary Notes</a>
-  <ul class="collapse">
-  <li><a href="#key-results" id="toc-key-results" class="nav-link" data-scroll-target="#key-results"><span class="header-section-number">6.3.1</span> Key Results</a></li>
+  <li><a href="#mini-batches-and-gradient-noise" id="toc-mini-batches-and-gradient-noise" class="nav-link" data-scroll-target="#mini-batches-and-gradient-noise"><span class="header-section-number">6.2.2</span> Mini-Batches and Gradient Noise</a></li>
+  <li><a href="#sgd-for-smooth-convex-objectives" id="toc-sgd-for-smooth-convex-objectives" class="nav-link" data-scroll-target="#sgd-for-smooth-convex-objectives"><span class="header-section-number">6.2.3</span> SGD for Smooth Convex Objectives</a></li>
+  <li><a href="#learning-rates-for-sgd" id="toc-learning-rates-for-sgd" class="nav-link" data-scroll-target="#learning-rates-for-sgd"><span class="header-section-number">6.2.4</span> Learning Rates for SGD</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1242,14 +1433,14 @@ window.Quarto = {
 <main class="content" id="quarto-document-content" tabindex="-1">
 
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/math-for-cs-and-ai/index.html">Math for CS and AI</a></li><li class="breadcrumb-item"><a href="../../../content/notes/math-for-cs-and-ai/6.html">Optimization</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/math-for-cs-and-ai/index.html">Math for CS and AI</a></li><li class="breadcrumb-item"><a href="../../../content/notes/math-for-cs-and-ai/6.html">6 · Optimization</a></li></ol></nav>
 <div class="quarto-title">
 <h1 class="title">Optimization</h1>
 </div>
 
 <div>
   <div class="description">
-    Gradient descent and its exact dynamics on quadratic objectives, learning rates and the condition number, smoothness, convexity and the Polyak–Łojasiewicz condition, logistic regression, and stochastic gradient descent as a Markov chain, with its noise floor and learning rate schedules.
+    How curvature sets a safe learning rate, why the fastest step can oscillate and how sampling noise changes convergence.
   </div>
 </div>
 
@@ -1266,592 +1457,333 @@ window.Quarto = {
 </header>
 
 
-<p>Many machine learning problems are optimization problems. In supervised learning we observe a training set <span class="math inline">\(S=\{(\mathbf x_i,y_i)\}_{i=1}^n\)</span> of inputs <span class="math inline">\(\mathbf x_i\in\mathbb R^{d_0}\)</span> and labels <span class="math inline">\(y_i\in\mathbb R\)</span>, for example images labeled as dogs or cats, or weather histories labeled with tomorrow’s temperature. A model is a parameterized function <span class="math inline">\(f_{\boldsymbol\theta}\)</span> with parameters <span class="math inline">\(\boldsymbol\theta\in\mathbb R^d\)</span>. It may be linear, <span class="math inline">\(f_{\boldsymbol\theta}(\mathbf x)=\langle\mathbf x,\boldsymbol\theta\rangle\)</span>, or a neural network with far more parameters than input dimensions. We want <span class="math inline">\(f_{\boldsymbol\theta}(\mathbf x_i)\approx y_i\)</span>, which for regression is usually formulated as minimizing the mean squared error</p>
-<p><span class="math display">\[
-\min_{\boldsymbol\theta\in\mathbb R^d}L(\boldsymbol\theta),\qquad L(\boldsymbol\theta):=\frac1n\sum_{i=1}^n\ell_i(\boldsymbol\theta),\qquad\ell_i(\boldsymbol\theta):=\frac12\bigl(f_{\boldsymbol\theta}(\mathbf x_i)-y_i\bigr)^2.
-\]</span></p>
-<p>Why fitting the training data should generalize to new inputs is a question for learning theory. Here we focus on the optimization itself. Behind the success of deep learning is a surprisingly simple family of algorithms. They do not solve the problem exactly; instead they improve the parameters step by step, following the gradient.</p>
+<!-- Lyu, Chapter 7, PDF pp. 337–349 -->
 <section id="gradient-descent" class="level2" data-number="6.1">
 <h2 data-number="6.1" class="anchored" data-anchor-id="gradient-descent"><span class="header-section-number">6.1</span> Gradient Descent</h2>
 <section id="following-the-gradient" class="level3" data-number="6.1.1">
 <h3 data-number="6.1.1" class="anchored" data-anchor-id="following-the-gradient"><span class="header-section-number">6.1.1</span> Following the Gradient</h3>
-<p>The gradient <span class="math inline">\(\nabla L(\boldsymbol\theta)=\bigl(\frac{\partial L}{\partial\theta_1},\dots,\frac{\partial L}{\partial\theta_d}\bigr)\)</span> vanishes at every minimizer. When <span class="math inline">\(L\)</span> has a simple closed form, we can solve <span class="math inline">\(\nabla L=\mathbf 0\)</span> directly. In general this is as hard as the original problem, for instance when <span class="math inline">\(L\)</span> is the cross-entropy loss of a language model over the whole Internet. But a tiny step against a non-zero gradient always helps: by Taylor expansion,</p>
-<p><span class="math display">\[
-L(\boldsymbol\theta-\eta\nabla L(\boldsymbol\theta))\approx L(\boldsymbol\theta)-\eta\|\nabla L(\boldsymbol\theta)\|_2^2.
-\]</span></p>
+<p>Suppose a model has one adjustable weight <span class="math inline">\(\theta\)</span> and loss <span class="math inline">\(L(\theta)=\theta^2/2\)</span>. Its derivative is <span class="math inline">\(\theta\)</span>. Subtracting half the derivative halves the error. Subtracting one and a half times the derivative also halves its magnitude, but changes its sign. Doubling the derivative and subtracting it makes the weight bounce forever.</p>
+<p>What determines a good step when thousands of parameters move at once? For a small displacement <span class="math inline">\(\mathbf h\)</span> from the parameter vector <span class="math inline">\(\boldsymbol\theta\)</span>, the first-order loss change is <span class="math inline">\(\langle\nabla L(\boldsymbol\theta),\mathbf h\rangle\)</span>. Here the gradient collects the partial derivatives. By Cauchy–Schwarz, among displacements of the same length the most negative change points opposite the gradient when it is nonzero.</p>
 <div id="def-mc-6-1" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.1 (Gradient Descent)</strong></span> Given a differentiable loss <span class="math inline">\(L:\mathbb R^d\to\mathbb R\)</span>, an initial point <span class="math inline">\(\boldsymbol\theta_0\)</span>, and a <strong>learning rate</strong> (or step size) <span class="math inline">\(\eta&gt;0\)</span>, <strong>gradient descent</strong> (GD) iterates</p>
+<p><span class="theorem-title"><strong>Definition 6.1 (Gradient Descent)</strong></span> Starting at <span class="math inline">\(\boldsymbol\theta_0\)</span>, <strong>gradient descent</strong> (GD) on a differentiable loss <span class="math inline">\(L:\mathbb R^d\to\mathbb R\)</span> takes steps</p>
 <p><span class="math display">\[
-\boldsymbol\theta_{t+1}=\boldsymbol\theta_t-\eta\nabla L(\boldsymbol\theta_t).
+\boldsymbol\theta_{t+1}=\boldsymbol\theta_t-\eta\nabla L(\boldsymbol\theta_t),
 \]</span></p>
+<p>where <span class="math inline">\(\eta&gt;0\)</span> is the learning rate and <span class="math inline">\(t\)</span> counts updates.</p>
 </div>
-<p>GD can find its way to the minimizer even through a curved, non-convex valley such as <span class="math inline">\(L(x,y)=(y-\sin x)^2+0.2x^2\)</span>. Yet a step along the negative gradient does not always decrease the loss. As the learning rate grows from <span class="math inline">\(0\)</span>, the loss after one step first decreases and then increases again. Over many steps, a learning rate that is too large makes the iterates unstable. Anyone who has trained a neural network knows that picking the learning rate is tricky. To build intuition, we start, as physics starts from point masses, with the simplest system: a quadratic objective.</p>
+<p>First-order information selects a direction. To decide how far to move, we need the curvature along that direction.</p>
 </section>
 <section id="linear-regression-and-quadratic-objectives" class="level3" data-number="6.1.2">
 <h3 data-number="6.1.2" class="anchored" data-anchor-id="linear-regression-and-quadratic-objectives"><span class="header-section-number">6.1.2</span> Linear Regression and Quadratic Objectives</h3>
-<p>In <strong>linear regression</strong>, <span class="math inline">\(f_{\boldsymbol\theta}(\mathbf x)=\langle\mathbf x,\boldsymbol\theta\rangle\)</span> and <span class="math inline">\(\ell_i(\boldsymbol\theta)=\frac12(\langle\mathbf x_i,\boldsymbol\theta\rangle-y_i)^2\)</span>. The factor <span class="math inline">\(\frac12\)</span> cancels when differentiating. With the data matrix <span class="math inline">\(X\in\mathbb R^{n\times d}\)</span>, whose rows are <span class="math inline">\(\mathbf x_i^\top\)</span>, and label vector <span class="math inline">\(\mathbf y\)</span>,</p>
+<p>A linear predictor estimates a label <span class="math inline">\(y_i\)</span> by <span class="math inline">\(\langle\mathbf x_i,\boldsymbol\theta\rangle\)</span>. Put the <span class="math inline">\(n\)</span> feature rows <span class="math inline">\(\mathbf x_i^\top\)</span> into the matrix <span class="math inline">\(\mathbf X\)</span> and the labels into <span class="math inline">\(\mathbf y\)</span>. Expanding the mean squared error gives</p>
 <p><span class="math display">\[
-L(\boldsymbol\theta)=\frac1{2n}\|X\boldsymbol\theta-\mathbf y\|_2^2=\frac12\boldsymbol\theta^\top H\boldsymbol\theta-\mathbf b^\top\boldsymbol\theta+C_0,\qquad H=\frac1nX^\top X,\quad\mathbf b=\frac1nX^\top\mathbf y,\quad C_0=\frac1{2n}\|\mathbf y\|_2^2.
+\begin{aligned}
+L(\boldsymbol\theta)
+&amp;=\frac1{2n}\|\mathbf X\boldsymbol\theta-\mathbf y\|_2^2\\
+&amp;=\tfrac12\boldsymbol\theta^\top\mathbf H\boldsymbol\theta
+-\mathbf b^\top\boldsymbol\theta+C_0,\\
+\mathbf H&amp;=\mathbf X^\top\mathbf X/n,\quad
+\mathbf b=\mathbf X^\top\mathbf y/n,\quad
+C_0=\|\mathbf y\|_2^2/(2n).
+\end{aligned}
 \]</span></p>
+<p>The factor <span class="math inline">\(1/2\)</span> cancels the two from differentiation. Independent Gaussian label errors with fixed variance <span class="math inline">\(\sigma^2\)</span> lead to the same objective because their joint log-likelihood equals a constant minus <span class="math inline">\(nL/\sigma^2\)</span>.</p>
+<div id="def-mc-6-2" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 6.2 (Positive Definite and Semidefinite Matrices)</strong></span> A symmetric matrix <span class="math inline">\(\mathbf H\)</span> is positive semidefinite, <span class="math inline">\(\mathbf H\succeq0\)</span>, when <span class="math inline">\(\mathbf v^\top\mathbf H\mathbf v\ge0\)</span> for every vector <span class="math inline">\(\mathbf v\)</span>. It is positive definite, <span class="math inline">\(\mathbf H\succ0\)</span>, when the inequality is strict for every nonzero <span class="math inline">\(\mathbf v\)</span>. Write <span class="math inline">\(\mathbf A\succeq\mathbf B\)</span> when <span class="math inline">\(\mathbf A-\mathbf B\succeq0\)</span>.</p>
+</div>
+<p>Here <span class="math inline">\(\mathbf v^\top\mathbf H\mathbf v=\|\mathbf X\mathbf v\|_2^2/n\ge0\)</span>. Full column rank makes it strictly positive for <span class="math inline">\(\mathbf v\ne0\)</span>. Then <span class="math inline">\(\nabla L=\mathbf H\boldsymbol\theta-\mathbf b\)</span> vanishes at the unique minimum <span class="math inline">\(\boldsymbol\theta^*=\mathbf H^{-1}\mathbf b\)</span>. Write <span class="math inline">\(L_{\min}=L(\boldsymbol\theta^*)\)</span>.</p>
+</section>
+<section id="exact-dynamics-on-quadratics" class="level3" data-number="6.1.3">
+<h3 data-number="6.1.3" class="anchored" data-anchor-id="exact-dynamics-on-quadratics"><span class="header-section-number">6.1.3</span> Exact Dynamics on Quadratics</h3>
+<div id="prp-mc-6-1" class="theorem proposition">
+<p><span class="theorem-title"><strong>Proposition 6.1 (Spectral Theorem for Symmetric Matrices)</strong></span> A real symmetric <span class="math inline">\(\mathbf H\)</span> has an orthonormal eigenbasis <span class="math inline">\(\mathbf v_i\)</span> with real eigenvalues <span class="math inline">\(\lambda_i\)</span>, so <span class="math inline">\(\mathbf H\mathbf v_i=\lambda_i\mathbf v_i\)</span> and <span class="math inline">\(\mathbf H=\sum_i\lambda_i\mathbf v_i\mathbf v_i^\top\)</span>. Positive definiteness means all <span class="math inline">\(\lambda_i&gt;0\)</span>.</p>
+</div>
+<p>Subtract <span class="math inline">\(\boldsymbol\theta^*\)</span> from each iterate and expand the error in this basis,</p>
+<p><span class="math display">\[
+\mathbf e_t=\boldsymbol\theta_t-\boldsymbol\theta^*
+=\sum_i\alpha_{t,i}\mathbf v_i,\qquad
+\mathbf e_{t+1}=(\mathbf I-\eta\mathbf H)\mathbf e_t.
+\]</span></p>
+<p>Each direction evolves on its own. Its signed coordinate satisfies</p>
+<p><span class="math display">\[
+\alpha_{t+1,i}=(1-\eta\lambda_i)\alpha_{t,i},
+\qquad
+\alpha_{t,i}=(1-\eta\lambda_i)^t\alpha_{0,i}.
+\]</span></p>
+<p>For positive curvature <span class="math inline">\(\lambda_i\)</span>, the multiplier tells us what happens to a nonzero initial coordinate.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Step in this direction</th>
+<th style="text-align: left;">Multiplier</th>
+<th style="text-align: left;">Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><span class="math inline">\(0&lt;\eta\lambda_i&lt;1\)</span></td>
+<td style="text-align: left;">Between zero and one</td>
+<td style="text-align: left;">Approaches zero without crossing it</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><span class="math inline">\(\eta\lambda_i=1\)</span></td>
+<td style="text-align: left;">Zero</td>
+<td style="text-align: left;">Reaches zero in one step</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><span class="math inline">\(1&lt;\eta\lambda_i&lt;2\)</span></td>
+<td style="text-align: left;">Between <span class="math inline">\(-1\)</span> and zero</td>
+<td style="text-align: left;">Alternates sides with shrinking magnitude</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><span class="math inline">\(\eta\lambda_i=2\)</span></td>
+<td style="text-align: left;"><span class="math inline">\(-1\)</span></td>
+<td style="text-align: left;">Alternates without shrinking</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><span class="math inline">\(\eta\lambda_i&gt;2\)</span></td>
+<td style="text-align: left;">Below <span class="math inline">\(-1\)</span></td>
+<td style="text-align: left;">Alternates with growing magnitude</td>
+</tr>
+</tbody>
+</table>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/06-dynamics.svg" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Each panel starts with unit error in one eigenvector direction. The horizontal line is zero. The sign of 1-\eta\lambda determines whether the error crosses zero. Its magnitude determines whether the error shrinks. Adapted from Lyu, Fig. 7.4."><img src="images/06-dynamics.svg" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:99.0%" loading="lazy" alt="Three error sequences over eight steps. Positive and negative multipliers of magnitude 0.6 decay, while a multiplier of minus 1.08 produces growing oscillations."></a></p>
+</figure>
+</div>
+<figcaption>Each panel starts with unit error in one eigenvector direction. The horizontal line is zero. The sign of <span class="math inline">\(1-\eta\lambda\)</span> determines whether the error crosses zero. Its magnitude determines whether the error shrinks. Adapted from Lyu, Fig. 7.4.</figcaption>
+</figure>
+</div>
+<div id="thm-mc-6-1" class="theorem">
+<p><span class="theorem-title"><strong>Theorem 6.1 (Gradient Descent on Quadratic Objectives)</strong></span> For <span class="math inline">\(\mathbf H\succ0\)</span> put <span class="math inline">\(\rho(\eta)=\max_i|1-\eta\lambda_i|\)</span>. GD converges from every start exactly when <span class="math inline">\(0&lt;\eta&lt;2/\lambda_{\max}\)</span>. In that range,</p>
+<p><span class="math display">\[
+\|\mathbf e_t\|_2\le\rho(\eta)^t\|\mathbf e_0\|_2,\qquad
+L(\boldsymbol\theta_t)-L_{\min}
+\le \rho(\eta)^{2t}(L(\boldsymbol\theta_0)-L_{\min}).
+\]</span></p>
+</div>
+<p>The loss has a <strong>squared</strong> factor because</p>
+<p><span class="math display">\[
+L(\boldsymbol\theta_t)-L_{\min}
+=\tfrac12\mathbf e_t^\top\mathbf H\mathbf e_t
+=\tfrac12\sum_i\lambda_i(1-\eta\lambda_i)^{2t}\alpha_{0,i}^2.
+\]</span></p>
+<p>Coordinates may oscillate even as this loss decreases every step. The slowest direction matters only if <span class="math inline">\(\alpha_{0,i}\ne0\)</span>. Similarly, at a stationary point of an indefinite quadratic a negative eigenvalue produces <span class="math inline">\(1-\eta\lambda_i&gt;1\)</span>. That component grows if initially present, but exact GD leaves an initially zero component at zero.</p>
+</section>
+<section id="the-optimal-learning-rate-and-the-condition-number" class="level3" data-number="6.1.4">
+<h3 data-number="6.1.4" class="anchored" data-anchor-id="the-optimal-learning-rate-and-the-condition-number"><span class="header-section-number">6.1.4</span> The Optimal Learning Rate and the Condition Number</h3>
+<p>The largest absolute multiplier occurs at one of the two extreme eigenvalues, since <span class="math inline">\(|1-\eta\lambda|\)</span> is convex in <span class="math inline">\(\lambda\)</span>. A small step barely changes the flattest direction. A large step makes the steepest direction overshoot. The best worst-case step balances those two effects,</p>
+<p><span class="math display">\[
+1-\eta\lambda_{\min}=\eta\lambda_{\max}-1
+\quad\Longrightarrow\quad
+\eta^*=\frac2{\lambda_{\min}+\lambda_{\max}}.
+\]</span></p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/06-step.svg" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="For eigenvalues 1 and 4, the dashed curve is the larger absolute multiplier. Forbidding sign changes caps the step at 1/4. Allowing them moves the optimum to 2/5, where both magnitudes equal 3/5. Adapted from Lyu, Fig. 7.5."><img src="images/06-step.svg" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:92.0%" loading="lazy" alt="The worst contraction factor decreases to 0.6 at step size 0.4 and then increases."></a></p>
+</figure>
+</div>
+<figcaption>For eigenvalues 1 and 4, the dashed curve is the larger absolute multiplier. Forbidding sign changes caps the step at <span class="math inline">\(1/4\)</span>. Allowing them moves the optimum to <span class="math inline">\(2/5\)</span>, where both magnitudes equal <span class="math inline">\(3/5\)</span>. Adapted from Lyu, Fig. 7.5.</figcaption>
+</figure>
+</div>
+<div id="def-mc-6-3" class="theorem definition">
+<p><span class="theorem-title"><strong>Definition 6.3 (Condition Number)</strong></span> For a positive definite quadratic, <span class="math inline">\(\kappa=\lambda_{\max}/\lambda_{\min}\ge1\)</span>. The optimal contraction factor is</p>
+<p><span class="math display">\[
+\rho(\eta^*)=\frac{\kappa-1}{\kappa+1}.
+\]</span></p>
+</div>
+<p>For <span class="math inline">\(\kappa&gt;1\)</span> the optimal step gives the steepest direction a <strong>negative</strong> multiplier. Requiring every multiplier to stay nonnegative forces <span class="math inline">\(\eta\le1/\lambda_{\max}\)</span> and the best factor becomes <span class="math inline">\(1-1/\kappa\)</span>. With the curvatures <span class="math inline">\(1\)</span> and <span class="math inline">\(4\)</span> in the figure, the optimal oscillating step shrinks the worst error by a factor of <span class="math inline">\(3/5\)</span> per step, compared with <span class="math inline">\(3/4\)</span> when we forbid oscillations.</p>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Least Squares as Maximum Likelihood
+<span class="screen-reader-only">Note</span>What If We Search a Geometric Grid?
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-1" class="callout-1-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>The squared loss penalizes large mistakes heavily, and it also arises from a <strong>Gaussian noise model</strong>: <span class="math inline">\(y_i=\langle\mathbf x_i,\boldsymbol\theta\rangle+\varepsilon_i\)</span> with i.i.d. <span class="math inline">\(\varepsilon_i\sim\mathcal N(0,\sigma^2)\)</span>. The <strong>likelihood</strong> of the data, as a function of <span class="math inline">\(\boldsymbol\theta\)</span>, is <span class="math inline">\(\prod_i\varphi_\sigma(y_i-\langle\mathbf x_i,\boldsymbol\theta\rangle)\)</span>, where <span class="math inline">\(\varphi_\sigma\)</span> is the density of <span class="math inline">\(\mathcal N(0,\sigma^2)\)</span>. Its logarithm is</p>
+<p>Suppose neighboring candidate steps are <span class="math inline">\(h\)</span> and <span class="math inline">\(ah\)</span> with <span class="math inline">\(a&gt;1\)</span>, bracketing <span class="math inline">\(\eta^*\)</span>. Since <span class="math inline">\(\rho\)</span> decreases before the optimum and increases after it, only these two candidates matter. Their factors are <span class="math inline">\(1-h\lambda_{\min}\)</span> and <span class="math inline">\(ah\lambda_{\max}-1\)</span>. As the grid shifts, one decreases while the other increases. The worst placement makes them equal,</p>
 <p><span class="math display">\[
--\frac1{2\sigma^2}\sum_i(y_i-\langle\mathbf x_i,\boldsymbol\theta\rangle)^2-\frac n2\log(2\pi\sigma^2)=-\frac n{\sigma^2}L(\boldsymbol\theta)-\frac n2\log(2\pi\sigma^2).
+h=\frac2{\lambda_{\min}+a\lambda_{\max}},\qquad
+\min\{\rho(h),\rho(ah)\}=\frac{a\kappa-1}{a\kappa+1}.
 \]</span></p>
-<p>So least squares is <strong>maximum likelihood estimation</strong> (MLE) under Gaussian noise.</p>
+<p>The displayed <span class="math inline">\(h\)</span> indeed brackets <span class="math inline">\(\eta^*\)</span> with <span class="math inline">\(ah\)</span>, so this bound is attained. A coarser grid effectively increases the condition number by <span class="math inline">\(a\)</span> in this worst-case comparison.</p>
 </div>
 </div>
 </div>
-<p>More generally, consider <span class="math inline">\(L(\boldsymbol\theta)=\frac12\boldsymbol\theta^\top H\boldsymbol\theta-\mathbf b^\top\boldsymbol\theta+C_0\)</span> with <span class="math inline">\(H\)</span> symmetric.</p>
-<div id="def-mc-6-2" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.2 (Positive Definite and Semidefinite Matrices)</strong></span> A symmetric <span class="math inline">\(A\in\mathbb R^{d\times d}\)</span> is <strong>positive definite</strong>, <span class="math inline">\(A\succ0\)</span>, if <span class="math inline">\(\mathbf v^\top A\mathbf v&gt;0\)</span> for all <span class="math inline">\(\mathbf v\ne\mathbf 0\)</span>, and <strong>positive semidefinite</strong>, <span class="math inline">\(A\succeq0\)</span>, if <span class="math inline">\(\mathbf v^\top A\mathbf v\ge0\)</span> for all <span class="math inline">\(\mathbf v\)</span>. We write <span class="math inline">\(A\succ B\)</span> if <span class="math inline">\(A-B\succ0\)</span> and <span class="math inline">\(A\succeq B\)</span> if <span class="math inline">\(A-B\succeq0\)</span>.</p>
-</div>
-<div id="prp-mc-6-1" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 6.1 (Spectral Theorem for Symmetric Matrices)</strong></span> Let <span class="math inline">\(A\in\mathbb R^{d\times d}\)</span> be symmetric. Then:</p>
-<ol type="1">
-<li>all eigenvalues of <span class="math inline">\(A\)</span> are real;</li>
-<li><span class="math inline">\(A\)</span> has an orthonormal eigenbasis <span class="math inline">\(\mathbf v_1,\dots,\mathbf v_d\)</span> with <span class="math inline">\(A\mathbf v_i=\lambda_i\mathbf v_i\)</span>;</li>
-<li><span class="math inline">\(A=Q\Lambda Q^\top\)</span> for an orthogonal <span class="math inline">\(Q\)</span> and diagonal <span class="math inline">\(\Lambda\)</span>, equivalently <span class="math inline">\(A=\sum_i\lambda_i\mathbf v_i\mathbf v_i^\top\)</span>;</li>
-<li><span class="math inline">\(A\succeq0\)</span> if and only if all eigenvalues are non-negative, and <span class="math inline">\(A\succ0\)</span> if and only if all are positive.</li>
-</ol>
-</div>
-<p>If <span class="math inline">\(H\)</span> has an eigenvalue <span class="math inline">\(\lambda_i&lt;0\)</span> with unit eigenvector <span class="math inline">\(\mathbf v_i\)</span>, then <span class="math inline">\(L(\alpha\mathbf v_i)=\frac12\lambda_i\alpha^2-\alpha\mathbf b^\top\mathbf v_i+C_0\to-\infty\)</span>, and there is no minimum. For linear regression <span class="math inline">\(H=\frac1nX^\top X\succeq0\)</span>; for convenience we assume <span class="math inline">\(H\succ0\)</span>. Then <span class="math inline">\(\nabla L(\boldsymbol\theta)=H\boldsymbol\theta-\mathbf b\)</span>, and the unique minimizer is <span class="math inline">\(\boldsymbol\theta^*=H^{-1}\mathbf b\)</span>. Computing it by Gaussian elimination takes <span class="math inline">\(O(d^3)\)</span> time; GD may be faster if it converges quickly.</p>
+<!-- Lyu, Chapter 7, PDF pp. 350–363 -->
 </section>
-<section id="exact-dynamics-on-quadratics" class="level3" data-number="6.1.3">
-<h3 data-number="6.1.3" class="anchored" data-anchor-id="exact-dynamics-on-quadratics"><span class="header-section-number">6.1.3</span> Exact Dynamics on Quadratics</h3>
-<p>Around the minimizer,</p>
-<p><span class="math display">\[
-L(\boldsymbol\theta)=\frac12(\boldsymbol\theta-\boldsymbol\theta^*)^\top H(\boldsymbol\theta-\boldsymbol\theta^*)+L_{\min},\qquad\nabla L(\boldsymbol\theta)=H(\boldsymbol\theta-\boldsymbol\theta^*),
-\]</span></p>
-<p>so GD is a <strong>linear dynamical system</strong>: <span class="math inline">\(\boldsymbol\theta_{t+1}-\boldsymbol\theta^*=(I-\eta H)(\boldsymbol\theta_t-\boldsymbol\theta^*)\)</span>. Along an eigenvector <span class="math inline">\(\mathbf v_i\)</span>, the objective is the one-dimensional parabola <span class="math inline">\(L(\boldsymbol\theta^*+\alpha\mathbf v_i)=\frac12\lambda_i\alpha^2+L_{\min}\)</span>, so large eigenvalues are <strong>high-curvature directions</strong> and small eigenvalues are <strong>low-curvature directions</strong>. Writing <span class="math inline">\(\boldsymbol\theta_t-\boldsymbol\theta^*=\sum_i\alpha_{t,i}\mathbf v_i\)</span> with <span class="math inline">\(\alpha_{t,i}=\langle\boldsymbol\theta_t-\boldsymbol\theta^*,\mathbf v_i\rangle\)</span>, the coordinates evolve independently, <span class="math inline">\(\alpha_{t+1,i}=(1-\eta\lambda_i)\alpha_{t,i}\)</span>, and therefore</p>
-<p><span class="math display">\[
-\boldsymbol\theta_t-\boldsymbol\theta^*=\sum_{i=1}^d\alpha_{0,i}(1-\eta\lambda_i)^t\mathbf v_i,\qquad L(\boldsymbol\theta_t)=\frac12\sum_{i=1}^d\lambda_i\alpha_{0,i}^2(1-\eta\lambda_i)^{2t}+L_{\min}.
-\]</span></p>
-<p>Each coordinate is multiplied by <span class="math inline">\(1-\eta\lambda_i\)</span> at every step:</p>
-<ul>
-<li><span class="math inline">\(\eta&lt;\frac1{\lambda_i}\)</span>: the multiplier lies in <span class="math inline">\((0,1)\)</span>, and the coordinate <strong>converges monotonically</strong>;</li>
-<li><span class="math inline">\(\frac1{\lambda_i}&lt;\eta&lt;\frac2{\lambda_i}\)</span>: the multiplier lies in <span class="math inline">\((-1,0)\)</span>, and the coordinate <strong>oscillates</strong> around <span class="math inline">\(0\)</span> while converging;</li>
-<li><span class="math inline">\(\eta&gt;\frac2{\lambda_i}\)</span>: the multiplier is below <span class="math inline">\(-1\)</span>, and the coordinate <strong>diverges</strong>.</li>
-</ul>
-<p>All coordinates converge if and only if <span class="math inline">\(0&lt;\eta&lt;2/\lambda_{\max}\)</span>. A tiny <span class="math inline">\(\eta\)</span> makes slow progress in every direction. A moderate <span class="math inline">\(\eta\)</span> makes fast progress along high-curvature directions but is still slow along low-curvature ones. A large <span class="math inline">\(\eta\)</span> makes high-curvature coordinates oscillate or diverge. Choosing <span class="math inline">\(\eta\)</span> balances progress along low-curvature directions against stability along high-curvature ones.</p>
-<div id="thm-mc-6-1" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 6.1 (Gradient Descent on Quadratic Objectives)</strong></span> Let <span class="math inline">\(H\succ0\)</span> have eigenvalues <span class="math inline">\(\lambda_1,\dots,\lambda_d\)</span>, and define the <strong>contraction factor</strong> <span class="math inline">\(\rho(\eta):=\max_i|1-\eta\lambda_i|\)</span>. Then:</p>
-<ol type="1">
-<li>if <span class="math inline">\(\eta&gt;2/\lambda_{\max}\)</span> and all <span class="math inline">\(\alpha_{0,i}\ne0\)</span>, then <span class="math inline">\(L(\boldsymbol\theta_t)\to+\infty\)</span>;</li>
-<li>if <span class="math inline">\(\eta&lt;2/\lambda_{\max}\)</span>, then <span class="math inline">\(L(\boldsymbol\theta_t)-L_{\min}\le(L(\boldsymbol\theta_0)-L_{\min})\,\rho(\eta)^{2t}\)</span>;</li>
-<li>if <span class="math inline">\(\eta&lt;2/\lambda_{\max}\)</span> and all <span class="math inline">\(\alpha_{0,i}\ne0\)</span>, then <span class="math inline">\(L(\boldsymbol\theta_t)-L_{\min}\ge c\,\rho(\eta)^{2t}\)</span> for some <span class="math inline">\(c&gt;0\)</span>.</li>
-</ol>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-2" class="callout-2-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>All three follow from the exact formula for <span class="math inline">\(L(\boldsymbol\theta_t)\)</span>. If <span class="math inline">\(|1-\eta\lambda_i|&gt;1\)</span> for some <span class="math inline">\(i\)</span>, that term blows up. If every <span class="math inline">\(|1-\eta\lambda_i|\le\rho(\eta)\)</span>, bound each term by <span class="math inline">\(\frac12\lambda_i\alpha_{0,i}^2\rho(\eta)^{2t}\)</span> and sum. For the lower bound, keep only the term with <span class="math inline">\(|1-\eta\lambda_i|=\rho(\eta)\)</span>, giving <span class="math inline">\(c=\frac12\lambda_i\alpha_{0,i}^2\)</span>.</p>
-</div>
-</div>
-</div>
-<p>A random initialization from a continuous distribution has all <span class="math inline">\(\alpha_{0,i}\ne0\)</span> with probability <span class="math inline">\(1\)</span>. So for almost every initialization, <span class="math inline">\(L(\boldsymbol\theta_t)-L_{\min}=\Theta(\rho(\eta)^{2t})\)</span>.</p>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Gradient Descent Escapes Saddle Points
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-3" class="callout-3-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>Let <span class="math inline">\(L(\boldsymbol\theta)=\frac12\boldsymbol\theta^\top H\boldsymbol\theta\)</span> with <span class="math inline">\(H\)</span> symmetric and at least one eigenvalue <span class="math inline">\(\lambda_i&lt;0\)</span>, so that <span class="math inline">\(\boldsymbol\theta=\mathbf 0\)</span> is a <strong>saddle point</strong>: the gradient vanishes but the point is not a local minimizer. Run GD with <span class="math inline">\(0&lt;\eta&lt;2/\lambda_{\max}\)</span> from <span class="math inline">\(\boldsymbol\theta_0\sim\mathcal N(0,I)\)</span>. The coordinates with <span class="math inline">\(\lambda_j&gt;0\)</span> stay bounded. But <span class="math inline">\(|1-\eta\lambda_i|=1+\eta|\lambda_i|&gt;1\)</span>, and <span class="math inline">\(\alpha_{0,i}\ne0\)</span> with probability <span class="math inline">\(1\)</span>, so the term <span class="math inline">\(\frac12\lambda_i\alpha_{0,i}^2(1+\eta|\lambda_i|)^{2t}\to-\infty\)</span>. Hence, almost surely, <span class="math inline">\(L(\boldsymbol\theta_t)&lt;-M\)</span> eventually for every <span class="math inline">\(M\)</span>. More generally, by the stable manifold theorem, randomly initialized GD almost surely avoids saddle points whose Hessian has a negative eigenvalue.</p>
-</div>
-</div>
-</div>
-</section>
-<section id="the-optimal-learning-rate-and-the-condition-number" class="level3" data-number="6.1.4">
-<h3 data-number="6.1.4" class="anchored" data-anchor-id="the-optimal-learning-rate-and-the-condition-number"><span class="header-section-number">6.1.4</span> The Optimal Learning Rate and the Condition Number</h3>
-<p>Which <span class="math inline">\(\eta\)</span> minimizes <span class="math inline">\(\rho(\eta)\)</span>? Every multiplier lies in <span class="math inline">\([1-\eta\lambda_{\max},1-\eta\lambda_{\min}]\)</span>. Both endpoints decrease from <span class="math inline">\(1\)</span> as <span class="math inline">\(\eta\)</span> grows, the left one faster. While <span class="math inline">\(1-\eta\lambda_{\min}\)</span> dominates, increasing <span class="math inline">\(\eta\)</span> helps. Once <span class="math inline">\(1-\eta\lambda_{\max}\)</span> becomes too negative, increasing <span class="math inline">\(\eta\)</span> hurts. The optimum balances them, <span class="math inline">\(1-\eta\lambda_{\max}=-(1-\eta\lambda_{\min})\)</span>:</p>
-<p><span class="math display">\[
-\eta^*=\frac2{\lambda_{\min}+\lambda_{\max}},\qquad\rho(\eta^*)=1-\frac2{1+\lambda_{\max}/\lambda_{\min}}.
-\]</span></p>
-<div id="def-mc-6-3" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.3 (Condition Number)</strong></span> The <strong>condition number</strong> of a symmetric positive definite matrix <span class="math inline">\(H\)</span> is <span class="math inline">\(\kappa(H):=\lambda_{\max}(H)/\lambda_{\min}(H)\ge1\)</span>. The matrix, or the quadratic objective, is <strong>well-conditioned</strong> if <span class="math inline">\(\kappa\)</span> is small and <strong>ill-conditioned</strong> otherwise.</p>
-</div>
-<p>For a general matrix <span class="math inline">\(A\)</span>, <span class="math inline">\(\kappa(A)=\sigma_{\max}(A)/\sigma_{\min}(A)\)</span>, the ratio of its extreme singular values, as in numerical analysis. With the optimal learning rate,</p>
-<p><span class="math display">\[
-\eta^*=\frac2{\lambda_{\max}(1+\kappa^{-1})},\qquad L(\boldsymbol\theta_t)-L_{\min}=\Theta\Bigl(\Bigl(1-\frac2{1+\kappa}\Bigr)^{2t}\Bigr).
-\]</span></p>
-<p>The number of steps <span class="math inline">\(T(\epsilon)\)</span> needed to reach <span class="math inline">\(L(\boldsymbol\theta_t)\le L_{\min}+\epsilon\)</span> is</p>
-<p><span class="math display">\[
-T(\epsilon)\sim\frac{\log\frac1\epsilon}{-2\log\bigl(1-\frac2{1+\kappa}\bigr)}\sim\frac\kappa4\log\frac1\epsilon\qquad(\epsilon\to0,\ \kappa\to\infty).
-\]</span></p>
-<p>Each step costs <span class="math inline">\(O(d^2)\)</span> for the matrix-vector product, so for well-conditioned <span class="math inline">\(H\)</span> with <span class="math inline">\(\kappa\ll d\)</span>, GD beats Gaussian elimination. Geometrically:</p>
-<ul>
-<li>a small condition number means nearly circular level sets, and a large one means elongated ellipses;</li>
-<li>under <span class="math inline">\(\eta^*\)</span>, convergence oscillates along the high-curvature direction and is monotone along the low-curvature direction;</li>
-<li>the larger the condition number, the slower the convergence.</li>
-</ul>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Insisting on Monotone Convergence
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-4" class="callout-4-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>To avoid oscillation, require <span class="math inline">\(1-\eta\lambda_i\in[0,1)\)</span> for all <span class="math inline">\(i\)</span>, that is, <span class="math inline">\(\eta\le1/\lambda_{\max}\)</span>. The best choice is then <span class="math inline">\(\eta=1/\lambda_{\max}\)</span>, with <span class="math inline">\(\rho=1-\lambda_{\min}/\lambda_{\max}=1-\frac1\kappa\)</span>. This gives <span class="math inline">\(T(\epsilon)\sim\frac\kappa2\log\frac1\epsilon\)</span>, twice as many steps as with <span class="math inline">\(\eta^*\)</span>. Some oscillation is the price of speed.</p>
-</div>
-</div>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Grid Search over Learning Rates
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-5" class="callout-5-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>Since <span class="math inline">\(\lambda_{\min}\)</span> and <span class="math inline">\(\lambda_{\max}\)</span> are unknown in practice, learning rates are tuned by <strong>grid search</strong> over <span class="math inline">\(\eta_k=a^k\eta_0\)</span>, <span class="math inline">\(k\in\mathbb Z\)</span>, for a ratio <span class="math inline">\(a&gt;1\)</span>. Typical choices are <span class="math inline">\(a=\sqrt2\)</span>, <span class="math inline">\(2\)</span>, <span class="math inline">\(\sqrt{10}\)</span>, or <span class="math inline">\(10\)</span>, depending on the compute budget. In the worst case over the offset <span class="math inline">\(\eta_0\)</span>, how good is the best grid point?</p>
-<p>For <span class="math inline">\(\eta\le\eta^*\)</span>, <span class="math inline">\(\rho(\eta)=1-\eta\lambda_{\min}\)</span> decreases, and for <span class="math inline">\(\eta\ge\eta^*\)</span>, <span class="math inline">\(\rho(\eta)=\eta\lambda_{\max}-1\)</span> increases. Only the two grid points around <span class="math inline">\(\eta^*\)</span> matter, <span class="math inline">\(\eta_-\le\eta^*\le a\eta_-\)</span>. The adversary maximizes <span class="math inline">\(\min\{1-\eta_-\lambda_{\min},\ a\eta_-\lambda_{\max}-1\}\)</span>, which happens when the two are equal, at <span class="math inline">\(\eta_-=\frac2{\lambda_{\min}+a\lambda_{\max}}\)</span>. Hence</p>
-<p><span class="math display">\[
-\rho^*_a:=\sup_{\eta_0&gt;0}\inf_{k\in\mathbb Z}\rho(a^k\eta_0)=1-\frac2{1+a\kappa},\qquad T(\epsilon)\sim\frac{a\kappa}4\log\frac1\epsilon.
-\]</span></p>
-<p>A grid with ratio <span class="math inline">\(a\)</span> costs at most a factor <span class="math inline">\(a\)</span> in the number of steps. Constant factors like this matter in practice: halving a six-month training run is a big deal.</p>
-</div>
-</div>
-</div>
-</section>
-<section id="smooth-functions" class="level3" data-number="6.1.5">
-<h3 data-number="6.1.5" class="anchored" data-anchor-id="smooth-functions"><span class="header-section-number">6.1.5</span> Smooth Functions</h3>
-<p>For quadratics, <span class="math inline">\(\lambda_{\max}\)</span> decides whether GD is stable. For general functions, the analogous quantity is the <strong>smoothness</strong>, which bounds the curvature everywhere.</p>
+<section id="smoothness-and-the-descent-lemma" class="level3" data-number="6.1.5">
+<h3 data-number="6.1.5" class="anchored" data-anchor-id="smoothness-and-the-descent-lemma"><span class="header-section-number">6.1.5</span> Smoothness and the Descent Lemma</h3>
+<p>On a curved loss surface the eigenvectors can rotate as we move. A bound on curvature along the entire step can still guarantee progress.</p>
 <div id="def-mc-6-4" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.4 (Hessian Matrix)</strong></span> The <strong>Hessian</strong> of a twice differentiable <span class="math inline">\(L:\mathbb R^d\to\mathbb R\)</span> is the symmetric matrix <span class="math inline">\(\nabla^2L(\boldsymbol\theta)\)</span> with entries <span class="math inline">\(\bigl(\nabla^2L(\boldsymbol\theta)\bigr)_{ij}=\frac{\partial^2L(\boldsymbol\theta)}{\partial\theta_i\partial\theta_j}\)</span>.</p>
-</div>
-<p>At a local minimizer the Hessian is positive semidefinite; elsewhere it need not be.</p>
-<div id="def-mc-6-5" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.5 (Operator Norm)</strong></span> The <strong>operator norm</strong> of <span class="math inline">\(A\in\mathbb R^{k\times d}\)</span> is <span class="math inline">\(\|A\|_2:=\max_{\mathbf x\ne\mathbf 0}\|A\mathbf x\|_2/\|\mathbf x\|_2\)</span>.</p>
-</div>
-<div id="prp-mc-6-2" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 6.2 (Operator Norm via Eigenvalues)</strong></span> &nbsp;</p>
-<ol type="1">
-<li><span class="math inline">\(\|A\|_2=\sqrt{\lambda_{\max}(A^\top A)}=\sigma_{\max}(A)\)</span> for every <span class="math inline">\(A\in\mathbb R^{k\times d}\)</span>.</li>
-<li>If <span class="math inline">\(A\)</span> is symmetric, <span class="math inline">\(\|A\|_2=\max\{|\lambda_{\max}(A)|,|\lambda_{\min}(A)|\}\)</span>.</li>
-<li>If <span class="math inline">\(A\succeq0\)</span>, <span class="math inline">\(\|A\|_2=\lambda_{\max}(A)\)</span>.</li>
-</ol>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-6" class="callout-6-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p><span class="math inline">\(\|A\|_2^2=\max_{\|\mathbf x\|_2=1}\mathbf x^\top A^\top A\mathbf x\)</span>. In an orthonormal eigenbasis of <span class="math inline">\(A^\top A\)</span> this is a weighted average of its eigenvalues, maximized by the top eigenvector. If <span class="math inline">\(A\)</span> is symmetric, <span class="math inline">\(A^\top A=A^2\)</span> has eigenvalues <span class="math inline">\(\lambda_i^2\)</span>, whose maximum is <span class="math inline">\(\lambda_{\max}^2\)</span> or <span class="math inline">\(\lambda_{\min}^2\)</span>. If <span class="math inline">\(A\succeq0\)</span>, all eigenvalues are non-negative and the maximum is <span class="math inline">\(\lambda_{\max}\)</span>.</p>
-</div>
-</div>
+<p><span class="theorem-title"><strong>Definition 6.4 (Hessian Matrix)</strong></span> The Hessian <span class="math inline">\(\nabla^2L(\boldsymbol\theta)\)</span> has entries <span class="math inline">\(\partial^2 L/\partial\theta_i\partial\theta_j\)</span>. For a twice continuously differentiable loss it is symmetric. Its quadratic form in a unit direction gives the second derivative along that direction.</p>
 </div>
 <div id="def-mc-6-6" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.6 (Smoothness)</strong></span> A twice differentiable <span class="math inline">\(L:\mathbb R^d\to\mathbb R\)</span> is <strong><span class="math inline">\(\beta\)</span>-smooth</strong> if <span class="math inline">\(\|\nabla^2L(\boldsymbol\theta)\|_2\le\beta\)</span> for all <span class="math inline">\(\boldsymbol\theta\)</span>, equivalently <span class="math inline">\(-\beta I\preceq\nabla^2L(\boldsymbol\theta)\preceq\beta I\)</span>.</p>
+<p><span class="theorem-title"><strong>Definition 6.5 (Smoothness)</strong></span> A function is <span class="math inline">\(\beta\)</span>-smooth if <span class="math inline">\(\|\nabla L(\mathbf y)-\nabla L(\mathbf x)\|_2\le\beta\|\mathbf y-\mathbf x\|_2\)</span> for all <span class="math inline">\(\mathbf x,\mathbf y\)</span>. For a twice continuously differentiable loss this means <span class="math inline">\(\|\nabla^2L\|_{\mathrm{op}}\le\beta\)</span> everywhere. The operator norm <span class="math inline">\(\|\mathbf A\|_{\mathrm{op}}=\sup_{\|\mathbf v\|_2=1}\|\mathbf A\mathbf v\|_2\)</span> is the largest absolute eigenvalue for a symmetric matrix.</p>
 </div>
-<p>More generally, a differentiable <span class="math inline">\(L\)</span> is <span class="math inline">\(\beta\)</span>-smooth if its gradient is <span class="math inline">\(\beta\)</span>-Lipschitz: <span class="math inline">\(\|\nabla L(\boldsymbol\theta)-\nabla L(\boldsymbol\theta')\|_2\le\beta\|\boldsymbol\theta-\boldsymbol\theta'\|_2\)</span>. A quadratic with Hessian <span class="math inline">\(H\)</span> is <span class="math inline">\(\beta\)</span>-smooth if and only if all eigenvalues of <span class="math inline">\(H\)</span> lie in <span class="math inline">\([-\beta,\beta]\)</span>.</p>
-<div id="thm-mc-6-2" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 6.2 (Taylor’s Theorem with Hessian Remainder)</strong></span> If <span class="math inline">\(L\)</span> is twice differentiable, then for all <span class="math inline">\(\boldsymbol\theta,\boldsymbol\theta'\)</span> there is <span class="math inline">\(\xi\in(0,1)\)</span> with</p>
-<p><span class="math display">\[
-L(\boldsymbol\theta')=L(\boldsymbol\theta)+\langle\nabla L(\boldsymbol\theta),\boldsymbol\theta'-\boldsymbol\theta\rangle+\frac12(\boldsymbol\theta'-\boldsymbol\theta)^\top\nabla^2L\bigl(\boldsymbol\theta+\xi(\boldsymbol\theta'-\boldsymbol\theta)\bigr)(\boldsymbol\theta'-\boldsymbol\theta).
-\]</span></p>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-7" class="callout-7-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>Apply the one-dimensional Taylor theorem <span class="math inline">\(f(1)=f(0)+f'(0)+\frac12f''(\xi)\)</span> to <span class="math inline">\(f(x)=L(\boldsymbol\theta+x(\boldsymbol\theta'-\boldsymbol\theta))\)</span>. By the chain rule, <span class="math inline">\(f'(0)=\langle\nabla L(\boldsymbol\theta),\boldsymbol\theta'-\boldsymbol\theta\rangle\)</span> and <span class="math inline">\(f''(x)=(\boldsymbol\theta'-\boldsymbol\theta)^\top\nabla^2L(\boldsymbol\theta+x(\boldsymbol\theta'-\boldsymbol\theta))(\boldsymbol\theta'-\boldsymbol\theta)\)</span>.</p>
-</div>
-</div>
-</div>
+<p>Integrate the directional derivative along <span class="math inline">\(\boldsymbol\theta+s\mathbf h\)</span>, <span class="math inline">\(0\le s\le1\)</span>. Its difference from the initial slope is at most <span class="math inline">\(\beta s\|\mathbf h\|_2^2\)</span>. Integration gives the factor <span class="math inline">\(1/2\)</span> below.</p>
 <div id="lem-mc-6-1" class="theorem lemma">
-<p><span class="theorem-title"><strong>Lemma 6.1 (Descent Lemma)</strong></span> If <span class="math inline">\(L\)</span> is <span class="math inline">\(\beta\)</span>-smooth and <span class="math inline">\(\boldsymbol\theta_{t+1}=\boldsymbol\theta_t-\eta\nabla L(\boldsymbol\theta_t)\)</span>, then</p>
+<p><span class="theorem-title"><strong>Lemma 6.1 (Descent Lemma)</strong></span> For <span class="math inline">\(\beta\)</span>-smooth <span class="math inline">\(L\)</span>, abbreviate <span class="math inline">\(\mathbf g=\nabla L(\boldsymbol\theta)\)</span>. Then</p>
 <p><span class="math display">\[
-L(\boldsymbol\theta_{t+1})\le L(\boldsymbol\theta_t)-\eta\Bigl(1-\frac{\eta\beta}2\Bigr)\|\nabla L(\boldsymbol\theta_t)\|_2^2.
+L(\boldsymbol\theta+\mathbf h)
+\le L(\boldsymbol\theta)+\langle\mathbf g,\mathbf h\rangle
++\tfrac\beta2\|\mathbf h\|_2^2.
+\]</span></p>
+<p>With <span class="math inline">\(\mathbf h=-\eta\mathbf g\)</span> this becomes</p>
+<p><span class="math display">\[
+L(\boldsymbol\theta-\eta\mathbf g)
+\le L(\boldsymbol\theta)-\eta(1-\beta\eta/2)\|\mathbf g\|_2^2.
 \]</span></p>
 </div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-8" class="callout-8-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>By Taylor’s theorem with <span class="math inline">\(\boldsymbol\theta'-\boldsymbol\theta=-\eta\nabla L(\boldsymbol\theta_t)\)</span>, <span class="math inline">\(L(\boldsymbol\theta_{t+1})=L(\boldsymbol\theta_t)-\eta\|\nabla L(\boldsymbol\theta_t)\|_2^2+\frac{\eta^2}2\nabla L(\boldsymbol\theta_t)^\top\nabla^2L(\cdot)\nabla L(\boldsymbol\theta_t)\)</span>. Smoothness bounds the last quadratic form by <span class="math inline">\(\beta\|\nabla L(\boldsymbol\theta_t)\|_2^2\)</span>.</p>
-</div>
-</div>
-</div>
-<p>So the loss is guaranteed to decrease whenever <span class="math inline">\(0&lt;\eta&lt;2/\beta\)</span>, matching the quadratic condition <span class="math inline">\(\eta&lt;2/\lambda_{\max}\)</span>, since the smallest valid <span class="math inline">\(\beta\)</span> for a quadratic with <span class="math inline">\(H\succ0\)</span> is <span class="math inline">\(\lambda_{\max}\)</span>. But the descent lemma only guarantees one step of progress. A convergence rate over many steps needs more structure.</p>
+<p>For <span class="math inline">\(0&lt;\eta&lt;2/\beta\)</span>, every nonstationary step decreases the loss. Smoothness alone gives no guarantee that a stationary point is a global minimum.</p>
 </section>
 <section id="smooth-convex-optimization" class="level3" data-number="6.1.6">
 <h3 data-number="6.1.6" class="anchored" data-anchor-id="smooth-convex-optimization"><span class="header-section-number">6.1.6</span> Smooth Convex Optimization</h3>
 <div id="def-mc-6-7" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.7 (Convex and Strongly Convex Functions)</strong></span> A twice differentiable <span class="math inline">\(L:\mathbb R^d\to\mathbb R\)</span> is <strong>convex</strong> if <span class="math inline">\(\nabla^2L(\boldsymbol\theta)\succeq0\)</span> for all <span class="math inline">\(\boldsymbol\theta\)</span>, and <strong><span class="math inline">\(\alpha\)</span>-strongly convex</strong> if <span class="math inline">\(\nabla^2L(\boldsymbol\theta)\succeq\alpha I\)</span> for all <span class="math inline">\(\boldsymbol\theta\)</span>, that is, <span class="math inline">\(\lambda_{\min}(\nabla^2L(\boldsymbol\theta))\ge\alpha\)</span>.</p>
+<p><span class="theorem-title"><strong>Definition 6.6 (Convex and Strongly Convex Functions)</strong></span> A differentiable function is convex when its tangent plane is a global lower bound,</p>
+<p><span class="math display">\[
+L(\mathbf y)\ge L(\mathbf x)+\langle\nabla L(\mathbf x),\mathbf y-\mathbf x\rangle.
+\]</span></p>
+<p>It is <span class="math inline">\(\alpha\)</span>-strongly convex for <span class="math inline">\(\alpha&gt;0\)</span> if we can add <span class="math inline">\(\alpha\|\mathbf y-\mathbf x\|_2^2/2\)</span> to the right side. For twice continuously differentiable functions the respective Hessian lower bounds are <span class="math inline">\(\mathbf0\)</span> and <span class="math inline">\(\alpha\mathbf I\)</span>.</p>
 </div>
-<p>Strong convexity plays the role of <span class="math inline">\(\lambda_{\min}(H)\)</span>, but as a uniform bound over all Hessians; a quadratic is <span class="math inline">\(\alpha\)</span>-strongly convex if and only if <span class="math inline">\(\alpha\le\lambda_{\min}(H)\)</span>. In one dimension it means <span class="math inline">\(L''\ge\alpha\)</span>. For example, <span class="math inline">\(x^2+\sin x+1\)</span> is <span class="math inline">\(1\)</span>-strongly convex since its second derivative is <span class="math inline">\(2-\sin x\ge1\)</span>. The logistic loss <span class="math inline">\(\log(1+e^{-z})\)</span> is convex but not strongly convex, since its second derivative tends to <span class="math inline">\(0\)</span> as <span class="math inline">\(z\to\infty\)</span>.</p>
-<div id="prp-mc-6-3" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 6.3 (Consequences of Convexity)</strong></span> Let <span class="math inline">\(L\)</span> be twice differentiable and convex. Then:</p>
-<ol type="1">
-<li><span class="math inline">\(L(\mathbf u)\ge L(\boldsymbol\theta)+\langle\nabla L(\boldsymbol\theta),\mathbf u-\boldsymbol\theta\rangle\)</span> for all <span class="math inline">\(\boldsymbol\theta,\mathbf u\)</span>;</li>
-<li><span class="math inline">\(\nabla L(\boldsymbol\theta^*)=\mathbf 0\)</span> if and only if <span class="math inline">\(\boldsymbol\theta^*\)</span> is a minimizer of <span class="math inline">\(L\)</span>.</li>
-</ol>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-9-contents" aria-controls="callout-9" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-9" class="callout-9-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>The first claim follows from Taylor’s theorem, since the Hessian remainder is non-negative. If <span class="math inline">\(\nabla L(\boldsymbol\theta^*)=\mathbf 0\)</span>, the first claim gives <span class="math inline">\(L(\mathbf u)\ge L(\boldsymbol\theta^*)\)</span> for all <span class="math inline">\(\mathbf u\)</span>. Conversely, if <span class="math inline">\(\boldsymbol\theta^*\)</span> is a minimizer but <span class="math inline">\(\mathbf g=\nabla L(\boldsymbol\theta^*)\ne\mathbf 0\)</span>, then <span class="math inline">\(\phi(t)=L(\boldsymbol\theta^*+t\mathbf g)\)</span> has <span class="math inline">\(\phi'(0)=\|\mathbf g\|_2^2&gt;0\)</span>, so <span class="math inline">\(\phi(t)&lt;\phi(0)\)</span> for small <span class="math inline">\(t&lt;0\)</span>, a contradiction.</p>
-</div>
-</div>
-</div>
-<div id="prp-mc-6-4" class="theorem proposition">
-<p><span class="theorem-title"><strong>Proposition 6.4 (Consequences of Strong Convexity)</strong></span> Let <span class="math inline">\(L\)</span> be twice differentiable and <span class="math inline">\(\alpha\)</span>-strongly convex. Then:</p>
-<ol type="1">
-<li><span class="math inline">\(L(\mathbf u)\ge L(\boldsymbol\theta)+\langle\nabla L(\boldsymbol\theta),\mathbf u-\boldsymbol\theta\rangle+\frac\alpha2\|\mathbf u-\boldsymbol\theta\|_2^2\)</span> for all <span class="math inline">\(\boldsymbol\theta,\mathbf u\)</span>;</li>
-<li><span class="math inline">\(L\)</span> has a unique minimizer <span class="math inline">\(\boldsymbol\theta^*\)</span>;</li>
-<li><span class="math inline">\(L(\mathbf u)-L(\boldsymbol\theta^*)\ge\frac\alpha2\|\mathbf u-\boldsymbol\theta^*\|_2^2\)</span> for all <span class="math inline">\(\mathbf u\)</span>.</li>
-</ol>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-10-contents" aria-controls="callout-10" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-10" class="callout-10-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>The first claim is Taylor’s theorem with the remainder bounded below by <span class="math inline">\(\frac\alpha2\|\mathbf u-\boldsymbol\theta\|_2^2\)</span>. For existence, the first claim at a fixed <span class="math inline">\(\boldsymbol\theta_0\)</span> shows <span class="math inline">\(L(\mathbf u)\to\infty\)</span> as <span class="math inline">\(\|\mathbf u\|_2\to\infty\)</span>. So <span class="math inline">\(L&gt;L(\boldsymbol\theta_0)\)</span> outside some closed ball, and the minimum of the continuous <span class="math inline">\(L\)</span> on that ball is a global minimum. The third claim is the first at <span class="math inline">\(\boldsymbol\theta=\boldsymbol\theta^*\)</span>, where the gradient vanishes, and it implies uniqueness.</p>
-</div>
-</div>
-</div>
+<p>For convex <span class="math inline">\(L\)</span> with a minimizer <span class="math inline">\(\boldsymbol\theta^*\)</span>, choose <span class="math inline">\(0&lt;\eta\le1/\beta\)</span>. Write <span class="math inline">\(\mathbf g_t=\nabla L(\boldsymbol\theta_t)\)</span> and <span class="math inline">\(D_t=\|\boldsymbol\theta_t-\boldsymbol\theta^*\|_2^2\)</span>. Convexity bounds the current gap by <span class="math inline">\(\langle\mathbf g_t,\boldsymbol\theta_t-\boldsymbol\theta^*\rangle\)</span>. The descent lemma then gives</p>
+<p><span class="math display">\[
+\begin{aligned}
+L(\boldsymbol\theta_{t+1})-L_{\min}
+&amp;\le\langle\mathbf g_t,\boldsymbol\theta_t-\boldsymbol\theta^*\rangle
+-\tfrac\eta2\|\mathbf g_t\|_2^2\\
+&amp;=\frac{D_t-D_{t+1}}{2\eta}.
+\end{aligned}
+\]</span></p>
+<p>Sum over <span class="math inline">\(t=0,\ldots,T-1\)</span>. The distances cancel in pairs. Since the final loss is no larger than the average of the preceding updated losses,</p>
+<p><span class="math display">\[
+L(\boldsymbol\theta_T)-L_{\min}\le\frac{D_0}{2\eta T}.
+\]</span></p>
 </section>
 <section id="logistic-regression" class="level3" data-number="6.1.7">
 <h3 data-number="6.1.7" class="anchored" data-anchor-id="logistic-regression"><span class="header-section-number">6.1.7</span> Logistic Regression</h3>
-<p>For binary classification with labels <span class="math inline">\(y_i\in\{-1,+1\}\)</span>, a <strong>linear classifier</strong> predicts the sign of <span class="math inline">\(\langle\mathbf x,\boldsymbol\theta\rangle\)</span>. The <strong>margin</strong> <span class="math inline">\(\gamma_i(\boldsymbol\theta)=y_i\langle\mathbf x_i,\boldsymbol\theta\rangle\)</span> is large and positive for confident correct predictions and negative for mistakes. The 0–1 loss <span class="math inline">\(\mathbf 1[\gamma_i&lt;0]\)</span> is not even continuous. <strong>Logistic regression</strong> instead minimizes a smooth convex surrogate, the <strong>logistic loss</strong> <span class="math inline">\(\ell(z)=\log(1+e^{-z})\)</span>, which is decreasing and satisfies <span class="math inline">\(\ell(z)\ge\log2\cdot\mathbf 1[z&lt;0]\)</span>. Scaling <span class="math inline">\(\boldsymbol\theta\)</span> up keeps the classifier but makes it more confident and lowers the loss. Since some labels may be wrong, a <strong>regularization</strong> term discourages overconfidence:</p>
+<p>For labels <span class="math inline">\(y_i\in\{-1,1\}\)</span>, the signed margin <span class="math inline">\(\gamma_i=y_i\langle\mathbf x_i,\boldsymbol\theta\rangle\)</span> is positive for a correct prediction. The count of mistakes stays flat until a sign changes. Logistic loss <span class="math inline">\(\ell(z)=\ln(1+e^{-z})\)</span> instead decreases smoothly as the margin grows.</p>
+<p>With regularization strength <span class="math inline">\(\lambda\ge0\)</span>,</p>
 <p><span class="math display">\[
-L(\boldsymbol\theta)=\frac1n\sum_{i=1}^n\ell(y_i\langle\mathbf x_i,\boldsymbol\theta\rangle)+\frac\lambda2\|\boldsymbol\theta\|_2^2,\qquad\nabla^2L(\boldsymbol\theta)=\frac1n\sum_{i=1}^n\ell''(\gamma_i)\,\mathbf x_i\mathbf x_i^\top+\lambda I.
+L(\boldsymbol\theta)=\frac1n\sum_i\ell(\gamma_i)+\frac\lambda2\|\boldsymbol\theta\|_2^2,
+\qquad
+\nabla^2 L=\frac1n\sum_i\ell''(\gamma_i)\mathbf x_i\mathbf x_i^\top+\lambda\mathbf I.
 \]</span></p>
-<p>Since <span class="math inline">\(0\le\ell''(z)=\frac{e^z}{(1+e^z)^2}\le\frac14\)</span>,</p>
-<p><span class="math display">\[
-\lambda I\preceq\nabla^2L(\boldsymbol\theta)\preceq\frac1{4n}X^\top X+\lambda I,
-\]</span></p>
-<p>so <span class="math inline">\(L\)</span> is <span class="math inline">\(\lambda\)</span>-strongly convex (only convex if <span class="math inline">\(\lambda=0\)</span>) and <span class="math inline">\(\beta\)</span>-smooth with <span class="math inline">\(\beta=\frac1{4n}\lambda_{\max}(X^\top X)+\lambda\)</span>.</p>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-11-contents" aria-controls="callout-11" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Logistic Loss Is Softmax Cross-Entropy
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-11" class="callout-11-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>In practice, multi-class classification uses softmax with cross-entropy, <span class="math inline">\(-\log\mathrm{softmax}(\mathbf z)_y\)</span> with <span class="math inline">\(\mathrm{softmax}(\mathbf z)_y=e^{z_y}/\sum_ce^{z_c}\)</span>. With two classes and logits whose difference is <span class="math inline">\(z_{+1}-z_{-1}=\langle\mathbf x,\boldsymbol\theta\rangle\)</span>,</p>
-<p><span class="math display">\[
--\log\mathrm{softmax}(\mathbf z)_y=\log\bigl(1+e^{z_{-y}-z_y}\bigr)=\log\bigl(1+e^{-y\langle\mathbf x,\boldsymbol\theta\rangle}\bigr).
-\]</span></p>
-<p>So the logistic loss is exactly binary softmax cross-entropy. Studying it is a simplification, not an unrealistic toy, and many conclusions extend to the multi-class case.</p>
-</div>
-</div>
-</div>
+<p>Since <span class="math inline">\(0\le\ell''(z)=e^z/(1+e^z)^2\le1/4\)</span>, the Hessian lies between <span class="math inline">\(\lambda\mathbf I\)</span> and <span class="math inline">\(\lambda\mathbf I+\mathbf X^\top\mathbf X/(4n)\)</span>. This identifies a smoothness constant <span class="math inline">\(\beta=\lambda+\lambda_{\max}(\mathbf X^\top\mathbf X)/(4n)\)</span>. A positive <span class="math inline">\(\lambda\)</span> also supplies strong convexity and a unique finite optimum. Without regularization, separable data can drive the loss toward zero by increasing the weight norm indefinitely.</p>
 </section>
-<section id="convergence-for-smooth-strongly-convex-functions" class="level3" data-number="6.1.8">
-<h3 data-number="6.1.8" class="anchored" data-anchor-id="convergence-for-smooth-strongly-convex-functions"><span class="header-section-number">6.1.8</span> Convergence for Smooth Strongly Convex Functions</h3>
-<p>Now let <span class="math inline">\(L\)</span> be twice differentiable with <span class="math inline">\(\alpha I\preceq\nabla^2L\preceq\beta I\)</span>, and unique minimizer <span class="math inline">\(\boldsymbol\theta^*\)</span>. To turn the descent lemma into a rate, we need the gradient to be large whenever the loss is far from optimal.</p>
+<section id="strong-convexity-and-the-polyakłojasiewicz-condition" class="level3" data-number="6.1.8">
+<h3 data-number="6.1.8" class="anchored" data-anchor-id="strong-convexity-and-the-polyakłojasiewicz-condition"><span class="header-section-number">6.1.8</span> Strong Convexity and the Polyak–Łojasiewicz Condition</h3>
+<p>The descent lemma measures progress by the squared gradient. To prove geometric decay, we need that quantity to control the remaining loss gap.</p>
 <div id="def-mc-6-8" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.8 (Polyak–Łojasiewicz Condition)</strong></span> A differentiable <span class="math inline">\(L\)</span> with minimizer <span class="math inline">\(\boldsymbol\theta^*\)</span> satisfies the <strong>Polyak–Łojasiewicz (PL) condition</strong> with parameter <span class="math inline">\(\mu&gt;0\)</span> if</p>
+<p><span class="theorem-title"><strong>Definition 6.7 (Polyak–Łojasiewicz Condition)</strong></span> The Polyak–Łojasiewicz (PL) condition with <span class="math inline">\(\alpha&gt;0\)</span> is</p>
 <p><span class="math display">\[
-\frac12\|\nabla L(\boldsymbol\theta)\|_2^2\ge\mu\bigl(L(\boldsymbol\theta)-L(\boldsymbol\theta^*)\bigr)\qquad\text{for all }\boldsymbol\theta.
+\tfrac12\|\nabla L(\boldsymbol\theta)\|_2^2\ge\alpha(L(\boldsymbol\theta)-L_{\min}).
 \]</span></p>
 </div>
-<p>The PL condition can hold even for some non-convex functions; here we only need it as a consequence of strong convexity.</p>
 <div id="lem-mc-6-2" class="theorem lemma">
-<p><span class="theorem-title"><strong>Lemma 6.2 (Strong Convexity Implies the PL Condition)</strong></span> A twice differentiable <span class="math inline">\(\alpha\)</span>-strongly convex function satisfies the PL condition with parameter <span class="math inline">\(\alpha\)</span>.</p>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-12-contents" aria-controls="callout-12" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-12" class="callout-12-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>By <a href="#prp-mc-6-4" class="quarto-xref">Proposition&nbsp;6.4</a> with <span class="math inline">\(\mathbf u=\boldsymbol\theta^*\)</span>, and then minimizing over all displacements <span class="math inline">\(\mathbf v\)</span>,</p>
-<p><span class="math display">\[
-L(\boldsymbol\theta^*)\ge L(\boldsymbol\theta)+\inf_{\mathbf v}\Bigl\{\langle\nabla L(\boldsymbol\theta),\mathbf v\rangle+\frac\alpha2\|\mathbf v\|_2^2\Bigr\}=L(\boldsymbol\theta)-\frac1{2\alpha}\|\nabla L(\boldsymbol\theta)\|_2^2.
-\]</span></p>
-</div>
-</div>
+<p><span class="theorem-title"><strong>Lemma 6.2 (Strong Convexity Implies the PL Condition)</strong></span> For an <span class="math inline">\(\alpha\)</span>-strongly convex function, minimize the tangent quadratic lower bound over <span class="math inline">\(\mathbf y\)</span>. Its minimum occurs at <span class="math inline">\(\mathbf y=\boldsymbol\theta-\nabla L(\boldsymbol\theta)/\alpha\)</span>, giving <span class="math inline">\(L_{\min}\ge L(\boldsymbol\theta)-\|\nabla L(\boldsymbol\theta)\|_2^2/(2\alpha)\)</span>. Rearranging gives PL.</p>
 </div>
 <div id="thm-mc-6-3" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 6.3 (Gradient Descent on Smooth Strongly Convex Functions)</strong></span> If <span class="math inline">\(L\)</span> is twice differentiable, <span class="math inline">\(\alpha\)</span>-strongly convex, and <span class="math inline">\(\beta\)</span>-smooth, then GD with <span class="math inline">\(\eta\in(0,2/\beta)\)</span> satisfies</p>
+<p><span class="theorem-title"><strong>Theorem 6.2 (Gradient Descent Under the PL Condition)</strong></span> For <span class="math inline">\(\beta\)</span>-smooth <span class="math inline">\(L\)</span> satisfying PL with <span class="math inline">\(0&lt;\alpha\le\beta\)</span> and <span class="math inline">\(0&lt;\eta&lt;2/\beta\)</span>, the descent lemma yields</p>
 <p><span class="math display">\[
-L(\boldsymbol\theta_t)-L_{\min}\le\rho(\eta)^t\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr),\qquad\rho(\eta):=1-2\alpha\eta+\alpha\beta\eta^2.
+L(\boldsymbol\theta_t)-L_{\min}\le q^t(L(\boldsymbol\theta_0)-L_{\min}),
+\qquad q=1-2\alpha\eta+\alpha\beta\eta^2.
 \]</span></p>
 </div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-13-contents" aria-controls="callout-13" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-13" class="callout-13-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>Combine the descent lemma with <span class="math inline">\(\|\nabla L(\boldsymbol\theta_t)\|_2^2\ge2\alpha(L(\boldsymbol\theta_t)-L_{\min})\)</span>:</p>
-<p><span class="math display">\[
-L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta}2\Bigr)\Bigr)\bigl(L(\boldsymbol\theta_t)-L_{\min}\bigr)=\rho(\eta)\bigl(L(\boldsymbol\theta_t)-L_{\min}\bigr),
-\]</span></p>
-<p>and iterate.</p>
-</div>
-</div>
-</div>
-<p>Minimizing <span class="math inline">\(\rho\)</span> gives <span class="math inline">\(\eta^*=1/\beta\)</span> and <span class="math inline">\(\rho(\eta^*)=1-\alpha/\beta\)</span>. Since <span class="math inline">\(\alpha\)</span> and <span class="math inline">\(\beta\)</span> play the roles of <span class="math inline">\(\lambda_{\min}\)</span> and <span class="math inline">\(\lambda_{\max}\)</span>, we meet the condition number again.</p>
-<div id="def-mc-6-9" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.9 (Condition Number of a Function)</strong></span> If <span class="math inline">\(L\)</span> is <span class="math inline">\(\alpha\)</span>-strongly convex and <span class="math inline">\(\beta\)</span>-smooth with the best possible constants, its <strong>condition number</strong> is <span class="math inline">\(\kappa(L):=\beta/\alpha\)</span>. For a quadratic with <span class="math inline">\(H\succ0\)</span>, <span class="math inline">\(\kappa(L)=\kappa(H)\)</span>.</p>
-</div>
-<p>With <span class="math inline">\(\eta=1/\beta\)</span>, <span class="math inline">\(L(\boldsymbol\theta_t)-L_{\min}\le(1-\frac1\kappa)^t(L(\boldsymbol\theta_0)-L_{\min})\)</span>: again, the larger the condition number, the slower the convergence. This is slower than the quadratic rate <span class="math inline">\((1-\frac2{1+\kappa})^{2t}\)</span>, and <span class="math inline">\(1/\beta\)</span> is not optimal for quadratics, because the analysis above is loose. A refined analysis tracks the distance to the minimizer.</p>
+<p>Choosing <span class="math inline">\(\eta=1/\beta\)</span> gives <span class="math inline">\(q=1-\alpha/\beta\)</span>. This is a bound on the loss gap. For a strongly convex loss one can also follow the parameter error directly.</p>
 <div id="thm-mc-6-4" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 6.4 (Refined Convergence Rate)</strong></span> Under the assumptions of <a href="#thm-mc-6-3" class="quarto-xref">Theorem&nbsp;6.3</a>, with <span class="math inline">\(\rho(\eta):=\max\{|1-\eta\alpha|,|1-\eta\beta|\}\)</span>,</p>
+<p><span class="theorem-title"><strong>Theorem 6.3 (Refined Convergence Rate)</strong></span> If <span class="math inline">\(\alpha\mathbf I\preceq\nabla^2L\preceq\beta\mathbf I\)</span> with continuous Hessian, then</p>
 <p><span class="math display">\[
-\|\boldsymbol\theta_{t+1}-\boldsymbol\theta^*\|_2\le\rho(\eta)\|\boldsymbol\theta_t-\boldsymbol\theta^*\|_2,\qquad L(\boldsymbol\theta_t)-L_{\min}\le\kappa\,\rho(\eta)^{2t}\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr).
+\|\mathbf e_{t+1}\|_2\le
+\max\{|1-\eta\alpha|,|1-\eta\beta|\}\,\|\mathbf e_t\|_2.
 \]</span></p>
 </div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-14-contents" aria-controls="callout-14" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-14" class="callout-14-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>Since <span class="math inline">\(\nabla L(\boldsymbol\theta^*)=\mathbf 0\)</span>, the fundamental theorem of calculus along the segment gives</p>
-<p><span class="math display">\[
-\nabla L(\boldsymbol\theta_t)=A_t(\boldsymbol\theta_t-\boldsymbol\theta^*),\qquad A_t:=\int_0^1\nabla^2L\bigl(\boldsymbol\theta^*+s(\boldsymbol\theta_t-\boldsymbol\theta^*)\bigr)\,ds.
-\]</span></p>
-<p><span class="math inline">\(A_t\)</span> is symmetric with eigenvalues in <span class="math inline">\([\alpha,\beta]\)</span>, as an average of such matrices. So <span class="math inline">\(\boldsymbol\theta_{t+1}-\boldsymbol\theta^*=(I-\eta A_t)(\boldsymbol\theta_t-\boldsymbol\theta^*)\)</span>, and <span class="math inline">\(\|I-\eta A_t\|_2\le\rho(\eta)\)</span>, as in the quadratic case. For the loss, smoothness and strong convexity give <span class="math inline">\(L(\boldsymbol\theta_t)-L_{\min}\le\frac\beta2\|\boldsymbol\theta_t-\boldsymbol\theta^*\|_2^2\le\frac\beta2\rho^{2t}\|\boldsymbol\theta_0-\boldsymbol\theta^*\|_2^2\le\frac\beta\alpha\rho^{2t}(L(\boldsymbol\theta_0)-L_{\min})\)</span>.</p>
-</div>
-</div>
-</div>
-<p>This recovers the quadratic answer exactly: <span class="math inline">\(\eta^*=\frac2{\alpha+\beta}\)</span> and <span class="math inline">\(\rho(\eta^*)=\frac{\beta-\alpha}{\beta+\alpha}=1-\frac2{1+\kappa}\)</span>. Should we then always use <span class="math inline">\(\frac2{\alpha+\beta}\)</span>? For quadratics, yes. In general, no: <span class="math inline">\(\alpha\)</span> and <span class="math inline">\(\beta\)</span> are <strong>global</strong> constants and may not reflect the landscape that GD actually explores.</p>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-15-contents" aria-controls="callout-15" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Example: Global Constants Can Be Too Conservative
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-15" class="callout-15-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>Let <span class="math inline">\(L(x,y)=\frac12x^2+5y^2\)</span> for <span class="math inline">\(x\le1\)</span> and <span class="math inline">\(L(x,y)=\frac12x^2+5y^2+100(x-1)^2\)</span> for <span class="math inline">\(x&gt;1\)</span>. The Hessian is <span class="math inline">\(\mathrm{diag}(1,10)\)</span> on the left and <span class="math inline">\(\mathrm{diag}(201,10)\)</span> beyond a high-curvature wall at <span class="math inline">\(x=1\)</span>, so <span class="math inline">\(\alpha=1\)</span> and <span class="math inline">\(\beta=201\)</span>. Start at <span class="math inline">\((-1.25,0.95)\)</span>.</p>
-<ul>
-<li><strong>Global rate</strong> <span class="math inline">\(\eta^*=\frac2{202}\approx0.01\)</span>. The run is stable but very slow: the <span class="math inline">\(x\)</span>-coordinate shrinks by only <span class="math inline">\(1-\frac1{101}\)</span> per step. The iterates never reach the wall, yet the step size pays for stability there.</li>
-<li><strong>Local rate</strong> <span class="math inline">\(\eta=\frac2{1+10}\approx0.18\)</span>, optimal for the left quadratic. The iterates stay in the left half-plane, both coordinates contract by <span class="math inline">\(\frac9{11}\)</span> per step, and the <span class="math inline">\(y\)</span>-coordinate oscillates with steadily decreasing amplitude.</li>
-</ul>
-<p>In practice, the learning rate should match the local landscape explored by the algorithm, not worst-case global constants.</p>
-</div>
-</div>
-</div>
+<p>Integrate the Hessian on the segment from <span class="math inline">\(\boldsymbol\theta^*\)</span> to <span class="math inline">\(\boldsymbol\theta_t\)</span>. Its average <span class="math inline">\(\overline{\mathbf H}_t\)</span> has the same eigenvalue bounds and satisfies <span class="math inline">\(\nabla L(\boldsymbol\theta_t)=\overline{\mathbf H}_t\mathbf e_t\)</span>. Apply the quadratic argument to this step. The optimal worst-case distance factor again balances the endpoints.</p>
+<!-- Lyu, Chapter 7, PDF pp. 364–373 -->
 </section>
 </section>
 <section id="stochastic-gradient-descent" class="level2" data-number="6.2">
 <h2 data-number="6.2" class="anchored" data-anchor-id="stochastic-gradient-descent"><span class="header-section-number">6.2</span> Stochastic Gradient Descent</h2>
-<p>When <span class="math inline">\(L(\boldsymbol\theta)=\frac1n\sum_i\ell_i(\boldsymbol\theta)\)</span> averages over millions or billions of data points, each full gradient costs <span class="math inline">\(O(n)\)</span> gradient evaluations. <strong>Mini-batch SGD</strong> instead samples <span class="math inline">\(B\)</span> data points, the <strong>batch size</strong>, at each step and uses their average gradient:</p>
-<p><span class="math display">\[
-\mathbf g_t=\frac1B\sum_{b=1}^B\nabla\ell_{i_{t,b}}(\boldsymbol\theta_t),\qquad\boldsymbol\theta_{t+1}=\boldsymbol\theta_t-\eta_t\mathbf g_t.
-\]</span></p>
-<p>To distinguish them, the deterministic method is called <strong>full-batch GD</strong>. SGD needs only <span class="math inline">\(O(B)\)</span> gradient evaluations per step but adds noise. For logistic regression, at the same number of data points processed, SGD reduces the loss faster at first, while full-batch GD makes steadier progress in the long run. Can SGD be analyzed?</p>
 <section id="sgd-as-a-stochastic-process" class="level3" data-number="6.2.1">
 <h3 data-number="6.2.1" class="anchored" data-anchor-id="sgd-as-a-stochastic-process"><span class="header-section-number">6.2.1</span> SGD as a Stochastic Process</h3>
-<p>With randomness, <span class="math inline">\((\boldsymbol\theta_t)_{t\ge0}\)</span> is a sequence of random vectors.</p>
-<div id="def-mc-6-10" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.10 (Stochastic Process)</strong></span> A <strong>stochastic process</strong> is a collection <span class="math inline">\((X_t)_{t\in T}\)</span> of random variables (or random vectors or other random objects) on a common probability space, indexed by a set <span class="math inline">\(T\)</span>. It is a <strong>discrete-time</strong> process if <span class="math inline">\(T\)</span> is countable, such as <span class="math inline">\(\mathbb N\)</span>, and a <strong>continuous-time</strong> process if <span class="math inline">\(T\)</span> is an interval, such as <span class="math inline">\([0,\infty)\)</span>.</p>
-</div>
-<p>Random walks and martingales (<a href="../../../content/notes/math-for-cs-and-ai/2.html#def-mc-2-5">Def. 2.5</a>) are discrete-time processes; continuous-time processes appear in <a href="../../../content/notes/math-for-cs-and-ai/7.html">Ch. 7</a>.</p>
+<p>Computing <span class="math inline">\(\nabla L\)</span> for <span class="math inline">\(L=n^{-1}\sum_i\ell_i\)</span> requires every training example. Can a small random sample point us in the right direction? Each new batch changes the update, so the sequence of weights is a stochastic process, a family of random variables indexed by time.</p>
 <div id="def-mc-6-11" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.11 (Markov Chain)</strong></span> A discrete-time process <span class="math inline">\((X_t)_{t\ge0}\)</span> is a <strong>Markov chain</strong> if, whenever the conditioning event has positive probability,</p>
+<p><span class="theorem-title"><strong>Definition 6.8 (Markov Chain)</strong></span> A process is Markov when, conditional on the current state, its next-state distribution is independent of the earlier history. For parameters <span class="math inline">\(\boldsymbol\theta_t\)</span> and a measurable set <span class="math inline">\(A\)</span>,</p>
 <p><span class="math display">\[
-\Pr[X_{t+1}\in A_{t+1}\mid X_0\in A_0,\dots,X_t\in A_t]=\Pr[X_{t+1}\in A_{t+1}\mid X_t\in A_t].
+\Pr[\boldsymbol\theta_{t+1}\in A\mid\boldsymbol\theta_0,\ldots,\boldsymbol\theta_t]
+=\Pr[\boldsymbol\theta_{t+1}\in A\mid\boldsymbol\theta_t].
 \]</span></p>
-<p>Given the present state, the next state is independent of the past.</p>
 </div>
-<p>A Markov chain is an iterative algorithm whose next state is sampled by a rule that depends only on the current state. On a finite state space the rule is given by transition probabilities <span class="math inline">\(p_t(x,y)=\Pr[X_{t+1}=y\mid X_t=x]\)</span>. On <span class="math inline">\(\mathbb R^d\)</span> it is given by the <strong>transition kernel</strong> <span class="math inline">\(K_t(x,B)=\Pr[X_{t+1}\in B\mid X_t=x]\)</span>, with <span class="math inline">\(K_t(x,B)=\sum_{y\in B}p_t(x,y)\)</span> in the finite case. The chain is <strong>time-homogeneous</strong> if <span class="math inline">\(K_t=K\)</span> does not depend on <span class="math inline">\(t\)</span>.</p>
+<p>With a fixed step and fresh independent batches, the current weights determine the distribution of the next weights. A scheme that shuffles the data once per epoch may also need the list of unused examples in its state.</p>
 <div id="def-mc-6-12" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 6.12 (Stochastic Gradient Descent)</strong></span> Let <span class="math inline">\(L:\mathbb R^d\to\mathbb R\)</span> be differentiable, and suppose a <strong>stochastic gradient oracle</strong>, queried at <span class="math inline">\(\boldsymbol\theta\)</span>, returns a random <span class="math inline">\(\mathbf g\sim\mathcal G_{\boldsymbol\theta}\)</span> that is <strong>unbiased</strong>: <span class="math inline">\(\mathbb E_{\mathbf g\sim\mathcal G_{\boldsymbol\theta}}[\mathbf g]=\nabla L(\boldsymbol\theta)\)</span>. <strong>Stochastic gradient descent</strong> with learning rate <span class="math inline">\(\eta\)</span> iterates</p>
+<p><span class="theorem-title"><strong>Definition 6.9 (Stochastic Gradient Descent)</strong></span> Let <span class="math inline">\(\mathcal F_t\)</span> be all information before drawing the next batch, including <span class="math inline">\(\boldsymbol\theta_t\)</span>. SGD uses a conditionally unbiased estimate <span class="math inline">\(\mathbf g_t\)</span>,</p>
 <p><span class="math display">\[
-\mathbf g_t\sim\mathcal G_{\boldsymbol\theta_t},\qquad\boldsymbol\theta_{t+1}=\boldsymbol\theta_t-\eta\mathbf g_t.
+\mathbb E[\mathbf g_t\mid\mathcal F_t]=\nabla L(\boldsymbol\theta_t),
+\qquad \boldsymbol\theta_{t+1}=\boldsymbol\theta_t-\eta\mathbf g_t.
 \]</span></p>
-<p>It is a time-homogeneous Markov chain with kernel <span class="math inline">\(K(\boldsymbol\theta,B)=\Pr_{\mathbf g\sim\mathcal G_{\boldsymbol\theta}}[\boldsymbol\theta-\eta\mathbf g\in B]\)</span>.</p>
 </div>
-<ul>
-<li><strong>Single-sample SGD.</strong> The oracle returns <span class="math inline">\(\nabla\ell_i(\boldsymbol\theta)\)</span> for uniform <span class="math inline">\(i\in[n]\)</span>. It has mean <span class="math inline">\(\nabla L(\boldsymbol\theta)\)</span> and covariance equal to the <strong>gradient noise covariance</strong> <span class="math inline">\(\Sigma(\boldsymbol\theta)=\frac1n\sum_i(\nabla\ell_i-\nabla L)(\nabla\ell_i-\nabla L)^\top\)</span>.</li>
-<li><strong>Mini-batch SGD</strong> with i.i.d. indices <span class="math inline">\(i_1,\dots,i_B\)</span> has mean <span class="math inline">\(\nabla L(\boldsymbol\theta)\)</span> and covariance <span class="math inline">\(\frac1B\Sigma(\boldsymbol\theta)\)</span>, so larger batches reduce noise. In practice batches are often drawn without replacement, which breaks the Markov property; the i.i.d. version is the standard one in theory.</li>
-<li><strong>Gaussian noise model.</strong> For large <span class="math inline">\(B\)</span>, the CLT suggests <span class="math inline">\(\mathbf g\approx\mathcal N(\nabla L(\boldsymbol\theta),\frac1B\Sigma(\boldsymbol\theta))\)</span>. Theoretical papers sometimes study <span class="math inline">\(\mathbf g=\nabla L(\boldsymbol\theta)+\boldsymbol\xi\)</span> with Gaussian <span class="math inline">\(\boldsymbol\xi\)</span>; this variant is for analysis, not practice.</li>
-</ul>
 </section>
-<section id="sgd-for-smooth-strongly-convex-functions" class="level3" data-number="6.2.2">
-<h3 data-number="6.2.2" class="anchored" data-anchor-id="sgd-for-smooth-strongly-convex-functions"><span class="header-section-number">6.2.2</span> SGD for Smooth Strongly Convex Functions</h3>
-<p>Keep <span class="math inline">\(L\)</span> twice differentiable, <span class="math inline">\(\alpha\)</span>-strongly convex, and <span class="math inline">\(\beta\)</span>-smooth, and assume the oracle is unbiased with <strong>bounded noise</strong>:</p>
+<section id="mini-batches-and-gradient-noise" class="level3" data-number="6.2.2">
+<h3 data-number="6.2.2" class="anchored" data-anchor-id="mini-batches-and-gradient-noise"><span class="header-section-number">6.2.2</span> Mini-Batches and Gradient Noise</h3>
+<p>Draw indices <span class="math inline">\(i_1,\ldots,i_B\)</span> independently and uniformly from <span class="math inline">\([n]\)</span> with replacement. Then <span class="math inline">\(\mathbf g_t=B^{-1}\sum_{j=1}^B\nabla\ell_{i_j}(\boldsymbol\theta_t)\)</span> is unbiased given the current parameters. Let <span class="math inline">\(\boldsymbol\Sigma(\boldsymbol\theta)\)</span> be the covariance of a single sampled gradient at <span class="math inline">\(\boldsymbol\theta\)</span>. For <span class="math inline">\(\boldsymbol\xi_t=\mathbf g_t-\nabla L(\boldsymbol\theta_t)\)</span>,</p>
 <p><span class="math display">\[
-\mathbb E[\mathbf g_t\mid\boldsymbol\theta_t]=\nabla L(\boldsymbol\theta_t),\qquad\mathbb E\bigl[\|\mathbf g_t-\nabla L(\boldsymbol\theta_t)\|_2^2\mid\boldsymbol\theta_t\bigr]\le\sigma^2.
+\mathbb E[\boldsymbol\xi_t\mid\mathcal F_t]=\mathbf0,\qquad
+\operatorname{Cov}(\boldsymbol\xi_t\mid\mathcal F_t)
+=\frac1B\boldsymbol\Sigma(\boldsymbol\theta_t).
 \]</span></p>
-<p>For mini-batch SGD, <span class="math inline">\(\sigma^2\)</span> scales as <span class="math inline">\(1/B\)</span>. A uniform bound may fail in some problems, but it shows clearly how the noise affects convergence. Since <span class="math inline">\(L(\boldsymbol\theta_{t+1})\)</span> is now random even given <span class="math inline">\(\boldsymbol\theta_t\)</span>, we bound its conditional expectation.</p>
+<p>Each of <span class="math inline">\(B\)</span> independent terms contributes its covariance and the averaging factor is squared. Doubling the batch halves the variance but doubles the gradient evaluations per update.</p>
+</section>
+<section id="sgd-for-smooth-convex-objectives" class="level3" data-number="6.2.3">
+<h3 data-number="6.2.3" class="anchored" data-anchor-id="sgd-for-smooth-convex-objectives"><span class="header-section-number">6.2.3</span> SGD for Smooth Convex Objectives</h3>
+<p>Suppose <span class="math inline">\(\mathbb E[\|\boldsymbol\xi_t\|_2^2\mid\mathcal F_t]\le\sigma^2\)</span>. This <span class="math inline">\(\sigma^2\)</span> measures the total noise <strong>after averaging</strong>. Expanding the square and using the zero conditional mean gives <span class="math inline">\(\mathbb E[\|\mathbf g_t\|_2^2\mid\mathcal F_t]\le\|\nabla L(\boldsymbol\theta_t)\|_2^2+\sigma^2\)</span>.</p>
 <div id="lem-mc-6-3" class="theorem lemma">
-<p><span class="theorem-title"><strong>Lemma 6.3 (Descent Lemma for SGD)</strong></span> If <span class="math inline">\(L\)</span> is <span class="math inline">\(\beta\)</span>-smooth and the oracle satisfies the assumptions above, then</p>
+<p><span class="theorem-title"><strong>Lemma 6.3 (Descent Lemma for SGD)</strong></span> For <span class="math inline">\(\beta\)</span>-smooth <span class="math inline">\(L\)</span>, substitute the random step <span class="math inline">\(-\eta\mathbf g_t\)</span> in the descent lemma and condition on the past,</p>
 <p><span class="math display">\[
-\mathbb E[L(\boldsymbol\theta_{t+1})\mid\boldsymbol\theta_t]\le L(\boldsymbol\theta_t)-\eta\Bigl(1-\frac{\beta\eta}2\Bigr)\|\nabla L(\boldsymbol\theta_t)\|_2^2+\frac{\beta\eta^2}2\sigma^2.
+\begin{aligned}
+\mathbb E[L(\boldsymbol\theta_{t+1})\mid\mathcal F_t]
+\le L(\boldsymbol\theta_t)
+&amp;-\eta(1-\beta\eta/2)\|\nabla L(\boldsymbol\theta_t)\|_2^2\\
+&amp;+\tfrac12\beta\eta^2\sigma^2.
+\end{aligned}
 \]</span></p>
 </div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-16-contents" aria-controls="callout-16" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-16" class="callout-16-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>Taylor’s theorem and smoothness give <span class="math inline">\(L(\boldsymbol\theta_{t+1})\le L(\boldsymbol\theta_t)-\eta\langle\nabla L(\boldsymbol\theta_t),\mathbf g_t\rangle+\frac{\beta\eta^2}2\|\mathbf g_t\|_2^2\)</span>. Take conditional expectations. The linear term becomes <span class="math inline">\(\|\nabla L(\boldsymbol\theta_t)\|_2^2\)</span> by unbiasedness. Writing <span class="math inline">\(\mathbf g_t=\nabla L(\boldsymbol\theta_t)+\boldsymbol\xi_t\)</span> with <span class="math inline">\(\mathbb E[\boldsymbol\xi_t\mid\boldsymbol\theta_t]=\mathbf 0\)</span>, the cross term vanishes, so <span class="math inline">\(\mathbb E[\|\mathbf g_t\|_2^2\mid\boldsymbol\theta_t]=\|\nabla L(\boldsymbol\theta_t)\|_2^2+\mathbb E[\|\boldsymbol\xi_t\|_2^2\mid\boldsymbol\theta_t]\le\|\nabla L(\boldsymbol\theta_t)\|_2^2+\sigma^2\)</span>.</p>
-</div>
-</div>
-</div>
-<p>The only difference from the full-batch lemma is the extra noise term <span class="math inline">\(\frac{\beta\eta^2}2\sigma^2\)</span>. SGD suffers most when the smoothness, the learning rate, or the noise is large.</p>
+<p>For a convex objective with a minimizer and <span class="math inline">\(0&lt;\eta\le1/\beta\)</span>, repeat the earlier distance calculation in conditional expectation. The identity for <span class="math inline">\(D_t-D_{t+1}\)</span> now contains <span class="math inline">\(\|\mathbf g_t\|_2^2\)</span>. The noise this adds, together with the last term above, costs at most <span class="math inline">\(\eta\sigma^2\)</span> per step. Telescoping and using convexity at the averaged iterate <span class="math inline">\(\bar{\boldsymbol\theta}_T=T^{-1}\sum_{t=1}^T\boldsymbol\theta_t\)</span> gives</p>
+<p><span class="math display">\[
+\mathbb E[L(\bar{\boldsymbol\theta}_T)]-L_{\min}
+\le\frac{D_0}{2\eta T}+\eta\sigma^2.
+\]</span></p>
+<p>The individual random steps may increase the loss, which is why the argument now controls an average.</p>
 <div id="thm-mc-6-5" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 6.5 (Convergence of SGD)</strong></span> Under the assumptions above, SGD with <span class="math inline">\(\eta\in(0,2/\beta)\)</span> satisfies</p>
+<p><span class="theorem-title"><strong>Theorem 6.4 (Convergence of SGD Under Strong Convexity)</strong></span> With <span class="math inline">\(\alpha\)</span>-strong convexity and <span class="math inline">\(0&lt;\eta&lt;2/\beta\)</span>, write <span class="math inline">\(E_t=\mathbb E[L(\boldsymbol\theta_t)]-L_{\min}\)</span>. Applying PL gives</p>
 <p><span class="math display">\[
-\mathbb E[L(\boldsymbol\theta_t)]-L_{\min}\le\underbrace{\rho(\eta)^t\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr)}_{\text{contraction}}+\underbrace{\frac{\beta\eta\sigma^2}{4\alpha(1-\beta\eta/2)}}_{\text{noise}},\qquad\rho(\eta)=1-2\alpha\eta+\alpha\beta\eta^2.
+E_{t+1}\le qE_t+\frac{\beta\eta^2\sigma^2}{2},
+\qquad q=1-2\alpha\eta+\alpha\beta\eta^2.
 \]</span></p>
+<p>Thus <span class="math inline">\(E_t\le q^tE_0+\beta\eta^2\sigma^2(1-q^t)/(2(1-q))\)</span>.</p>
 </div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-17-contents" aria-controls="callout-17" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Proof
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-17" class="callout-17-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<p>As in <a href="#thm-mc-6-3" class="quarto-xref">Theorem&nbsp;6.3</a>, the PL inequality turns the descent lemma into <span class="math inline">\(\mathbb E[L(\boldsymbol\theta_{t+1})-L_{\min}\mid\boldsymbol\theta_t]\le\rho(\eta)(L(\boldsymbol\theta_t)-L_{\min})+\frac{\beta\eta^2}2\sigma^2\)</span>. Taking expectations by the law of total expectation and iterating,</p>
+</section>
+<section id="learning-rates-for-sgd" class="level3" data-number="6.2.4">
+<h3 data-number="6.2.4" class="anchored" data-anchor-id="learning-rates-for-sgd"><span class="header-section-number">6.2.4</span> Learning Rates for SGD</h3>
+<p>At <span class="math inline">\(\eta=1/\beta\)</span> the initial error contracts by a factor <span class="math inline">\(1-\alpha/\beta\)</span> per step in this bound, while the accumulated noise term approaches <span class="math inline">\(\sigma^2/(2\alpha)\)</span>. This is a residual upper bound. The actual error can be smaller if the gradient noise fades near the optimum.</p>
+<p>For a fixed horizon <span class="math inline">\(T\)</span>, choosing <span class="math inline">\(\eta=\ln T/(\alpha T)\)</span> for sufficiently large <span class="math inline">\(T\)</span> makes <span class="math inline">\(q^T\le e^{-\alpha\eta T}=1/T\)</span>, and the residual is <span class="math inline">\(O(\ln T/T)\)</span>. A decaying schedule can reduce the bound to <span class="math inline">\(O(1/T)\)</span> under the same assumptions. With <span class="math inline">\(\eta_t=2/(\alpha t+2\beta)\)</span> and <span class="math inline">\(s=t+2\beta/\alpha\)</span>, the recursion becomes</p>
 <p><span class="math display">\[
-\mathbb E[L(\boldsymbol\theta_t)]-L_{\min}\le\rho^t\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr)+\frac{\beta\eta^2\sigma^2}2\sum_{s\ge0}\rho^s=\rho^t\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr)+\frac{\beta\eta^2\sigma^2}{2(1-\rho)},
+E_{t+1}\le(1-2/s)E_t+\frac{2\beta\sigma^2}{\alpha^2s^2}.
 \]</span></p>
-<p>and <span class="math inline">\(1-\rho(\eta)=2\alpha\eta(1-\beta\eta/2)\)</span>.</p>
-</div>
-</div>
-</div>
-<p>To show that <span class="math inline">\(L(\boldsymbol\theta_t)\)</span> is small with high probability, not just in expectation, use Azuma’s inequality (<a href="../../../content/notes/math-for-cs-and-ai/2.html#thm-mc-2-9">Thm. 2.9</a>).</p>
-</section>
-<section id="learning-rates-for-sgd" class="level3" data-number="6.2.3">
-<h3 data-number="6.2.3" class="anchored" data-anchor-id="learning-rates-for-sgd"><span class="header-section-number">6.2.3</span> Learning Rates for SGD</h3>
-<p>The contraction term is the same as for full-batch GD; the noise term is new. Minimizing <span class="math inline">\(\rho(\eta)\)</span> alone gives <span class="math inline">\(\eta=1/\beta\)</span> and</p>
-<p><span class="math display">\[
-\mathbb E[L(\boldsymbol\theta_t)]-L_{\min}\le\Bigl(1-\frac1\kappa\Bigr)^t\bigl(L(\boldsymbol\theta_0)-L_{\min}\bigr)+\frac{\sigma^2}{2\alpha},
-\]</span></p>
-<p>where the first term decays exponentially but the second is a <strong>noise floor</strong> that never goes away. The two terms compete: a larger <span class="math inline">\(\eta\)</span> contracts faster but raises the floor.</p>
-<ul>
-<li><strong>Fixed horizon.</strong> For a run of <span class="math inline">\(T\)</span> steps with constant <span class="math inline">\(\eta\)</span>, <span class="math inline">\(\rho(\eta)^T=\exp(-2\alpha\eta T+O(\eta^2T))\)</span>, so the bound is <span class="math inline">\(O(e^{-2\alpha\eta T}+\eta)\)</span>. Balancing the terms gives <span class="math inline">\(\eta=\Theta(\frac{\log T}T)\)</span> and <span class="math inline">\(\mathbb E[L(\boldsymbol\theta_T)]-L_{\min}=O(\frac{\log T}T)\)</span>. Unlike full-batch GD, the best learning rate depends on the training horizon.</li>
-<li><strong>Decaying schedule.</strong> Letting the learning rate decay, for example <span class="math inline">\(\eta_t=\frac2{\alpha t+\beta}\)</span>, removes the logarithm: <span class="math inline">\(\mathbb E[L(\boldsymbol\theta_T)]-L_{\min}=O(\frac1T)\)</span>.</li>
-</ul>
-<p>In SGD, the learning rate must balance progress against noise over the whole run.</p>
-</section>
-</section>
-<section id="supplementary-notes" class="level2 supplementary-notes" data-number="6.3">
-<h2 class="supplementary-notes anchored" data-number="6.3" data-anchor-id="supplementary-notes"><span class="header-section-number">6.3</span> Supplementary Notes</h2>
-<section id="key-results" class="level3" data-number="6.3.1">
-<h3 data-number="6.3.1" class="anchored" data-anchor-id="key-results"><span class="header-section-number">6.3.1</span> Key Results</h3>
-<ul>
-<li>On a quadratic with Hessian <span class="math inline">\(H\succ0\)</span>, GD multiplies each eigencoordinate by <span class="math inline">\(1-\eta\lambda_i\)</span>. It converges if and only if <span class="math inline">\(\eta&lt;2/\lambda_{\max}\)</span>, with <span class="math inline">\(L(\boldsymbol\theta_t)-L_{\min}=\Theta(\rho(\eta)^{2t})\)</span> and <span class="math inline">\(\rho(\eta)=\max_i|1-\eta\lambda_i|\)</span> (<a href="#thm-mc-6-1" class="quarto-xref">Theorem&nbsp;6.1</a>).</li>
-<li>The optimal <span class="math inline">\(\eta^*=\frac2{\lambda_{\min}+\lambda_{\max}}\)</span> gives <span class="math inline">\(\rho=1-\frac2{1+\kappa}\)</span> and <span class="math inline">\(T(\epsilon)\sim\frac\kappa4\log\frac1\epsilon\)</span>, where <span class="math inline">\(\kappa=\lambda_{\max}/\lambda_{\min}\)</span> is the condition number (<a href="#def-mc-6-3" class="quarto-xref">Definition&nbsp;6.3</a>).</li>
-<li><span class="math inline">\(\beta\)</span>-smoothness (<span class="math inline">\(\|\nabla^2L\|_2\le\beta\)</span>) gives the descent lemma <span class="math inline">\(L(\boldsymbol\theta_{t+1})\le L(\boldsymbol\theta_t)-\eta(1-\frac{\eta\beta}2)\|\nabla L\|_2^2\)</span>, so the loss decreases for <span class="math inline">\(\eta&lt;2/\beta\)</span> (<a href="#def-mc-6-6" class="quarto-xref">Definition&nbsp;6.6</a>, <a href="#lem-mc-6-1" class="quarto-xref">Lemma&nbsp;6.1</a>).</li>
-<li><span class="math inline">\(\alpha\)</span>-strong convexity (<span class="math inline">\(\nabla^2L\succeq\alpha I\)</span>) gives a unique minimizer, quadratic growth, and the PL inequality <span class="math inline">\(\frac12\|\nabla L\|_2^2\ge\alpha(L-L_{\min})\)</span> (<a href="#prp-mc-6-4" class="quarto-xref">Proposition&nbsp;6.4</a>, <a href="#lem-mc-6-2" class="quarto-xref">Lemma&nbsp;6.2</a>).</li>
-<li>Regularized logistic regression is <span class="math inline">\(\lambda\)</span>-strongly convex and <span class="math inline">\((\frac1{4n}\lambda_{\max}(X^\top X)+\lambda)\)</span>-smooth.</li>
-<li>For smooth strongly convex <span class="math inline">\(L\)</span>, GD converges linearly. With <span class="math inline">\(\eta=1/\beta\)</span> the loss gap shrinks by <span class="math inline">\(1-\frac1\kappa\)</span> per step; with <span class="math inline">\(\eta=\frac2{\alpha+\beta}\)</span> it is at most <span class="math inline">\(\kappa(1-\frac2{1+\kappa})^{2t}\)</span> times the initial gap. Global constants can be overly conservative (<a href="#thm-mc-6-3" class="quarto-xref">Theorem&nbsp;6.3</a>, <a href="#thm-mc-6-4" class="quarto-xref">Theorem&nbsp;6.4</a>).</li>
-<li>SGD is a time-homogeneous Markov chain. With unbiased gradients of noise <span class="math inline">\(\sigma^2\)</span>, <span class="math inline">\(\mathbb E[L(\boldsymbol\theta_t)]-L_{\min}\le\rho^t(\cdots)+\frac{\beta\eta\sigma^2}{4\alpha(1-\beta\eta/2)}\)</span>: a contraction plus a noise floor (<a href="#def-mc-6-12" class="quarto-xref">Definition&nbsp;6.12</a>, <a href="#lem-mc-6-3" class="quarto-xref">Lemma&nbsp;6.3</a>, <a href="#thm-mc-6-5" class="quarto-xref">Theorem&nbsp;6.5</a>).</li>
-<li>A constant learning rate tuned to horizon <span class="math inline">\(T\)</span> gives <span class="math inline">\(O(\frac{\log T}T)\)</span>; a decaying schedule <span class="math inline">\(\eta_t=\frac2{\alpha t+\beta}\)</span> gives <span class="math inline">\(O(\frac1T)\)</span>.</li>
-</ul>
+<p>Induction gives <span class="math inline">\(E_t\le C/s\)</span> whenever <span class="math inline">\(C\)</span> covers the initial bound and <span class="math inline">\(2\beta\sigma^2/\alpha^2\)</span>. Larger steps early reduce the initial error. Smaller steps later limit the effect of fresh noise.</p>
 
 
 </section>
@@ -1860,215 +1792,24 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
 </main> <!-- /main -->
 <script>
 (function () {
-  // Review mode shows only headings and block titles; search narrows them.
-  function setupReview(content) {
-    const blocks = [...content.querySelectorAll(".theorem")];
-
-    // A heading with text of its own is a topic: the text up to the next block or subsection.
-    const topics = [];
-    content.querySelectorAll("section").forEach((section) => {
-      // Key Results only repeat blocks above; the other supplementary parts are original content.
-      if (section.closest(".theorem, .callout, #key-results")) return;
-      const head = section.firstElementChild;
-      if (!head || !/^H[2-6]$/.test(head.tagName)) return;
-      const body = [];
-      for (let el = head.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        body.push(el);
-      }
-      if (!body.length) return;
-      section.classList.add("notes-topic");
-      head.classList.add("notes-topic-head");
-      body.forEach((el) => el.classList.add("notes-topic-body"));
-      topics.push(section);
-    });
-
-    const items = [...blocks, ...topics];
-    if (items.length < 3) return;
-
-    // Side notes and text after a block belong to it, up to the next block or subsection.
-    const extras = new Map();
-    blocks.forEach((block) => {
-      const list = [];
-      for (let el = block.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        list.push(el);
-      }
-      extras.set(block, list);
-    });
-    const syncExtras = () => {
-      const review = document.body.classList.contains("notes-review");
-      const searching = document.body.classList.contains("notes-search");
-      extras.forEach((list, block) => {
-        const open = !block.classList.contains("notes-filtered")
-          && (review ? block.classList.contains("is-revealed") : searching);
-        list.forEach((el) => el.classList.toggle("notes-block-extra", open));
-      });
-    };
-
-    // A block's text shares a paragraph with its title, so wrap it to hide it separately.
-    blocks.forEach((block) => {
-      const title = block.querySelector(".theorem-title");
-      if (!title) return;
-      // A block that opens with a list or equation has no text beside its title.
-      let rest = title.nextSibling;
-      while (rest && !rest.textContent.trim()) rest = rest.nextSibling;
-      if (!rest) {
-        while (title.nextSibling) title.nextSibling.remove();
-        title.parentElement.classList.add("notes-title-only");
-        return;
-      }
-      const lead = document.createElement("span");
-      lead.className = "notes-block-lead";
-      while (title.nextSibling) lead.append(title.nextSibling);
-      title.after(lead);
-    });
-
-    const tools = document.createElement("div");
-    tools.className = "notes-review-tools";
-    tools.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Search this page"
-          aria-label="Search this page">
-      </label>
-      <p class="notes-review-status" aria-live="polite"></p>
-      <button type="button" class="notes-review-toggle" role="switch" aria-checked="false">
-        <span>Review mode</span>
-        <span class="notes-switch" aria-hidden="true"></span>
-      </button>`;
-    const toggle = tools.querySelector("button");
-    const search = tools.querySelector("input");
-    const status = tools.querySelector("p");
-
-    const margin = document.getElementById("quarto-margin-sidebar");
-    const header = content.querySelector("#title-block-header");
-    const place = () => {
-      const inMargin = margin && getComputedStyle(margin).display !== "none" && margin.offsetWidth > 0;
-      if (inMargin) margin.prepend(tools);
-      else if (header) header.after(tools);
-    };
-    place();
-    window.addEventListener("resize", place);
-
-    const searchText = new Map();
-    const textOf = (item) => {
-      if (!searchText.has(item)) {
-        const parts = item.matches(".theorem")
-          ? [item, ...extras.get(item)]
-          : [...item.children].filter((el) => el.matches(".notes-topic-head, .notes-topic-body"));
-        const text = parts.map((part) => {
-          const copy = part.cloneNode(true);
-          copy.querySelectorAll("mjx-container, .header-section-number").forEach((el) => el.remove());
-          return copy.textContent;
-        });
-        searchText.set(item, text.join(" ").toLowerCase());
-      }
-      return searchText.get(item);
-    };
-
-    const titleOf = (item) => (item.matches(".theorem") ? item.querySelector(".theorem-title") : item.firstElementChild);
-    const titles = items.map(titleOf).filter(Boolean);
-    const setRevealed = (item, on) => {
-      item.classList.toggle("is-revealed", on);
-      const title = titleOf(item);
-      if (title && document.body.classList.contains("notes-review")) {
-        title.setAttribute("aria-expanded", String(on));
-      }
-      syncExtras();
-    };
-
-    const setReview = (on) => {
-      document.body.classList.toggle("notes-review", on);
-      toggle.setAttribute("aria-checked", String(on));
-      items.forEach((item) => item.classList.remove("is-revealed"));
-      titles.forEach((title) => {
-        if (on) {
-          title.setAttribute("role", "button");
-          title.setAttribute("tabindex", "0");
-          title.setAttribute("aria-expanded", "false");
-        } else {
-          title.removeAttribute("role");
-          title.removeAttribute("tabindex");
-          title.removeAttribute("aria-expanded");
-        }
-      });
-      syncExtras();
-    };
-
-    // Searching shows matching items in full, and clearing it returns to the reading position.
-    let readingPosition = null;
-    const applySearch = () => {
-      const query = search.value.trim().toLowerCase();
-      const wasSearching = document.body.classList.contains("notes-search");
-      document.body.classList.toggle("notes-search", Boolean(query));
-      if (query && !wasSearching) {
-        readingPosition = window.scrollY;
-        content.scrollIntoView();
-      }
-      if (!query && wasSearching && readingPosition !== null) {
-        const position = readingPosition;
-        readingPosition = null;
-        requestAnimationFrame(() => window.scrollTo(0, position));
-      }
-      let shown = 0;
-      items.forEach((item) => {
-        const match = !query || textOf(item).includes(query);
-        item.classList.toggle("notes-filtered", !match);
-        if (match) shown += 1;
-      });
-      syncExtras();
-      status.textContent = query
-        ? shown ? `${shown} of ${items.length} match` : "No matches"
-        : "";
-    };
-
-    toggle.addEventListener("click", () => {
-      const on = !document.body.classList.contains("notes-review");
-      setReview(on);
-      if (on) content.scrollIntoView();
-    });
-
-    search.addEventListener("input", applySearch);
-
-    search.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        search.value = "";
-        applySearch();
-      }
-    });
-
-    blocks.forEach((block) => {
-      block.addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        const onTitle = event.target.closest(".theorem-title");
-        if (onTitle) setRevealed(block, !block.classList.contains("is-revealed"));
-        else if (!block.classList.contains("is-revealed")) setRevealed(block, true);
-      });
-    });
-
-    topics.forEach((topic) => {
-      titleOf(topic).addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        setRevealed(topic, !topic.classList.contains("is-revealed"));
-      });
-    });
-
-    items.forEach((item) => {
-      const title = titleOf(item);
-      if (!title) return;
-      title.addEventListener("keydown", (event) => {
-        if (document.body.classList.contains("notes-review") && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          setRevealed(item, !item.classList.contains("is-revealed"));
-        }
-      });
-    });
-  }
-
   const content = document.getElementById("quarto-document-content");
   if (!content) return;
+
+  // The sidebar can use a short label. The current breadcrumb uses the full page title.
+  const pageTitle = content.querySelector("#title-block-header h1.title")?.textContent.trim();
+  document.querySelectorAll(".quarto-page-breadcrumbs .breadcrumb-item:last-child a").forEach((link) => {
+    if (pageTitle) link.textContent = pageTitle;
+    link.setAttribute("aria-current", "page");
+  });
 
   // Separate a block's type and number from its name so each can be styled.
   const formatTheoremLabels = (root) => {
     root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      // A list or display equation can start in a new paragraph after the title.
+      const title = label.closest(".theorem-title");
+      if (title.parentElement.textContent.trim() === title.textContent.trim()) {
+        title.parentElement.classList.add("notes-title-only");
+      }
       const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
       if (!match) return;
       label.textContent = "";
@@ -2082,7 +1823,7 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
         const name = document.createElement("span");
         name.className = "notes-name";
         name.textContent = match[2];
-        label.append(name);
+        label.append(" ", name);
       }
     });
   };
@@ -2100,7 +1841,8 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
     }
     const tag = document.createElement("span");
     tag.className = "notes-tag";
-    tag.textContent = type;
+    tag.textContent = type + " ";
+    title.querySelector(".screen-reader-only")?.setAttribute("aria-hidden", "true");
     title.insertBefore(tag, text);
     const callout = title.closest(".callout");
     callout.dataset.noteType = type.toLowerCase();
@@ -2117,7 +1859,7 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
 
   // A list with nothing but links reads as a reference list, with each title split at its colon.
   content.querySelectorAll("section ul").forEach((list) => {
-    if (list.closest(".theorem, .callout, .supplementary-notes")) return;
+    if (list.closest(".theorem, .callout, .supplementary-notes, .results-list")) return;
     const rows = [...list.children];
     const onlyLinks = rows.length > 0 && rows.every((row) => {
       const copy = row.cloneNode(true);
@@ -2155,7 +1897,7 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
     next.nodeValue = next.nodeValue.slice(match[1].length);
   });
 
-  // The generated Definitions & Theorems page gets a filter instead of review mode.
+  // Filter the generated Definitions & Theorems index.
   function setupResultsFilter(slot) {
     // Only the index rows: hover previews add their own lists inside a row.
     const rows = [...content.querySelectorAll(".results-list > ul > li")];
@@ -2170,11 +1912,11 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
       return texts.get(row);
     };
     slot.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Filter, e.g. Fubini or lemma"
+      <label>
+        <input type="search" placeholder="Filter, e.g. Fubini or lemma"
           aria-label="Filter definitions and theorems">
       </label>
-      <p class="notes-review-status" aria-live="polite"></p>`;
+      <p aria-live="polite"></p>`;
     const input = slot.querySelector("input");
     const status = slot.querySelector("p");
     input.addEventListener("input", () => {
@@ -2199,7 +1941,7 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
 
   const resultsSlot = content.querySelector("#results-filter");
   if (resultsSlot) setupResultsFilter(resultsSlot);
-  else setupReview(content);
+
 
   // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
   if (window.tippy) {
@@ -2217,6 +1959,29 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
       return pageCache.get(url);
     };
 
+    // Quarto omits MathJax on text-only pages, including many results indexes.
+    // Share one load across hovers and wait for startup before typesetting a clone.
+    let mathReady;
+    const loadMath = async () => {
+      if (!window.MathJax?.startup && !window.MathJax?.typesetPromise) {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="mathjax"][src$="/tex-chtml.js"]');
+          const script = existing || document.createElement("script");
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", () => {
+            script.remove();
+            reject(new Error("MathJax failed to load"));
+          }, { once: true });
+          if (!existing) {
+            script.src = "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js";
+            document.head.append(script);
+          }
+        });
+      }
+      await window.MathJax.startup?.promise;
+      return window.MathJax;
+    };
+
     const previewCache = new Map();
     const loadPreview = async (pageUrl, id) => {
       const key = `${pageUrl}#${id}`;
@@ -2232,16 +1997,26 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
       formatTheoremLabels(clone);
       const wrapper = document.createElement("div");
       while (clone.firstChild) wrapper.append(clone.firstChild);
-      if (window.MathJax?.typesetPromise) {
-        await window.MathJax.typesetPromise([wrapper]);
-      } else if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(wrapper);
+      if (wrapper.querySelector(".math")) {
+        if (window.katex && window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(wrapper);
+        } else {
+          mathReady ??= loadMath().catch((error) => {
+            mathReady = null;
+            throw error;
+          });
+          const math = await mathReady;
+          await math.typesetPromise([wrapper]);
+        }
       }
       previewCache.set(key, wrapper);
       return wrapper;
     };
 
-    content.querySelectorAll('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)').forEach((link) => {
+    // Set up a preview only when a reader hovers over or focuses a link.
+    const prepare = (event) => {
+      const link = event.target.closest('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)');
+      if (!link || link._tippy) return;
       let parsed;
       try {
         parsed = new URL(link.getAttribute("href"), window.location.href);
@@ -2269,13 +2044,17 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
             instance.setContent(previewCache.get(key));
             return;
           }
-          loadPreview(pageUrl, id).then((node) => {
-            if (node) instance.setContent(node);
-            else instance.hide();
-          });
+          loadPreview(pageUrl, id)
+            .then((node) => {
+              if (node) instance.setContent(node);
+              else instance.hide();
+            })
+            .catch(() => instance.hide());
         },
       });
-    });
+    };
+    content.addEventListener("mouseenter", prepare, true);
+    content.addEventListener("focus", prepare, true);
   }
 
   // Mark each pseudocode function signature.
@@ -2291,27 +2070,27 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
       if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
     });
   });
+})();
+</script>
+<script>
+(() => {
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
 
-  // Reading progress along the top of the window.
-  const bar = document.createElement("div");
-  bar.className = "notes-progress";
-  bar.setAttribute("aria-hidden", "true");
-  document.body.append(bar);
-  let pending = false;
-  const update = () => {
-    pending = false;
-    const range = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
-  };
-  const schedule = () => {
-    if (!pending) {
-      pending = true;
-      requestAnimationFrame(update);
-    }
-  };
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  update();
+  // Quarto renders collapsible headers as divs. Use the visible title as the button name.
+  content.querySelectorAll('div.callout-header[data-bs-toggle="collapse"]').forEach((header) => {
+    header.setAttribute("role", "button");
+    header.tabIndex = 0;
+    if (header.querySelector(".callout-title-container")) header.removeAttribute("aria-label");
+  });
+
+  // Let Bootstrap handle the expanded state for keyboard activation too.
+  content.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.target.matches('div.callout-header[role="button"]')) return;
+    event.preventDefault();
+    if (!event.repeat) event.target.click();
+  });
 })();
 </script>
 <script id="quarto-html-after-body" type="application/javascript">
@@ -2840,17 +2619,50 @@ L(\boldsymbol\theta_{t+1})-L_{\min}\le\Bigl(1-2\alpha\eta\Bigl(1-\frac{\beta\eta
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="pagination-link" aria-label="Central Limit Theorem">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Central Limit Theorem</span>
+      <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="pagination-link" aria-label="5 · Central Limit Theorem">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">5 · Central Limit Theorem</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="pagination-link" aria-label="Continuous Approximations">
-        <span class="nav-page-text">Continuous Approximations</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="pagination-link" aria-label="7 · Continuous Approximations">
+        <span class="nav-page-text">7 · Continuous Approximations</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>
 </div> <!-- /content -->
+<script src="../../../reading.js" defer=""></script>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

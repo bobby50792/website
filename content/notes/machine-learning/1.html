@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Gradient descent, stochastic gradient descent, mirror descent, matrix completion, and nonconvex optimization.">
+<meta name="description" content="How curvature, sampling noise and geometry determine the progress of gradient methods, and what can go wrong in matrix completion.">
 
 <title>Optimization – Bobby</title>
 <style>
@@ -53,8 +53,11 @@ ul.task-list li input[type="checkbox"] {
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-b01338a683c72af67f3cf1b7660a0e6d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-d692a8d63bfdfb1f14fa7cd959f36942.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <link href="../../../site_libs/bootstrap/bootstrap-9d69ed8346acf2ca1c239217e34c23c6.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -116,11 +119,17 @@ window.Quarto = {
 <link rel="stylesheet" href="../../../fonts/fonts.css">
 <link rel="stylesheet" href="../../../styles.css">
 <meta property="og:title" content="Optimization – Bobby">
-<meta property="og:description" content="Gradient descent, stochastic gradient descent, mirror descent, matrix completion, and nonconvex optimization.">
+<meta property="og:description" content="How curvature, sampling noise and geometry determine the progress of gradient methods, and what can go wrong in matrix completion.">
+<meta property="og:image" content="https://bobby50792.com/content/notes/machine-learning/images/01-descent.png">
 <meta property="og:site_name" content="Bobby">
+<meta property="og:image:alt" content="Black update marks move from a red ridge into a blue basin on a surface with several valleys.">
+<meta property="og:image:height" content="353">
+<meta property="og:image:width" content="621">
 <meta name="twitter:title" content="Optimization – Bobby">
-<meta name="twitter:description" content="Gradient descent, stochastic gradient descent, mirror descent, matrix completion, and nonconvex optimization.">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:description" content="How curvature, sampling noise and geometry determine the progress of gradient methods, and what can go wrong in matrix completion.">
+<meta name="twitter:image" content="https://bobby50792.com/content/notes/machine-learning/images/01-descent.png">
+<meta name="twitter:image:alt" content="Black update marks move from a red ridge into a blue basin on a surface with several valleys.">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 
 <body class="nav-sidebar floating nav-fixed notes-studio quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
@@ -311,8 +320,8 @@ window.Quarto = {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../../../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo light-content">
-    <img src="../../../bobby.svg" alt="Bobby logo." class="navbar-logo dark-content">
+    <img src="../../../bobby.svg" alt="Bobby" class="navbar-logo light-content">
+    <img src="../../../bobby-dark.svg" alt="Bobby" class="navbar-logo dark-content">
     </a>
   </div>
           <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
@@ -325,8 +334,16 @@ window.Quarto = {
 <span class="menu-text">Notes</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#projects"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../../../content/explore/index.html"> 
 <span class="menu-text">Explore</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../404.html#about"> 
+<span class="menu-text">About</span></a>
   </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
@@ -348,7 +365,7 @@ window.Quarto = {
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/machine-learning/index.html">Machine Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/machine-learning/1.html">Optimization</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/machine-learning/index.html">Machine Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/machine-learning/1.html">1 · Optimization</a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -369,6 +386,9 @@ window.Quarto = {
             </button> 
       </div>
       <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+ <span class="menu-text">Mathematics &amp; Physics</span>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/calculus/index.html" class="sidebar-item-text sidebar-link">
@@ -599,43 +619,49 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Discrete Probability</span></a>
+ <span class="menu-text">1 · Discrete Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sampling and Concentration</span></a>
+ <span class="menu-text">2 · Sampling &amp; Concentration</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generating Functions</span></a>
+ <span class="menu-text">3 · Generating Functions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Probability</span></a>
+ <span class="menu-text">4 · Continuous Probability</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Central Limit Theorem</span></a>
+ <span class="menu-text">5 · Central Limit Theorem</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">6 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/math-for-cs-and-ai/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Continuous Approximations</span></a>
+ <span class="menu-text">7 · Continuous Approximations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/math-for-cs-and-ai/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -667,91 +693,97 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinematics</span></a>
+ <span class="menu-text">1 · Kinematics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Newton’s Laws</span></a>
+ <span class="menu-text">2 · Newton’s Laws</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Momentum</span></a>
+ <span class="menu-text">3 · Linear Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Work</span></a>
+ <span class="menu-text">4 · Work and Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Angular Momentum</span></a>
+ <span class="menu-text">5 · Angular Momentum</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Collision Theory</span></a>
+ <span class="menu-text">6 · Collisions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rigid Body</span></a>
+ <span class="menu-text">7 · Rigid Body Motion</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Oscillation</span></a>
+ <span class="menu-text">8 · Oscillations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waves</span></a>
+ <span class="menu-text">9 · Waves</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Lagrangian &amp; Hamiltonian</span></a>
+ <span class="menu-text">10 · Analytical Mechanics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Special Relativity</span></a>
+ <span class="menu-text">11 · Special Relativity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Heat &amp; the First Law</span></a>
+ <span class="menu-text">12 · Heat &amp; the First Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Kinetic Theory</span></a>
+ <span class="menu-text">13 · Kinetic Theory</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Second Law</span></a>
+ <span class="menu-text">14 · Second Law</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/15.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Statistical Mechanics</span></a>
+ <span class="menu-text">15 · Statistical Mechanics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/mechanics-and-thermal-physics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -774,67 +806,91 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Vector Calculus</span></a>
+ <span class="menu-text">1 · Vector Calculus</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Electrostatics</span></a>
+ <span class="menu-text">2 · Fields and Potential</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Boundary-Value Problems</span></a>
+ <span class="menu-text">3 · Gauss’s Law &amp; Conductors</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy and Dielectrics</span></a>
+ <span class="menu-text">4 · Multipoles &amp; Images</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Magnetostatics</span></a>
+ <span class="menu-text">5 · Capacitance &amp; Screening</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Induction</span></a>
+ <span class="menu-text">6 · Electrostatic Energy</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Maxwell’s Equations</span></a>
+ <span class="menu-text">7 · Dielectrics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">AC Circuits</span></a>
+ <span class="menu-text">8 · Magnetostatics</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Resonators</span></a>
+ <span class="menu-text">9 · Dipoles and Induction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Waveguides</span></a>
+ <span class="menu-text">10 · Maxwell’s Equations</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/general-physics/electricity-and-magnetism/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Quantum Information</span></a>
+ <span class="menu-text">11 · AC &amp; Transmission Lines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Cylindrical Resonators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/waveguides.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A · Waveguides</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/quantum.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">B · Quantum Information</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/general-physics/electricity-and-magnetism/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -849,114 +905,13 @@ window.Quarto = {
   </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-10-label">Deep Learning</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">Advanced Applied Probability</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="false" aria-label="Toggle section: Advanced Applied Probability">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
       <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth2 ">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Neural Networks</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Optimization</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">CNNs &amp; Training</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Energy-Based Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">GANs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Flows &amp; VAEs</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Diffusion &amp; Flow Matching</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Sequence Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformers &amp; Pretraining</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Large Language Models</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Robot Learning</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Theory</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Systems</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Agents &amp; Safety</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Definitions &amp; Theorems</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-          <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a href="../../../content/notes/advanced-applied-probability/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-11-label">Applied Probability</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Applied Probability">
-              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
-            </button> 
-      </div>
-      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-applied-probability/1.html" class="sidebar-item-text sidebar-link">
@@ -995,6 +950,116 @@ window.Quarto = {
 </li>
       </ul>
   </li>
+          <li class="sidebar-item">
+ <span class="menu-text">Computer Science</span>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/deep-learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Deep Learning</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="false" aria-label="Toggle section: Deep Learning">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Overview</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Supervised Learning I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Supervised Learning II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · Energy-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · GANs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Flows and VAEs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Diffusion and Flows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · Sequence Modeling I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Sequence Modeling II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Large Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Robot Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Learning Theory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/13.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13 · Learning Systems</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/14.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14 · Agents and Safety</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/deep-learning/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/machine-learning/index.html" class="sidebar-item-text sidebar-link">
@@ -1007,31 +1072,37 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/1.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">Optimization</span></a>
+ <span class="menu-text">1 · Optimization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Generalization</span></a>
+ <span class="menu-text">2 · Generalization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Supervised Learning</span></a>
+ <span class="menu-text">3 · Supervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Unsupervised Learning</span></a>
+ <span class="menu-text">4 · Unsupervised Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/machine-learning/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Structural Intelligence</span></a>
+ <span class="menu-text">5 · Structural Intelligence</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/machine-learning/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1045,8 +1116,8 @@ window.Quarto = {
           <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../../content/notes/advanced-computer-graphics/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text" id="quarto-sidebar-section-13-label">Computer Graphics</span></a>
-            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Computer Graphics">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Advanced Computer Graphics</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="false" aria-label="Toggle section: Advanced Computer Graphics">
               <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
             </button> 
       </div>
@@ -1054,67 +1125,79 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Geometry</span></a>
+ <span class="menu-text">1 · Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Transformations</span></a>
+ <span class="menu-text">2 · Transformation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Learning Geometry</span></a>
+ <span class="menu-text">3 · Learning + Geometry</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Rasterization</span></a>
+ <span class="menu-text">4 · Rasterization</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Shading</span></a>
+ <span class="menu-text">5 · Shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing I</span></a>
+ <span class="menu-text">6 · Ray Tracing I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ray Tracing II</span></a>
+ <span class="menu-text">7 · Ray Tracing II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Advanced Rendering</span></a>
+ <span class="menu-text">8 · Rendering + Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation I</span></a>
+ <span class="menu-text">9 · Simulation I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Simulation II</span></a>
+ <span class="menu-text">10 · Simulation II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/advanced-computer-graphics/11.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Animation I</span></a>
+ <span class="menu-text">11 · Animation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Animation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/advanced-computer-graphics/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1137,66 +1220,179 @@ window.Quarto = {
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Search</span></a>
+ <span class="menu-text">1 · Introduction</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Logic</span></a>
+ <span class="menu-text">2 · Search</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Models</span></a>
+ <span class="menu-text">3 · Logic</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Probabilistic Inference</span></a>
+ <span class="menu-text">4 · Probabilistic Models</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Machine Learning</span></a>
+ <span class="menu-text">5 · Probabilistic Inference</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning I</span></a>
+ <span class="menu-text">6 · Machine Learning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Deep Learning II</span></a>
+ <span class="menu-text">7 · Deep Learning I</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">From MDPs to RL</span></a>
+ <span class="menu-text">8 · Deep Learning II</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning II</span></a>
+ <span class="menu-text">9 · MDPs and RL</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reinforcement Learning III</span></a>
+ <span class="menu-text">10 · Q-Learning and DQN</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · Policy Gradients</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Human–AI Teamwork</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../../content/notes/artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Definitions &amp; Theorems</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../content/notes/embodied-artificial-intelligence/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text" id="quarto-sidebar-section-15-label">Embodied AI</span></a>
+            <button type="button" class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" aria-controls="quarto-sidebar-section-15" aria-expanded="false" aria-label="Toggle section: Embodied AI">
+              <i class="bi bi-chevron-right ms-2" aria-hidden="true"></i>
+            </button> 
+      </div>
+      <ul id="quarto-sidebar-section-15" aria-labelledby="quarto-sidebar-section-15-label" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/1.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1 · Embodied Cognition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/2.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2 · Child Development</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3 · Basics and Simulators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/4.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">4 · 3D Vision</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/5.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">5 · Active Perception</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/6.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">6 · Tactile Sensing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/7.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">7 · Audio &amp; Other Senses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/8.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">8 · World Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/9.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">9 · Imitation Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/10.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10 · Sim2Real</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/11.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11 · LLMs and VLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/12.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12 · Explore &amp; Generalize</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/exercises.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exercises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../content/notes/embodied-artificial-intelligence/results.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Definitions &amp; Theorems</span></a>
   </div>
 </li>
@@ -1216,33 +1412,41 @@ window.Quarto = {
   <ul>
   <li><a href="#gradient-descent" id="toc-gradient-descent" class="nav-link active" data-scroll-target="#gradient-descent"><span class="header-section-number">1.1</span> Gradient Descent</a>
   <ul class="collapse">
-  <li><a href="#smoothness-assumption" id="toc-smoothness-assumption" class="nav-link" data-scroll-target="#smoothness-assumption"><span class="header-section-number">1.1.1</span> Smoothness Assumption</a></li>
-  <li><a href="#mu-strongly-convex-function" id="toc-mu-strongly-convex-function" class="nav-link" data-scroll-target="#mu-strongly-convex-function"><span class="header-section-number">1.1.2</span> <span class="math inline">\(\mu\)</span>-Strongly Convex Function</a></li>
-  <li><a href="#convergence-guarantee" id="toc-convergence-guarantee" class="nav-link" data-scroll-target="#convergence-guarantee"><span class="header-section-number">1.1.3</span> Convergence Guarantee</a></li>
+  <li><a href="#direction-and-step-size" id="toc-direction-and-step-size" class="nav-link" data-scroll-target="#direction-and-step-size"><span class="header-section-number">1.1.1</span> Direction and Step Size</a></li>
+  <li><a href="#smoothness-and-the-descent-guarantee" id="toc-smoothness-and-the-descent-guarantee" class="nav-link" data-scroll-target="#smoothness-and-the-descent-guarantee"><span class="header-section-number">1.1.2</span> Smoothness and the Descent Guarantee</a></li>
+  <li><a href="#convexity-and-the-objective-gap" id="toc-convexity-and-the-objective-gap" class="nav-link" data-scroll-target="#convexity-and-the-objective-gap"><span class="header-section-number">1.1.3</span> Convexity and the Objective Gap</a></li>
+  <li><a href="#how-many-steps" id="toc-how-many-steps" class="nav-link" data-scroll-target="#how-many-steps"><span class="header-section-number">1.1.4</span> How Many Steps?</a></li>
   </ul></li>
   <li><a href="#stochastic-gradient-descent" id="toc-stochastic-gradient-descent" class="nav-link" data-scroll-target="#stochastic-gradient-descent"><span class="header-section-number">1.2</span> Stochastic Gradient Descent</a>
   <ul class="collapse">
-  <li><a href="#analysis-of-sgd" id="toc-analysis-of-sgd" class="nav-link" data-scroll-target="#analysis-of-sgd"><span class="header-section-number">1.2.1</span> Analysis of SGD</a></li>
-  <li><a href="#convergence-speed" id="toc-convergence-speed" class="nav-link" data-scroll-target="#convergence-speed"><span class="header-section-number">1.2.2</span> Convergence Speed</a></li>
-  <li><a href="#convergence-comparison" id="toc-convergence-comparison" class="nav-link" data-scroll-target="#convergence-comparison"><span class="header-section-number">1.2.3</span> Convergence Comparison</a></li>
-  <li><a href="#svrg-algorithm" id="toc-svrg-algorithm" class="nav-link" data-scroll-target="#svrg-algorithm"><span class="header-section-number">1.2.4</span> SVRG Algorithm</a></li>
-  <li><a href="#sag" id="toc-sag" class="nav-link" data-scroll-target="#sag"><span class="header-section-number">1.2.5</span> SAG</a></li>
-  <li><a href="#saga" id="toc-saga" class="nav-link" data-scroll-target="#saga"><span class="header-section-number">1.2.6</span> SAGA</a></li>
-  <li><a href="#comparison-of-sgd-sag-saga-and-svrg" id="toc-comparison-of-sgd-sag-saga-and-svrg" class="nav-link" data-scroll-target="#comparison-of-sgd-sag-saga-and-svrg"><span class="header-section-number">1.2.7</span> Comparison of SGD, SAG, SAGA, and SVRG</a></li>
+  <li><a href="#what-does-the-noise-cost" id="toc-what-does-the-noise-cost" class="nav-link" data-scroll-target="#what-does-the-noise-cost"><span class="header-section-number">1.2.1</span> What Does the Noise Cost?</a></li>
+  <li><a href="#why-reduce-variance" id="toc-why-reduce-variance" class="nav-link" data-scroll-target="#why-reduce-variance"><span class="header-section-number">1.2.2</span> Why Reduce Variance?</a></li>
+  <li><a href="#stochastic-variance-reduced-gradient" id="toc-stochastic-variance-reduced-gradient" class="nav-link" data-scroll-target="#stochastic-variance-reduced-gradient"><span class="header-section-number">1.2.3</span> Stochastic Variance Reduced Gradient</a></li>
+  <li><a href="#what-survives-without-convexity" id="toc-what-survives-without-convexity" class="nav-link" data-scroll-target="#what-survives-without-convexity"><span class="header-section-number">1.2.4</span> What Survives Without Convexity?</a></li>
   </ul></li>
   <li><a href="#mirror-descent" id="toc-mirror-descent" class="nav-link" data-scroll-target="#mirror-descent"><span class="header-section-number">1.3</span> Mirror Descent</a>
   <ul class="collapse">
-  <li><a href="#bregman-divergence" id="toc-bregman-divergence" class="nav-link" data-scroll-target="#bregman-divergence"><span class="header-section-number">1.3.1</span> Bregman Divergence</a></li>
-  <li><a href="#mirror-descent-algorithm" id="toc-mirror-descent-algorithm" class="nav-link" data-scroll-target="#mirror-descent-algorithm"><span class="header-section-number">1.3.2</span> Mirror Descent Algorithm</a></li>
-  <li><a href="#convergence-analysis" id="toc-convergence-analysis" class="nav-link" data-scroll-target="#convergence-analysis"><span class="header-section-number">1.3.3</span> Convergence Analysis</a></li>
-  <li><a href="#convergence-rate" id="toc-convergence-rate" class="nav-link" data-scroll-target="#convergence-rate"><span class="header-section-number">1.3.4</span> Convergence Rate</a></li>
+  <li><a href="#the-tangent-gap" id="toc-the-tangent-gap" class="nav-link" data-scroll-target="#the-tangent-gap"><span class="header-section-number">1.3.1</span> The Tangent Gap</a></li>
+  <li><a href="#a-step-in-dual-coordinates" id="toc-a-step-in-dual-coordinates" class="nav-link" data-scroll-target="#a-step-in-dual-coordinates"><span class="header-section-number">1.3.2</span> A Step in Dual Coordinates</a></li>
+  <li><a href="#three-points-and-a-convergence-bound" id="toc-three-points-and-a-convergence-bound" class="nav-link" data-scroll-target="#three-points-and-a-convergence-bound"><span class="header-section-number">1.3.3</span> Three Points and a Convergence Bound</a></li>
   </ul></li>
-  <li><a href="#matrix-completion" id="toc-matrix-completion" class="nav-link" data-scroll-target="#matrix-completion"><span class="header-section-number">1.4</span> Matrix Completion</a></li>
-  <li><a href="#nonconvex-optimization" id="toc-nonconvex-optimization" class="nav-link" data-scroll-target="#nonconvex-optimization"><span class="header-section-number">1.5</span> Nonconvex Optimization</a></li>
-  <li><a href="#supplementary-notes" id="toc-supplementary-notes" class="nav-link" data-scroll-target="#supplementary-notes"><span class="header-section-number">1.6</span> Supplementary Notes</a>
+  <li><a href="#matrix-completion" id="toc-matrix-completion" class="nav-link" data-scroll-target="#matrix-completion"><span class="header-section-number">1.4</span> Matrix Completion</a>
   <ul class="collapse">
-  <li><a href="#key-results" id="toc-key-results" class="nav-link" data-scroll-target="#key-results"><span class="header-section-number">1.6.1</span> Key Results</a></li>
-  <li><a href="#extensions" id="toc-extensions" class="nav-link" data-scroll-target="#extensions"><span class="header-section-number">1.6.2</span> Extensions</a></li>
+  <li><a href="#which-entries-carry-information" id="toc-which-entries-carry-information" class="nav-link" data-scroll-target="#which-entries-carry-information"><span class="header-section-number">1.4.1</span> Which Entries Carry Information?</a></li>
+  <li><a href="#recover-the-matrix-or-fit-its-factors" id="toc-recover-the-matrix-or-fit-its-factors" class="nav-link" data-scroll-target="#recover-the-matrix-or-fit-its-factors"><span class="header-section-number">1.4.2</span> Recover the Matrix or Fit Its Factors?</a></li>
+  </ul></li>
+  <li><a href="#nonconvex-landscapes" id="toc-nonconvex-landscapes" class="nav-link" data-scroll-target="#nonconvex-landscapes"><span class="header-section-number">1.5</span> Nonconvex Landscapes</a>
+  <ul class="collapse">
+  <li><a href="#second-order-conditions" id="toc-second-order-conditions" class="nav-link" data-scroll-target="#second-order-conditions"><span class="header-section-number">1.5.1</span> Second-Order Conditions</a></li>
+  <li><a href="#why-noise-can-help" id="toc-why-noise-can-help" class="nav-link" data-scroll-target="#why-noise-can-help"><span class="header-section-number">1.5.2</span> Why Noise Can Help</a></li>
+  </ul></li>
+  <li><a href="#extensions" id="toc-extensions" class="nav-link" data-scroll-target="#extensions"><span class="header-section-number">1.6</span> Extensions</a>
+  <ul class="collapse">
+  <li><a href="#equivalent-curvature-tests" id="toc-equivalent-curvature-tests" class="nav-link" data-scroll-target="#equivalent-curvature-tests"><span class="header-section-number">1.6.1</span> Equivalent Curvature Tests</a></li>
+  <li><a href="#co-coercivity" id="toc-co-coercivity" class="nav-link" data-scroll-target="#co-coercivity"><span class="header-section-number">1.6.2</span> Co-Coercivity</a></li>
+  <li><a href="#sag-saga-and-svrg" id="toc-sag-saga-and-svrg" class="nav-link" data-scroll-target="#sag-saga-and-svrg"><span class="header-section-number">1.6.3</span> SAG, SAGA and SVRG</a></li>
+  <li><a href="#divergence-direction-and-multiplicative-weights" id="toc-divergence-direction-and-multiplicative-weights" class="nav-link" data-scroll-target="#divergence-direction-and-multiplicative-weights"><span class="header-section-number">1.6.4</span> Divergence Direction and Multiplicative Weights</a></li>
+  <li><a href="#assumptions-behind-saddle-escape" id="toc-assumptions-behind-saddle-escape" class="nav-link" data-scroll-target="#assumptions-behind-saddle-escape"><span class="header-section-number">1.6.5</span> Assumptions Behind Saddle Escape</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1251,14 +1455,14 @@ window.Quarto = {
 <main class="content" id="quarto-document-content" tabindex="-1">
 
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/machine-learning/index.html">Machine Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/machine-learning/1.html">Optimization</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../content/notes/index.html">Notes</a></li><li class="breadcrumb-item"><a href="../../../content/notes/machine-learning/index.html">Machine Learning</a></li><li class="breadcrumb-item"><a href="../../../content/notes/machine-learning/1.html">1 · Optimization</a></li></ol></nav>
 <div class="quarto-title">
 <h1 class="title">Optimization</h1>
 </div>
 
 <div>
   <div class="description">
-    Gradient descent, stochastic gradient descent, mirror descent, matrix completion, and nonconvex optimization.
+    How curvature, sampling noise and geometry determine the progress of gradient methods, and what can go wrong in matrix completion.
   </div>
 </div>
 
@@ -1275,915 +1479,424 @@ window.Quarto = {
 </header>
 
 
-<section id="optimization-gradient-descent" class="level4" data-number="1.0.0.1">
-<h4 data-number="1.0.0.1" class="anchored" data-anchor-id="optimization-gradient-descent"><span class="header-section-number">1.0.0.1</span> Optimization = Gradient Descent</h4>
-<p>(almost) just one algorithm</p>
-</section>
 <section id="gradient-descent" class="level2" data-number="1.1">
 <h2 data-number="1.1" class="anchored" data-anchor-id="gradient-descent"><span class="header-section-number">1.1</span> Gradient Descent</h2>
+<p>Suppose a sensor reads <span class="math inline">\(x\)</span> and we predict its true value <span class="math inline">\(y\)</span> by <span class="math inline">\(wx\)</span>. Each labeled pair <span class="math inline">\((x_i,y_i)\)</span> contributes a loss <span class="math inline">\(\ell_i(w)=\tfrac12(wx_i-y_i)^2\)</span>. Training asks which setting of <span class="math inline">\(w\)</span> minimizes the <strong>objective</strong> <span class="math display">\[
+f(w)=\frac1N\sum_{i=1}^N \ell_i(w).
+\]</span> Here <span class="math inline">\(N\)</span> is the number of labeled pairs. The same problem arises with millions of parameters <span class="math inline">\(w\in\mathbb R^d\)</span>. The choice of algorithm depends on what a query at <span class="math inline">\(w\)</span> returns.</p>
+<ul>
+<li>A <strong>zeroth-order</strong> method compares function values. Testing nearby coordinates estimates slopes at the cost of extra queries.</li>
+<li>A <strong>first-order</strong> method uses the gradient <span class="math inline">\(g=\nabla f(w)\)</span>. The linear prediction for a displacement <span class="math inline">\(s\)</span> is <span class="math inline">\(f(w)+g^\top s\)</span>.</li>
+<li>A <strong>second-order</strong> method also uses the Hessian <span class="math inline">\(H=\nabla^2 f(w)\)</span>. When <span class="math inline">\(H\)</span> is positive definite, Newton’s step solves <span class="math inline">\(Hs=-g\)</span>, minimizing the local quadratic model.</li>
+</ul>
+<section id="direction-and-step-size" class="level3" data-number="1.1.1">
+<h3 data-number="1.1.1" class="anchored" data-anchor-id="direction-and-step-size"><span class="header-section-number">1.1.1</span> Direction and Step Size</h3>
+<p>Among displacements of Euclidean length <span class="math inline">\(a\)</span>, Cauchy–Schwarz gives <span class="math inline">\(g^\top s\ge -a\|g\|\)</span>. For <span class="math inline">\(g\ne0\)</span> the lower bound is attained by moving opposite the gradient.</p>
 <div id="def-gradient-descent" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 1.1 (Gradient Descent)</strong></span> Gradient descent minimizes a differentiable function <span class="math inline">\(f\)</span> by stepping along the negative gradient with step size <span class="math inline">\(\eta\)</span>.</p>
-<p><span class="math display">\[
-x_{t+1}=x_t-\eta\nabla f(x_t).
-\]</span></p>
+<p><span class="theorem-title"><strong>Definition 1.1 (Gradient Descent)</strong></span> Starting from <span class="math inline">\(w_0\)</span>, take steps <span class="math display">\[
+w_{t+1}=w_t-\eta_t\nabla f(w_t).
+\]</span> The <strong>learning rate</strong> <span class="math inline">\(\eta_t&gt;0\)</span> scales the step. Its length is <span class="math inline">\(\eta_t\|\nabla f(w_t)\|\)</span>.</p>
 </div>
-<section id="smoothness-assumption" class="level3" data-number="1.1.1">
-<h3 data-number="1.1.1" class="anchored" data-anchor-id="smoothness-assumption"><span class="header-section-number">1.1.1</span> Smoothness Assumption</h3>
+<p>For <span class="math inline">\(f(w)=\tfrac12 cw^2\)</span> with <span class="math inline">\(c&gt;0\)</span>, each step multiplies <span class="math inline">\(w\)</span> by <span class="math inline">\(1-\eta c\)</span>. A step of <span class="math inline">\(1/c\)</span> reaches zero, a step of <span class="math inline">\(2/c\)</span> bounces between opposite points, and larger steps grow in magnitude away from zero.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/01-descent.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Height is loss and the two horizontal axes are parameters. The path descends into one basin. The slope alone gives no comparison with distant basins."><img src="images/01-descent.png" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:74.0%" loading="lazy" alt="Black update marks move from a red ridge into a blue basin on a surface with several valleys."></a></p>
+</figure>
+</div>
+<figcaption>Height is loss and the two horizontal axes are parameters. The path descends into one basin. The slope alone gives no comparison with distant basins.</figcaption>
+</figure>
+</div>
+<p>A <strong>local minimum</strong> is best within some neighborhood. A <strong>global minimum</strong> is best over the whole domain. A function is <span class="math inline">\(K\)</span>-<strong>Lipschitz</strong> if <span class="math inline">\(|f(u)-f(w)|\le K\|u-w\|\)</span>. This bounds how far the height can change. To trust the downhill direction, we also need control of how quickly the slope changes.</p>
+</section>
+<section id="smoothness-and-the-descent-guarantee" class="level3" data-number="1.1.2">
+<h3 data-number="1.1.2" class="anchored" data-anchor-id="smoothness-and-the-descent-guarantee"><span class="header-section-number">1.1.2</span> Smoothness and the Descent Guarantee</h3>
 <div id="def-smoothness" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 1.2 (Smoothness)</strong></span> A differentiable function <span class="math inline">\(f\)</span> is <span class="math inline">\(L\)</span>-smooth if its gradient is <span class="math inline">\(L\)</span>-Lipschitz.</p>
-<p><span class="math display">\[
-\|\nabla f(w)-\nabla f(w')\|\le L\|w-w'\|,
-\qquad \forall\, w,w'.
-\]</span></p>
+<p><span class="theorem-title"><strong>Definition 1.2 (Smoothness)</strong></span> A differentiable function is <strong><span class="math inline">\(L\)</span>-smooth</strong> if <span class="math display">\[
+\|\nabla f(u)-\nabla f(w)\|\le L\|u-w\|
+\]</span> for all <span class="math inline">\(u,w\)</span>. We use Euclidean norms unless specified otherwise.</p>
 </div>
-<ul>
-<li><p>Equivalent to:</p>
-<p><span class="math display">\[
-\left|
-f(w')-f(w)
--
-\left\langle
-\nabla f(w),\, w'-w
-\right\rangle
-\right|
-\leq
-\frac{L}{2}\|w-w'\|^2.
-\]</span></p></li>
-<li><p>Equivalent to:</p>
-<p><span class="math display">\[
-\|\nabla^2 f(x)\|
-\leq L.
-\]</span></p></li>
-</ul>
-<p>If <span class="math inline">\(w' = w - \eta \nabla f(w)\)</span>, we have</p>
-<p><span class="math display">\[
-f(w') - f(w)
-\leq
-\left\langle \nabla f(w),\, w' - w \right\rangle
-+
-\frac{L}{2}\|w' - w\|^2
-\]</span></p>
-<p><span class="math display">\[
-=
-\left\langle \nabla f(w),\, -\eta \nabla f(w) \right\rangle
-+
-\frac{L\eta^2}{2}\|\nabla f(w)\|^2
-=
--\eta
-\left(
-1-\frac{L\eta}{2}
-\right)
-\|\nabla f(w)\|^2.
-\]</span></p>
-<p>So we should set</p>
-<p><span class="math display">\[
-\eta &lt; \frac{2}{L}
-\]</span></p>
-<p>to make sure</p>
-<p><span class="math display">\[
-f(w') - f(w) &lt; 0.
-\]</span></p>
-<p><span class="math display">\[
-\eta=O\left(\frac{1}{L}\right).
-\]</span></p>
+<p>Integrate the slope along the step <span class="math inline">\(s=u-w\)</span>. Subtract the initial linear prediction to isolate its error, <span class="math display">\[
+\begin{aligned}
+f(w+s)-f(w)-g^\top s
+&amp;=\int_0^1 [\nabla f(w+as)-g]^\top s\,da,\\
+\big|f(w+s)-f(w)-g^\top s\big|
+&amp;\le\int_0^1 La\|s\|^2\,da
+=\tfrac L2\|s\|^2 .
+\end{aligned}
+\]</span> The upper quadratic gives the <strong>descent lemma</strong>. Substituting <span class="math inline">\(s=-\eta g\)</span> yields <span class="math display">\[
+f(w-\eta g)\le f(w)-\eta(1-L\eta/2)\|g\|^2 .
+\]</span> For <span class="math inline">\(g\ne0\)</span> every <span class="math inline">\(0&lt;\eta&lt;2/L\)</span> guarantees a decrease. The guaranteed decrease is largest at <span class="math inline">\(\eta=1/L\)</span>, where it is <span class="math inline">\(\|g\|^2/(2L)\)</span>. So far the objective can have several valleys.</p>
 </section>
-<section id="mu-strongly-convex-function" class="level3" data-number="1.1.2">
-<h3 data-number="1.1.2" class="anchored" data-anchor-id="mu-strongly-convex-function"><span class="header-section-number">1.1.2</span> <span class="math inline">\(\mu\)</span>-Strongly Convex Function</h3>
+<section id="convexity-and-the-objective-gap" class="level3" data-number="1.1.3">
+<h3 data-number="1.1.3" class="anchored" data-anchor-id="convexity-and-the-objective-gap"><span class="header-section-number">1.1.3</span> Convexity and the Objective Gap</h3>
+<p>A convex function lies below each chord, <span class="math display">\[
+f((1-a)w+au)\le(1-a)f(w)+af(u),\qquad 0\le a\le1 .
+\]</span> For differentiable <span class="math inline">\(f\)</span>, this is equivalent to every tangent being a global lower bound. Indeed, take the slope as <span class="math inline">\(a\downarrow0\)</span>. Conversely, apply the tangent bound at the mixture to both endpoints and take their weighted average.</p>
 <div id="def-strong-convexity" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 1.3 (Strong Convexity)</strong></span> A differentiable function <span class="math inline">\(f\)</span> is <span class="math inline">\(\mu\)</span>-strongly convex for <span class="math inline">\(\mu&gt;0\)</span> if for all <span class="math inline">\(w,w'\)</span>,</p>
-<p><span class="math display">\[
-f(w')\ge f(w)+\langle\nabla f(w),w'-w\rangle+\frac{\mu}{2}\|w'-w\|^2.
-\]</span></p>
+<p><span class="theorem-title"><strong>Definition 1.3 (Strong Convexity)</strong></span> For <span class="math inline">\(\mu&gt;0\)</span>, <strong><span class="math inline">\(\mu\)</span>-strong convexity</strong> means <span class="math display">\[
+f(u)\ge f(w)+\nabla f(w)^\top(u-w)+\tfrac\mu2\|u-w\|^2 .
+\]</span> Setting <span class="math inline">\(\mu=0\)</span> recovers the convex tangent bound. Positive <span class="math inline">\(\mu\)</span> makes the minimizer unique whenever it exists.</p>
 </div>
-<ul>
-<li><p>Equivalently, if <span class="math inline">\(f\)</span> is twice differentiable,</p>
-<p><span class="math display">\[
-\lambda_{\min}\left(\nabla^2 f(w)\right)
-\ge
-\mu
-&gt;
-0,
-\]</span></p></li>
-<li><p>Equivalently</p>
-<p><span class="math display">\[
-f(ax + (1 - a)y) \le af(x) + (1 - a)f(y) - \frac{\mu}{2}a(1 - a)\|x - y\|^2, \quad \forall  a \in [0, 1].
-\]</span></p>
-<p>i.e., the Hessian is positive definite.</p></li>
-<li><p>Strong convexity is a stronger notion than convexity.</p></li>
-<li><p>The gradient is strongly monotone:</p>
-<p><span class="math display">\[
-\left\langle
-\nabla f(w')-\nabla f(w),\,
-w'-w
-\right\rangle
-\ge
-\mu \|w'-w\|^2.
-\]</span></p></li>
-</ul>
+<p>Let <span class="math inline">\(w^*\)</span> minimize <span class="math inline">\(f\)</span> over <span class="math inline">\(\mathbb R^d\)</span>, let <span class="math inline">\(f^*=f(w^*)\)</span>, and write <span class="math inline">\(\Delta(w)=f(w)-f^*\)</span> for the <strong>suboptimality</strong>. At step <span class="math inline">\(t\)</span> abbreviate it to <span class="math inline">\(\Delta_t\)</span>.</p>
 <div id="thm-gradient-suboptimality" class="theorem">
-<p><span class="theorem-title"><strong>Theorem 1.1 (Gradient Bounds on Suboptimality)</strong></span> If <span class="math inline">\(f\)</span> is <span class="math inline">\(L\)</span>-smooth and <span class="math inline">\(\mu\)</span>-strongly convex with minimizer <span class="math inline">\(x^*=\arg\min_x f(x)\)</span>, then for all <span class="math inline">\(x\)</span>,</p>
-<p><span class="math display">\[
-\frac{1}{2L}\|\nabla f(x)\|^2
-\le f(x)-f(x^*)
-\le \frac{1}{2\mu}\|\nabla f(x)\|^2.
+<p><span class="theorem-title"><strong>Theorem 1.1 (Gradient Bounds on Suboptimality)</strong></span> For an <span class="math inline">\(L\)</span>-smooth, <span class="math inline">\(\mu\)</span>-strongly convex function with <span class="math inline">\(0&lt;\mu\le L\)</span>, <span class="math display">\[
+\frac{\|\nabla f(w)\|^2}{2L}\le \Delta(w)
+\le\frac{\|\nabla f(w)\|^2}{2\mu}.
 \]</span></p>
 </div>
-<ul>
-<li>Proof sketch:
-<ul>
-<li><strong>Lower bound (<span class="math inline">\(L\)</span>-smoothness):</strong> <span class="math inline">\(f(x^*)\le f\bigl(x-\tfrac{1}{L}\nabla f(x)\bigr)\le f(x)-\tfrac{1}{2L}\|\nabla f(x)\|^2\)</span>.</li>
-<li><strong>Upper bound (<span class="math inline">\(\mu\)</span>-strong convexity / PL inequality):</strong> Minimizing <span class="math inline">\(f(x)+\langle\nabla f(x),y-x\rangle+\tfrac{\mu}{2}\|y-x\|^2\)</span> over <span class="math inline">\(y\)</span> (at <span class="math inline">\(y=x-\tfrac{1}{\mu}\nabla f(x)\)</span>) gives <span class="math inline">\(f(x^*)\ge f(x)-\tfrac{1}{2\mu}\|\nabla f(x)\|^2\)</span>.</li>
-</ul></li>
-</ul>
+<p>The left inequality follows from <span class="math inline">\(f^*\le f(w-g/L)\)</span> and the descent lemma. For the right, minimize the lower quadratic over <span class="math inline">\(u\)</span>. Its minimum is <span class="math inline">\(f(w)-\|g\|^2/(2\mu)\)</span>, a lower bound on <span class="math inline">\(f^*\)</span>.</p>
 </section>
-<section id="convergence-guarantee" class="level3" data-number="1.1.3">
-<h3 data-number="1.1.3" class="anchored" data-anchor-id="convergence-guarantee"><span class="header-section-number">1.1.3</span> Convergence Guarantee</h3>
-<ul>
-<li><p>If <span class="math inline">\(f\)</span> is <span class="math inline">\(L\)</span>-smooth and convex, and</p>
-<p><span class="math display">\[
-w^*=\arg\min_w f(w),
-\]</span></p>
-<p>then running gradient descent with step size</p>
-<p><span class="math display">\[
-\eta\leq \frac{1}{L}
-\]</span></p>
-<p>satisfies</p>
-<p><span class="math display">\[
-f(w_t)
-\leq
-f(w^*)
-+
-\frac{\|w_0-w^*\|^2}{2\eta t}.
-\]</span></p></li>
-<li><p>Therefore, if <span class="math inline">\(\eta = \frac{1}{L}\)</span>, we only need</p>
-<p><span class="math display">\[
-T
-=
-\frac{L\|w_0-w^*\|^2}{2\epsilon}
-\]</span></p>
-<p>iterations to find a solution such that</p>
-<p><span class="math display">\[
-f(w_T)\leq f(w^*)+\epsilon.
-\]</span></p></li>
-<li><p>This is called a convergence rate of</p>
-<p><span class="math display">\[
-\frac{1}{T},
-\]</span></p>
-<p>or equivalently, gradient descent needs</p>
-<p><span class="math display">\[
-O\left(\frac{1}{\epsilon}\right)
-\]</span></p>
-<p>iterations to converge to an <span class="math inline">\(\epsilon\)</span>-optimal solution.</p></li>
-</ul>
-<section id="step-1" class="level4" data-number="1.1.3.1">
-<h4 data-number="1.1.3.1" class="anchored" data-anchor-id="step-1"><span class="header-section-number">1.1.3.1</span> Step 1</h4>
-<p><span class="math display">\[
-f(w_{i+1})
-\le
-f(w_i)
--
-\frac{\eta}{2}
-\|\nabla f(w_i)\|^2.
-\]</span></p>
-</section>
-<section id="step-2" class="level4" data-number="1.1.3.2">
-<h4 data-number="1.1.3.2" class="anchored" data-anchor-id="step-2"><span class="header-section-number">1.1.3.2</span> Step 2</h4>
-<p>By convexity, we have</p>
-<p><span class="math display">\[
-f(w_i)
-\le
-f(w^*)
-+
-\left\langle
-\nabla f(w_i),\,
-w_i-w^*
-\right\rangle.
-\]</span></p>
-</section>
+<section id="how-many-steps" class="level3" data-number="1.1.4">
+<h3 data-number="1.1.4" class="anchored" data-anchor-id="how-many-steps"><span class="header-section-number">1.1.4</span> How Many Steps?</h3>
+<p><strong>Smooth and convex.</strong> Put <span class="math inline">\(R=\|w_0-w^*\|\)</span>. A constant <span class="math inline">\(0&lt;\eta\le1/L\)</span> gives <span class="math display">\[
+f(w_T)\le f(w^*)+\frac{\|w_0-w^*\|^2}{2\eta T}.
+\]</span> At <span class="math inline">\(\eta=1/L\)</span>, reaching gap <span class="math inline">\(\epsilon\)</span> takes at most <span class="math inline">\(\lceil LR^2/(2\epsilon)\rceil\)</span> steps.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Proof by Telescoping Distances
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Write <span class="math inline">\(g_t=\nabla f(w_t)\)</span>. The tangent bound at <span class="math inline">\(w_t\)</span> controls the current gap. Smoothness subtracts the progress in one step, <span class="math display">\[
+\begin{aligned}
+\Delta_{t+1}
+&amp;\le g_t^\top(w_t-w^*)-\tfrac\eta2\|g_t\|^2\\
+&amp;=\frac{\|w_t-w^*\|^2-\|w_{t+1}-w^*\|^2}{2\eta}.
+\end{aligned}
+\]</span> Summing over <span class="math inline">\(t=0,\ldots,T-1\)</span> leaves only the endpoint distances. Since <span class="math inline">\(f(w_t)\)</span> decreases, <span class="math inline">\(T\Delta_T\le\sum_{t=1}^T\Delta_t\le R^2/(2\eta)\)</span>.</p>
+</div>
+</div>
+</div>
+<p><strong>Smooth and strongly convex.</strong> At <span class="math inline">\(\eta=1/L\)</span>, the gradient bounds turn one step of progress into a fixed fraction of the remaining gap, <span class="math display">\[
+\Delta_{t+1}\le\Delta_t-\frac{\|g_t\|^2}{2L}
+\le(1-\mu/L)\Delta_t.
+\]</span> Thus <span class="math inline">\(\Delta_T\le e^{-T/\kappa}\Delta_0\)</span> with condition number <span class="math inline">\(\kappa=L/\mu\)</span>. This geometric decrease is called <strong>linear convergence</strong>. Reaching gap <span class="math inline">\(\epsilon&lt;\Delta_0\)</span> takes <span class="math inline">\(O(\kappa\log(\Delta_0/\epsilon))\)</span> steps.</p>
 </section>
 </section>
 <section id="stochastic-gradient-descent" class="level2" data-number="1.2">
 <h2 data-number="1.2" class="anchored" data-anchor-id="stochastic-gradient-descent"><span class="header-section-number">1.2</span> Stochastic Gradient Descent</h2>
+<p>In the sensor example a single gradient costs one residual times <span class="math inline">\(x_i\)</span>. A full gradient requires all <span class="math inline">\(N\)</span> readings before moving once. Sampling lets us start updating immediately.</p>
 <div id="def-stochastic-gradient-descent" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 1.4 (Stochastic Gradient Descent)</strong></span> Stochastic gradient descent updates <span class="math inline">\(w_t\)</span> using a random gradient estimate <span class="math inline">\(G_t\)</span>. In the unbiased setting,</p>
-<p><span class="math display">\[
-w_{t+1}=w_t-\eta G_t,
-\qquad \mathbb E[G_t\mid w_t]=\nabla L(w_t).
+<p><span class="theorem-title"><strong>Definition 1.4 (Stochastic Gradient Descent)</strong></span> Choose a fresh uniform index <span class="math inline">\(i_t\)</span> and update <span class="math inline">\(w_{t+1}=w_t-\eta G_t\)</span> with <span class="math inline">\(G_t=\nabla f_{i_t}(w_t)\)</span>. Denote expectation conditional on the history through <span class="math inline">\(w_t\)</span> by <span class="math inline">\(\mathbb E_t\)</span>. Then <span class="math display">\[
+\mathbb E_tG_t=g_t,\qquad
+\mathbb E_t\|G_t\|^2=\|g_t\|^2+\mathbb E_t\|G_t-g_t\|^2.
 \]</span></p>
 </div>
-<p>For a randomly selected mini-batch <span class="math inline">\(S\subseteq[N]\)</span>,</p>
-<p><span class="math display">\[
-G_t
-=
-\frac{1}{|S|}
-\sum_{i\in S}
-\nabla l(w_t,x_i,y_i).
-\]</span></p>
-<section id="analysis-of-sgd" class="level3" data-number="1.2.1">
-<h3 data-number="1.2.1" class="anchored" data-anchor-id="analysis-of-sgd"><span class="header-section-number">1.2.1</span> Analysis of SGD</h3>
-<p>If <span class="math inline">\(f\)</span> is an <span class="math inline">\(L\)</span>-smooth convex function, and we run SGD with</p>
-<p><span class="math display">\[
-\operatorname{Var}(G_t)\leq \sigma^2,
-\]</span></p>
-<p>and step size</p>
-<p><span class="math display">\[
-\eta\leq \frac{1}{L},
-\]</span></p>
-<p>then</p>
-<p><span class="math display">\[
-\mathbb E\left[f(\bar w_t)\right]
-\leq
-f(w^*)
-+
-\frac{\|w_0-w^*\|^2}{2t\eta}
-+
-\eta\sigma^2,
-\]</span></p>
-<p>where</p>
-<p><span class="math display">\[
-\bar w_t
-=
-\frac{\sum_{i=1}^{t} w_i}{t}.
-\]</span></p>
-<section id="step-1-1" class="level4" data-number="1.2.1.1">
-<h4 data-number="1.2.1.1" class="anchored" data-anchor-id="step-1-1"><span class="header-section-number">1.2.1.1</span> Step 1</h4>
-<p><span class="math display">\[
-\mathbb E\left[f(w_{i+1})\right]
-\le
-f(w_i)
--
-\frac{\eta}{2}
-\|\nabla f(w_i)\|^2
-+
-\frac{\eta}{2}\sigma^2.
-\]</span></p>
-</section>
-<section id="step-2-1" class="level4" data-number="1.2.1.2">
-<h4 data-number="1.2.1.2" class="anchored" data-anchor-id="step-2-1"><span class="header-section-number">1.2.1.2</span> Step 2</h4>
-<p>By convexity</p>
-<p><span class="math display">\[
-\mathbb E\left[f(\bar w_t)\right]
-\le
-f(w^*)
-+
-\frac{\|w_0-w^*\|^2}{2t\eta}
-+
-\eta\sigma^2.
-\]</span></p>
-</section>
-</section>
-<section id="convergence-speed" class="level3" data-number="1.2.2">
-<h3 data-number="1.2.2" class="anchored" data-anchor-id="convergence-speed"><span class="header-section-number">1.2.2</span> Convergence Speed</h3>
-<p>If we set</p>
-<p><span class="math display">\[
-T
-=
-\frac{2\|w_0-w^*\|^2\sigma^2}{\epsilon^2},
-\qquad
-\eta
-=
-\frac{\epsilon}{2\sigma^2},
-\]</span></p>
-<p>then the two error terms are bounded by <span class="math inline">\(\epsilon\)</span>.</p>
-<p>Notice that</p>
-<p><span class="math display">\[
-\eta \le \frac{1}{L},
-\]</span></p>
-<p>Therefore, SGD converges at rate</p>
-<p><span class="math display">\[
-\frac{1}{\sqrt{T}}.
-\]</span></p>
-</section>
-<section id="convergence-comparison" class="level3" data-number="1.2.3">
-<h3 data-number="1.2.3" class="anchored" data-anchor-id="convergence-comparison"><span class="header-section-number">1.2.3</span> Convergence Comparison</h3>
-<p>If the function is smooth and strongly convex:</p>
-<ul>
-<li><p>GD achieves linear convergence, so the convergence is exponentially fast:</p>
-<p><span class="math display">\[
-T = O\left(\log \frac{1}{\epsilon}\right).
-\]</span></p></li>
-<li><p>SGD achieves a</p>
-<p><span class="math display">\[
-T = O\left(\frac{1}{\epsilon}\right).
-\]</span></p></li>
-</ul>
-</section>
-<section id="svrg-algorithm" class="level3" data-number="1.2.4">
-<h3 data-number="1.2.4" class="anchored" data-anchor-id="svrg-algorithm"><span class="header-section-number">1.2.4</span> SVRG Algorithm</h3>
-<p>For <span class="math inline">\(s=1,2,\ldots\)</span></p>
-<ol type="1">
-<li><p><span class="math inline">\(\widetilde{w}=\widetilde{w}_{s-1}\)</span></p>
-<p><span class="math display">\[
-\widetilde{u}
-=
-\frac{1}{N}\sum_{i=1}^{N}\nabla l_i(\widetilde{w})
-=
-\nabla f(\widetilde{w})
-\]</span></p></li>
-<li><p><span class="math display">\[
-w_0=\widetilde{w}
-\]</span></p></li>
-<li><p>For <span class="math inline">\(t=1,2,\ldots,m\)</span></p>
-<ul>
-<li><p>Random pick <span class="math inline">\(i\in[N]\)</span></p>
-<p><span class="math display">\[
-w_t
-=
-w_{t-1}
--
-\eta
-\left(
-\nabla l_i(w_{t-1})
--
-\nabla l_i(\widetilde{w})
-+
-\widetilde{u}
-\right)
-\]</span></p></li>
-</ul></li>
-</ol>
-<ul>
-<li><p>Option I:</p>
-<p><span class="math display">\[
-\widetilde{w}_s=w_m
-\]</span></p></li>
-<li><p>Option II:</p>
-<p><span class="math display">\[
-\widetilde{w}_s=w_t
-\quad
-\text{for randomly chosen }
-t\in\{0,1,\ldots,m-1\}.
-\]</span></p></li>
-</ul>
-</section>
-<section id="sag" class="level3" data-number="1.2.5">
-<h3 data-number="1.2.5" class="anchored" data-anchor-id="sag"><span class="header-section-number">1.2.5</span> SAG</h3>
-<p><span class="math display">\[
-x_{t+1}=x_t-\eta\left[
-\bar g^t+\frac1n\left(\nabla f_{i_t}(x_t)-g_{i_t}^t\right)
-\right]
-\]</span></p>
-</section>
-<section id="saga" class="level3" data-number="1.2.6">
-<h3 data-number="1.2.6" class="anchored" data-anchor-id="saga"><span class="header-section-number">1.2.6</span> SAGA</h3>
-<p><span class="math display">\[
-x_{t+1}=x_t-\eta\left[
-\bar g^t+\nabla f_{i_t}(x_t)-g_{i_t}^t
-\right]
-\]</span></p>
-</section>
-<section id="comparison-of-sgd-sag-saga-and-svrg" class="level3" data-number="1.2.7">
-<h3 data-number="1.2.7" class="anchored" data-anchor-id="comparison-of-sgd-sag-saga-and-svrg"><span class="header-section-number">1.2.7</span> Comparison of SGD, SAG, SAGA, and SVRG</h3>
-<div class="table-responsive">
-<table class="caption-top table">
-<colgroup>
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Property</th>
-<th>SGD</th>
-<th>SAG</th>
-<th>SAGA</th>
-<th>SVRG</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>Gradient estimator</td>
-<td><span class="math inline">\(\nabla f_{i_t}(x_t)\)</span></td>
-<td><span class="math inline">\(\bar g^t+\frac1n(\nabla f_{i_t}(x_t)-g_{i_t}^t)\)</span></td>
-<td><span class="math inline">\(\bar g^t+\nabla f_{i_t}(x_t)-g_{i_t}^t\)</span></td>
-<td><span class="math inline">\(\mu_s+\nabla f_{i_t}(x_t)-\nabla f_{i_t}(\tilde x_s)\)</span></td>
-</tr>
-<tr class="even">
-<td>Unbiased</td>
-<td>Yes</td>
-<td>No</td>
-<td>Yes</td>
-<td>Yes</td>
-</tr>
-<tr class="odd">
-<td>Variance reduction</td>
-<td>No</td>
-<td>Yes</td>
-<td>Yes</td>
-<td>Yes</td>
-</tr>
-<tr class="even">
-<td>Variance vanishes asymptotically</td>
-<td>Not generally</td>
-<td>Yes, under convergence conditions</td>
-<td>Yes, under convergence conditions</td>
-<td>Yes, under convergence conditions</td>
-</tr>
-<tr class="odd">
-<td>New component gradients per inner iteration</td>
-<td>1</td>
-<td>1</td>
-<td>1</td>
-<td>Usually 2</td>
-</tr>
-<tr class="even">
-<td>Periodic full gradient</td>
-<td>No</td>
-<td>No</td>
-<td>No</td>
-<td>Yes</td>
-</tr>
-<tr class="odd">
-<td>Additional storage</td>
-<td><span class="math inline">\(O(d)\)</span></td>
-<td><span class="math inline">\(O(nd)\)</span></td>
-<td><span class="math inline">\(O(nd)\)</span></td>
-<td><span class="math inline">\(O(d)\)</span></td>
-</tr>
-<tr class="even">
-<td>Strongly convex convergence</td>
-<td><span class="math inline">\(O(1/T)\)</span> (suitable averaging)</td>
-<td>Linear</td>
-<td>Linear</td>
-<td>Linear</td>
-</tr>
-</tbody>
-</table>
+<p>For a uniformly sampled minibatch <span class="math inline">\(S\)</span>, use <span class="math inline">\(G_t=|S|^{-1}\sum_{i\in S}\nabla\ell_i(w_t)\)</span>. Using all <span class="math inline">\(N\)</span> indices gives the full gradient. If the last term is bounded by <span class="math inline">\(\sigma^2\)</span>, averaging <span class="math inline">\(b\)</span> independent samples in a <strong>minibatch</strong> reduces the variance bound to <span class="math inline">\(\sigma^2/b\)</span>. The cross terms vanish because the errors are independent and centered.</p>
+<section id="what-does-the-noise-cost" class="level3" data-number="1.2.1">
+<h3 data-number="1.2.1" class="anchored" data-anchor-id="what-does-the-noise-cost"><span class="header-section-number">1.2.1</span> What Does the Noise Cost?</h3>
+<p>For smooth convex <span class="math inline">\(f\)</span> and <span class="math inline">\(0&lt;\eta\le1/L\)</span>, output the average <span class="math inline">\(\bar w_T=T^{-1}\sum_{t=1}^T w_t\)</span>. Then <span class="math display">\[
+\mathbb E[f(\bar w_T)]
+\le f(w^*)+\underbrace{\frac{\|w_0-w^*\|^2}{2\eta T}}_{\text{initial distance}}
++\underbrace{\eta\sigma^2}_{\text{sampling noise}} .
+\]</span> A larger step removes the influence of initialization sooner and increases the contribution of noise.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
 </div>
-<p>Here,</p>
-<p><span class="math display">\[
-\kappa=\frac{L}{\mu},
-\]</span></p>
-<p>where each <span class="math inline">\(f_i\)</span> is convex and <span class="math inline">\(L\)</span>-smooth, and <span class="math inline">\(f\)</span> is <span class="math inline">\(\mu\)</span>-strongly convex.</p>
-<p>The complexity bounds assume standard algorithm-specific conditions and parameter choices.</p>
-<p>The four gradient estimators can be summarized as</p>
-<p><span class="math display">\[
-\boxed{
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Where the Variance Term Enters
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Smoothness and unbiasedness give <span class="math display">\[
+\mathbb E_t f(w_{t+1})\le
+f(w_t)-\eta\|g_t\|^2+\frac{L\eta^2}2\mathbb E_t\|G_t\|^2 .
+\]</span> Use <span class="math inline">\(L\eta\le1\)</span> and <span class="math inline">\(\|g_t\|^2\ge\mathbb E_t\|G_t\|^2-\sigma^2\)</span>. The convex tangent bound now gives <span class="math display">\[
 \begin{aligned}
-v_t^{\mathrm{SGD}}
-&amp;=\nabla f_{i_t}(x_t),\\[6pt]
-v_t^{\mathrm{SAG}}
-&amp;=\bar g^t+\frac1n\left(\nabla f_{i_t}(x_t)-g_{i_t}^t\right),\\[6pt]
-v_t^{\mathrm{SAGA}}
-&amp;=\bar g^t+\nabla f_{i_t}(x_t)-g_{i_t}^t,\\[6pt]
-v_t^{\mathrm{SVRG}}
-&amp;=\mu_s+\nabla f_{i_t}(x_t)-\nabla f_{i_t}(\tilde x_s).
+\mathbb E_t\Delta_{t+1}
+&amp;\le g_t^\top(w_t-w^*)-\frac\eta2\mathbb E_t\|G_t\|^2+\eta\sigma^2\\
+&amp;=\frac{\|w_t-w^*\|^2-\mathbb E_t\|w_{t+1}-w^*\|^2}{2\eta}
++\eta\sigma^2 .
 \end{aligned}
-}
-\]</span></p>
+\]</span> Take total expectations and sum. Jensen’s inequality bounds the loss of the average by the average loss.</p>
+</div>
+</div>
+</div>
+<p>To make both terms at most <span class="math inline">\(\epsilon/2\)</span>, the lecture sets <span class="math inline">\(\eta=\epsilon/(2\sigma^2)\)</span> and <span class="math inline">\(T\ge2R^2\sigma^2/\epsilon^2\)</span> when <span class="math inline">\(\sigma&gt;0\)</span> and this step is at most <span class="math inline">\(1/L\)</span>. For a fixed budget and <span class="math inline">\(R,\sigma&gt;0\)</span>, choose <span class="math inline">\(\eta=\min\{1/L,R/(\sigma\sqrt{2T})\}\)</span>. The bound is <span class="math inline">\(O(LR^2/T+R\sigma/\sqrt T)\)</span>. With persistent noise, SGD can need <span class="math inline">\(O(1/\epsilon^2)\)</span> individual samples where GD needs <span class="math inline">\(O(1/\epsilon)\)</span> <strong>full passes</strong>. For strongly convex objectives, suitably decreasing steps and averaging give SGD an <span class="math inline">\(O(1/T)\)</span> expected gap, compared with geometric convergence of GD.</p>
+</section>
+<section id="why-reduce-variance" class="level3" data-number="1.2.2">
+<h3 data-number="1.2.2" class="anchored" data-anchor-id="why-reduce-variance"><span class="header-section-number">1.2.2</span> Why Reduce Variance?</h3>
+<p>For population risk, a new example may be available at each step. For a fixed training set we can revisit the same examples. This matters when the target is a very small <strong>training</strong> loss gap. Even at <span class="math inline">\(w^*\)</span>, individual readings can pull in opposite directions while the full gradient is zero.</p>
+</section>
+<section id="stochastic-variance-reduced-gradient" class="level3" data-number="1.2.3">
+<h3 data-number="1.2.3" class="anchored" data-anchor-id="stochastic-variance-reduced-gradient"><span class="header-section-number">1.2.3</span> Stochastic Variance Reduced Gradient</h3>
+<p><strong>SVRG</strong> periodically pays for a full gradient and reuses it over an epoch of <span class="math inline">\(m\)</span> fast steps.</p>
+<ol type="1">
+<li>Choose an initial point <span class="math inline">\(\tilde w_0\)</span>. At epoch <span class="math inline">\(s\ge1\)</span>, freeze the snapshot <span class="math inline">\(\tilde w=\tilde w_{s-1}\)</span>, compute <span class="math inline">\(\tilde u=\nabla f(\tilde w)\)</span> and start at <span class="math inline">\(w_0=\tilde w\)</span>.</li>
+<li>For <span class="math inline">\(t=1,\ldots,m\)</span> draw a fresh index <span class="math inline">\(i\)</span>. Evaluate the same example at both points and take <span class="math display">\[
+v_t=\nabla \ell_i(w_{t-1})-\nabla \ell_i(\tilde w)+\tilde u,\qquad w_t=w_{t-1}-\eta v_t.
+\]</span></li>
+<li>Set <span class="math inline">\(\tilde w_s=w_m\)</span> (Option I) or <span class="math inline">\(\tilde w_s=w_j\)</span> for a uniform <span class="math inline">\(j\in\{0,\ldots,m-1\}\)</span> (Option II). The bound below uses Option II.</li>
+</ol>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/01-svrg.png" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="X_0 denotes the snapshot \tilde w and X_t the current point w_{t-1} before the update. Black uses the full reference average. Adding orange and subtracting red gives the corrected green direction."><img src="images/01-svrg.png" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:60.0%" loading="lazy" alt="On elliptical contours, the two sampled arrows are paired across the reference and current points to correct the stochastic direction."></a></p>
+</figure>
+</div>
+<figcaption><span class="math inline">\(X_0\)</span> denotes the snapshot <span class="math inline">\(\tilde w\)</span> and <span class="math inline">\(X_t\)</span> the current point <span class="math inline">\(w_{t-1}\)</span> before the update. Black uses the full reference average. Adding orange and subtracting red gives the corrected green direction.</figcaption>
+</figure>
+</div>
+<p>The difference has mean <span class="math inline">\(\nabla f(w_{t-1})-\tilde u\)</span>, so <span class="math inline">\(\mathbb E_{t-1}v_t=\nabla f(w_{t-1})\)</span>. At <span class="math inline">\(w_{t-1}=\tilde w\)</span> the two random terms cancel exactly. Sampling two independent indices would lose this cancellation.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Why One Epoch Can Halve the Expected Gap
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Assume every <span class="math inline">\(\ell_i\)</span> is convex and <span class="math inline">\(L\)</span>-smooth and <span class="math inline">\(f\)</span> is <span class="math inline">\(\mu\)</span>-strongly convex. For a uniform <span class="math inline">\(i\)</span> define <span class="math inline">\(d_i(w)=\nabla \ell_i(w)-\nabla \ell_i(w^*)\)</span>. The function <span class="math inline">\(h_i(w)=\ell_i(w)-\nabla \ell_i(w^*)^\top w\)</span> has its minimum at <span class="math inline">\(w^*\)</span>. The smooth lower bound on its gap gives <span class="math display">\[
+\mathbb E_i\|d_i(w)\|^2\le2L\,\mathbb E_i[h_i(w)-h_i(w^*)]=2L\Delta(w).
+\]</span> Write <span class="math inline">\(v_t=d_i(w_{t-1})-(d_i(\tilde w)-\mathbb E_i d_i(\tilde w))\)</span>. Centering reduces the second moment, so <span class="math display">\[
+\mathbb E_{t-1}\|v_t\|^2\le4L[\Delta_{t-1}+\Delta(\tilde w)].
+\]</span> Expand the squared distance after a step, use <span class="math inline">\(g_t^\top(w_t-w^*)\ge\Delta_t\)</span>, then sum the resulting inequalities, <span class="math display">\[
+2\eta(1-2L\eta)\sum_{t=0}^{m-1}\mathbb E\Delta_t
+\le\|\tilde w-w^*\|^2+4L\eta^2m\Delta(\tilde w).
+\]</span> With <span class="math inline">\(A=1-2L\eta&gt;0\)</span> and <span class="math inline">\(\|\tilde w-w^*\|^2\le2\Delta(\tilde w)/\mu\)</span>, the new snapshot <span class="math inline">\(\tilde w_s\)</span> satisfies <span class="math display">\[
+\mathbb E\Delta(\tilde w_s)\le
+\left(\frac1{\mu\eta A m}+\frac{2L\eta}{A}\right)\Delta(\tilde w).
+\]</span> Take <span class="math inline">\(\eta=1/(10L)\)</span> and <span class="math inline">\(m=\lceil50\kappa\rceil\)</span>. Each term in parentheses is at most <span class="math inline">\(1/4\)</span>.</p>
+</div>
+</div>
+</div>
+<p>One epoch uses <span class="math inline">\(N+2m\)</span> example gradients without caching. Halving the expected gap each epoch costs <span class="math inline">\(O((N+\kappa)\log(\Delta_0/\epsilon))\)</span> example gradients in total.</p>
+</section>
+<section id="what-survives-without-convexity" class="level3" data-number="1.2.4">
+<h3 data-number="1.2.4" class="anchored" data-anchor-id="what-survives-without-convexity"><span class="header-section-number">1.2.4</span> What Survives Without Convexity?</h3>
+<p>Suppose <span class="math inline">\(f\)</span> is smooth and bounded below by <span class="math inline">\(f_{\inf}\)</span>. Summing the GD descent lemma at <span class="math inline">\(\eta=1/L\)</span> still gives <span class="math display">\[
+\min_{0\le t&lt;T}\|\nabla f(w_t)\|^2
+\le \frac{2L[f(w_0)-f_{\inf}]}{T}.
+\]</span> At least one gradient is small. This leaves open whether the iterates converge and whether the point is near a minimum.</p>
 </section>
 </section>
 <section id="mirror-descent" class="level2" data-number="1.3">
 <h2 data-number="1.3" class="anchored" data-anchor-id="mirror-descent"><span class="header-section-number">1.3</span> Mirror Descent</h2>
-<section id="bregman-divergence" class="level3" data-number="1.3.1">
-<h3 data-number="1.3.1" class="anchored" data-anchor-id="bregman-divergence"><span class="header-section-number">1.3.1</span> Bregman Divergence</h3>
+<p>A portfolio allocates nonnegative weights summing to one. An ordinary gradient step may make a small allocation negative. Can we choose a geometry that respects the feasible set and changes weights by <strong>relative</strong> amounts?</p>
+<p>For a norm <span class="math inline">\(\|\cdot\|\)</span>, define its <strong>dual norm</strong> by <span class="math inline">\(\|g\|_*=\sup_{\|s\|\le1}g^\top s\)</span>. Hölder’s inequality gives <span class="math inline">\(|g^\top s|\le\|g\|_*\|s\|\)</span>. The dual of <span class="math inline">\(\ell_2\)</span> is <span class="math inline">\(\ell_2\)</span>, while the dual of <span class="math inline">\(\ell_1\)</span> is <span class="math inline">\(\ell_\infty\)</span>. A vector with many small coordinates can be much smaller in the latter norm.</p>
+<section id="the-tangent-gap" class="level3" data-number="1.3.1">
+<h3 data-number="1.3.1" class="anchored" data-anchor-id="the-tangent-gap"><span class="header-section-number">1.3.1</span> The Tangent Gap</h3>
 <div id="def-bregman-divergence" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 1.5 (Bregman Divergence)</strong></span> For a differentiable convex function <span class="math inline">\(w\)</span>, its Bregman divergence is</p>
-<p><span class="math display">\[
-V_x(y)=w(y)-w(x)-\langle\nabla w(x),y-x\rangle.
-\]</span></p>
+<p><span class="theorem-title"><strong>Definition 1.5 (Bregman Divergence)</strong></span> Here <span class="math inline">\(x\)</span> denotes the iterate and <span class="math inline">\(w\)</span> is a distance-generating function, following the mirror descent slides. Choose <span class="math inline">\(w\)</span> that is 1-strongly convex in the chosen norm. At a differentiable base point <span class="math inline">\(x\)</span>, define <span class="math display">\[
+V_x(y)=D_w(y,x)=
+w(y)-w(x)-\nabla w(x)^\top(y-x)
+\ge \tfrac12\|y-x\|^2 .
+\]</span> This measures the error at <span class="math inline">\(y\)</span> of the tangent built at <span class="math inline">\(x\)</span>. In general <span class="math inline">\(V_x(y)\ne V_y(x)\)</span>.</p>
 </div>
-<ul>
-<li><p>If <span class="math inline">\(w\)</span> is <span class="math inline">\(1\)</span>-strongly convex, then</p>
-<p><span class="math display">\[
-V_x(y) \ge \frac{1}{2}\|x-y\|^2
-\]</span></p></li>
-<li><p>Three-point identity of Bregman divergence:</p>
-<p><span class="math display">\[
-\langle \nabla w(x)-\nabla w(y), y-u \rangle
-=
-V_x(u)-V_y(u)-V_x(y)
-\]</span></p></li>
-</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/01-bregman.png" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="The line touches the curve at x. Its error at y is the red vertical segment. Changing the base point changes the tangent."><img src="images/01-bregman.png" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:57.0%" loading="lazy" alt="The gap from a sloping tangent up to a convex curve is marked in red."></a></p>
+</figure>
+</div>
+<figcaption>The line touches the curve at x. Its error at y is the red vertical segment. Changing the base point changes the tangent.</figcaption>
+</figure>
+</div>
 </section>
-<section id="mirror-descent-algorithm" class="level3" data-number="1.3.2">
-<h3 data-number="1.3.2" class="anchored" data-anchor-id="mirror-descent-algorithm"><span class="header-section-number">1.3.2</span> Mirror Descent Algorithm</h3>
+<section id="a-step-in-dual-coordinates" class="level3" data-number="1.3.2">
+<h3 data-number="1.3.2" class="anchored" data-anchor-id="a-step-in-dual-coordinates"><span class="header-section-number">1.3.2</span> A Step in Dual Coordinates</h3>
 <div id="def-mirror-descent" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 1.6 (Mirror Descent)</strong></span> Mirror descent uses the Bregman divergence to take a step of size <span class="math inline">\(\alpha\)</span>.</p>
-<p><span class="math display">\[
-x_{k+1} = \operatorname{Mirr}_{x_k}(\alpha \cdot \nabla f(x_k)),
-\]</span></p>
-<p>where</p>
-<p><span class="math display">\[
-\operatorname{Mirr}_x(g)
-=
-\arg\min_y
-\left\{
-V_x(y) + \langle g, y-x\rangle
-\right\}.
+<p><span class="theorem-title"><strong>Definition 1.6 (Mirror Descent)</strong></span> For step size <span class="math inline">\(\alpha&gt;0\)</span> on a convex feasible set <span class="math inline">\(K\)</span>, minimize a linear prediction of the loss plus a penalty for moving, <span class="math display">\[
+x_{t+1}=\arg\min_{y\in K}
+\left\{\alpha g_t^\top(y-x_t)+V_{x_t}(y)\right\},
+\qquad g_t=\nabla f(x_t).
 \]</span></p>
 </div>
-<p>equation:</p>
-<p><span class="math display">\[
-\nabla w(y) = \nabla w(x) - \alpha \nabla f(x_k).
-\]</span></p>
+<p>At an unconstrained interior solution, differentiation gives <span class="math inline">\(\nabla w(x_{t+1})=\nabla w(x_t)-\alpha g_t\)</span>. Thus the step is additive in the <strong>dual coordinates</strong> <span class="math inline">\(\nabla w(x)\)</span>. For <span class="math inline">\(w(x)=\tfrac12\|x\|_2^2\)</span>, the divergence is half the squared Euclidean distance. Completing the square then gives GD followed by Euclidean projection onto <span class="math inline">\(K\)</span>.</p>
 </section>
-<section id="convergence-analysis" class="level3" data-number="1.3.3">
-<h3 data-number="1.3.3" class="anchored" data-anchor-id="convergence-analysis"><span class="header-section-number">1.3.3</span> Convergence Analysis</h3>
-<p>We have:</p>
-<p><span class="math display">\[
-\begin{aligned}
-\alpha(f(x_k)-f(u))
-&amp;\le \alpha\langle\nabla f(x_k),x_k-u\rangle\\
-&amp;\le \frac{\alpha^2}{2}\|\nabla f(x_k)\|^2
-+V_{x_k}(u)-V_{x_{k+1}}(u).
-\end{aligned}
+<section id="three-points-and-a-convergence-bound" class="level3" data-number="1.3.3">
+<h3 data-number="1.3.3" class="anchored" data-anchor-id="three-points-and-a-convergence-bound"><span class="header-section-number">1.3.3</span> Three Points and a Convergence Bound</h3>
+<p>Where GD used a difference of squared distances, mirror descent uses the <strong>three-point identity</strong>. Expanding the three divergences cancels all function values, <span class="math display">\[
+\langle\nabla w(x)-\nabla w(y),y-u\rangle
+= V_x(u)-V_y(u)-V_x(y).
 \]</span></p>
-</section>
-<section id="convergence-rate" class="level3" data-number="1.3.4">
-<h3 data-number="1.3.4" class="anchored" data-anchor-id="convergence-rate"><span class="header-section-number">1.3.4</span> Convergence Rate</h3>
-<p>Assume <span class="math inline">\(f\)</span> is <span class="math inline">\(\rho\)</span>-Lipschitz. Then</p>
-<p><span class="math display">\[
-\|\nabla f(x_k)\|\le\rho.
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Proof of the Mirror Descent Inequality
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Let <span class="math inline">\(x=x_t\)</span>, <span class="math inline">\(y=x_{t+1}\)</span> and <span class="math inline">\(u\in K\)</span> be any fixed comparator. At the constrained minimum the directional derivative toward <span class="math inline">\(u\)</span> is nonnegative, so <span class="math display">\[
+\alpha g_t^\top(y-u)\le\langle\nabla w(x)-\nabla w(y),y-u\rangle.
+\]</span> Add <span class="math inline">\(\alpha g_t^\top(x-y)\)</span>, apply the identity and bound the two movement terms, <span class="math display">\[
+\alpha g_t^\top(x-y)-V_x(y)
+\le\alpha\|g_t\|_*\|x-y\|-\tfrac12\|x-y\|^2
+\le\tfrac{\alpha^2}2\|g_t\|_*^2.
+\]</span> Convexity finishes the step, <span class="math display">\[
+\alpha[f(x_t)-f(u)]
+\le\alpha g_t^\top(x_t-u)
+\le V_{x_t}(u)-V_{x_{t+1}}(u)+\tfrac{\alpha^2}2\|g_t\|_*^2.
 \]</span></p>
-<p>Let</p>
-<p><span class="math display">\[
-\bar{x}=\frac1T\sum_{k=0}^{T-1}x_k,
-\qquad
-\Theta=V_{x_0}(x^*).
-\]</span></p>
-<p>Summing over <span class="math inline">\(k=0,\ldots,T-1\)</span>, we obtain</p>
-<p><span class="math display">\[
-f(\bar{x})-f(x^*)
-\le
-\frac{\alpha\rho^2}{2}
-+\frac{\Theta}{\alpha T}.
-\]</span></p>
-<p>Let</p>
-<p><span class="math display">\[
-\alpha=\frac{\sqrt{2\Theta}}{\rho\sqrt{T}}.
-\]</span></p>
-<p>Then</p>
-<p><span class="math display">\[
-f(\bar{x})-f(x^*)
-\le
-\frac{\sqrt{2\Theta}\cdot\rho}{\sqrt{T}}.
-\]</span></p>
-<p>To guarantee <span class="math inline">\(f(\bar{x})-f(x^*)\le\epsilon\)</span>, it suffices to take</p>
-<p><span class="math display">\[
-T=O\left(\frac{\Theta\rho^2}{\epsilon^2}\right).
-\]</span></p>
+</div>
+</div>
+</div>
+<p>Suppose <span class="math inline">\(\|g_t\|_*\le\rho\)</span> and <span class="math inline">\(V_{x_0}(u)\le\Theta\)</span>. Summing and averaging the queried points <span class="math inline">\(\bar x=T^{-1}\sum_{t=0}^{T-1}x_t\)</span> gives <span class="math display">\[
+f(\bar x)-f(u)\le\frac{\Theta}{\alpha T}+\frac{\alpha \rho^2}{2}.
+\]</span> Choosing <span class="math inline">\(\alpha=\sqrt{2\Theta/T}/\rho\)</span> for positive <span class="math inline">\(\Theta,\rho\)</span> gives <span class="math inline">\(\rho\sqrt{2\Theta/T}\)</span>. The geometry affects <strong>both</strong> the initial divergence and the gradient bound.</p>
 </section>
 </section>
 <section id="matrix-completion" class="level2" data-number="1.4">
 <h2 data-number="1.4" class="anchored" data-anchor-id="matrix-completion"><span class="header-section-number">1.4</span> Matrix Completion</h2>
-<section id="matrix-completion-problem" class="level4" data-number="1.4.0.1">
-<h4 data-number="1.4.0.1" class="anchored" data-anchor-id="matrix-completion-problem"><span class="header-section-number">1.4.0.1</span> Matrix Completion Problem</h4>
+<p>On Netflix a viewer may rate only a few films. A blank cell means the viewer supplied no rating. Treating it as zero would train the model to predict dislike for unseen films.</p>
 <div id="def-matrix-completion" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 1.7 (Matrix Completion)</strong></span> Matrix completion estimates the missing entries of a partially observed matrix <span class="math inline">\(A\in\mathbb R^{n\times m}\)</span>.</p>
+<p><span class="theorem-title"><strong>Definition 1.7 (Matrix Completion)</strong></span> Given entries of a matrix <span class="math inline">\(A\in\mathbb R^{n\times m}\)</span> at positions <span class="math inline">\(\Omega\)</span>, infer the missing entries. The mask <span class="math inline">\(P_\Omega\)</span> preserves observed positions and sets all other positions to zero.</p>
 </div>
-<p>For movie recommendations, the observed entries are user ratings in <span class="math inline">\(\{1,2,3,4,5\}\)</span>.</p>
-</section>
-<section id="assumptions" class="level4" data-number="1.4.0.2">
-<h4 data-number="1.4.0.2" class="anchored" data-anchor-id="assumptions"><span class="header-section-number">1.4.0.2</span> Assumptions</h4>
+<section id="which-entries-carry-information" class="level3" data-number="1.4.1">
+<h3 data-number="1.4.1" class="anchored" data-anchor-id="which-entries-carry-information"><span class="header-section-number">1.4.1</span> Which Entries Carry Information?</h3>
+<p>Three assumptions do different jobs.</p>
 <ul>
-<li><p><span class="math inline">\(A\)</span> is low rank</p></li>
-<li><p>Known entries are uniformly distributed</p></li>
-<li><p>Incoherence. Formally, for <span class="math inline">\(A = U\Sigma V^T\)</span>, <span class="math inline">\(\forall i  \in [n], j \in [m]\)</span>,</p>
-<p><span class="math display">\[
-\|e_i^T U\| \le \sqrt{\frac{ur}{n}},
-\qquad
-\|e_j^T V\| \le \sqrt{\frac{ur}{m}}
-\]</span></p>
-<p>for some constant <span class="math inline">\(u\)</span> (scan every row of <span class="math inline">\(U,V\)</span>). Here <span class="math inline">\(U \in \mathbb{R}^{n \times r}\)</span>, <span class="math inline">\(V \in \mathbb{R}^{m \times r}\)</span>,</p>
-<p><span class="math display">\[
-1 \le u \le \frac{\min\{n,m\}}{r}.
-\]</span></p></li>
+<li><strong>Low rank.</strong> A small number <span class="math inline">\(r\)</span> of tastes and film attributes explain many ratings. A rank-<span class="math inline">\(r\)</span> matrix needs only <span class="math inline">\(r(n+m-r)\)</span> degrees of freedom.</li>
+<li><strong>Sampling.</strong> Sufficiently many uniformly sampled observations make it unlikely that a whole viewer or film is missing. An entirely unseen row could otherwise vary freely.</li>
+<li><strong>Incoherence.</strong> A rank-one matrix supported on a single cell is invisible unless that cell is sampled. For the compact singular value decomposition <span class="math inline">\(A=U\Sigma V^\top\)</span>, require <span class="math display">\[
+\max_i\|U_{i,:}\|_2^2\le\frac{ur}{n},\qquad
+\max_j\|V_{j,:}\|_2^2\le\frac{ur}{m}.
+\]</span> Each of <span class="math inline">\(U,V\)</span> has <span class="math inline">\(r\)</span> orthonormal columns. Thus the row energies average <span class="math inline">\(r/n,r/m\)</span>. A moderate <span class="math inline">\(u\ge1\)</span> prevents a few coordinates from carrying most of the signal.</li>
 </ul>
 </section>
-<section id="minimizing-the-nuclear-norm" class="level4" data-number="1.4.0.3">
-<h4 data-number="1.4.0.3" class="anchored" data-anchor-id="minimizing-the-nuclear-norm"><span class="header-section-number">1.4.0.3</span> Minimizing the Nuclear Norm</h4>
+<section id="recover-the-matrix-or-fit-its-factors" class="level3" data-number="1.4.2">
+<h3 data-number="1.4.2" class="anchored" data-anchor-id="recover-the-matrix-or-fit-its-factors"><span class="header-section-number">1.4.2</span> Recover the Matrix or Fit Its Factors?</h3>
+<p>The minimum-rank matrix that agrees with the observations is hard to compute. Rank counts nonzero singular values. Replacing the count by their sum gives a convex problem.</p>
 <div id="def-nuclear-norm" class="theorem definition">
-<p><span class="theorem-title"><strong>Definition 1.8 (Nuclear Norm)</strong></span> The nuclear norm <span class="math inline">\(\|A\|_* = \sum_i \sigma_i(A)\)</span> is the sum of the singular values of <span class="math inline">\(A\)</span>.</p>
+<p><span class="theorem-title"><strong>Definition 1.8 (Nuclear Norm)</strong></span> The <strong>nuclear norm</strong> of <span class="math inline">\(X\)</span> is <span class="math inline">\(\|X\|_*=\sum_j \sigma_j(X)\)</span>. For exact entries solve <span class="math display">\[
+\min_X \|X\|_* \quad\text{subject to}\quad P_\Omega(X)=P_\Omega(A).
+\]</span></p>
 </div>
-<p>Nuclear norm minimization can be formulated as a semidefinite program.</p>
+<p>This admits a semidefinite formulation, which can become expensive for a large matrix. Instead choose <span class="math inline">\(r\)</span> in advance and fit free factors <span class="math inline">\(U\in\mathbb R^{n\times r}\)</span> and <span class="math inline">\(V\in\mathbb R^{m\times r}\)</span>. The factorization reuses the SVD letters, now with no orthonormality constraint. With rows <span class="math inline">\(u_i^\top,v_j^\top\)</span>, the loss is <span class="math display">\[
+F(U,V)=\|P_\Omega(UV^\top-A)\|_F^2
+=\sum_{(i,j)\in\Omega}(u_i^\top v_j-A_{ij})^2 .
+\]</span> <strong>Alternating least squares</strong> fixes <span class="math inline">\(U\)</span> and fits each <span class="math inline">\(v_j\)</span> using the viewers who rated film <span class="math inline">\(j\)</span>. It then fixes <span class="math inline">\(V\)</span> and fits each <span class="math inline">\(u_i\)</span> using the films rated by viewer <span class="math inline">\(i\)</span>. Each subproblem is convex. Exact updates cannot increase <span class="math inline">\(F\)</span>.</p>
+<p>The joint problem is <strong>nonconvex</strong>. If <span class="math inline">\((U,V)\)</span> fits some nonzero observed ratings exactly, so does <span class="math inline">\((U/3,3V)\)</span>. The midpoint <span class="math inline">\((2U/3,2V)\)</span> predicts <span class="math inline">\(4UV^\top/3\)</span> and has positive loss. A convex function would also be minimized at that midpoint.</p>
 </section>
-<section id="alternating-least-square-minimization" class="level4" data-number="1.4.0.4">
-<h4 data-number="1.4.0.4" class="anchored" data-anchor-id="alternating-least-square-minimization"><span class="header-section-number">1.4.0.4</span> Alternating Least Square Minimization</h4>
-<p>We solve the following problem:</p>
-<p><span class="math display">\[
-\min_{U,V\in\mathbb{R}^{n\times r}}
-\left\|P_{\Omega}(UV^T)-P_{\Omega}(A)\right\|_F^2.
+</section>
+<section id="nonconvex-landscapes" class="level2" data-number="1.5">
+<h2 data-number="1.5" class="anchored" data-anchor-id="nonconvex-landscapes"><span class="header-section-number">1.5</span> Nonconvex Landscapes</h2>
+<p>Two questions now matter. Are all local minima equally good? Can the algorithm avoid stationary points that fail to minimize the loss? A landscape with <strong>no spurious local minima</strong> answers the first question. This property needs a separate proof for each problem.</p>
+<section id="second-order-conditions" class="level3" data-number="1.5.1">
+<h3 data-number="1.5.1" class="anchored" data-anchor-id="second-order-conditions"><span class="header-section-number">1.5.1</span> Second-Order Conditions</h3>
+<p>At an unconstrained stationary point <span class="math inline">\(w\)</span>, <span class="math inline">\(\nabla f(w)=0\)</span>. Along a unit Hessian eigenvector <span class="math inline">\(v\)</span> with eigenvalue <span class="math inline">\(\lambda\)</span>, <span class="math display">\[
+f(w+av)=f(w)+\tfrac12 a^2\lambda+o(a^2).
 \]</span></p>
 <ul>
-<li><p>For <span class="math inline">\(t=0,1,\ldots,T-1\)</span>:</p>
-<p><span class="math display">\[
-\begin{aligned}
-V^{t+1}
-&amp;\leftarrow
-\arg\min_V
-\left\|P_\Omega\left(U^tV^T-A\right)\right\|_F^2,\\
-U^{t+1}
-&amp;\leftarrow
-\arg\min_U
-\left\|P_\Omega\left(U(V^{t+1})^T-A\right)\right\|_F^2.
-\end{aligned}
-\]</span></p></li>
-<li><p>Every subproblem is convex and can be solved efficiently.</p></li>
-<li><p>In practice, way faster than the convex relaxation</p></li>
+<li>A positive definite Hessian implies a strict local minimum. A negative definite one implies a strict local maximum.</li>
+<li>Eigenvalues of both signs indicate a <strong>strict saddle</strong>. A negative eigenvalue supplies an escape direction.</li>
+<li>A local minimum requires positive semidefinite curvature. Zero eigenvalues can leave the test inconclusive. At zero, <span class="math inline">\(x^4\)</span>, <span class="math inline">\(-x^4\)</span> and <span class="math inline">\(x^3\)</span> have identical first and second derivatives.</li>
 </ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="images/01-saddle.png" class="lightbox" data-gallery="quarto-lightbox-gallery-4" title="The gradient vanishes at the dot. Along the dashed arrow a displacement lowers the loss. In the transverse direction it raises the loss."><img src="images/01-saddle.png" class="notes-slide-fig img-fluid quarto-figure quarto-figure-center figure-img" style="width:61.0%" loading="lazy" alt="A dark arrow points down a negative-curvature direction on a saddle surface."></a></p>
+</figure>
+</div>
+<figcaption>The gradient vanishes at the dot. Along the dashed arrow a displacement lowers the loss. In the transverse direction it raises the loss.</figcaption>
+</figure>
+</div>
+</section>
+<section id="why-noise-can-help" class="level3" data-number="1.5.2">
+<h3 data-number="1.5.2" class="anchored" data-anchor-id="why-noise-can-help"><span class="header-section-number">1.5.2</span> Why Noise Can Help</h3>
+<p>The lecture’s <strong>strict-saddle guarantee</strong> is conditional. Under the quantitative assumptions below, suitable noisy gradient steps can reach a neighborhood of a local minimum with high probability in polynomially many steps. The proof separates three cases.</p>
+<ol type="1">
+<li><strong>Large gradient.</strong> For an unbiased gradient with variance bounded by <span class="math inline">\(\sigma^2\)</span>, smoothness gives expected decrease at least <span class="math inline">\(\eta\|g\|^2/2-L\eta^2\sigma^2/2\)</span> when <span class="math inline">\(\eta\le1/L\)</span>. A sufficiently small step makes this positive.</li>
+<li><strong>Near a well-conditioned minimum.</strong> Positive curvature contracts displacements. If the conditional probability of leaving the neighborhood is at most <span class="math inline">\(p\)</span> per step, a union bound gives at most <span class="math inline">\(Tp\)</span> over <span class="math inline">\(T\)</span> steps.</li>
+<li><strong>Small gradient with negative curvature.</strong> A perturbation supplies a component along an eigenvector with eigenvalue <span class="math inline">\(-\gamma&lt;0\)</span>. In the local quadratic model, GD multiplies this component by <span class="math inline">\(1+\eta\gamma\)</span> per step. A slowly varying Hessian keeps the model accurate long enough for the component to grow.</li>
+</ol>
 </section>
 </section>
-<section id="nonconvex-optimization" class="level2" data-number="1.5">
-<h2 data-number="1.5" class="anchored" data-anchor-id="nonconvex-optimization"><span class="header-section-number">1.5</span> Nonconvex Optimization</h2>
-<section id="important-property" class="level4" data-number="1.5.0.1">
-<h4 data-number="1.5.0.1" class="anchored" data-anchor-id="important-property"><span class="header-section-number">1.5.0.1</span> Important Property</h4>
-<p>No-spurious-local-min (all the local min are equally good).</p>
+<section id="extensions" class="level2" data-number="1.6">
+<h2 data-number="1.6" class="anchored" data-anchor-id="extensions"><span class="header-section-number">1.6</span> Extensions</h2>
+<section id="equivalent-curvature-tests" class="level3" data-number="1.6.1">
+<h3 data-number="1.6.1" class="anchored" data-anchor-id="equivalent-curvature-tests"><span class="header-section-number">1.6.1</span> Equivalent Curvature Tests</h3>
+<p>For <span class="math inline">\(f\in C^2(\mathbb R^d)\)</span> the <a href="#def-smoothness">smoothness condition</a>, the absolute quadratic remainder bound and <span class="math inline">\(\|\nabla^2 f(w)\|_{\mathrm{op}}\le L\)</span> are equivalent. Divide the remainder along <span class="math inline">\(s=av\)</span> by <span class="math inline">\(a^2/2\)</span> and let <span class="math inline">\(a\to0\)</span> to obtain <span class="math inline">\(|v^\top\nabla^2 f(w)v|\le L\)</span> for every unit <span class="math inline">\(v\)</span>. Integrating the Hessian along a segment then recovers gradient Lipschitzness. A one-sided upper bound alone allows arbitrarily negative curvature.</p>
+<p>For differentiable <span class="math inline">\(f\)</span>, <a href="#def-strong-convexity">strong convexity</a> is equivalent to each of the following.</p>
 <ul>
-<li>For stationary points, <span class="math inline">\(\nabla L(w)=0\)</span>:
-<ul>
-<li>If <span class="math inline">\(\nabla^2L(w)\succ0\)</span>, it’s a local minimum.</li>
-<li>If <span class="math inline">\(\nabla^2L(w)\prec0\)</span>, it’s a local maximum.</li>
-<li>If <span class="math inline">\(\nabla^2L(w)\)</span> has both positive and negative eigenvalues, it’s a strict saddle point.
-<ul>
-<li>At least one direction to escape!</li>
-</ul></li>
-<li>If <span class="math inline">\(\nabla^2L(w)\succeq0\)</span>, it’s a local minimum or a flat saddle point.
-<ul>
-<li>No good direction to get out!</li>
-</ul></li>
-</ul></li>
-<li>We call a function <strong>strict saddle</strong> if it does not contain any flat saddle points.</li>
+<li><span class="math inline">\(w\mapsto f(w)-\tfrac\mu2\|w\|^2\)</span> is convex.</li>
+<li>The chord inequality improves by subtracting <span class="math inline">\(\tfrac\mu2 a(1-a)\|u-w\|^2\)</span> from its right-hand side.</li>
+<li><span class="math inline">\(\langle\nabla f(u)-\nabla f(w),u-w\rangle\ge\mu\|u-w\|^2\)</span>.</li>
 </ul>
+<p>Apply the tangent, chord and monotone-gradient tests to the shifted function to obtain these forms. For <span class="math inline">\(C^2\)</span> functions the shifted Hessian is positive semidefinite precisely when <span class="math inline">\(\nabla^2 f(w)\succeq\mu I\)</span>.</p>
 </section>
-<section id="theorem" class="level4" data-number="1.5.0.2">
-<h4 data-number="1.5.0.2" class="anchored" data-anchor-id="theorem"><span class="header-section-number">1.5.0.2</span> Theorem</h4>
-<p>If <span class="math inline">\(L\)</span> is smooth, bounded and strict saddle (actually a more general version applies to points with small gradients rather than zero gradients), and the Hessian is smooth, and if SGD noise has non-negligible variance in every direction with constant probability, then SGD will escape all saddle points and local maxima and converge to a local minimum after a polynomial number of steps.</p>
+<section id="co-coercivity" class="level3" data-number="1.6.2">
+<h3 data-number="1.6.2" class="anchored" data-anchor-id="co-coercivity"><span class="header-section-number">1.6.2</span> Co-Coercivity</h3>
+<p>For convex <span class="math inline">\(L\)</span>-smooth <span class="math inline">\(f\)</span>, subtract the tangent at <span class="math inline">\(x\)</span> to obtain a nonnegative function minimized at <span class="math inline">\(x\)</span>. Apply the smooth descent bound to that function at <span class="math inline">\(y\)</span>, <span class="math display">\[
+f(y)-f(x)-\nabla f(x)^\top(y-x)
+\ge\frac1{2L}\|\nabla f(y)-\nabla f(x)\|^2 .
+\]</span> Adding the reversed inequality gives <span class="math inline">\(\langle\nabla f(y)-\nabla f(x),y-x\rangle\ge L^{-1}\|\nabla f(y)-\nabla f(x)\|^2\)</span>. The first form is the component-wise estimate used in SVRG.</p>
 </section>
-</section>
-<section id="supplementary-notes" class="level2 supplementary-notes" data-number="1.6">
-<h2 class="supplementary-notes anchored" data-number="1.6" data-anchor-id="supplementary-notes"><span class="header-section-number">1.6</span> Supplementary Notes</h2>
-<section id="key-results" class="level3" data-number="1.6.1">
-<h3 data-number="1.6.1" class="anchored" data-anchor-id="key-results"><span class="header-section-number">1.6.1</span> Key Results</h3>
+<section id="sag-saga-and-svrg" class="level3" data-number="1.6.3">
+<h3 data-number="1.6.3" class="anchored" data-anchor-id="sag-saga-and-svrg"><span class="header-section-number">1.6.3</span> SAG, SAGA and SVRG</h3>
+<p>Suppose a table stores the last gradient <span class="math inline">\(a_i\)</span> for each example, with average <span class="math inline">\(\bar a\)</span>. Draw <span class="math inline">\(i\)</span> uniformly and let <span class="math inline">\(d_i=\nabla \ell_i(w)-a_i\)</span>.</p>
 <ul>
-<li><a href="#important-property">Important Property</a>: No spurious local minima means all local minima are equally good.</li>
-<li><a href="#comparison-of-sgd-sag-saga-and-svrg">Comparison of SGD, SAG, SAGA, and SVRG</a>: The variance-reduced methods are compared side by side.</li>
+<li><strong>SAG</strong> uses the refreshed average <span class="math inline">\(\bar a+d_i/N\)</span>. Its conditional mean is <span class="math inline">\((1-1/N)\bar a+\nabla f(w)/N\)</span>, generally biased.</li>
+<li><strong>SAGA</strong> uses <span class="math inline">\(\bar a+d_i\)</span> with the old average, then updates the table. Its conditional mean is <span class="math inline">\(\nabla f(w)\)</span>.</li>
+<li><strong>SVRG</strong> evaluates both gradients in the difference on demand. A single snapshot and its full gradient replace the table.</li>
 </ul>
+<p>For smooth convex components and a strongly convex average, all three admit linear convergence with suitable steps. SAG and SAGA typically store <span class="math inline">\(O(Nd)\)</span> numbers and evaluate one new gradient per update. SVRG needs <span class="math inline">\(O(d)\)</span> extra storage and periodically scans the entire dataset.</p>
 </section>
-<section id="extensions" class="level3" data-number="1.6.2">
-<h3 data-number="1.6.2" class="anchored" data-anchor-id="extensions"><span class="header-section-number">1.6.2</span> Extensions</h3>
-<section id="co-coercivity-of-smooth-convex-functions" class="level4" data-number="1.6.2.1">
-<h4 data-number="1.6.2.1" class="anchored" data-anchor-id="co-coercivity-of-smooth-convex-functions"><span class="header-section-number">1.6.2.1</span> Co-Coercivity of Smooth Convex Functions</h4>
-<p>If <span class="math inline">\(f\)</span> is <span class="math inline">\(L\)</span>-smooth and convex, then</p>
-<p><span class="math display">\[
-f(y) \ge f(x) + \langle \nabla f(x), y-x\rangle + \frac{1}{2L} \|\nabla f(x)-\nabla f(y)\|^2.
-\]</span></p>
-<p>which implies</p>
-<p><span class="math display">\[
-\langle \nabla f(x)-\nabla f(y), x-y\rangle
-\ge \frac{1}{L} \|\nabla f(x)-\nabla f(y)\|^2.
-\]</span></p>
+<section id="divergence-direction-and-multiplicative-weights" class="level3" data-number="1.6.4">
+<h3 data-number="1.6.4" class="anchored" data-anchor-id="divergence-direction-and-multiplicative-weights"><span class="header-section-number">1.6.4</span> Divergence Direction and Multiplicative Weights</h3>
+<p>On the probability simplex <span class="math inline">\(\{p\in\mathbb R^d\colon p_i\ge0,\ \sum_i p_i=1\}\)</span>, choose negative entropy <span class="math inline">\(w(p)=\sum_i p_i\log p_i\)</span>, with <span class="math inline">\(p_i&gt;0\)</span> at the base point. Then <span class="math display">\[
+V_p(q)=\sum_i q_i\log\frac{q_i}{p_i}
+=D_{\mathrm{KL}}(q\|p)\ge\tfrac12\|q-p\|_1^2.
+\]</span> The last step is Pinsker’s inequality for natural logarithms. The <strong>candidate</strong> <span class="math inline">\(q\)</span> weights the logarithms. Differentiating the mirror objective with a multiplier for <span class="math inline">\(\sum_i q_i=1\)</span> yields <span class="math display">\[
+q_i=\frac{p_i e^{-\alpha g_i}}{\sum_jp_j e^{-\alpha g_j}} .
+\]</span> A costly action loses a fraction of its current weight and all weights remain positive.</p>
+<p>The same one-step proof works for a different linear loss <span class="math inline">\(g_t^\top p\)</span> on each round. It bounds the average <strong>regret</strong> <span class="math inline">\(T^{-1}\sum_t g_t^\top(p_t-u)\)</span> against any fixed <span class="math inline">\(u\)</span>. From uniform weights, <span class="math inline">\(\Theta\le\log d\)</span>. If <span class="math inline">\(|g_{t,i}|\le\rho\)</span>, then <span class="math inline">\(\|g_t\|_\infty\le\rho\)</span> and the bound is <span class="math inline">\(\rho\sqrt{2\log d/T}\)</span>. Euclidean geometry would use <span class="math inline">\(\|g_t\|_2\le\rho\sqrt d\)</span> and give <span class="math inline">\(O(\rho\sqrt{d/T})\)</span>.</p>
+<p>For a closed convex set <span class="math inline">\(K\)</span>, Euclidean projection <span class="math inline">\(P_K\)</span> is nonexpansive. Put <span class="math inline">\(p=P_K(x)\)</span> and <span class="math inline">\(q=P_K(y)\)</span>. The two projection inequalities <span class="math inline">\((x-p)^\top(q-p)\le0\)</span> and <span class="math inline">\((y-q)^\top(p-q)\le0\)</span> give <span class="math inline">\(\|p-q\|^2\le(x-y)^\top(p-q)\)</span>, hence <span class="math inline">\(\|p-q\|\le\|x-y\|\)</span>.</p>
 </section>
-<section id="hölders-inequality" class="level4" data-number="1.6.2.2">
-<h4 data-number="1.6.2.2" class="anchored" data-anchor-id="hölders-inequality"><span class="header-section-number">1.6.2.2</span> Hölder’s Inequality</h4>
-<p>Hölder’s inequality states:</p>
-<p><span class="math display">\[
-\langle x, y \rangle \le \|x\|_{p} \cdot \|y\|_{q}
-\]</span></p>
-<p>where <span class="math inline">\(\frac{1}{p} + \frac{1}{q} = 1\)</span>. When <span class="math inline">\(p = q = 2\)</span>, this becomes the Cauchy-Schwarz inequality.</p>
-</section>
-<section id="negative-entropy-and-kl-divergence" class="level4" data-number="1.6.2.3">
-<h4 data-number="1.6.2.3" class="anchored" data-anchor-id="negative-entropy-and-kl-divergence"><span class="header-section-number">1.6.2.3</span> Negative Entropy and KL Divergence</h4>
-<p>For a finite probability function <span class="math inline">\(p(x)\)</span>, we define</p>
-<p><span class="math display">\[
-w(p) = \sum_x p(x) \log p(x) .
-\]</span></p>
-<p>Then <span class="math inline">\(w(p)\)</span> is 1-strongly convex with respect to <span class="math inline">\(\|\cdot\|_1\)</span>. The Bregman divergence is the KL divergence:</p>
-<p><span class="math display">\[
-V_p(q) = \sum_x p(x) \log \frac{p(x)}
-{q(x)} = D_{\mathrm{KL}}(p \| q) \ge \frac{1}{2}\|p-q\|_1^2.
-\]</span></p>
-</section>
-<section id="euclidean-projection" class="level4" data-number="1.6.2.4">
-<h4 data-number="1.6.2.4" class="anchored" data-anchor-id="euclidean-projection"><span class="header-section-number">1.6.2.4</span> Euclidean Projection</h4>
-<p>Let <span class="math inline">\(C \subseteq \mathbb{R}^n\)</span> be a nonempty closed convex set. The Euclidean projection onto <span class="math inline">\(C\)</span> is defined as</p>
-<p><span class="math display">\[
-\Pi_C(x) = \arg\min_{y \in C} \|x-y\|_2.
-\]</span></p>
-<p>For any <span class="math inline">\(x,y \in \mathbb{R}^n\)</span>,</p>
-<p><span class="math display">\[
-\|\Pi_C(x)-\Pi_C(y)\|_2 \leq \|x-y\|_2.
-\]</span></p>
+<section id="assumptions-behind-saddle-escape" class="level3" data-number="1.6.5">
+<h3 data-number="1.6.5" class="anchored" data-anchor-id="assumptions-behind-saddle-escape"><span class="header-section-number">1.6.5</span> Assumptions Behind Saddle Escape</h3>
+<p>The three-case argument needs uniform thresholds. At every point either <span class="math inline">\(\|\nabla f\|\ge\epsilon_g\)</span>, or <span class="math inline">\(\lambda_{\min}(\nabla^2 f)\le-\gamma\)</span>, or the point lies near a minimum with a strongly convex neighborhood. The lecture assumes a bounded smooth objective, Lipschitz Hessian and controlled unbiased noise with appreciable probability of exciting every direction. Step size, target radius and time horizon must also be chosen together. Noise confined to a stable subspace can leave a saddle untouched. Persistent noise can also prevent exact convergence at a minimum.</p>
+<p><em>Figures from Yang Yuan, Machine Learning, Lecture 2, slide 9, Lecture 3, slides 17 and 28, and Lecture 4, slide 25.</em></p>
 
 
-</section>
 </section>
 </section>
 
 </main> <!-- /main -->
 <script>
 (function () {
-  // Review mode shows only headings and block titles; search narrows them.
-  function setupReview(content) {
-    const blocks = [...content.querySelectorAll(".theorem")];
-
-    // A heading with text of its own is a topic: the text up to the next block or subsection.
-    const topics = [];
-    content.querySelectorAll("section").forEach((section) => {
-      // Key Results only repeat blocks above; the other supplementary parts are original content.
-      if (section.closest(".theorem, .callout, #key-results")) return;
-      const head = section.firstElementChild;
-      if (!head || !/^H[2-6]$/.test(head.tagName)) return;
-      const body = [];
-      for (let el = head.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        body.push(el);
-      }
-      if (!body.length) return;
-      section.classList.add("notes-topic");
-      head.classList.add("notes-topic-head");
-      body.forEach((el) => el.classList.add("notes-topic-body"));
-      topics.push(section);
-    });
-
-    const items = [...blocks, ...topics];
-    if (items.length < 3) return;
-
-    // Side notes and text after a block belong to it, up to the next block or subsection.
-    const extras = new Map();
-    blocks.forEach((block) => {
-      const list = [];
-      for (let el = block.nextElementSibling; el && !el.matches("section, .theorem"); el = el.nextElementSibling) {
-        list.push(el);
-      }
-      extras.set(block, list);
-    });
-    const syncExtras = () => {
-      const review = document.body.classList.contains("notes-review");
-      const searching = document.body.classList.contains("notes-search");
-      extras.forEach((list, block) => {
-        const open = !block.classList.contains("notes-filtered")
-          && (review ? block.classList.contains("is-revealed") : searching);
-        list.forEach((el) => el.classList.toggle("notes-block-extra", open));
-      });
-    };
-
-    // A block's text shares a paragraph with its title, so wrap it to hide it separately.
-    blocks.forEach((block) => {
-      const title = block.querySelector(".theorem-title");
-      if (!title) return;
-      // A block that opens with a list or equation has no text beside its title.
-      let rest = title.nextSibling;
-      while (rest && !rest.textContent.trim()) rest = rest.nextSibling;
-      if (!rest) {
-        while (title.nextSibling) title.nextSibling.remove();
-        title.parentElement.classList.add("notes-title-only");
-        return;
-      }
-      const lead = document.createElement("span");
-      lead.className = "notes-block-lead";
-      while (title.nextSibling) lead.append(title.nextSibling);
-      title.after(lead);
-    });
-
-    const tools = document.createElement("div");
-    tools.className = "notes-review-tools";
-    tools.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Search this page"
-          aria-label="Search this page">
-      </label>
-      <p class="notes-review-status" aria-live="polite"></p>
-      <button type="button" class="notes-review-toggle" role="switch" aria-checked="false">
-        <span>Review mode</span>
-        <span class="notes-switch" aria-hidden="true"></span>
-      </button>`;
-    const toggle = tools.querySelector("button");
-    const search = tools.querySelector("input");
-    const status = tools.querySelector("p");
-
-    const margin = document.getElementById("quarto-margin-sidebar");
-    const header = content.querySelector("#title-block-header");
-    const place = () => {
-      const inMargin = margin && getComputedStyle(margin).display !== "none" && margin.offsetWidth > 0;
-      if (inMargin) margin.prepend(tools);
-      else if (header) header.after(tools);
-    };
-    place();
-    window.addEventListener("resize", place);
-
-    const searchText = new Map();
-    const textOf = (item) => {
-      if (!searchText.has(item)) {
-        const parts = item.matches(".theorem")
-          ? [item, ...extras.get(item)]
-          : [...item.children].filter((el) => el.matches(".notes-topic-head, .notes-topic-body"));
-        const text = parts.map((part) => {
-          const copy = part.cloneNode(true);
-          copy.querySelectorAll("mjx-container, .header-section-number").forEach((el) => el.remove());
-          return copy.textContent;
-        });
-        searchText.set(item, text.join(" ").toLowerCase());
-      }
-      return searchText.get(item);
-    };
-
-    const titleOf = (item) => (item.matches(".theorem") ? item.querySelector(".theorem-title") : item.firstElementChild);
-    const titles = items.map(titleOf).filter(Boolean);
-    const setRevealed = (item, on) => {
-      item.classList.toggle("is-revealed", on);
-      const title = titleOf(item);
-      if (title && document.body.classList.contains("notes-review")) {
-        title.setAttribute("aria-expanded", String(on));
-      }
-      syncExtras();
-    };
-
-    const setReview = (on) => {
-      document.body.classList.toggle("notes-review", on);
-      toggle.setAttribute("aria-checked", String(on));
-      items.forEach((item) => item.classList.remove("is-revealed"));
-      titles.forEach((title) => {
-        if (on) {
-          title.setAttribute("role", "button");
-          title.setAttribute("tabindex", "0");
-          title.setAttribute("aria-expanded", "false");
-        } else {
-          title.removeAttribute("role");
-          title.removeAttribute("tabindex");
-          title.removeAttribute("aria-expanded");
-        }
-      });
-      syncExtras();
-    };
-
-    // Searching shows matching items in full, and clearing it returns to the reading position.
-    let readingPosition = null;
-    const applySearch = () => {
-      const query = search.value.trim().toLowerCase();
-      const wasSearching = document.body.classList.contains("notes-search");
-      document.body.classList.toggle("notes-search", Boolean(query));
-      if (query && !wasSearching) {
-        readingPosition = window.scrollY;
-        content.scrollIntoView();
-      }
-      if (!query && wasSearching && readingPosition !== null) {
-        const position = readingPosition;
-        readingPosition = null;
-        requestAnimationFrame(() => window.scrollTo(0, position));
-      }
-      let shown = 0;
-      items.forEach((item) => {
-        const match = !query || textOf(item).includes(query);
-        item.classList.toggle("notes-filtered", !match);
-        if (match) shown += 1;
-      });
-      syncExtras();
-      status.textContent = query
-        ? shown ? `${shown} of ${items.length} match` : "No matches"
-        : "";
-    };
-
-    toggle.addEventListener("click", () => {
-      const on = !document.body.classList.contains("notes-review");
-      setReview(on);
-      if (on) content.scrollIntoView();
-    });
-
-    search.addEventListener("input", applySearch);
-
-    search.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        search.value = "";
-        applySearch();
-      }
-    });
-
-    blocks.forEach((block) => {
-      block.addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        const onTitle = event.target.closest(".theorem-title");
-        if (onTitle) setRevealed(block, !block.classList.contains("is-revealed"));
-        else if (!block.classList.contains("is-revealed")) setRevealed(block, true);
-      });
-    });
-
-    topics.forEach((topic) => {
-      titleOf(topic).addEventListener("click", (event) => {
-        if (!document.body.classList.contains("notes-review") || event.target.closest("a")) return;
-        setRevealed(topic, !topic.classList.contains("is-revealed"));
-      });
-    });
-
-    items.forEach((item) => {
-      const title = titleOf(item);
-      if (!title) return;
-      title.addEventListener("keydown", (event) => {
-        if (document.body.classList.contains("notes-review") && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          setRevealed(item, !item.classList.contains("is-revealed"));
-        }
-      });
-    });
-  }
-
   const content = document.getElementById("quarto-document-content");
   if (!content) return;
+
+  // The sidebar can use a short label. The current breadcrumb uses the full page title.
+  const pageTitle = content.querySelector("#title-block-header h1.title")?.textContent.trim();
+  document.querySelectorAll(".quarto-page-breadcrumbs .breadcrumb-item:last-child a").forEach((link) => {
+    if (pageTitle) link.textContent = pageTitle;
+    link.setAttribute("aria-current", "page");
+  });
 
   // Separate a block's type and number from its name so each can be styled.
   const formatTheoremLabels = (root) => {
     root.querySelectorAll(".theorem-title strong").forEach((label) => {
+      // A list or display equation can start in a new paragraph after the title.
+      const title = label.closest(".theorem-title");
+      if (title.parentElement.textContent.trim() === title.textContent.trim()) {
+        title.parentElement.classList.add("notes-title-only");
+      }
       const match = label.textContent.match(/^(\S+\s[\d.]+)(?:\s\((.*)\))?$/);
       if (!match) return;
       label.textContent = "";
@@ -2197,7 +1910,7 @@ V_p(q) = \sum_x p(x) \log \frac{p(x)}
         const name = document.createElement("span");
         name.className = "notes-name";
         name.textContent = match[2];
-        label.append(name);
+        label.append(" ", name);
       }
     });
   };
@@ -2215,7 +1928,8 @@ V_p(q) = \sum_x p(x) \log \frac{p(x)}
     }
     const tag = document.createElement("span");
     tag.className = "notes-tag";
-    tag.textContent = type;
+    tag.textContent = type + " ";
+    title.querySelector(".screen-reader-only")?.setAttribute("aria-hidden", "true");
     title.insertBefore(tag, text);
     const callout = title.closest(".callout");
     callout.dataset.noteType = type.toLowerCase();
@@ -2232,7 +1946,7 @@ V_p(q) = \sum_x p(x) \log \frac{p(x)}
 
   // A list with nothing but links reads as a reference list, with each title split at its colon.
   content.querySelectorAll("section ul").forEach((list) => {
-    if (list.closest(".theorem, .callout, .supplementary-notes")) return;
+    if (list.closest(".theorem, .callout, .supplementary-notes, .results-list")) return;
     const rows = [...list.children];
     const onlyLinks = rows.length > 0 && rows.every((row) => {
       const copy = row.cloneNode(true);
@@ -2270,7 +1984,7 @@ V_p(q) = \sum_x p(x) \log \frac{p(x)}
     next.nodeValue = next.nodeValue.slice(match[1].length);
   });
 
-  // The generated Definitions & Theorems page gets a filter instead of review mode.
+  // Filter the generated Definitions & Theorems index.
   function setupResultsFilter(slot) {
     // Only the index rows: hover previews add their own lists inside a row.
     const rows = [...content.querySelectorAll(".results-list > ul > li")];
@@ -2285,11 +1999,11 @@ V_p(q) = \sum_x p(x) \log \frac{p(x)}
       return texts.get(row);
     };
     slot.innerHTML = `
-      <label class="notes-review-field">
-        <input type="search" class="notes-review-search" placeholder="Filter, e.g. Fubini or lemma"
+      <label>
+        <input type="search" placeholder="Filter, e.g. Fubini or lemma"
           aria-label="Filter definitions and theorems">
       </label>
-      <p class="notes-review-status" aria-live="polite"></p>`;
+      <p aria-live="polite"></p>`;
     const input = slot.querySelector("input");
     const status = slot.querySelector("p");
     input.addEventListener("input", () => {
@@ -2314,7 +2028,7 @@ V_p(q) = \sum_x p(x) \log \frac{p(x)}
 
   const resultsSlot = content.querySelector("#results-filter");
   if (resultsSlot) setupResultsFilter(resultsSlot);
-  else setupReview(content);
+
 
   // Cross-chapter theorem/definition links get the same live hover preview as same-page @xrefs.
   if (window.tippy) {
@@ -2332,6 +2046,29 @@ V_p(q) = \sum_x p(x) \log \frac{p(x)}
       return pageCache.get(url);
     };
 
+    // Quarto omits MathJax on text-only pages, including many results indexes.
+    // Share one load across hovers and wait for startup before typesetting a clone.
+    let mathReady;
+    const loadMath = async () => {
+      if (!window.MathJax?.startup && !window.MathJax?.typesetPromise) {
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector('script[src*="mathjax"][src$="/tex-chtml.js"]');
+          const script = existing || document.createElement("script");
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", () => {
+            script.remove();
+            reject(new Error("MathJax failed to load"));
+          }, { once: true });
+          if (!existing) {
+            script.src = "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js";
+            document.head.append(script);
+          }
+        });
+      }
+      await window.MathJax.startup?.promise;
+      return window.MathJax;
+    };
+
     const previewCache = new Map();
     const loadPreview = async (pageUrl, id) => {
       const key = `${pageUrl}#${id}`;
@@ -2347,16 +2084,26 @@ V_p(q) = \sum_x p(x) \log \frac{p(x)}
       formatTheoremLabels(clone);
       const wrapper = document.createElement("div");
       while (clone.firstChild) wrapper.append(clone.firstChild);
-      if (window.MathJax?.typesetPromise) {
-        await window.MathJax.typesetPromise([wrapper]);
-      } else if (window.Quarto?.typesetMath) {
-        window.Quarto.typesetMath(wrapper);
+      if (wrapper.querySelector(".math")) {
+        if (window.katex && window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(wrapper);
+        } else {
+          mathReady ??= loadMath().catch((error) => {
+            mathReady = null;
+            throw error;
+          });
+          const math = await mathReady;
+          await math.typesetPromise([wrapper]);
+        }
       }
       previewCache.set(key, wrapper);
       return wrapper;
     };
 
-    content.querySelectorAll('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)').forEach((link) => {
+    // Set up a preview only when a reader hovers over or focuses a link.
+    const prepare = (event) => {
+      const link = event.target.closest('a[href*="#"]:not(.quarto-xref):not(.anchorjs-link)');
+      if (!link || link._tippy) return;
       let parsed;
       try {
         parsed = new URL(link.getAttribute("href"), window.location.href);
@@ -2384,13 +2131,17 @@ V_p(q) = \sum_x p(x) \log \frac{p(x)}
             instance.setContent(previewCache.get(key));
             return;
           }
-          loadPreview(pageUrl, id).then((node) => {
-            if (node) instance.setContent(node);
-            else instance.hide();
-          });
+          loadPreview(pageUrl, id)
+            .then((node) => {
+              if (node) instance.setContent(node);
+              else instance.hide();
+            })
+            .catch(() => instance.hide());
         },
       });
-    });
+    };
+    content.addEventListener("mouseenter", prepare, true);
+    content.addEventListener("focus", prepare, true);
   }
 
   // Mark each pseudocode function signature.
@@ -2406,27 +2157,27 @@ V_p(q) = \sum_x p(x) \log \frac{p(x)}
       if (section) bootstrap.Collapse.getOrCreateInstance(section, { toggle: false }).hide();
     });
   });
+})();
+</script>
+<script>
+(() => {
+  const content = document.getElementById("quarto-document-content");
+  if (!content) return;
 
-  // Reading progress along the top of the window.
-  const bar = document.createElement("div");
-  bar.className = "notes-progress";
-  bar.setAttribute("aria-hidden", "true");
-  document.body.append(bar);
-  let pending = false;
-  const update = () => {
-    pending = false;
-    const range = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
-  };
-  const schedule = () => {
-    if (!pending) {
-      pending = true;
-      requestAnimationFrame(update);
-    }
-  };
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  update();
+  // Quarto renders collapsible headers as divs. Use the visible title as the button name.
+  content.querySelectorAll('div.callout-header[data-bs-toggle="collapse"]').forEach((header) => {
+    header.setAttribute("role", "button");
+    header.tabIndex = 0;
+    if (header.querySelector(".callout-title-container")) header.removeAttribute("aria-label");
+  });
+
+  // Let Bootstrap handle the expanded state for keyboard activation too.
+  content.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.target.matches('div.callout-header[role="button"]')) return;
+    event.preventDefault();
+    if (!event.repeat) event.target.click();
+  });
 })();
 </script>
 <script id="quarto-html-after-body" type="application/javascript">
@@ -2960,12 +2711,45 @@ V_p(q) = \sum_x p(x) \log \frac{p(x)}
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../../../content/notes/machine-learning/2.html" class="pagination-link" aria-label="Generalization">
-        <span class="nav-page-text">Generalization</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../../../content/notes/machine-learning/2.html" class="pagination-link" aria-label="2 · Generalization">
+        <span class="nav-page-text">2 · Generalization</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>
 </div> <!-- /content -->
+<script src="../../../reading.js" defer=""></script>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 
