@@ -1,677 +1,367 @@
 ---
 title: "Differentiation"
-description: "The differential as a linear approximation, directional and partial derivatives, Jacobian matrices and the chain rule, gradients, higher derivatives and Taylor's formula, extrema and convexity, least squares, Newton's method, and gradient descent."
+description: "How one linear map predicts changes in every direction, how curvature classifies critical points and how to choose an optimization step."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [2]
 
 crossref:
   chapters: true
 ---
 
-The essence of differentiation is to replace a nonlinear map near a point by a linear one. In one variable this linear map is multiplication by the number $f'(t_0)$; in several variables it is a genuine linear map. This chapter defines the differential, expresses it through partial derivatives and gradients, and uses second derivatives to study extrema and convexity. It ends with Newton's method and gradient methods, which compute critical points numerically.
+<!-- Lectures 204–205. Wang, Multivariable Calculus, §§2.1–2.3. -->
+## One Linear Approximation for Every Direction
 
-## The Differential and Directional Derivatives
-
-The one-variable quotient $\frac{f(t_0+h)-f(t_0)}h$ makes no sense when $h$ is a vector. But the definition of the derivative can be rewritten as
-
+A rectangular sensor has sides $2$ and $3$. Let $h$ and $k$ be small errors in their lengths. The exact area changes by
 $$
-f(t_0+h)-f(t_0)-f'(t_0)h=o(h),\qquad h\to0,
+(2+h)(3+k)-6=3h+2k+hk.
 $$
-
-and this makes sense for vectors. Here $h\mapsto f'(t_0)h$ is the differential, a linear function of $h$; the number $f'(t_0)$ is only the coefficient needed to write it down. From the point of view of approximation, the linear function is the more fundamental object.
+The first two terms predict the change along **any** displacement. The leftover corner has area at most $(h^2+k^2)/2$, negligible compared with the displacement length $\sqrt{h^2+k^2}$. This error test defines differentiability.
 
 ::: {#def-cm-2-1 name="Interior Point"}
 
-$x_0$ is an **interior point** of $E\subseteq\mathbb R^m$ if $B(x_0,\delta)\subseteq E$ for some $\delta>0$. The set of interior points is the **interior** $\operatorname{int}E$.
+A point $a$ is interior to a domain $D\subseteq\mathbb R^m$ if a ball $B(a,r)$ with $r>0$ lies in $D$. All sufficiently small displacements from $a$ are then allowed.
 
 :::
 
-::: {#def-cm-2-2 name="Differentiable Map"}
+::: {#def-cm-2-2 name="Differentiability and the Differential"}
 
-$f:E\to\mathbb R^n$ is **differentiable** at an interior point $x_0$ of $E$ if there is a linear map $A:\mathbb R^m\to\mathbb R^n$ such that
-
+A map $F:D\to\mathbb R^n$ is **differentiable** at an interior point $a$ if there is a linear map $A:\mathbb R^m\to\mathbb R^n$ such that
 $$
-f(x_0+v)=f(x_0)+Av+o(\|v\|),\qquad v\to0.
+F(a+v)=F(a)+Av+R(v),\qquad
+\lim_{v\to0}\frac{\|R(v)\|}{\|v\|}=0.
 $$
-
-Then $A$ is the **differential** of $f$ at $x_0$, written $df(x_0)$, so $df(x_0)(v)=Av$.
+The **differential** $dF(a)$ is the map $A$. We abbreviate the error as $o(\|v\|)$.
 
 :::
 
-In coordinates centered at $(x_0,f(x_0))$, with $v=x-x_0$ and $w=y-f(x_0)$, the map reads $w=Av+o(v)$: the differential is the **local linearization** of $f$. The definition needs norms but no coordinates, and does not depend on the choice of equivalent norms. The differential is unique, and a differentiable map is continuous.
+Differentiability implies continuity because both error and linear term vanish. To see uniqueness, evaluate two possible approximations on $v=tu$ for a fixed unit $u$. Subtract, divide by $t$ and let $t\to0$. The two maps agree on each $u$.
 
-::: {.callout-note title="Example: Curves and Velocity Vectors" collapse="true"}
+### Building Differentials
 
-For $m=1$, a map $g:(a,b)\to\mathbb R^n$ is a curve, or a motion along a curve with time $t$. The limit $g'(t_0)=\lim_{h\to0}\frac{g(t_0+h)-g(t_0)}h\in\mathbb R^n$ is the **velocity vector**. It exists iff $g$ is differentiable at $t_0$, and then $dg(t_0)(h)=g'(t_0)h$: at the instant $t_0$, the motion is approximately uniform motion along a line with velocity $g'(t_0)=dg(t_0)(1)$.
-
-The "derivative" in the usual sense is a limit of difference quotients, so its variable must be one-dimensional. But the derivative itself need not be a number: here it is a vector.
-
-:::
-
-To use one-variable tools, one restricts a function of several variables to lines or curves in its domain.
-
-::: {#def-cm-2-3 name="Derivative Along a Vector"}
-
-If $x_0+tv\in E$ for small $|t|$ and the limit
-
+For linear $L$, $dL(a)=L$. In a bilinear expression $B(x,y)$ the term $B(h,k)$ is second order. Thus
 $$
-D_vf(x_0)=\frac d{dt}\Big|_{t=0}f(x_0+tv)=\lim_{t\to0}\frac{f(x_0+tv)-f(x_0)}t
+dB(x,y)(h,k)=B(h,y)+B(x,k).
 $$
-
-exists, it is the **derivative of $f$ along $v$** at $x_0$. If $\|v\|=1$, it is the **directional derivative** in the direction $v$.
-
-:::
-
-Books differ on directional derivatives. Some use the one-sided limit $D_v^+f(x_0)=\lim_{t\to0^+}\frac{f(x_0+tv)-f(x_0)}t$, the rate of change when leaving $x_0$ along $v$, whereas $D_vf$ is the rate of change when passing through $x_0$. For $f(x)=|x|$ and $v=1$, $D_vf(0)$ does not exist but $D_v^+f(0)=D_{-v}^+f(0)=1$. In general $D_vf(x_0)=\lambda$ iff $D^+_vf(x_0)=\lambda$ and $D^+_{-v}f(x_0)=-\lambda$.
-
-In one variable, a function with both one-sided derivatives at a point is continuous there. In several variables, even all directional derivatives existing and being equal does not imply continuity.
-
-::: {.callout-note title="Example: All Directional Derivatives Vanish, Yet the Function Is Discontinuous" collapse="true"}
-
-Let $f(x,y)=\frac{y^3}x$ for $x\ne0$ and $f(0,y)=0$. Along $(at,bt)$ with $a\ne0$, $f=\frac{b^3t^2}a$, and along $(0,bt)$, $f=0$; so $D_vf(0,0)=0$ for every $v$. But along $(t^3,kt)$, $f=k^3$, so $f$ has different limits along different curves and is not continuous at the origin.
-
-:::
-
-::: {#thm-cm-2-1 name="Differential and Directional Derivatives"}
-
-If $f$ is differentiable at $x_0$, then $f$ has a derivative along every vector $v$, and
-
-$$
-D_vf(x_0)=df(x_0)(v).
-$$
-
-In particular $D_vf(x_0)$ is linear in $v$.
-
-:::
-
-::: {.callout-note title="Example: Continuous with All Directional Derivatives, but Not Differentiable" collapse="true"}
-
-Let $f(x,y)=\frac{x^3+y^3}{x^2+y^2}$ and $f(0,0)=0$. Then $|f(x,y)|\le|x|+|y|$, so $f$ is continuous at the origin. For $v=(x_0,y_0)\ne0$, $f(tv)=t\frac{x_0^3+y_0^3}{x_0^2+y_0^2}$, so $D_vf(0,0)=\frac{x_0^3+y_0^3}{x_0^2+y_0^2}$. Since $D_{(1,0)}f=D_{(0,1)}f=D_{(1,1)}f=1$, this is not linear in $v$, and $f$ is not differentiable.
-
-:::
-
-::: {.callout-note title="Example: Differentials of Linear and Multilinear Maps" collapse="true"}
-
-1. A constant map has $df(x_0)=0$, and a linear map $A$ has $dA(x_0)=A$.
-2. A bilinear map $B$ satisfies $B(x_0+u,y_0+v)=B(x_0,y_0)+B(x_0,v)+B(u,y_0)+B(u,v)$ with $\|B(u,v)\|\le M\|(u,v)\|^2$, so
-$$
-dB(x_0,y_0)(u,v)=B(x_0,v)+B(u,y_0).
-$$
-This covers scalar multiples, inner products and cross products.
-3. A multilinear map $L$ has $dL(x_1,\dots,x_k)(u_1,\dots,u_k)=\sum_jL(x_1,\dots,u_j,\dots,x_k)$. In particular, the determinant is differentiable, and expanding along columns,
-$$
-d\det(A)(B)=\sum_j\det(a_1,\dots,b_j,\dots,a_n)=\operatorname{tr}\bigl(\operatorname{adj}(A)\,B\bigr),
-$$
-where $\operatorname{adj}(A)$ is the adjugate. For invertible $A$ this is $\det A\cdot\operatorname{tr}(A^{-1}B)$.
-
-:::
-
-::: {.callout-note title="Example: The Differential of Matrix Inversion" collapse="true"}
-
-Let $A_0$ be invertible. For $\|B\|<\frac1{2\|A_0^{-1}\|}$, the identity $I=(I+A_0^{-1}B)(I-A_0^{-1}B)+(A_0^{-1}B)^2$ gives
-
-$$
-(I+A_0^{-1}B)^{-1}=I-A_0^{-1}B+(I+A_0^{-1}B)^{-1}(A_0^{-1}B)^2,
-$$
-
-and the last term has norm at most $2\|A_0^{-1}\|^2\|B\|^2=o(B)$. Hence
-
-$$
-(A_0+B)^{-1}=(I+A_0^{-1}B)^{-1}A_0^{-1}=A_0^{-1}-A_0^{-1}BA_0^{-1}+o(B),
-$$
-
-so $f(A)=A^{-1}$ is differentiable with $df(A_0)(B)=-A_0^{-1}BA_0^{-1}$. Machine learning uses many such matrix derivatives; *The Matrix Cookbook* by Petersen and Pedersen collects them.
-
-:::
+For example, $d\langle x,x\rangle(h)=2\langle x,h\rangle$. For a product with more factors, vary one at a time and sum.
 
 ::: {#thm-cm-2-2 name="Chain Rule"}
 
-If $f$ is differentiable at $x_0$ and $g$ is differentiable at $y_0=f(x_0)$, then $g\circ f$ is differentiable at $x_0$, and the differential of the composition is the composition of the differentials:
-
+For maps differentiable at the relevant points,
 $$
-d(g\circ f)(x_0)=dg(f(x_0))\circ df(x_0).
+d(G\circ F)(a)=dG(F(a))\circ dF(a).
 $$
+Indeed, the input increment to $G$ is $w=dF(a)(v)+o(\|v\|)=O(\|v\|)$. Substituting it into the expansion for $G$ keeps the error $o(\|v\|)$.
 
 :::
 
-Roughly, if $f(x)\approx f(x_0)+A(x-x_0)$ and $g(y)\approx g(y_0)+B(y-y_0)$, then $g(f(x))\approx g(y_0)+BA(x-x_0)$. A sequence of nonlinear maps is approximated by the sequence of their linearizations. The proof controls the neglected $o$ terms exactly as in one variable.
+::: {#cor-cm-2-1 name="Differentiating Components"}
 
-::: {#cor-cm-2-1 name="Differentiability of Components"}
-
-$f=(f^1,\dots,f^n)^T$ is differentiable at $x_0$ iff each component $f^k$ is, and then $df(x_0)(v)=\bigl(df^1(x_0)(v),\dots,df^n(x_0)(v)\bigr)^T$.
+$F=(F^1,\ldots,F^n)^T$ is differentiable exactly when every component is. Its output increment has components $dF^i(a)(v)$.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+::: {#cor-cm-2-2 name="Differential of an Inverse"}
 
-If $f$ is differentiable, so is $f^k=L^k\circ f$, where $L^k$ is the linear coordinate projection, with $df^k(x_0)=L^k\circ df(x_0)$. Conversely, if $f^k(x_0+v)=f^k(x_0)+df^k(x_0)(v)+\alpha^k(v)$ with $\alpha^k=o(v)$, then $\|\alpha(v)\|\le C\sum_k|\alpha^k(v)|=o(v)$.
-
-:::
-
-::: {#cor-cm-2-2 name="Differential of an Inverse Map"}
-
-If $U,V\subseteq\mathbb R^m$ are open and $f:U\to V$ is invertible with $f$ and $f^{-1}$ differentiable, then $d(f^{-1})(y)=(df(x))^{-1}$ for $y=f(x)$.
+If $F$ and $F^{-1}$ are differentiable at $a$ and $F(a)$ respectively, then
+$d(F^{-1})(F(a))=(dF(a))^{-1}$. Differentiate $F^{-1}\circ F=\mathrm{id}$.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+::: {.callout-note title="Example: Differentiating Matrix Inversion" collapse="true"}
 
-Differentiate $x=f^{-1}(f(x))$ by the chain rule: $\mathrm{id}=d(f^{-1})(y)\circ df(x)$.
+For an invertible matrix $A$, put $G(A)=A^{-1}$. From $(A+H)G(A+H)=I$,
+$$
+G(A+H)-G(A)=-A^{-1}H\,G(A+H).
+$$
+[Continuity of inversion](1.qmd#thm-cm-1-12) allows $G(A+H)=G(A)+o(1)$. The linear term is $dG(A)(H)=-A^{-1}HA^{-1}$. The order of multiplication matters.
 
 :::
 
-If two mutually inverse nonlinear maps can both be approximated by linear maps, these linear maps must be inverse to each other.
+### Gradients and the Choice of Distance
 
-## Partial Derivatives and Jacobian Matrices
+A differential takes a vector as input. To draw the differential of a real function as an arrow, choose an inner product.
 
-Derivatives, differentials and derivatives along vectors do not depend on coordinates. Descartes' coordinates turn reasoning into computation, but the same object looks different in different coordinates, which can hide its essential features.
+::: {#thm-cm-2-5 name="Finite-Dimensional Riesz Representation"}
 
-::: {#def-cm-2-4 name="Partial Derivative"}
-
-In coordinates $(x^1,\dots,x^m)$, the **partial derivative** of $f$ with respect to $x^k$ at an interior point $x_0=(a^1,\dots,a^m)$ is
-
-$$
-\frac{\partial f}{\partial x^k}(x_0)=\lim_{t\to0}\frac{f(a^1,\dots,a^k+t,\dots,a^m)-f(a^1,\dots,a^m)}t,
-$$
-
-also written $f_{x^k}(x_0)$, $\partial_{x^k}f(x_0)$ or $\partial_kf(x_0)$. It is the derivative along the basis vector $e_k$: $\partial_kf(x_0)=D_{e_k}f(x_0)$.
-
-:::
-
-In the classical notation, in which variables stand for functions, a partial derivative depends on the whole coordinate system, so physicists write $\bigl(\frac{\partial u}{\partial x}\bigr)_{y,z}$ for the derivative of $u$ in $x$ with $y,z$ held fixed. In thermodynamics the internal energy $U$ can be viewed as a function of $(S,V)$, of $(T,P)$ or of $(T,V)$, and $\frac{\partial U}{\partial V}$ without subscripts is ambiguous. The subscripts also match experiments, which measure one quantity's response to another while holding others fixed.
-
-Partial derivatives can exist without derivatives along other vectors. Let $f(x,y)=1$ if $x$ or $y$ is rational and $0$ otherwise. At a point with both coordinates rational, both partial derivatives are $0$, but $f$ is discontinuous along every other line through the point.
-
-::: {#thm-cm-2-3 name="Differential in Terms of Partial Derivatives"}
-
-If $f$ is differentiable at $x_0$, then for $v=(\xi^1,\dots,\xi^m)^T$,
-
-$$
-df(x_0)(v)=D_vf(x_0)=\sum_{i=1}^m\frac{\partial f}{\partial x^i}(x_0)\xi^i=\Bigl(\frac{\partial f}{\partial x^1}(x_0),\dots,\frac{\partial f}{\partial x^m}(x_0)\Bigr)\begin{pmatrix}\xi^1\\\vdots\\\xi^m\end{pmatrix}.
-$$
-
-Hence $df(x_0)=\sum_i\frac{\partial f}{\partial x^i}(x_0)\,dx^i$, where $dx^i(v)=\xi^i$ is the differential of the coordinate function $x^i$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-By linearity, $df(x_0)(v)=\sum_i\xi^idf(x_0)(e_i)=\sum_i\xi^i\frac{\partial f}{\partial x^i}(x_0)$.
-
-:::
-
-The linear functions $dx^1,\dots,dx^m$ form the **dual basis** of $e_1,\dots,e_m$: every linear function is $L=\sum_iL(e_i)\,dx^i$, represented by the row vector $(L(e_1),\dots,L(e_m))$. So the row of partial derivatives is the coordinate vector of $df(x_0)$ in the dual basis.
-
-::: {#def-cm-2-5 name="Jacobian Matrix"}
-
-If $F=(f^1,\dots,f^n)^T$ is differentiable at $x_0$, then $dF(x_0)(v)=JF(x_0)v$, where
-
-$$
-JF(x_0)=\frac{\partial(f^1,\dots,f^n)}{\partial(x^1,\dots,x^m)}\Big|_{x_0}=\begin{pmatrix}\frac{\partial f^1}{\partial x^1}&\cdots&\frac{\partial f^1}{\partial x^m}\\\vdots&&\vdots\\\frac{\partial f^n}{\partial x^1}&\cdots&\frac{\partial f^n}{\partial x^m}\end{pmatrix}(x_0)
-$$
-
-is the **Jacobian matrix**. For $m=n$, $\det JF(x_0)$ is the **Jacobian determinant**.
-
-:::
-
-More generally, for bases $v_1,\dots,v_m$ of the domain and $w_1,\dots,w_n$ of the target with coordinates $(x^i)$ and $(y^j)$, the Jacobian matrix $\bigl(\frac{\partial y^j}{\partial x^i}\bigr)$ represents $df(x_0)$ in these bases. Since composing linear maps multiplies their matrices, the chain rule becomes matrix multiplication.
-
-::: {#cor-cm-2-3 name="Chain Rule in Matrix Form"}
-
-If $G$ is differentiable at $x_0$ and $F$ at $G(x_0)$, then $J(F\circ G)(x_0)=JF(G(x_0))\,JG(x_0)$. In components, with $y=G(x)$ and $u=F(y)$,
-
-$$
-\frac{\partial u^i}{\partial x^j}=\sum_k\frac{\partial u^i}{\partial y^k}\frac{\partial y^k}{\partial x^j}.
-$$
-
-If $F^{-1}$ is also differentiable, then $J(F^{-1})(y_0)=\bigl(JF(x_0)\bigr)^{-1}$.
-
-:::
-
-If $u=G(x)$ is a change of coordinates and $y=f(u)$, the chain rule gives
-
-$$
-dy=\sum_k\frac{\partial y}{\partial x^k}dx^k=\sum_j\frac{\partial y}{\partial u^j}du^j.
-$$
-
-This **invariance of the first differential** says that the differential does not depend on the choice of coordinates.
-
-The chain rule has a graphical reading. Draw the variables as nodes and each functional dependence as an edge from argument to value, weighted by the corresponding partial derivative. A small change of an input propagates along the edges, scaled by each weight. The change it causes at the output is the sum, over all paths from input to output, of the products of the weights along the path. This is the **variable tree** method for computing derivatives of compositions, and it underlies backpropagation in neural networks.
-
-::: {.callout-note title="Example: Partial Derivatives in Polar Coordinates" collapse="true"}
-
-For $u=f(x,y)$ with $x=r\cos\theta$, $y=r\sin\theta$: $dx=\cos\theta\,dr-r\sin\theta\,d\theta$ and $dy=\sin\theta\,dr+r\cos\theta\,d\theta$. By invariance of the first differential,
-
-$$
-du=\frac{\partial u}{\partial x}dx+\frac{\partial u}{\partial y}dy=\Bigl(\cos\theta\frac{\partial u}{\partial x}+\sin\theta\frac{\partial u}{\partial y}\Bigr)dr+\Bigl(-r\sin\theta\frac{\partial u}{\partial x}+r\cos\theta\frac{\partial u}{\partial y}\Bigr)d\theta.
-$$
-
-Since $dr,d\theta$ are independent, the coefficients are $\frac{\partial u}{\partial r}$ and $\frac{\partial u}{\partial\theta}$. Equivalently, in matrix form,
-
-$$
-\Bigl(\frac{\partial u}{\partial r},\frac{\partial u}{\partial\theta}\Bigr)=\Bigl(\frac{\partial u}{\partial x},\frac{\partial u}{\partial y}\Bigr)\begin{pmatrix}\cos\theta&-r\sin\theta\\\sin\theta&r\cos\theta\end{pmatrix},
-$$
-
-and the order of the factors matters. With a variable tree, the paths from $u$ to $r$ are $u\leftarrow x\leftarrow r$ and $u\leftarrow y\leftarrow r$, giving $\frac{\partial u}{\partial r}=\frac{\partial u}{\partial x}\frac{\partial x}{\partial r}+\frac{\partial u}{\partial y}\frac{\partial y}{\partial r}$.
-
-:::
-
-Partial derivatives are easier to compute than differentials, but their existence is only necessary for differentiability. Continuity of the partial derivatives is a convenient sufficient condition.
-
-::: {#thm-cm-2-4 name="Continuous Partial Derivatives Imply Differentiability"}
-
-If all first partial derivatives of $f$ exist near $x_0$ and are continuous at $x_0$, then $f$ is differentiable at $x_0$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-We treat two variables at $(a,b)$, assuming only that $f_x(a,b)$ exists and $f_y$ exists near $(a,b)$ and is continuous at $(a,b)$. Given $\varepsilon>0$, for $|x-a|,|y-b|<\delta$,
-
-$$
-|f(x,b)-f(a,b)-f_x(a,b)(x-a)|\le\varepsilon|x-a|,\qquad|f_y(x,y)-f_y(a,b)|<\varepsilon.
-$$
-
-By the mean value theorem, $f(x,y)-f(x,b)=f_y(x,b+t(y-b))(y-b)$ for some $t\in(0,1)$. Hence
-
-$$
-|f(x,y)-f(a,b)-f_x(a,b)(x-a)-f_y(a,b)(y-b)|\le\varepsilon|y-b|+\varepsilon|x-a|.
-$$
-
-:::
-
-The proof shows more: it suffices that one partial derivative exists at $x_0$ and the others are continuous near $x_0$.
-
-## Gradients
-
-In an inner product space, the differential can be represented by a vector, which plays the role of the one-variable derivative as a coefficient.
-
-::: {#thm-cm-2-5 name="Riesz Representation Theorem"}
-
-Let $\langle\cdot,\cdot\rangle$ be an inner product on $\mathbb R^m$. For every linear function $L:\mathbb R^m\to\mathbb R$ there is a unique vector $\nabla L$ with $L(v)=\langle v,\nabla L\rangle$ for all $v$. Moreover $\nabla L\perp\ker L$ and $\|\nabla L\|=\max_{\|v\|=1}L(v)$, and a unit vector attains this maximum iff it points in the direction of $\nabla L$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-If $L=0$, take $\nabla L=0$. Otherwise choose a unit vector $u^*\perp\ker L$ and set $\nabla L=L(u^*)u^*$. For any $v$, $w=v-\frac{L(v)}{L(u^*)}u^*\in\ker L$, so $\langle v,\nabla L\rangle=\frac{L(v)}{L(u^*)}L(u^*)=L(v)$. Uniqueness is clear. For a unit $v$, $L(v)=\langle v,\nabla L\rangle\le\|\nabla L\|$ by Cauchy–Schwarz, with equality iff $v$ is the direction of $\nabla L$.
+On a finite-dimensional real inner product space every linear functional $L$ has a unique representing vector $g$ with $L(v)=\langle g,v\rangle$. In an orthonormal basis $(e_i)$, $g=\sum_i L(e_i)e_i$.
 
 :::
 
 ::: {#def-cm-2-6 name="Gradient"}
 
-If $f$ is differentiable at $x_0$ in an inner product space, the **gradient** $\nabla f(x_0)=\operatorname{grad}f(x_0)$ is the vector representing $df(x_0)$:
-
+For a differentiable scalar function $f$, the **gradient** satisfies
 $$
-df(x_0)(v)=\langle v,\nabla f(x_0)\rangle.
+df(a)(v)=\langle\nabla f(a),v\rangle
 $$
+for every $v$. For the sensor area and the Euclidean metric, $\nabla f(2,3)=(3,2)^T$.
 
 :::
 
-For example, $f(x)=\langle Ax,x\rangle$ satisfies $f(x_0+v)=f(x_0)+\langle(A+A^T)x_0,v\rangle+o(v)$, so $\nabla f(x_0)=(A+A^T)x_0$. In particular $\nabla\|x\|^2=2x$.
+::: {#thm-cm-2-6 name="Steepest Ascent"}
 
-::: {#thm-cm-2-6 name="The Gradient Is the Direction of Steepest Ascent"}
+If $\nabla f(a)\ne0$, among unit vectors the largest rate of increase is $\|\nabla f(a)\|$, achieved along $\nabla f(a)/\|\nabla f(a)\|$. Cauchy–Schwarz gives both the bound and equality. If the gradient vanishes, all first-order rates vanish.
 
-If $f$ is differentiable at $x_0$, then $D_vf(x_0)=\langle v,\nabla f(x_0)\rangle$ for every $v$. For unit vectors $v$, $D_vf(x_0)\le\|\nabla f(x_0)\|$, with equality iff $v$ is the direction of $\nabla f(x_0)$. So $f$ increases fastest in the direction of the gradient, at rate $\|\nabla f(x_0)\|$.
+:::
+
+In the weighted inner product $\langle u,v\rangle_M=u^TMv$ with $M$ symmetric positive definite, the same differential is represented by $M^{-1}\nabla_{\mathrm{Euclidean}}f$. Changing the cost of moving in each direction changes the steepest direction.
+
+## Directional and Partial Derivatives
+
+::: {#def-cm-2-3 name="Derivative Along a Vector"}
+
+For fixed $v$, define the two-sided derivative
+$$
+D_v f(a)=\lim_{t\to0}\frac{f(a+tv)-f(a)}{t}.
+$$
+A unit $v$ measures change per unit distance. A nonunit $v$ includes speed. A one-sided limit $t\downarrow0$ is a different convention.
+
+:::
+
+For example, $f(x)=\|x\|$ has right derivative $\|v\|$ at the origin along $v$, while the two-sided limit fails for $v\ne0$.
+
+::: {#thm-cm-2-1 name="Differentiability Along Curves"}
+
+If $f$ is differentiable and $\gamma(0)=a$, $\gamma'(0)=v$, the chain rule gives $(f\circ\gamma)'(0)=df(a)(v)$. In particular $D_vf(a)=df(a)(v)$, linear in $v$.
+
+:::
+
+**What can a line test miss?** Set $f(x,y)=y^3/x$ for $x\ne0$ and $f(0,y)=0$. On a line $(at,bt)$ with $a\ne0$ the value is $(b^3/a)t^2$, and the vertical line gives zero. All directional derivatives vanish. Yet $x=y^3$ gives $f=1$ away from the origin. Even linear dependence of $D_vf$ on $v$ does not control curved approaches.
+
+::: {#def-cm-2-4 name="Partial Derivative"}
+
+In coordinates $x^1,\ldots,x^m$, the partial derivative $\partial_i f=\partial f/\partial x^i$ varies only $x^i$. In Cartesian coordinates it equals $D_{e_i}f$.
+
+:::
+
+::: {#thm-cm-2-3 name="Differential in Coordinates"}
+
+For differentiable $f$ and $v=(\xi^1,\ldots,\xi^m)^T$, linearity gives
+$$
+df(a)(v)=\sum_{i=1}^m\partial_i f(a)\xi^i,\qquad
+df=\sum_i\partial_i f\,dx^i.
+$$
+The coordinate functionals $dx^i(v)=\xi^i$ form the dual basis.
 
 :::
 
 ::: {#prp-cm-2-1 name="Gradient in Cartesian Coordinates"}
 
-In any coordinates, $df(x)$ is the row vector $\bigl(\frac{\partial f}{\partial x^1},\dots,\frac{\partial f}{\partial x^m}\bigr)$. In Cartesian coordinates, that is, for an orthonormal basis $e_1,\dots,e_m$,
-
-$$
-\nabla f(x)=\sum_{i=1}^m\frac{\partial f}{\partial x^i}(x)e_i,
-$$
-
-the column vector of partial derivatives.
+In orthonormal coordinates $\nabla f=(\partial_1 f,\ldots,\partial_m f)^T$. The row representing $df$ is its transpose.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+::: {#def-cm-2-5 name="Jacobian Matrix"}
 
-Write $\nabla f=\sum c^ie_i$. For $v=\sum\xi^je_j$, orthonormality gives $\langle\nabla f,v\rangle=\sum c^i\xi^i$, which must equal $\sum\frac{\partial f}{\partial x^i}\xi^i$ for all $\xi$.
-
-:::
-
-The differential is a linear function, a row vector in every coordinate system. The gradient is a vector in the domain, a column vector. Both are independent of coordinates, but in non-Cartesian coordinates the gradient's components are not simply the partial derivatives.
-
-## Higher Partial Derivatives and Taylor's Formula
-
-The differential gives a linear approximation; nonlinear features require higher derivatives.
-
-::: {#def-cm-2-7 name="Higher Partial Derivatives and $C^k$ Functions"}
-
-The **$k$th-order partial derivatives** are
-
-$$
-\frac{\partial^kf}{\partial x^{i_k}\cdots\partial x^{i_1}}(x_0)=\frac\partial{\partial x^{i_k}}\Bigl(\cdots\frac{\partial f}{\partial x^{i_1}}\Bigr)(x_0).
-$$
-
-$f$ is a **$C^k$ function** if all its partial derivatives of order at most $k$ exist and are continuous, and **$C^\infty$** if it is $C^k$ for every $k$. A map is $C^k$ if its components are.
+The $n\times m$ **Jacobian** $JF$ of a map with $m$ inputs and $n$ outputs has entries $(JF)_{ij}=\partial_j F^i$. Each row differentiates one output. For differentiable $F$, $dF(a)(v)=JF(a)v$.
 
 :::
 
-$f$ is $C^k$ iff each first partial derivative is $C^{k-1}$. Constants, linear, bilinear and multilinear maps, hence vector operations, determinants and polynomials, are $C^\infty$.
+::: {#cor-cm-2-3 name="Chain Rule for Jacobians"}
 
-::: {#thm-cm-2-7 name="Operations on $C^k$ Functions"}
-
-Sums, products and compositions of $C^k$ maps are $C^k$, and so is $\frac fg$ for $C^k$ functions with $g\ne0$.
+$J(G\circ F)(a)=JG(F(a))\,JF(a)$. In particular, if $g(x)=\|F(x)-b\|_2^2$ with fixed target $b$, then $\nabla g(x)=2JF(x)^T(F(x)-b)$.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+### Partial Derivatives Depend on the Coordinates
 
-Induct on $k$, using $(fg)_{x^i}=f_{x^i}g+fg_{x^i}$ and the chain rule $(g\circ f)_{x^i}=\sum_kg_{y^k}(f(x))f^k_{x^i}(x)$: if $f,g$ are $C^{k+1}$, the right-hand sides are $C^k$ by the induction hypothesis. For quotients, $\frac1u$ is $C^\infty$.
+Write $x=r\cos\theta$, $y=r\sin\theta$ and $u(r,\theta)=f(x,y)$ for $r>0$. Keeping $\theta$ fixed moves radially, while keeping $r$ fixed moves along a circle at speed $r$. Hence
+$$
+u_r=f_x\cos\theta+f_y\sin\theta,\qquad
+u_\theta=r(-f_x\sin\theta+f_y\cos\theta).
+$$
+With unit radial and angular vectors $e_r,e_\theta$,
+$\nabla f=u_r e_r+(u_\theta/r)e_\theta$. For $f\in C^2$, another application of the chain rule gives
+$$
+f_{xx}+f_{yy}=u_{rr}+\frac1r u_r+\frac1{r^2}u_{\theta\theta}.
+$$
+The term $u_r/r$ arises because the radial direction turns as $\theta$ changes.
+
+<!-- Lecture 206 -->
+## From Partial Derivatives to a Linear Map
+
+::: {#thm-cm-2-4 name="Continuous Partial Derivatives Imply Differentiability"}
+
+If all first partial derivatives exist near $a$ and are continuous at $a$, the map is differentiable there.
 
 :::
 
-::: {#thm-cm-2-8 name="Symmetry of Mixed Partial Derivatives"}
+Move from $a$ to $a+v$ one coordinate at a time. For a scalar output, the mean value theorem writes each increment as $\partial_i f(z_i)\xi^i$ for an intermediate point $z_i$. The total error is bounded by
+$\max_i|\partial_i f(z_i)-\partial_i f(a)|\sum_i|\xi^i|=o(\|v\|)$.
 
-If $f$ is $C^k$, its partial derivatives of order $k$ do not depend on the order of differentiation. The key case: if $f_x,f_y,f_{xy}$ exist near $(a,b)$ and $f_{xy}$ is continuous at $(a,b)$, then $f_{yx}(a,b)$ exists and equals $f_{xy}(a,b)$.
+When continuity of the partials is unclear, calculate the **only candidate** $A=JF(a)$ and test the remainder directly. For
+$f=(x^3+y^3)/(x^2+y^2)$ extended by zero, $f$ is continuous and both partials at zero are $1$. Along $(t,t)$ the candidate predicts $2t$ and the true value is $t$. The error divided by $\sqrt2|t|$ stays away from zero.
 
-:::
+### Higher Derivatives
 
-::: {.callout-note title="Proof" collapse="true"}
+::: {#def-cm-2-7 name="Higher Partial Derivatives and Smoothness"}
 
-Let $G(x,k)=f(x,b+k)-f(x,b)$. Applying the mean value theorem twice,
-
-$$
-\frac{f(a+h,b+k)-f(a+h,b)-f(a,b+k)+f(a,b)}{hk}=\frac{G(a+h,k)-G(a,k)}{hk}=f_{xy}(a+th,b+sk)
-$$
-
-for some $s,t\in(0,1)$. By continuity this is within $\varepsilon$ of $f_{xy}(a,b)$ for small $h,k\ne0$. Letting $k\to0$ gives $\bigl|\frac{f_y(a+h,b)-f_y(a,b)}h-f_{xy}(a,b)\bigr|\le\varepsilon$. The general case follows by induction.
+Repeat coordinate differentiation to form higher partial derivatives. A function is $C^k$ on an open set when all partials through order $k$ exist and are continuous. For a scalar $f$, $H_f=(\partial_i\partial_j f)_{ij}$ is the **Hessian**.
 
 :::
 
-So for $C^k$ functions we may write $\frac{\partial^pf}{\partial(x^1)^{\alpha_1}\cdots\partial(x^m)^{\alpha_m}}$ with $\alpha_1+\dots+\alpha_m=p$, recording only how often each variable is differentiated.
+::: {#thm-cm-2-7 name="Operations on Smooth Maps"}
 
-::: {.callout-note title="Example: The Laplacian in Polar Coordinates" collapse="true"}
-
-Write $\Delta u=\frac{\partial^2u}{\partial x^2}+\frac{\partial^2u}{\partial y^2}$, the **Laplacian** of $u$. With $x=r\cos\theta$, $y=r\sin\theta$, the chain rule gives $\partial_r=\cos\theta\,\partial_x+\sin\theta\,\partial_y$ and $\partial_\theta=-r\sin\theta\,\partial_x+r\cos\theta\,\partial_y$. Solving,
-
-$$
-\partial_x=\cos\theta\,\partial_r-\frac{\sin\theta}r\partial_\theta,\qquad \partial_y=\sin\theta\,\partial_r+\frac{\cos\theta}r\partial_\theta.
-$$
-
-Squaring these operators, which requires differentiating their coefficients, and adding gives
-
-$$
-\Delta u=\frac{\partial^2u}{\partial r^2}+\frac1r\frac{\partial u}{\partial r}+\frac1{r^2}\frac{\partial^2u}{\partial\theta^2},
-$$
-
-consistent with physical units. Radially symmetric solutions of $\Delta u=0$ satisfy the Euler equation $u''+\frac{u'}r=0$, so $u=A\ln r+B=\frac A2\ln(x^2+y^2)+B$. Separated solutions $u=U(r)V(\theta)$ satisfy $\frac{r^2U''+rU'}U=-\frac{V''}V=k^2$, a constant, which must be the square of an integer because $V$ is $2\pi$-periodic.
+Sums, products and compositions preserve $C^k$ where defined, as does division by a nonvanishing scalar function. A $C^k$ map has a $C^{k-1}$ differential for $k\ge1$.
 
 :::
 
-The second differential of $f$ is the bilinear function
+::: {#thm-cm-2-8 name="Symmetry of Mixed Partials"}
 
-$$
-d^2f(x)(v,w)=D_wD_vf(x)=\sum_{i,j}\frac{\partial^2f}{\partial x^j\partial x^i}(x)w^jv^i=w^TH_f(x)v,
-$$
-
-where $H_f(x)=\bigl(\frac{\partial^2f}{\partial x^i\partial x^j}(x)\bigr)$ is the **Hessian matrix**, symmetric for $C^2$ functions. In general $d^kf(x)(v_1,\dots,v_k)=D_{v_k}\cdots D_{v_1}f(x)$ is a symmetric $k$-linear function for $f\in C^k$, and $d^kf(x)(v,\dots,v)=(D_v)^kf(x)$ is a form of degree $k$ in $v$.
-
-::: {#thm-cm-2-9 name="Taylor's Formula"}
-
-Let $f$ be $C^k$ near $x_0$ and $v=(\xi^1,\dots,\xi^m)^T$. Then
-
-$$
-f(x_0+v)=\sum_{j=0}^k\frac1{j!}d^jf(x_0)(v,\dots,v)+o(\|v\|^k)=\sum_{|\alpha|\le k}\frac{\partial^\alpha f(x_0)}{\alpha!}\xi^\alpha+o(\|v\|^k),
-$$
-
-where $\alpha!=\alpha_1!\cdots\alpha_m!$, $\xi^\alpha=(\xi^1)^{\alpha_1}\cdots(\xi^m)^{\alpha_m}$ and $\partial^\alpha=\partial_1^{\alpha_1}\cdots\partial_m^{\alpha_m}$. If $f$ is $C^k$ on the segment from $x_0$ to $x_0+v$, then for some $\theta\in(0,1)$,
-
-$$
-f(x_0+v)=\sum_{j=0}^{k-1}\frac1{j!}d^jf(x_0)(v,\dots,v)+\frac1{k!}d^kf(x_0+\theta v)(v,\dots,v).
-$$
+For $C^k$ functions, partial derivatives through order $k$ are independent of the order of differentiation. In particular, a $C^2$ Hessian is symmetric.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+On a small rectangle the alternating sum of the four corner values is the integral of either mixed partial, by two applications of the fundamental theorem. Dividing by the area and shrinking the rectangle recovers their equality at a point of continuity.
 
-Let $g(t)=f(x_0+tv)$. By the chain rule, $g^{(j)}(t)=\bigl(\sum_i\xi^i\partial_i\bigr)^jf(x_0+tv)=d^jf(x_0+tv)(v,\dots,v)$. The one-variable Taylor formula with integral remainder,
+::: {.callout-note title="Example: When the Order Matters" collapse="true"}
 
-$$
-g(1)=\sum_{j=0}^{k-1}\frac{g^{(j)}(0)}{j!}+\int_0^1\frac{g^{(k)}(s)}{(k-1)!}(1-s)^{k-1}\,ds,
-$$
-
-gives the integral form; the mean value theorem for integrals gives the Lagrange form; and continuity of $d^kf$ gives the Peano form. Expanding $\bigl(\sum\xi^i\partial_i\bigr)^j$ by the multinomial theorem gives the second expression.
+Extend $f(x,y)=xy(x^2-y^2)/(x^2+y^2)$ by zero. Holding $y$ fixed gives $f_x(0,y)=-y$ and holding $x$ fixed gives $f_y(x,0)=x$. Thus $\partial_y\partial_x f(0,0)=-1$ and $\partial_x\partial_y f(0,0)=1$.
 
 :::
 
-In particular, the **second-order Taylor formula** for $C^2$ functions is
+### Two Ways to Reduce a Partial Differential Equation
 
+- **Characteristics.** For $u_t+c u_x=0$, the derivative along $x=x_0+ct$ vanishes by the chain rule. Initial data $u(x,0)=g(x)$ travel as $u(x,t)=g(x-ct)$.
+- **Separation of variables.** For the heat equation $u_t=\kappa u_{xx}$, $\kappa>0$, substitute $u=X(x)T(t)$. Wherever division is valid, $T'/(\kappa T)=X''/X=-\lambda$ since the two sides depend on different variables. Zero end temperatures at $0,L$ give modes $\sin(n\pi x/L)e^{-\kappa(n\pi/L)^2t}$ for integers $n\ge1$. [Fourier series](10.qmd) combine the modes to fit the initial temperature.
+
+When a function is itself an integral, these derivative operations need control across **all** integration points. [Parameter integrals](4.qmd#thm-cm-4-2) give the hypotheses for passing derivatives through the integral.
+
+<!-- Lecture 207 -->
+## Taylor Expansion and Extrema
+
+Restrict $f$ to the segment $g(t)=f(a+tv)$. Then $g'(0)=df(a)(v)$ and $g''(0)=v^TH_f(a)v$. One-variable Taylor expansion gives
 $$
-f(x_0+v)=f(x_0)+df(x_0)(v)+\tfrac12v^TH_f(x_0)v+o(\|v\|^2).
+f(a+v)=f(a)+df(a)(v)+\frac12 v^TH_f(a)v+o(\|v\|^2).
 $$
+Continuity of the Hessian makes the remainder estimate uniform as the direction changes.
 
-::: {#thm-cm-2-10 name="Uniqueness of Taylor Expansions"}
+::: {#thm-cm-2-9 name="Multivariable Taylor Formula"}
 
-If $f$ is $C^k$ near $x_0$ and $P$ is a polynomial of degree at most $k$ with $f(x_0+v)=P(v)+o(\|v\|^k)$, then $P$ is the Taylor polynomial of order $k$ of $f$ at $x_0$.
+For a scalar $C^k$ function near $a$, positive integer $k$ and $v=(\xi^1,\ldots,\xi^m)^T$,
+$$
+f(a+v)=\sum_{|\alpha|\le k}
+\frac{\partial^\alpha f(a)}{\alpha!}\,\xi^\alpha+o(\|v\|^k).
+$$
+For a multi-index $\alpha=(\alpha_1,\ldots,\alpha_m)$ of nonnegative integers, $|\alpha|=\sum_i\alpha_i$, $\alpha!=\prod_i\alpha_i!$, $\xi^\alpha=\prod_i(\xi^i)^{\alpha_i}$ and $\partial^\alpha=\prod_i\partial_i^{\alpha_i}$. The **Lagrange remainder** after degree $k-1$ is $g^{(k)}(\theta)/k!$ for some $0<\theta<1$.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+::: {#thm-cm-2-10 name="Uniqueness of the Taylor Polynomial"}
 
-If two polynomials $P\ne Q$ of degree at most $k$ satisfy $P(v)-Q(v)=o(\|v\|^k)$, let $j$ be the lowest degree where their homogeneous parts $P_j,Q_j$ differ. For fixed $v\ne0$, $t^j(P_j(v)-Q_j(v))+o(t^j)=0$ as $t\to0$, so $P_j(v)=Q_j(v)$, a contradiction.
-
-:::
-
-::: {.callout-note title="Example: A Taylor Expansion by Substitution" collapse="true"}
-
-For $f(x,y)=\sin(xy)e^{x+y}$, one-variable expansions give, as $(x,y)\to(0,0)$ with $r=\sqrt{x^2+y^2}$,
-
-$$
-f=\bigl(xy+O(r^6)\bigr)\Bigl(1+(x+y)+\tfrac{(x+y)^2}2+O(r^3)\Bigr)=xy+x^2y+xy^2+\tfrac12x^3y+x^2y^2+\tfrac12xy^3+o(r^4).
-$$
-
-By uniqueness this is the Taylor expansion of order $4$. Comparing coefficients with $\frac{\partial^\alpha f(0)}{\alpha!}$ gives $f_{xy}(0,0)=1$, $f_{xxy}(0,0)=2!\cdot1=2$ and $f_{xxyy}(0,0)=2!\,2!\cdot1=4$.
+Only one polynomial of degree at most $k$ can give error $o(\|v\|^k)$. Otherwise restrict the lowest nonzero homogeneous part of the difference to a line where it is nonzero. Its leading power contradicts the error bound.
 
 :::
 
-## Extrema and Convexity
+**Expansion by substitution.** To expand $\log(2+x+y+xy)$ near zero, set $s=(x+y+xy)/2$. Substitute $s-s^2/2+o(s^2)$ for $\log(1+s)$ and keep terms through total degree two. This gives
+$$
+\log 2+\frac{x+y}{2}-\frac{(x-y)^2}{8}+o(x^2+y^2).
+$$
 
-::: {#def-cm-2-8 name="Extrema and Critical Points"}
+### Reading the Quadratic Term
 
-$x_0$ is a **local minimum** (**maximum**) of $f:E\to\mathbb R$ if $f(x)\ge f(x_0)$ ($f(x)\le f(x_0)$) for all $x\in E$ near $x_0$. It is a **critical point** if $D_vf(x_0)=0$ for all $v$, and a **nondegenerate** critical point of a $C^2$ function if moreover $H_f(x_0)$ is invertible.
+::: {#def-cm-2-8 name="Local Extrema and Critical Points"}
+
+A local minimum satisfies $f(a)\le f(x)$ in a neighborhood within the domain. Reverse the inequality for a maximum. For a differentiable function, a **critical point** satisfies $df(a)=0$.
 
 :::
 
-::: {#thm-cm-2-11 name="Necessary Conditions for Extrema"}
+::: {#thm-cm-2-11 name="Necessary Conditions for an Extremum"}
 
-1. **(Fermat)** If $f$ is differentiable at a local extremum $x_0$, then $df(x_0)=0$.
-2. If $f$ is $C^2$ at a local minimum (maximum) $x_0$, then $H_f(x_0)$ is positive (negative) semidefinite.
-3. Hence a critical point at which $H_f$ has both positive and negative eigenvalues is not an extremum. If $H_f(x_0)$ is invertible but neither positive nor negative definite, $x_0$ is a **saddle point**.
+At an interior local extremum of a differentiable function, $df(a)=0$. If $f$ is $C^2$, then $H_f(a)$ is positive semidefinite at a minimum and negative semidefinite at a maximum. Apply the one-variable tests on each line.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+::: {#thm-cm-2-12 name="Second Derivative Test"}
 
-For each $v$, $t=0$ is a local extremum of $g(t)=f(x_0+tv)$. So $0=g'(0)=df(x_0)(v)$, and at a minimum $0\le g''(0)=v^TH_f(x_0)v$.
-
-:::
-
-::: {#thm-cm-2-12 name="Sufficient Conditions for Extrema"}
-
-Let $f$ be $C^2$ at a critical point $x_0$. If $H_f(x_0)$ is positive definite, $x_0$ is a strict local minimum; if it is negative definite, a strict local maximum.
+At a critical point of a $C^2$ function, a positive definite Hessian gives a strict local minimum, a negative definite one a strict local maximum, and an indefinite one a saddle. A singular semidefinite Hessian leaves the test inconclusive.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+For a positive definite Hessian the smallest eigenvalue $\lambda>0$ gives $v^TH_f(a)v\ge\lambda\|v\|_2^2$, enough to dominate the remainder. In two variables compute $\Delta=f_{xx}f_{yy}-f_{xy}^2$. If $\Delta>0$, the sign of $f_{xx}$ decides between minimum and maximum. If $\Delta<0$, the point is a saddle.
 
-$v^TH_f(x_0)v$ is continuous and positive on the unit sphere, so it has a positive minimum $\alpha$ there, and $v^TH_f(x_0)v\ge\alpha\|v\|^2$. By the second-order Taylor formula, for $x\ne x_0$ close to $x_0$,
+**Can every line give a minimum but the surface fail the test?** Take $f=(y-x^2)(y-2x^2)$. Every nonhorizontal line through zero has a positive quadratic leading term, and the horizontal line gives $2x^4$. Along $y=3x^2/2$ the function equals $-x^4/4$. The curved valley escapes every fixed line.
 
+<!-- Lecture 208 -->
+## Least Squares and Optimization
+
+### Fitting Data
+
+Given measured values $b_i$ and model predictions $(Ax)_i$, minimize $f(x)=\frac12\|Ax-b\|_2^2$. Each row of $A$ lists the features of one observation. For a line with slope $s$ and intercept $c$ at input $t_i$, that row is $(t_i,1)$ and $x=(s,c)^T$.
+
+The chain rule gives $\nabla f=A^T(Ax-b)$. The **normal equations** $A^TAx=A^Tb$ say the residual is perpendicular to every column of $A$. For a solution $x_*$,
 $$
-f(x)\ge f(x_0)+\tfrac\alpha2\|x-x_0\|^2-\tfrac\alpha4\|x-x_0\|^2>f(x_0).
+f(x_*+v)-f(x_*)=\tfrac12\|Av\|_2^2.
 $$
+Thus the fit is globally optimal and its parameters are unique exactly when $A$ has independent columns.
 
-:::
+### Choosing a Step
 
-::: {.callout-note title="Example: Extrema of $xy\ln(x^2+y^2)$" collapse="true"}
-
-In polar coordinates $f(x,y)=xy\ln(x^2+y^2)$ becomes $g(r,\theta)=r^2\ln r\sin2\theta$, with
-
+For a quadratic $f(x)=\tfrac12 x^THx-b^Tx$ with symmetric positive definite $H$, write $g=Hx-b$. Along any nonzero direction $v$,
 $$
-g_r=r(2\ln r+1)\sin2\theta,\qquad g_\theta=2r^2\ln r\cos2\theta.
-$$
-
-The critical points are $r=\frac1{\sqrt e}$ with $\theta=\pm\frac\pi4,\pm\frac{3\pi}4$, and $r=1$ with $\theta=0,\pi,\pm\frac\pi2$. Computing Hessians:
-
-- $\bigl(\frac1{\sqrt{2e}},\frac1{\sqrt{2e}}\bigr)$ and $\bigl(-\frac1{\sqrt{2e}},-\frac1{\sqrt{2e}}\bigr)$ are local minima with value $-\frac1{2e}$;
-- $\bigl(\frac1{\sqrt{2e}},-\frac1{\sqrt{2e}}\bigr)$ and $\bigl(-\frac1{\sqrt{2e}},\frac1{\sqrt{2e}}\bigr)$ are local maxima with value $\frac1{2e}$;
-- $(\pm1,0)$ and $(0,\pm1)$ are saddle points.
-
-There are no global extrema, since $f(x,\pm x)=\pm x^2\ln(2x^2)\to\pm\infty$. The signs of $g_r$ and $g_\theta$, that is, the gradient field of $g$, show the same picture without Hessians. For $0<\theta<\frac\pi2$, $g$ decreases in $r$ up to $r=\frac1{\sqrt e}$ and increases afterwards, and along $r=\frac1{\sqrt e}$ it is smallest at $\theta=\frac\pi4$.
-
-:::
-
-::: {.callout-note title="Example: The Cheapest Tent" collapse="true"}
-
-A floorless tent has two rectangular roof panels of length $x$ meeting at a ridge, with roof angle $\theta$ to the ground and half-width $y$, and two triangular ends. Its volume $xy^2\tan\theta$ must be $1$, so $x=\frac1{y^2\tan\theta}$ and the surface area is
-
-$$
-f(\theta,y)=\frac{2xy}{\cos\theta}+2y^2\tan\theta=\frac2{y\sin\theta}+2y^2\tan\theta.
+f(x+tv)=f(x)+t g^Tv+\tfrac12 t^2v^THv,\qquad
+t_*=-\frac{g^Tv}{v^THv}.
 $$
 
-For fixed $\theta$, $f_y=\frac4{y^2}\bigl(y^3\tan\theta-\frac1{2\sin\theta}\bigr)$ changes sign from negative to positive at $y(\theta)=\bigl(\frac{\cos\theta}{2\sin^2\theta}\bigr)^{1/3}$. So it suffices to minimize $g(\theta)=f(\theta,y(\theta))$, and $g'(\theta)=f_\theta(\theta,y(\theta))=\frac{1-2\cos^2\theta}{y(\theta)\sin^2\theta\cos\theta}$. This is negative for $\theta<\frac\pi4$ and positive for $\theta>\frac\pi4$. The minimum is at $\theta=\frac\pi4$, $y=2^{-1/6}$, $x=2^{1/3}$.
+**Steepest descent** uses $v=-g$. With an exact line search, the new gradient is perpendicular to the old search direction. This can cause slow zigzags on elongated contours such as $x^2+100y^2$.
 
-:::
-
-::: {#def-cm-2-9 name="Convex Sets and Convex Functions"}
-
-$C\subseteq\mathbb R^m$ is **convex** if $(1-t)x+ty\in C$ for all $x,y\in C$ and $0\le t\le1$. A function $f$ on a convex set $C$ is **convex** if
-
+**Conjugate gradients** choose directions with $v_i^THv_j=0$ for $i\ne j$. Later steps then preserve earlier line minima. Starting with $v_0=-g_0$, update by
 $$
-f((1-t)x+ty)\le(1-t)f(x)+tf(y),\qquad x,y\in C,\ 0\le t\le1,
+x_{j+1}=x_j+t_*v_j,\qquad
+v_{j+1}=-g_{j+1}+\frac{\|g_{j+1}\|_2^2}{\|g_j\|_2^2}v_j
 $$
+until the gradient vanishes. On this quadratic in $m$ variables the method terminates in at most $m$ steps in exact arithmetic.
 
-**strictly convex** if the inequality is strict for $x\ne y$ and $0<t<1$, and **concave** if $-f$ is convex.
+### Newton's Method
 
-:::
-
-Norms are convex by the triangle inequality. For a symmetric positive semidefinite (definite) matrix $A$, the quadratic form $x^TAx$ is convex (strictly convex), since
-
-$$
-(1-t)x^TAx+ty^TAy-\bigl((1-t)x+ty\bigr)^TA\bigl((1-t)x+ty\bigr)=t(1-t)(x-y)^TA(x-y).
-$$
-
-A function is (strictly) convex iff its restriction $g(t)=f((1-t)x+ty)$ to every segment is.
-
-::: {#thm-cm-2-13 name="Convexity and the Hessian"}
-
-A $C^2$ function on an open convex set is convex (concave) iff its Hessian is positive (negative) semidefinite everywhere. If the Hessian is positive (negative) definite everywhere, the function is strictly convex (concave).
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-If the Hessian is semidefinite, $g(t)=f((1-t)x+ty)-(1-t)f(x)-tf(y)$ has $g(0)=g(1)=0$ and $g''(t)=(y-x)^TH_f((1-t)x+ty)(y-x)\ge0$, so $g\le0$. Conversely, if $f$ is convex, $h(t)=f(x+tv)$ is convex and $h''(0)=v^TH_f(x)v\ge0$.
-
-:::
-
-::: {#thm-cm-2-14 name="Local Minima of Convex Functions Are Global"}
-
-A local minimum of a convex function is a global minimum, and it is unique if the function is strictly convex. If $f$ is convex and differentiable, then
-
-$$
-f(x)\ge f(x_0)+df(x_0)(x-x_0)\qquad\text{for all }x\in C,\ x_0\in\operatorname{int}C,
-$$
-
-so every critical point of $f$ is a global minimum.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-Let $f$ be strictly convex with a local minimum $x_0$, and suppose $f(x_1)\le f(x_0)$ with $x_1\ne x_0$. For small $t>0$, $f(x_0)\le f((1-t)x_0+tx_1)<(1-t)f(x_0)+tf(x_1)\le f(x_0)$, a contradiction. If $f$ is merely convex, apply this to the strictly convex $f(x)+\varepsilon\|x-x_0\|^2$, which also has a local minimum at $x_0$, and let $\varepsilon\to0$. The tangent inequality is the one-variable inequality $g(1)\ge g(0)+g'(0)$ for the convex function $g(t)=f(x_0+t(x-x_0))$.
-
-:::
-
-::: {.callout-note title="Example: Least Squares" collapse="true"}
-
-Given a matrix $A$ and a vector $b$, minimize $f(x)=\|Ax-b\|_2^2=\langle A^TAx,x\rangle-2\langle x,A^Tb\rangle+\|b\|^2$. Its differential is $df(x)(v)=2\langle v,A^TAx-A^Tb\rangle$, and $d^2f(x)(v,v)=2\|Av\|^2\ge0$, so $f$ is convex and its critical points are its minima. They are the solutions of the **normal equations**
-
-$$
-A^TAx=A^Tb,
-$$
-
-which say that $Ax-b$ is orthogonal to the columns of $A$: $Ax$ is the orthogonal projection of $b$ onto the column space. If $A$ has full column rank, the unique minimizer is $x=(A^TA)^{-1}A^Tb$. The fit is often measured by $R^2=1-\frac{\|Ax^*-b\|^2}{\|b\|^2}$.
-
-Gauss invented the method for geodesy. To predict a child's adult height $z$ from the parents' heights $x,y$ by a linear model $z=ax+by+c$, many data points $(x_k,y_k,z_k)$ give an overdetermined system $x_ka+y_kb+c=z_k$. Least squares chooses $a,b,c$ to minimize $\sum_k(ax_k+by_k+c-z_k)^2$. Polynomial models $y=a_0+a_1x+\dots+a_mx^m$ work the same way.
-
-:::
-
-## Newton's Method
-
-To find extrema we must solve $\nabla f(x)=0$. More generally, to solve $F(x)=0$ for a differentiable $F:E\to\mathbb R^m$, linearize at an approximation $x_n$ and solve $0=F(x_n)+dF(x_n)(x-x_n)$. This gives the **Newton iteration**
-
-$$
-x_{n+1}=x_n-\bigl(dF(x_n)\bigr)^{-1}F(x_n).
-$$
+To solve $F(x)=0$, replace $F(x+h)$ by $F(x)+JF(x)h$. Solve $JF(x)h=-F(x)$ and update $x\gets x+h$. To optimize $f$, take $F=\nabla f$ and solve $H_f(x)h=-\nabla f(x)$. This finds a stationary point in one step for the positive definite quadratic above. For a general objective, an indefinite Hessian can give an uphill step.
 
 ::: {#thm-cm-2-15 name="Local Convergence of Newton's Method"}
 
-Let $F$ be $C^1$ with $F(x^*)=0$ and $dF(x^*)$ invertible. Then Newton's method converges locally: there is a neighborhood $U$ of $x^*$ such that $x_n\to x^*$ for every $x_0\in U$. If $F$ is $C^2$, the convergence is **quadratic**: $\|x_{n+1}-x^*\|\le M\|x_n-x^*\|^2$ in $U$.
+If $F$ is $C^1$ near a zero $x_*$ with $JF(x_*)$ invertible, all sufficiently close starting points converge to $x_*$. For $C^2$ maps the error obeys $\|x_{j+1}-x_*\|\le C\|x_j-x_*\|^2$ locally.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+The key estimate follows by expanding $0=F(x_*)$ at $x_j$. Newton's step cancels the constant and linear terms. The remaining error is multiplied by $JF(x_j)^{-1}$, bounded near the root by continuity of inversion.
 
-Let $T(x)=x-(dF(x))^{-1}F(x)$ and $A=\|(dF(x^*))^{-1}\|+1$. Choose $\delta$ so that for $\|x-x^*\|<\delta$, $\|dF(x)-dF(x^*)\|<\frac1{4A}$ and $\|(dF(x))^{-1}\|\le A$. With $v=x-x^*$,
+<!-- Lecture 209 -->
+## Convexity and Supporting Planes
 
+::: {#def-cm-2-9 name="Convex Sets and Functions"}
+
+A **convex** set contains the segment between every pair of its points. On such a set $f$ is convex when, for $0\le t\le1$,
 $$
-\|T(x)-x^*\|\le A\bigl\|dF(x)v-F(x)+F(x^*)\bigr\|=A\Bigl\|\int_0^1\bigl(dF(x)-dF(x^*+tv)\bigr)v\,dt\Bigr\|\le A\cdot2\cdot\frac1{4A}\|v\|=\frac12\|x-x^*\|.
+f((1-t)x+ty)\le (1-t)f(x)+tf(y).
 $$
-
-So $\|T^k(x)-x^*\|\le2^{-k}\|x-x^*\|\to0$. If $\|d^2F\|\le M_2$ near $x^*$, then $\|dF(x)-dF(x^*+tv)\|\le M_2(1-t)\|v\|$, which gives $\|T(x)-x^*\|\le\frac{AM_2}2\|x-x^*\|^2$.
+Strict inequality for $x\ne y$, $0<t<1$ gives strict convexity. Reversing the inequality defines concavity.
 
 :::
 
-Each Newton step requires inverting $dF(x_n)$, which is costly. **Generalized Newton methods** use matrices $A_n$ that are easier to invert, even a fixed $A_0$, in $x_{n+1}=x_n-A_n^{-1}F(x_n)$. Convergence becomes linear, but the overall efficiency can improve. For critical points of a $C^2$ function, $F=\nabla f$ and $JF=H_f$, so $x_{n+1}=x_n-H_f(x_n)^{-1}\nabla f(x_n)$.
+::: {#thm-cm-2-13 name="Tests for Convexity"}
 
-## Gradient Descent and Conjugate Gradients
-
-**Line search.** Near a nondegenerate local minimum $x^*$, $H_f(x_n)\approx H_f(x^*)$ is positive definite. For a direction $v$, the quadratic approximation
-
-$$
-f(x_n+tv)\approx f(x_n)+t\langle\nabla f(x_n),v\rangle+\frac{t^2}2v^TH_f(x_n)v
-$$
-
-is minimized at $t^*=-\frac{\langle\nabla f(x_n),v\rangle}{v^TH_f(x_n)v}$. So from $x_n$, $f$ is approximately smallest along $v$ at $x_{n+1}=x_n+t^*v$.
-
-**Gradient descent** searches along the direction of fastest decrease, $v=-\nabla f(x_n)$:
-
-$$
-x_{n+1}=x_n-\frac{\|\nabla f(x_n)\|^2}{\nabla f(x_n)^TH_f(x_n)\nabla f(x_n)}\nabla f(x_n).
-$$
-
-For $f=x^2+y^2$, one step reaches the minimum from any starting point. For $f=x^2+100y^2$, starting off the axes, the iterates zigzag toward the origin indefinitely. Each step moves along the normal to the current level set, and that normal does not pass through the minimum. Gradient descent converges quickly when the **condition number** of the Hessian at the minimum, the ratio of its largest and smallest singular values, is close to $1$, and slowly when it is large.
-
-**Conjugate gradients.** Near the minimum, level sets are approximately ellipsoids centered at the minimum, and we want the direction toward their center. On a circle, the normal at a point passes through the center; the normal is perpendicular to the tangent. On an ellipse it does not, but the Hessian transforms the ellipse into a circle. This suggests the inner product $\langle u,v\rangle_H=u^THv$, in which the level sets are spheres. Directions orthogonal for $\langle\cdot,\cdot\rangle_H$ are **conjugate**, and the direction conjugate to a tangent is a radius. At $x_n$, the method orthogonalizes the gradient $\nabla f(x_n)$ against the previous search direction $v_{n-1}$, a tangent to the current level set, in the inner product $\langle\cdot,\cdot\rangle_{H_f(x_n)}$. It then line-searches along the result $v_n$. For a quadratic function of $m$ variables, conjugate gradients reach the minimum in $m$ steps.
-
-::: {.callout-note title="Example: One Conjugate Gradient Step" collapse="true"}
-
-Let $f(x,y)=x+y+x^2+\frac12xy+y^2$. Then $\nabla f=\bigl(1+2x+\frac y2,\ 1+\frac x2+2y\bigr)$ and $H=\begin{pmatrix}2&\frac12\\\frac12&2\end{pmatrix}$ is positive definite. At $x_0=(1,0)$, $\nabla f(x_0)=(3,\frac32)$, and $v_0=(1,-2)$ is tangent to the level set. Writing $\nabla f(x_0)=\lambda v_0+v_1$ with $v_1\perp_Hv_0$ gives
-
-$$
-\lambda=\frac{\nabla f(x_0)^THv_0}{v_0^THv_0}=-\frac9{32},\qquad v_1=\frac{15}{32}(7,2).
-$$
-
-Line search along $v_1$ gives $x_1=(1,0)-\frac15(7,2)=\bigl(-\frac25,-\frac25\bigr)$, where $\nabla f(x_1)=0$: the minimum is reached in one step.
+On an open convex domain, differentiable $f$ is convex exactly when
+$f(y)\ge f(x)+df(x)(y-x)$ for all $x,y$. For $C^2$ functions an equivalent test is $H_f(x)\succeq0$ at every point. Both follow by restricting to segments.
 
 :::
 
-## Supplementary Notes {.supplementary-notes}
+::: {#thm-cm-2-14 name="Local Minima of Convex Functions"}
 
-### Key Results
+Every local minimum of a convex function is global. A lower value anywhere would give lower values along a segment arbitrarily close to the minimum. Strict convexity guarantees at most one minimizer. For differentiable convex functions, any stationary point minimizes by the supporting-plane inequality.
 
-- The differential is the linear part of $f$ near $x_0$; differentiability implies continuity and gives derivatives along all vectors, linear in the vector (@def-cm-2-1, @def-cm-2-2, @def-cm-2-3, @thm-cm-2-1).
-- The differential of a composition is the composition of differentials; a map is differentiable iff its components are (@thm-cm-2-2, @cor-cm-2-1, @cor-cm-2-2).
-- In coordinates, the differential is the row of partial derivatives, maps are represented by Jacobian matrices, and the chain rule multiplies them; continuous partial derivatives imply differentiability (@def-cm-2-4, @thm-cm-2-3, @def-cm-2-5, @cor-cm-2-3, @thm-cm-2-4).
-- With an inner product, the differential is represented by the gradient, the direction of steepest ascent (@thm-cm-2-5, @def-cm-2-6, @thm-cm-2-6, @prp-cm-2-1).
-- $C^k$ functions are closed under the usual operations, mixed partial derivatives commute, and Taylor's formula holds with Peano and Lagrange remainders and is unique (@def-cm-2-7, @thm-cm-2-7, @thm-cm-2-8, @thm-cm-2-9, @thm-cm-2-10).
-- Extrema are critical points; the Hessian decides between minima, maxima and saddles (@def-cm-2-8, @thm-cm-2-11, @thm-cm-2-12).
-- Convexity is positive semidefiniteness of the Hessian, and local minima of convex functions are global; least squares is a convex problem (@def-cm-2-9, @thm-cm-2-13, @thm-cm-2-14).
-- Newton's method converges locally and quadratically (@thm-cm-2-15).
+:::
+
+### Legendre Transform
+
+::: {#def-cm-2-10 name="Legendre Transform"}
+
+For a real function $f$ on $D\subseteq\mathbb R^m$ define
+$$
+f^*(p)=\sup_{x\in D}\{\langle p,x\rangle-f(x)\}.
+$$
+The supremum may be infinite. For a finite value, $\langle p,x\rangle-f^*(p)$ is the highest affine lower bound with slope $p$.
+
+:::
+
+The definition gives $f(x)+f^*(p)\ge\langle p,x\rangle$. For differentiable convex $f$ on an open convex domain, equality holds exactly when $p=\nabla f(x)$. For $f(x)=\tfrac12 x^THx$ with $H$ symmetric positive definite, $Hx=p$ gives $x=H^{-1}p$ and $f^*(p)=\tfrac12 p^TH^{-1}p$. Curvature in the dual variable is reciprocal to curvature in the original variable.

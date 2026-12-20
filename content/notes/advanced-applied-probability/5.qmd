@@ -1,362 +1,213 @@
 ---
 title: "Applications"
-description: "The Robbins–Siegmund theorem, step sizes and convergence of SGD, two-sample tests, statistical power, and confidence intervals."
+description: "Why noisy gradient steps can converge and how much evidence a difference between two sample means provides."
 page-layout: article
 search: true
+lightbox: true
 number-offset: [5]
-
 crossref:
   chapters: true
 ---
 
+A sensor sends a new reading every second. To track the mean, move the current estimate a little toward each reading. Even an estimate exactly at the true mean will usually move away on the next step. How can a sequence of such updates converge?
+
+A second sensor introduces a different question. If their averages differ, how much of the gap could be sampling noise? The first problem needs control of a whole random path. The second needs the distribution of its error at a given sample size.
+
 ## Almost Supermartingales
 
-A [nonnegative supermartingale](4.qmd#def-aap-4-2) converges almost surely.
-In stochastic gradient descent, even a step taken at the minimizer can move
-the iterate away from it. How much can the conditional mean of the squared
-distance increase while still allowing convergence?
-
-::: {.callout-note title="Review of Optional Stopping and Uniform Integrability" collapse="true"}
-
-For a submartingale $\{X_n\}$ and a stopping time $N\le k$ a.s.,
-[bounded optional stopping](4.qmd#thm-aap-4-9) gives
-$\mathbb E X_0\le\mathbb E X_N\le\mathbb E X_k$. For unbounded $N$, apply
-this to $N\wedge n$ and ask whether we can pass to the limit in
-
+Start from a fixed estimate $\theta_0$. Let $\mathcal F_n$ represent the information available through time $n$. Suppose each new reading $X_{n+1}$ is independent of $\mathcal F_n$ with mean $\mu$ and finite variance $\sigma^2>0$. For a deterministic weight $\gamma_n\in(0,1]$, set
 $$
-\mathbb E X_0\le\mathbb E X_{N\wedge n}\le\mathbb E X_n.
+\theta_{n+1}=\theta_n+\gamma_n(X_{n+1}-\theta_n),
+\qquad V_n=(\theta_n-\mu)^2.
 $$
-
-If $\{X_n\}$ is [uniformly integrable](4.qmd#def-aap-4-5), then
-$\sup_n\mathbb E|X_n|<\infty$. Since $X_n^+$ is a submartingale,
-$\mathbb E X_{N\wedge n}^+\le\mathbb E X_n^+$. Thus the
-[martingale convergence theorem](4.qmd#thm-aap-4-10) gives integrable
-limits $X_\infty$ and $X_N$ for the original and stopped processes, with
-$X_N=X_\infty$ on $\{N=\infty\}$. The [stopped process](4.qmd#thm-aap-4-14)
-is uniformly integrable too.
-
-To see why this gives $L^1$ convergence, let $Y_n\to Y$ a.s. denote either
-limit and clip at $\pm M$ with $\varphi_M(x)=(x\wedge M)\vee(-M)$. Then
-
+The error splits into the retained old error and a fresh centered observation,
 $$
-\begin{aligned}
-\mathbb E|Y_n-Y|
-&\le \mathbb E[|Y_n|\mathbf 1_{\{|Y_n|>M\}}]
-  +\mathbb E|\varphi_M(Y_n)-\varphi_M(Y)|\\
-&\quad +\mathbb E[|Y|\mathbf 1_{\{|Y|>M\}}].
-\end{aligned}
+\theta_{n+1}-\mu=(1-\gamma_n)(\theta_n-\mu)+\gamma_n(X_{n+1}-\mu).
 $$
-
-First choose $M$ large to control both tails uniformly in $n$. For fixed
-$M$, bounded convergence sends the middle term to zero. Passing to the
-limit now gives [optional stopping](4.qmd#thm-aap-4-16) in the form
-$\mathbb E X_0\le\mathbb E X_N\le\mathbb E X_\infty$.
-
-:::
+The cross term has conditional mean zero. Squaring gives
+$$
+\mathbb E[V_{n+1}\mid\mathcal F_n]
+=V_n+\underbrace{\gamma_n^2\sigma^2}_{\text{noise}}
+-\underbrace{(2\gamma_n-\gamma_n^2)V_n}_{\text{correction}}.
+$$
+At $V_n=0$ only the noise term remains. This explains why requiring the [supermartingale inequality](4.qmd#def-aap-4-2) at every step would exclude even this simple estimator.
 
 ::: {#def-aap-5-1 name="Almost Supermartingale"}
 
-Fix a [filtration](4.qmd#def-aap-4-1) $\{\mathcal F_n\}_{n\ge0}$. Let
-$\{\beta_n\},\{a_n\},\{b_n\}$ be nonnegative adapted processes. An integrable
-adapted process $\{V_n\}_{n\ge0}$ is an **almost supermartingale** with
-respect to these sequences if, for every $n\ge1$,
-
+Let $(V_n)$ be an integrable adapted process. Given nonnegative finite adapted processes $\beta_n,a_n,b_n$, call $(V_n)$ an **almost supermartingale** if, almost surely for every $n\ge0$,
 $$
-\mathbb E[V_n\mid\mathcal F_{n-1}]
-\le (1+\beta_{n-1})V_{n-1}+a_{n-1}-b_{n-1}
-\qquad\text{a.s.}
+\mathbb E[V_{n+1}\mid\mathcal F_n]
+\le(1+\beta_n)V_n+a_n-b_n.
 $$
+All terms on the right are known at time $n$. For nonnegative $V_n$, the first two allowances $\beta_n V_n$ and $a_n$ cover relative and additive errors. The term $b_n$ measures guaranteed progress.
 
 :::
-
-For $V_n\ge0$, the terms $\beta_{n-1}V_{n-1}$ and $a_{n-1}$ allow a
-relative and an absolute increase, respectively. The term $b_{n-1}$ measures
-the decrease we can guarantee after accounting for these errors. All three
-terms are known at time $n-1$.
 
 ::: {#thm-aap-5-1 name="Robbins–Siegmund Theorem"}
 
-Suppose $\{V_n\}$ is a nonnegative almost supermartingale as in
-@def-aap-5-1 and
-
+Suppose $V_n\ge0$ satisfies @def-aap-5-1. If $\sum_n\beta_n<\infty$ and $\sum_n a_n<\infty$ almost surely, then
 $$
-\sum_{n=0}^\infty\beta_n<\infty,\qquad
-\sum_{n=0}^\infty a_n<\infty
-\qquad\text{a.s.}
-$$
-
-Then for some finite nonnegative random variable $V_\infty$,
-
-$$
-V_n\to V_\infty,\qquad
+V_n\longrightarrow V_\infty<\infty,\qquad
 \sum_{n=0}^\infty b_n<\infty
-\qquad\text{a.s.}
+\qquad\text{almost surely}.
 $$
 
 :::
 
-::: {.callout-note title="Proof Sketch" collapse="true"}
+The theorem gives a **finite limit**. To identify it, use the second conclusion. For example, if $b_n\ge\gamma_n V_n$ and $\sum_n\gamma_n=\infty$, a positive limit would keep $V_n$ above a positive constant eventually. This contradicts the finiteness of $\sum_n b_n$. Thus $V_n\to0$.
 
-Divide out the multiplicative errors. Set $P_0=1$, $A_0=B_0=0$, and
+::: {.callout-note title="Proof by Stopping Before the Error Grows Too Large" collapse="true"}
 
+First remove the relative error. Define $P_0=1$, $A_0=B_0=0$ and
 $$
-P_n=\prod_{k=0}^{n-1}(1+\beta_k),\qquad
-A_n=\sum_{k=0}^{n-1}\frac{a_k}{P_{k+1}},\qquad
-B_n=\sum_{k=0}^{n-1}\frac{b_k}{P_{k+1}}.
+P_n=\prod_{k<n}(1+\beta_k),\qquad
+A_n=\sum_{k<n}\frac{a_k}{P_{k+1}},\qquad
+B_n=\sum_{k<n}\frac{b_k}{P_{k+1}}.
 $$
-
-Since $P_{n+1}$ is $\mathcal F_n$-measurable,
-
+Here and below the sums start at $k=0$. Since $P_{n+1}$ is $\mathcal F_n$-measurable, division gives
 $$
 \mathbb E\left[\frac{V_{n+1}}{P_{n+1}}+B_{n+1}\,\middle|\,\mathcal F_n\right]
-\le \frac{V_n}{P_n}+B_n+(A_{n+1}-A_n).
+\le \frac{V_n}{P_n}+B_n+A_{n+1}-A_n.
 $$
+We would like to subtract $A_n$, but its random total need not have finite expectation. For a positive integer $m$ stop at $N_m=\inf\{n\ge0:A_{n+1}>m\}$, taking $\inf\varnothing=\infty$. We can decide at time $n$ whether the next addition would exceed $m$.
 
-To control the random sum $A_n$, stop **before** it exceeds an integer $m>0$.
-The time $N_m=\inf\{n\ge0:A_{n+1}>m\}$ is a stopping time because $A_{n+1}$
-is already known at time $n$. For $j=n\wedge N_m$, the process
-
+For $j=n\wedge N_m$, the process
 $$
 Y_n^{(m)}=\frac{V_j}{P_j}+B_j+m-A_j
 $$
+is nonnegative since $A_j\le m$. On $\{n<N_m\}$ the preceding inequality gives nonpositive conditional drift. After stopping the value stays fixed. Integrability follows by induction from $Y_0^{(m)}=V_0+m$. By [martingale convergence](4.qmd#thm-aap-4-10), it has a finite limit almost surely.
 
-is nonnegative. On $\{n<N_m\}$ the displayed inequality gives
-$\mathbb E[Y_{n+1}^{(m)}\mid\mathcal F_n]\le Y_n^{(m)}$, and otherwise
-the process stays fixed. Integrability follows by induction from
-$Y_0^{(m)}=V_0+m$. Hence $Y_n^{(m)}$ converges a.s. by the
-[martingale convergence theorem](4.qmd#thm-aap-4-10).
-
-Almost surely $A_\infty\le\sum_k a_k<\infty$, so on each such path we can
-choose an integer $m>A_\infty$ for which no stopping occurs. Thus
-$V_n/P_n+B_n$ has a finite limit. Since $B_n$ is increasing and bounded
-above by this convergent sequence, both $B_n$ and $V_n/P_n$ converge.
-Finally $P_n\uparrow P_\infty\le\exp(\sum_k\beta_k)<\infty$, giving
-convergence of $V_n$ and $\sum_k b_k\le P_\infty B_\infty<\infty$.
+Take the intersection of these probability-one events over all integers $m$. On each path with $A_\infty\le\sum_k a_k<\infty$, choose $m>A_\infty$. No stopping occurs. Hence $V_n/P_n+B_n$ converges. The increasing sequence $B_n$ is bounded by this convergent sequence, so $B_n$ and $V_n/P_n$ converge separately. Finally,
+$$
+1\le P_n\uparrow P_\infty\le e^{\sum_k\beta_k}<\infty,\qquad
+\sum_k b_k\le P_\infty B_\infty.
+$$
 
 :::
 
 ## Stochastic Gradient Descent
 
-Let $L(\theta)=\mathcal L(\theta,D)$ be a differentiable loss on
-$\mathbb R^d$. Starting from a fixed $\theta_0$, draw a mini-batch $D_{n+1}$
-and take the **stochastic gradient descent** (SGD) step
+For a reading $X$ with mean $\mu$, the expected squared loss $L(\theta)=\mathbb E[(\theta-X)^2]/2$ is minimized at $\mu$. The update above takes one stochastic gradient step toward that target. The exact gradient is $\theta-\mu$. A single reading substitutes $\theta-X$ for that unknown gradient.
 
+For a differentiable loss $L$ on $\mathbb R^d$, start from a fixed $\theta_0$ and let $D_{n+1}$ be the next mini-batch. Write $\mathcal L(\theta,D_{n+1})$ for the loss computed on that batch. With $\mathcal F_n=\sigma(D_1,\ldots,D_n)$, [stochastic gradient descent](../deep-learning/3.qmd#stochastic-and-adaptive-optimization) uses
 $$
 g_{n+1}=\nabla_\theta\mathcal L(\theta_n,D_{n+1}),\qquad
 \theta_{n+1}=\theta_n-\gamma_n g_{n+1}.
 $$
-
-Write $\mathcal F_n=\sigma(D_1,\ldots,D_n)$ for the information available
-before drawing the next batch. In particular, $\theta_n$ is known given
-$\mathcal F_n$.
+At time $n$ the iterate $\theta_n$ is known. The new gradient $g_{n+1}$ is random.
 
 ::: {#thm-aap-5-2 name="Almost Sure Convergence of SGD"}
 
-Suppose the deterministic step sizes satisfy
-
+Let the step sizes be deterministic and satisfy
 $$
-\gamma_n>0,\qquad \sum_{n=0}^\infty\gamma_n=\infty,\qquad
-\sum_{n=0}^\infty\gamma_n^2<\infty.
+\gamma_n>0,\qquad \sum_n\gamma_n=\infty,\qquad
+\sum_n\gamma_n^2<\infty.
 $$
+Suppose $\nabla L(\theta^*)=0$ and the following hold for constants $A,B\ge0$ and $c>0$. Use the Euclidean norm.
 
-Assume that for constants $A,B\ge0$ and $c>0$,
-
-i) **Unbiased gradient.** $\mathbb E[g_{n+1}\mid\mathcal F_n]=\nabla L(\theta_n)$.
-
-ii) **Second moment.**
-    $\mathbb E[\|g_{n+1}\|_2^2\mid\mathcal F_n]\le A+B\|\theta_n\|_2^2$.
-
-iii) **Drift toward the minimizer.** For some $\theta^*$ with
-     $\nabla L(\theta^*)=0$ and every $\theta\in\mathbb R^d$,
-
-     $$
-     (\theta-\theta^*)^\top\nabla L(\theta)\ge c\|\theta-\theta^*\|_2^2.
-     $$
+1. **Unbiased gradient.** $\mathbb E[g_{n+1}\mid\mathcal F_n]=\nabla L(\theta_n)$.
+2. **Second moment.** $\mathbb E[\|g_{n+1}\|^2\mid\mathcal F_n]\le A+B\|\theta_n\|^2$.
+3. **Drift toward the target.** For every $\theta$,
+   $$
+   (\theta-\theta^*)^\top\nabla L(\theta)\ge c\|\theta-\theta^*\|^2.
+   $$
 
 Then $\theta_n\to\theta^*$ almost surely.
 
 :::
 
-::: {.callout-note title="Proof Sketch" collapse="true"}
+The third condition says that the negative gradient points sufficiently far back toward $\theta^*$. Strong convexity with parameter $c$ suffices. Add the two strong convexity bounds with $\theta$ and $\theta^*$ interchanged and use $\nabla L(\theta^*)=0$.
 
-Let $V_n=\|\theta_n-\theta^*\|_2^2$. Expanding the square and conditioning
-on the past gives
-
+**Proof.** Write $e_n=\theta_n-\theta^*$ and $V_n=\|e_n\|^2$. Expanding the square *before* taking the conditional expectation keeps track of the noise.
 $$
 \begin{aligned}
+V_{n+1}&=V_n-2\gamma_n e_n^\top g_{n+1}+\gamma_n^2\|g_{n+1}\|^2,\\
 \mathbb E[V_{n+1}\mid\mathcal F_n]
-&=V_n-2\gamma_n(\theta_n-\theta^*)^\top\nabla L(\theta_n)
-  +\gamma_n^2\mathbb E[\|g_{n+1}\|_2^2\mid\mathcal F_n]\\
-&\le V_n-2c\gamma_n V_n+\gamma_n^2(A+B\|\theta_n\|_2^2).
+&\le V_n-2c\gamma_n V_n+\gamma_n^2(A+B\|\theta_n\|^2).
 \end{aligned}
 $$
-
-Using $\|\theta_n\|_2^2\le2V_n+2\|\theta^*\|_2^2$ yields
-
+Since $\|\theta_n\|^2\le2V_n+2\|\theta^*\|^2$, we can read off the three terms in @def-aap-5-1,
 $$
-\mathbb E[V_{n+1}\mid\mathcal F_n]
-\le (1+\underbrace{2B\gamma_n^2}_{\beta_n})V_n
-  +\underbrace{(A+2B\|\theta^*\|_2^2)\gamma_n^2}_{a_n}
-  -\underbrace{2c\gamma_n V_n}_{b_n}.
+\beta_n=2B\gamma_n^2,\qquad
+a_n=(A+2B\|\theta^*\|^2)\gamma_n^2,\qquad
+b_n=2c\gamma_n V_n.
 $$
-
-This bound gives $\mathbb E V_n<\infty$ by induction. Since
-$\sum_n\gamma_n^2<\infty$, both error sequences are summable. By
-@thm-aap-5-1, $V_n\to V_\infty$ and $\sum_n\gamma_n V_n<\infty$ a.s.
-If $V_\infty>0$, then eventually $V_n\ge V_\infty/2$, contradicting
-$\sum_n\gamma_n=\infty$. Thus $V_\infty=0$ a.s.
-
-:::
-
-Condition (iii) follows from $c$-strong convexity by adding the two
-strong convexity inequalities with $\theta$ and $\theta^*$ interchanged.
-The proof only needs the inequality relative to $\theta^*$.
-
-::: {.callout-note title="Example of SGD for a Sample Mean" collapse="true"}
-
-Let $X_i$ be i.i.d. with mean $\mu$ and finite variance $\sigma^2$.
-For loss $\tfrac12(\theta-X_i)^2$ and $\gamma_n=1/(n+1)$, the update is
-
-$$
-\theta_{n+1}=\frac{n}{n+1}\theta_n+\frac{X_{n+1}}{n+1}.
-$$
-
-Thus $\theta_n=\bar X_n$ for $n\ge1$. The gradient has conditional mean
-$\theta_n-\mu$ and second moment $(\theta_n-\mu)^2+\sigma^2$, so
-@thm-aap-5-2 gives $\bar X_n\to\mu$ a.s. In fact, at $\theta_n=\mu$ the
-next conditional mean squared error is $\sigma^2/(n+1)^2$. This is the
-additive error allowed by @def-aap-5-1.
-
-:::
+The bound also gives $\mathbb E V_n<\infty$ by induction. Square summability controls the first two terms. By @thm-aap-5-1, $V_n$ converges and $\sum_n\gamma_n V_n<\infty$. As $\sum_n\gamma_n=\infty$, the limit must be zero.
 
 ### Choosing a Step Size
 
-The two series in @thm-aap-5-2 play different roles. The proof uses
-$\sum_n\gamma_n^2<\infty$ to control the accumulated error from the
-stochastic gradients. It then uses $\sum_n\gamma_n=\infty$ to rule out
-a positive limiting distance from the minimizer.
+The two sums answer different questions. Is there enough total correction to forget the starting point? Is the accumulated second-moment error finite?
 
-For $\gamma_n=(n+2)^{-r}$, the $p$-series test gives
-
+For $\gamma_n=(n+2)^{-r}$ the [series test](../calculus/multivariable/8.qmd) gives
 $$
 \sum_n\gamma_n=\infty\iff r\le1,\qquad
-\sum_n\gamma_n^2<\infty\iff 2r>1.
+\sum_n\gamma_n^2<\infty\iff r>\tfrac12.
 $$
+Thus $\tfrac12<r\le1$ works. The shift by two keeps the first step below one for $r>0$. At $r=1/2$ the theorem is inconclusive because the squared steps form a harmonic series.
 
-Thus **$\tfrac12<r\le1$** satisfies both conditions. The shift by two
-keeps the first step strictly below one for $r>0$.
+Return to the sensor model. Three choices show how the two requirements enter.
 
-| Step size $\gamma_n$ | $\sum_n\gamma_n$ | $\sum_n\gamma_n^2$ | Interpretation |
-|:---|:---:|:---:|:---|
-| $(n+2)^{-2}$ | Finite | Finite | The total step size may be too small. |
-| $(n+2)^{-1}$ | Infinite | Finite | Almost sure convergence under (i)–(iii). |
-| $(n+2)^{-1/2}$ | Infinite | Infinite | The squared steps form a harmonic series. |
-| Constant $\gamma>0$ | Infinite | Infinite | The noise can persist indefinitely. |
-
-These are sufficient conditions. A divergent sum of squared steps alone
-does not imply that SGD diverges.
-
-Consider the squared loss $\tfrac12(\theta-X)^2$ with $\mathbb E X=0$.
-Let $X_k$ be independent fair signs. Starting at $\theta_0=3$, the update is
-
-$$
-\theta_{n+1}=(1-\gamma_n)\theta_n+\gamma_n X_{n+1}.
-$$
-
-[The initial error]{#aap-steps} enters $\mathbb E\theta_n$ multiplied by the
-product of the contraction factors. For $r=1$ the product telescopes to
-$1/(n+1)$. For $r=2$ it tends to $1/2$, so even a noiseless run retains
-half the starting error.
-
-$$
-\begin{aligned}
-\mathbb E\theta_n
-&=\theta_0\prod_{k=2}^{n+1}\left(1-\frac{1}{k^2}\right)\\
-&=\theta_0\frac{n+2}{2(n+1)}
-\longrightarrow\frac{\theta_0}{2}.
-\end{aligned}
-$$
-
-At the other extreme, a **constant step** $0<\gamma<1$ gives each new
-sign the same weight. Independence and $\mathbb E X_k=0$ give
-$\mathbb E\theta_{n+1}^2=(1-\gamma)^2\mathbb E\theta_n^2+\gamma^2$,
-so the mean squared error tends to $\gamma/(2-\gamma)>0$.
+- **Running mean.** With $\gamma_n=1/(n+1)$, the first observation replaces $\theta_0$. Multiplying the update by $n+1$ gives $(n+1)\theta_{n+1}=n\theta_n+X_{n+1}$. Hence $\theta_n=\bar X_n$ for $n\ge1$. This recovers the [strong law](2.qmd#thm-aap-2-13) in the finite-variance case.
+- **Steps that vanish too quickly.** With $\gamma_n=(n+2)^{-2}$, [the initial error]{#aap-steps} retains a nonzero weight even with perfectly noiseless readings $X_k=\mu$,
+  $$
+  \theta_n-\mu=(\theta_0-\mu)\prod_{k=2}^{n+1}(1-k^{-2})
+  =(\theta_0-\mu)\frac{n+2}{2(n+1)}.
+  $$
+  Half the initial error survives. With centered noise the same formula holds for the expected error.
+- **Constant weight.** For $0<\gamma<1$ and $\sigma^2>0$, write $q_n=\mathbb E V_n$. Then $q_{n+1}=(1-\gamma)^2q_n+\gamma^2\sigma^2$. Solving for the limiting value gives $q_n\to\gamma\sigma^2/(2-\gamma)>0$. A fixed weight keeps the estimate responsive to new readings, at a cost in precision.
 
 ## Two-Sample Hypothesis Testing
 
-The sample mean converges to the population mean, but two finite samples
-rarely have exactly the same average. How large a difference would be
-unusual if the population means were equal?
+Suppose two independent sensors time the same standard operation in separate trials. The first reports an average of $12.40$ milliseconds and the second $12.00$ milliseconds. The observed difference is $0.40$ milliseconds. To judge whether that is large, we need the uncertainty of the **difference**.
 
 ### Difference of Sample Means
 
-Let $X_1,\ldots,X_m$ be i.i.d. from $P_0$ and $Y_1,\ldots,Y_n$ i.i.d.
-from $P_1$, independently of the first sample. Write $\mu_X,\mu_Y$ for
-the population means and $\sigma_X^2,\sigma_Y^2$ for the finite, positive
-variances. For a proposed difference $\Delta_0$, test
-
+Let $X_1,\ldots,X_m$ be i.i.d. from $P_0$ and $Y_1,\ldots,Y_n$ i.i.d. from $P_1$, with the two samples independent. Let $\mu_X,\mu_Y$ be their population means and $\sigma_X^2,\sigma_Y^2$ their finite positive variances. Define
 $$
-H_0:\mu_X-\mu_Y=\Delta_0
-\qquad\text{against}\qquad
-H_1:\mu_X-\mu_Y\ne\Delta_0.
+\Delta=\mu_X-\mu_Y,\qquad \widehat\Delta=\bar X_m-\bar Y_n.
 $$
+For a proposed difference $\Delta_0$, compare $H_0:\Delta=\Delta_0$ with $H_1:\Delta\ne\Delta_0$. Testing agreement in the mean uses $\Delta_0=0$.
 
-Taking $\Delta_0=0$ tests equality of means. The stronger null $P_0=P_1$
-implies equal means, but a test based on the mean difference can miss
-changes in spread or shape. For example, $N(0,1)$ and $N(0,4)$ both have
-mean zero.
-
-Independence gives
-
+Independence makes the covariance zero. Even though the means are subtracted, their variances **add**,
 $$
-\operatorname{Var}(\bar X_m-\bar Y_n)
-=\frac{\sigma_X^2}{m}+\frac{\sigma_Y^2}{n}.
+\operatorname{Var}(\widehat\Delta)=
+\frac{\sigma_X^2}{m}+\frac{\sigma_Y^2}{n}.
 $$
-
-Thus we add the **variances** before taking the square root. Replacing
-the population variances by the sample variances $S_X^2,S_Y^2$ gives the
-estimated standard error and the standardized statistic
-
+Estimate the unknown variances by $S_X^2=\sum_i(X_i-\bar X_m)^2/(m-1)$ and its analogue $S_Y^2$. The estimated standard error and test statistic are
 $$
-\widehat{\mathrm{SE}}=\sqrt{\frac{S_X^2}{m}+\frac{S_Y^2}{n}},
-\qquad
-\widehat T=\frac{\bar X_m-\bar Y_n-\Delta_0}{\widehat{\mathrm{SE}}}.
+\widehat{\mathrm{SE}}=\sqrt{\frac{S_X^2}{m}+\frac{S_Y^2}{n}},\qquad
+\widehat T=\frac{\widehat\Delta-\Delta_0}{\widehat{\mathrm{SE}}}.
 $$
+Use this ratio when the denominator is positive. The standard error is measured in milliseconds. The ratio is dimensionless.
 
-Here $S_X^2=(m-1)^{-1}\sum_{i=1}^m(X_i-\bar X_m)^2$, and $S_Y^2$ is
-defined analogously. We use the statistic when $\widehat{\mathrm{SE}}>0$.
+**Sensor example.** Assume $50$ independent trials per sensor and sample standard deviations of $1$ millisecond in both groups. Then $\widehat{\mathrm{SE}}=\sqrt{1/50+1/50}=0.20$ milliseconds. For $\Delta_0=0$, the observed statistic is $t=0.40/0.20=2$.
+
+For **paired** readings on the same trials, the covariance may be nonzero. Form the within-trial differences first and analyze their sample mean using the standard deviation of the differences.
 
 ::: {#thm-aap-5-3 name="Asymptotic Behavior of the Two-Sample Statistic"}
 
-Suppose $m,n\to\infty$ with $m/(m+n)\to\lambda\in(0,1)$. Then
-
+Under the independent-sample conditions above, let $m,n\to\infty$ with $m/(m+n)\to\lambda\in(0,1)$. Then
 $$
 \begin{aligned}
-H_0:\quad &\widehat T\Rightarrow N(0,1),\\
-H_1:\quad &|\widehat T|\xrightarrow{\mathbb P}\infty
-  \quad\text{for any fixed nonzero }\mu_X-\mu_Y-\Delta_0.
+\Delta=\Delta_0&\ \Longrightarrow\ \widehat T\Rightarrow N(0,1),\\
+\Delta\ne\Delta_0\text{ fixed}&\ \Longrightarrow\
+|\widehat T|\xrightarrow{\mathbb P}\infty.
 \end{aligned}
 $$
 
 :::
 
-::: {.callout-note title="Proof Sketch" collapse="true"}
+::: {.callout-note title="Why Estimating the Variance Works" collapse="true"}
 
-By independence and the [central limit theorem](3.qmd#thm-aap-3-16),
-the two centered means, scaled by $\sqrt m$ and $\sqrt n$, converge
-jointly to independent normals. Hence
-
+Write $N=m+n$. The centered statistic splits into two independent terms,
 $$
-\sqrt{m+n}\bigl[(\bar X_m-\bar Y_n)-(\mu_X-\mu_Y)\bigr]
-\Rightarrow N\left(0,\frac{\sigma_X^2}{\lambda}
-                       +\frac{\sigma_Y^2}{1-\lambda}\right).
+\sqrt N(\widehat\Delta-\Delta)=
+\sqrt{\frac{N}{m}}\sqrt m(\bar X_m-\mu_X)-
+\sqrt{\frac{N}{n}}\sqrt n(\bar Y_n-\mu_Y).
 $$
+By the [CLT](3.qmd#thm-aap-3-16), the limit is normal with mean zero and variance $v=\sigma_X^2/\lambda+\sigma_Y^2/(1-\lambda)$. The [strong law](2.qmd#thm-aap-2-13) applied to the readings and their squares gives $S_X^2\to\sigma_X^2$ and $S_Y^2\to\sigma_Y^2$ almost surely. Thus $N\widehat{\mathrm{SE}}^2\to v$ almost surely.
 
-By the [strong law](2.qmd#thm-aap-2-13) applied to the observations and
-their squares, $(m+n)\widehat{\mathrm{SE}}^2$ converges a.s. to the same
-variance. Under $H_0$, [Slutsky's theorem](3.qmd#thm-aap-3-7) gives the
-standard normal limit. Under a fixed alternative the numerator converges
-to a nonzero constant while the standard error tends to zero.
+Under the null, divide by $\sqrt{N}\widehat{\mathrm{SE}}$ and apply [Slutsky's theorem](3.qmd#thm-aap-3-7). Under a fixed alternative the numerator of $\widehat T$ approaches a nonzero constant and the standard error tends to zero.
 
 :::
 
@@ -364,171 +215,77 @@ to a nonzero constant while the standard error tends to zero.
 
 ::: {#def-aap-5-2 name="Two-Sided $p$-Value"}
 
-For an observed statistic $t$ and a specified null distribution, the
-**two-sided $p$-value** is the probability that a fresh statistic $T'$
-under $H_0$ is at least as extreme in absolute value as $t$:
-
+Let $T'$ have the specified null distribution of the statistic. The **two-sided $p$-value** for an observation $t$ is
 $$
-p(t)=\mathbb P_{H_0}(|T'|\ge |t|).
+p(t)=\mathbb P_{H_0}(|T'|\ge|t|).
 $$
-
-For @thm-aap-5-3, use the large-sample approximation
-
-$$
-p(t)\approx\mathbb P(|Z|\ge |t|)=2[1-\Phi(|t|)],
-\qquad Z\sim N(0,1),
-$$
-
-where $\Phi$ is the standard normal distribution function.
+With $\Phi$ the standard normal CDF, @thm-aap-5-3 gives the large-sample approximation $p(t)\approx2[1-\Phi(|t|)]$.
 
 :::
 
-Choose a significance level $\alpha$ before observing the data. Reject
-$H_0$ if $p(t)<\alpha$. Otherwise the evidence is insufficient to reject
-$H_0$. Under $H_0$, the probability of rejection tends to $\alpha$ by
-@thm-aap-5-3. For any fixed $\mu_X-\mu_Y\ne\Delta_0$, it tends to one.
-The $p$-value itself describes repeated samples under
-$H_0$ and does not assign a probability to $H_0$.
+Choose a significance level $\alpha$ before looking at the data. Reject when $p(t)<\alpha$. With the normal approximation this is equivalent to $|t|>z_{\alpha/2}$, where $\Phi(z_{\alpha/2})=1-\alpha/2$. The subscript denotes **upper-tail probability**.
 
-With the normal approximation, rejection is equivalent to
-$|t|>z_{\alpha/2}$, where $\Phi(z_{\alpha/2})=1-\alpha/2$. At
-$\alpha=0.05$, the two tails each have probability $0.025$.
+At $t=2$, the approximate $p$-value is $0.0455$. Under the null, about $4.55\%$ of repeated experiments would produce a statistic at least this extreme in absolute value. This probability conditions on the null being true. It gives no posterior probability for the null itself.
 
-~~~{=html}
-<svg viewBox="0 0 600 190" role="img" aria-label="Standard normal density with 2.5 percent in each tail beyond minus and plus 1.96" style="display:block;width:100%;max-width:36rem;margin:1rem auto">
-  <g transform="translate(300 0)" fill="none" stroke="currentColor">
-    <path d="M-285 155H285 M0 155V160"/>
-    <g id="aap-normal-half">
-      <path stroke-width="2" d="M0 15 C11.67 15 23.33 21.15 35 31.45 S58.33 55.93 70 70.09 S93.33 98.19 105 109.55 C115.73 120 126.47 128.33 137.2 134.49"/>
-      <path fill="var(--studio-accent)" stroke="var(--studio-accent)" d="M137.2 155V134.49 C149.8 141.73 162.4 146.08 175 148.85 C186.67 151.41 198.33 152.67 210 153.44 S233.33 154.52 245 154.69 S268.33 154.92 280 155Z"/>
-      <path stroke="var(--studio-accent)" d="M150 148L189 111H216"/>
-    </g>
-    <use href="#aap-normal-half" transform="scale(-1 1)"/>
-  </g>
-  <g text-anchor="middle" fill="currentColor" font-size="17">
-    <text x="162.8" y="178">−1.96</text><text x="300" y="178">0</text><text x="437.2" y="178">1.96</text>
-    <text x="97" y="103">2.5%</text><text x="503" y="103">2.5%</text>
-  </g>
-</svg>
-~~~
+For the sensor data, $1.96<2<2.576$. We reject at the $5\%$ level and fail to reject at the $1\%$ level. Failure to reject leaves uncertainty about the difference.
 
-For example, $t=2$ gives $p\approx0.0455$. The same observation leads to
-rejection at the $5\%$ level ($2>1.96$) but not at the $1\%$ level
-($2<2.576$).
+::: {.callout-note title="When Can We Shuffle Labels?" collapse="true"}
 
-::: {.callout-note title="Resampling Under Equal Distributions" collapse="true"}
+If $P_0=P_1$, all observations are exchangeable under the null. Pool them, keep the group sizes fixed, and recompute a statistic such as the absolute mean difference for every assignment of labels. The fraction at least as extreme as the observed value is a permutation $p$-value. For many possible splits, random permutations approximate this fraction.
 
-Under $H_0:P_0=P_1$, the pooled observations are exchangeable. Keep the
-group sizes $m,n$ fixed, permute the labels, and recompute the statistic
-for each split. The fraction of splits with $|T'|\ge |t|$ gives the
-two-sided permutation $p$-value. For a large number of possible splits,
-estimate this fraction by random permutations. Equality of means alone
-does not guarantee exchangeability.
+Equal means alone do not justify that argument. For example, $N(0,1)$ and $N(0,4)$ both have mean zero, yet the labels carry information about the spread.
 
 :::
 
 ### Type I and Type II Errors
 
-Write $\Delta=\mu_X-\mu_Y$ and let $R$ be the event that the test rejects
-$H_0:\Delta=\Delta_0$.
-
 ::: {#def-aap-5-3 name="Type I Error, Type II Error, and Power"}
 
-A **Type I error** occurs when we reject a true null hypothesis. A test
-has **level** $\alpha$ if its rejection probability under every null
-distribution is at most $\alpha$.
+Let $R$ denote rejection. A **Type I error** is rejection under a true null. A level-$\alpha$ test satisfies $\mathbb P(R)\le\alpha$ for every distribution in the null hypothesis.
 
-A **Type II error** occurs when we fail to reject a false null hypothesis.
-For a specified alternative $\Delta\ne\Delta_0$, its probability is
-$\beta(\Delta)=\mathbb P_\Delta(R^c)$. The **power** at that alternative is
-
+A **Type II error** is failure to reject under a specified alternative. With all other parameters fixed, let
 $$
+\beta(\Delta)=\mathbb P_\Delta(R^c),\qquad
 \pi(\Delta)=\mathbb P_\Delta(R)=1-\beta(\Delta).
 $$
+The function $\pi$ gives the **power** to detect each alternative.
 
 :::
 
-For a test with Type I error probability exactly $\alpha$, the two
-columns give the decision probabilities under each hypothesis.
-
-| Decision | $H_0$ true | Specified alternative true |
-|:---|:---|:---|
-| Reject $H_0$ | Type I error ($\alpha$) | Power ($1-\beta$) |
-| Fail to reject $H_0$ | Correct decision ($1-\alpha$) | Type II error ($\beta$) |
-
-The test in @thm-aap-5-3 has **asymptotic** level $\alpha$. To calculate
-power exactly, consider independent normal samples with known variances.
-Set $s^2=\sigma_X^2/m+\sigma_Y^2/n$ and $z=z_{\alpha/2}$. Then
-
+The estimated-standard-error test above attains level $\alpha$ asymptotically at each fixed null distribution. For an **exact** power calculation, suppose the readings are normal with known variances. Write
 $$
-T=\frac{\bar X_m-\bar Y_n-\Delta_0}{s}\sim N(\delta,1),
-\qquad \delta=\frac{\Delta-\Delta_0}{s}.
+s^2=\frac{\sigma_X^2}{m}+\frac{\sigma_Y^2}{n},\qquad
+\delta=\frac{\Delta-\Delta_0}{s}.
 $$
-
-The test misses the difference when $-z\le T\le z$. Subtracting $\delta$
-from all three terms gives
-
+Now $T=(\widehat\Delta-\Delta_0)/s\sim N(\delta,1)$. The test misses the difference when $-z\le T\le z$, where $z=z_{\alpha/2}$. Centering by $\delta$ gives
 $$
 \beta(\Delta)=\Phi(z-\delta)-\Phi(-z-\delta).
 $$
 
-Take $\sigma_X=\sigma_Y=1$, $m=n$, $\Delta-\Delta_0=0.5$, and
-$\alpha=0.05$. Then $\delta=0.5\sqrt{n/2}$. The two cutoffs are
-$\pm1.96$ to two decimal places. [With 32 observations per group]{#aap-power},
-$\delta=2$ and the power is $1-\Phi(-0.04)+\Phi(-3.96)\approx0.516$.
+**Planning the next experiment.** Suppose both population standard deviations are $1$ millisecond and the difference we want to detect is $0.5$ milliseconds from the null. Use equally sized groups and $\alpha=0.05$. Then $\delta=0.5\sqrt{n/2}$.
 
-Increasing each group from $32$ to $128$ observations halves the standard
-error and raises power from $51.6\%$ to $97.9\%$. The null distribution
-and the cutoffs stay fixed. At a fixed sample size, lowering $\alpha$
-moves the cutoffs outward, increasing $\beta$ for the same alternative.
+[With 32 observations per group]{#aap-power}, $\delta=2$ and power is about $51.6\%$. Increasing each group to $128$ halves the standard error. The standardized difference doubles to $4$, raising power to about $97.9\%$.
+
+![The two null tails have total area 5%. Under the shifted curve, the area between the cutoffs is the probability of missing a real difference.](images/power.webp){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="Normal null and alternative densities with decision boundaries at minus and plus 1.96. The alternative is centered at 2 standard errors."}
+
+Holding sample sizes fixed and lowering $\alpha$ moves both cutoffs outward. That reduces false alarms and increases the chance of missing the same alternative.
 
 ### Confidence Intervals and Hypothesis Tests
 
-Which proposed differences $\Delta_0$ would survive the two-sided test?
-Write
-$\widehat\Delta=\bar X_m-\bar Y_n$.
+Instead of testing just zero, collect **every proposed difference** $\Delta_0$ that the same two-sided test would retain.
 
 ::: {#thm-aap-5-4 name="Confidence Intervals by Inverting Two-Sided Tests"}
 
-Under the assumptions of @thm-aap-5-3, an asymptotic $(1-\alpha)$
-confidence interval for $\Delta$ is
-
+Under @thm-aap-5-3, an asymptotic $(1-\alpha)$ confidence interval for $\Delta$ is
 $$
 I_{1-\alpha}=
-\left[\widehat\Delta-z_{\alpha/2}\widehat{\mathrm{SE}},\;
-      \widehat\Delta+z_{\alpha/2}\widehat{\mathrm{SE}}\right].
+[\widehat\Delta-z_{\alpha/2}\widehat{\mathrm{SE}},
+ \widehat\Delta+z_{\alpha/2}\widehat{\mathrm{SE}}].
 $$
-
-The two-sided normal test rejects $H_0:\Delta=\Delta_0$ exactly when
-$\Delta_0\notin I_{1-\alpha}$.
+The two-sided normal test rejects exactly those $\Delta_0$ outside this interval.
 
 :::
 
-::: {.callout-note title="Proof Sketch" collapse="true"}
+Indeed $|\widehat T|\le z_{\alpha/2}$ is equivalent to $|\widehat\Delta-\Delta_0|\le z_{\alpha/2}\widehat{\mathrm{SE}}$. Substituting the true $\Delta$ for $\Delta_0$ gives $\mathbb P_\Delta(\Delta\in I_{1-\alpha})\to1-\alpha$. The coverage describes repeated samples. Each sample changes the interval while the true difference stays fixed.
 
-For $\widehat{\mathrm{SE}}>0$,
-
-$$
-\begin{aligned}
-\Delta_0\in I_{1-\alpha}
-&\iff |\widehat\Delta-\Delta_0|\le z_{\alpha/2}\widehat{\mathrm{SE}}\\
-&\iff |\widehat T|\le z_{\alpha/2}.
-\end{aligned}
-$$
-
-Setting $\Delta_0=\Delta$ and applying @thm-aap-5-3 gives
-$\mathbb P_\Delta(\Delta\in I_{1-\alpha})\to 1-\alpha$. As in the
-[one-sample CLT](3.qmd#thm-aap-3-16), coverage refers to the fraction
-of intervals that contain the fixed parameter over repeated samples.
-
-:::
-
-The closed interval includes both endpoints because we reject for
-$p<\alpha$. The convention $p\le\alpha$ instead gives an open interval.
-The two rules agree with probability one under a continuous normal null.
-
-For the earlier $t=2$ example, take $\widehat\Delta=0.40$,
-$\widehat{\mathrm{SE}}=0.20$, and $\Delta_0=0$. The $95\%$ interval is
-$[0.008,0.792]$, while the $99\%$ interval is approximately
-$[-0.115,0.915]$. Only the second contains zero, in agreement with
-$p\approx0.0455$.
+For the observed difference $0.40$ and estimated standard error $0.20$ milliseconds, the $95\%$ interval is $[0.008,0.792]$ milliseconds. The $99\%$ interval is approximately $[-0.115,0.915]$ milliseconds. Only the second contains zero, exactly as the two tests predicted.

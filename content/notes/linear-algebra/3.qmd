@@ -1,499 +1,264 @@
 ---
 title: "Elementary Matrix Operations and Systems of Linear Equations"
-description: "Elementary row and column operations, the rank of a matrix, the rank normal form, computing inverses, the structure of solution sets, Gaussian elimination, reduced row echelon form, and LU decomposition."
+description: "Use one elimination to decide consistency, identify pivot columns and describe every solution. Reuse a factorization when the right-hand side changes."
 page-layout: article
+lightbox: true
 search: true
+toc-depth: 3
 number-offset: [3]
 
 crossref:
   chapters: true
 ---
 
-This chapter turns the theory of [Ch. 2](2.qmd) into computation. Three simple operations on the rows or columns of a matrix preserve its rank, and they can reduce any matrix to a very simple form. This gives practical methods for computing ranks and inverses, and for solving systems of linear equations, together with a complete description of the solution set.
+<!-- Mid-term review, pp. 21–29. Friedberg et al., §§3.1–3.4. -->
+## Elementary Operations and Matrices
 
-## Elementary Matrix Operations and Elementary Matrices
+Suppose three instruments report readings $a=x+z$, $b=y+z$ and $c=x+y+2z$. The third reading must equal the sum of the first two. Subtracting those two equations from the third exposes the consistency check in a single row,
+$$
+\left(\begin{array}{ccc|c}
+1&0&1&a\\0&1&1&b\\1&1&2&c
+\end{array}\right)
+\longrightarrow
+\left(\begin{array}{ccc|c}
+1&0&1&a\\0&1&1&b\\0&0&0&c-a-b
+\end{array}\right).
+$$
+Why can we erase all three coefficients and keep precisely the same information? We can reverse each step.
 
 ::: {#def-la-3-1 name="Elementary Operations"}
 
-Let $A$ be an $m\times n$ matrix. An **elementary row operation** on $A$ is one of:
-
-1. **Type 1:** interchanging two rows;
-2. **Type 2:** multiplying a row by a nonzero scalar;
-3. **Type 3:** adding a scalar multiple of one row to another row.
-
-**Elementary column operations** are defined in the same way with columns.
+An **elementary row operation** swaps two rows, scales a row by a nonzero number, or adds a multiple of one row to a different row. The same three choices apply to columns.
 
 :::
-
-Each elementary operation can be undone by one of the same type: interchange the same rows again, multiply by $c^{-1}$, or subtract the same multiple.
 
 ::: {#def-la-3-2 name="Elementary Matrix"}
 
-An $n\times n$ **elementary matrix** is a matrix obtained from $I_n$ by one elementary operation. It is of type 1, 2, or 3 according to the operation.
+An **elementary matrix** results from applying one elementary operation to an identity matrix.
 
 :::
-
-A type 3 matrix obtained from $I_n$ by adding $c$ times row $j$ to row $i$ is the identity with an extra entry $c$ in position $(i,j)$. It is also obtained by adding $c$ times column $i$ to column $j$. So every elementary matrix arises from both a row operation and a column operation.
 
 ::: {#thm-la-3-1 name="Elementary Operations as Matrix Products"}
 
-Let $A\in M_{m\times n}(F)$. If $B$ is obtained from $A$ by an elementary row operation, then $B=EA$, where $E$ is the $m\times m$ elementary matrix obtained from $I_m$ by the same operation. If $B$ is obtained by an elementary column operation, then $B=AE$, where $E$ is the $n\times n$ elementary matrix obtained from $I_n$ by the same operation.
+For an $m\times n$ matrix $A$, apply a row operation to $I_m$ to obtain $E$. Then $EA$ performs that operation on $A$. Apply a column operation to $I_n$ to obtain $G$. Then $AG$ performs that column operation.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-Row $i$ of $EA$ is $\sum_kE_{ik}(\text{row }k\text{ of }A)$, the combination of the rows of $A$ prescribed by row $i$ of $E$. Row $i$ of $I_m$ selects row $i$ of $A$, and performing the operation on the rows of $I_m$ performs it on the rows of $A$. For columns, column $j$ of $AE$ is $\sum_kE_{kj}(\text{column }k\text{ of }A)$, and the same argument applies.
-
-:::
+For example, with $e_i$ the $i$th standard column, $E=I_m+ke_i e_j^t$ for $i\ne j$ sends row $i$ to $R_i+kR_j$. On the right, $A(I_n+ke_i e_j^t)$ changes **column $j$** by adding $k$ times column $i$.
 
 ::: {#thm-la-3-2 name="Inverse of an Elementary Matrix"}
 
-Elementary matrices are invertible, and the inverse of an elementary matrix is an elementary matrix of the same type.
+Each elementary matrix is invertible. The inverse swaps the same rows, scales by the reciprocal, or adds the opposite multiple. Undo a sequence in reverse order.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-Let $E$ be obtained from $I_n$ by an operation, and let $\bar E$ be obtained from $I_n$ by the inverse operation. By @thm-la-3-1, $\bar EE$ is obtained from $E$ by the inverse operation, which returns $I_n$. Similarly $E\bar E=I_n$.
-
-:::
-
-## The Rank of a Matrix and Matrix Inverses
+## Rank and Inverses
 
 ::: {#def-la-3-3 name="Rank of a Matrix"}
 
-The **rank** of $A\in M_{m\times n}(F)$ is $\operatorname{rank}(A)=\operatorname{rank}(L_A)$, the dimension of the range of $L_A:F^n\to F^m$.
+The **rank** of $A$ is the dimension of the image of $L_A:x\mapsto Ax$. We write $R(A)$ for this image and $N(A)$ for the kernel of $L_A$.
 
 :::
-
-An $n\times n$ matrix is invertible if and only if its rank is $n$, by [Thm. 2.5](2.qmd#thm-la-2-5).
 
 ::: {#thm-la-3-3 name="Rank of a Transformation and Its Matrix"}
 
-If $T:V\to W$ is linear between finite-dimensional spaces with ordered bases $\beta,\gamma$, then $\operatorname{rank}(T)=\operatorname{rank}([T]_\beta^\gamma)$.
+For a linear map $T$ between finite-dimensional spaces, every matrix $[T]_\beta^\gamma$ has rank $\dim R(T)$. Coordinates identify the output space with its column representation by an isomorphism.
 
 :::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-With $A=[T]_\beta^\gamma$, $\phi_\gamma T=L_A\phi_\beta$. Since $\phi_\beta$ is onto, $R(L_A)=R(L_A\phi_\beta)=\phi_\gamma(R(T))$, and $\phi_\gamma$ is an isomorphism, so the dimensions agree.
-
-:::
-
-The rank of a transformation can thus be computed from any of its matrices. To compute the rank of a matrix, we change it without changing the rank.
 
 ::: {#thm-la-3-4 name="Rank Under Invertible Multiplication"}
 
-Let $A$ be $m\times n$. If $P$ is an invertible $m\times m$ matrix and $Q$ an invertible $n\times n$ matrix, then $\operatorname{rank}(AQ)=\operatorname{rank}(PA)=\operatorname{rank}(PAQ)=\operatorname{rank}(A)$. In particular, elementary row and column operations preserve rank.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-$L_Q$ is onto, so $R(L_{AQ})=R(L_AL_Q)=L_A(R(L_Q))=L_A(F^n)=R(L_A)$. For $PA$, $R(L_{PA})=L_P(R(L_A))$, and the isomorphism $L_P$ preserves dimension. The third equality combines the first two, and the last statement follows from @thm-la-3-1 and @thm-la-3-2.
+If $P,Q$ are invertible and the sizes match, then
+$$
+\operatorname{rank}(PAQ)=\operatorname{rank}(A).
+$$
+$Q$ still supplies every input and $P$ sends independent outputs to independent outputs.
 
 :::
 
 ::: {#thm-la-3-5 name="Rank Equals the Number of Independent Columns"}
 
-The rank of a matrix equals the maximum number of its linearly independent columns, that is, the dimension of the subspace spanned by its columns.
+If $A=[a_1\ \cdots\ a_n]$, then $Ax=\sum_jx_j a_j$. Thus $R(A)$ is the **column space** and the rank is the maximum number of independent columns.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+In the instrument example the first two columns are independent and the last is their sum. The rank is two, although three readings were collected.
 
-$R(L_A)=\operatorname{span}\{Ae_1,\dots,Ae_n\}$ by [Thm. 2.2](2.qmd#thm-la-2-2), and $Ae_j$ is the $j$-th column of $A$.
-
-:::
-
-Every matrix can be brought into a very simple form by elementary operations.
+### What Rank Alone Determines
 
 ::: {#thm-la-3-6 name="Reduction to Rank Normal Form"}
 
-Let $A$ be an $m\times n$ matrix of rank $r$. Then $r\le m$, $r\le n$, and $A$ can be transformed by finitely many elementary row and column operations into
-
+An $m\times n$ matrix of rank $r$ reduces by elementary row **and** column operations to
 $$
-D=\begin{pmatrix}I_r&O_1\\O_2&O_3\end{pmatrix},
+D_r=\begin{pmatrix}I_r&0\\0&0\end{pmatrix},\qquad r\le\min(m,n).
 $$
-
-where $O_1,O_2,O_3$ are zero matrices.
+Blocks with no rows or no columns can be omitted.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-The bounds $r\le n$ and $r\le m$ hold because $R(L_A)\subseteq F^m$ is spanned by $n$ columns. If $A=O$, then $r=0$ and $D=A$. Otherwise, induct on $m$. Choose a nonzero entry, move it to position $(1,1)$ by a row and a column interchange, and scale it to $1$ by a type 2 operation. Subtracting multiples of row $1$ from the other rows and multiples of column $1$ from the other columns clears the rest of the first row and column:
-
-$$
-\begin{pmatrix}1&0\\0&B'\end{pmatrix}.
-$$
-
-The rank is unchanged, and it equals $1+\operatorname{rank}(B')$, because the columns of this matrix span a space isomorphic to $F\oplus R(L_{B'})$. If $m=1$, we are done. Otherwise $B'$ is $(m-1)\times(n-1)$ of rank $r-1$, and by induction it can be reduced to normal form by operations that do not touch the first row and column.
-
-:::
+Move a nonzero entry to the top left and scale it to one. Clear its column by row operations and its row by column operations. Repeat inside the untouched lower-right block until zero remains. Each isolated one contributes one independent column.
 
 ::: {#cor-la-3-1 name="Rank Normal Form by Invertible Matrices"}
 
-If $A$ is $m\times n$ of rank $r$, there are invertible $B\in M_{m\times m}(F)$ and $C\in M_{n\times n}(F)$ with $D=BAC$. Each of $B$ and $C$ is a product of elementary matrices.
+There are invertible $P,Q$ with $PAQ=D_r$. Thus two matrices of the same size are related by invertible multiplication on both sides exactly when they have equal rank.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-By @thm-la-3-1, the row operations of @thm-la-3-6 multiply $A$ on the left by elementary matrices $E_1,\dots,E_p$ and the column operations multiply it on the right by $G_1,\dots,G_q$. Take $B=E_p\cdots E_1$ and $C=G_1\cdots G_q$.
-
-:::
+Here the input and output bases can change independently. [Similarity](2.qmd#def-la-2-13) places the stronger requirement $P=Q^{-1}$.
 
 ::: {#cor-la-3-2 name="Row Rank Equals Column Rank"}
 
-For every matrix $A$, $\operatorname{rank}(A^t)=\operatorname{rank}(A)$. Hence the rank of $A$ is also the maximum number of linearly independent rows of $A$.
+$\operatorname{rank}(A^t)=\operatorname{rank}(A)$, since $Q^tA^tP^t=D_r^t$ also has $r$ pivots. Hence the dimension of the span of the rows equals that of the columns.
 
 :::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-With $D=BAC$, we have $D^t=C^tA^tB^t$, where $C^t$ and $B^t$ are invertible because $(B^t)^{-1}=(B^{-1})^t$. By @thm-la-3-4, $\operatorname{rank}(A^t)=\operatorname{rank}(D^t)=r=\operatorname{rank}(A)$. The rows of $A$ are the columns of $A^t$.
-
-:::
-
-[Prop. 2.1](2.qmd#prp-la-2-1) gave a basis-free proof of the same fact through dual spaces.
 
 ::: {#cor-la-3-3 name="Invertible Matrices Are Products of Elementary Matrices"}
 
-Every invertible matrix is a product of elementary matrices.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-If $A$ is $n\times n$ and invertible, then $r=n$ and $D=I_n=BAC$, so $A=B^{-1}C^{-1}$. Each of $B^{-1}$ and $C^{-1}$ is a product of inverses of elementary matrices, which are elementary by @thm-la-3-2.
+An invertible matrix is a product of elementary matrices. Its rank normal form is $I$, so $A=P^{-1}Q^{-1}$, and each factor is built from inverse elementary operations.
 
 :::
 
 ::: {#thm-la-3-7 name="Rank of a Product"}
 
-For linear $T:V\to W$ and $U:W\to Z$ between finite-dimensional spaces, $\operatorname{rank}(UT)\le\operatorname{rank}(U)$ and $\operatorname{rank}(UT)\le\operatorname{rank}(T)$. Likewise, $\operatorname{rank}(AB)\le\min\{\operatorname{rank}(A),\operatorname{rank}(B)\}$ for matrices.
+For $B:F^k\to F^n$ followed by $A:F^n\to F^m$,
+$$
+\begin{aligned}
+\operatorname{rank}(AB)
+ &=\operatorname{rank}(B)-\dim(R(B)\cap N(A)),\\
+\operatorname{rank}(AB)&\le\min(\operatorname{rank}(A),\operatorname{rank}(B)).
+\end{aligned}
+$$
+Apply [rank–nullity](2.qmd#thm-la-2-3) to $A$ restricted to $R(B)$. Its image lies in $R(A)$.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+The intersection measures exactly where a composition loses rank. Since its dimension is at most $n-\operatorname{rank}(A)$, the product also has rank at least $\operatorname{rank}(A)+\operatorname{rank}(B)-n$.
 
-$R(UT)=U(R(T))\subseteq R(U)$ gives the first inequality. Restricting $U$ to $R(T)$ and applying the dimension theorem gives $\dim U(R(T))\le\dim R(T)$, which is the second. The matrix version follows from $L_{AB}=L_AL_B$.
-
-:::
-
-::: {.callout-note title="Example: Computing a Rank" collapse="true"}
-
-Let
-
-$$
-A=\begin{pmatrix}1&2&1&1\\2&1&-1&1\\1&-1&-2&0\end{pmatrix}.
-$$
-
-Subtract $2\times$ row $1$ from row $2$ and row $1$ from row $3$, then subtract row $2$ from row $3$:
-
-$$
-\begin{pmatrix}1&2&1&1\\0&-3&-3&-1\\0&-3&-3&-1\end{pmatrix}\longrightarrow\begin{pmatrix}1&2&1&1\\0&-3&-3&-1\\0&0&0&0\end{pmatrix}.
-$$
-
-The two nonzero rows are clearly independent, so $\operatorname{rank}(A)=2$ by @cor-la-3-2. Equivalently, the third row of $A$ equals row $2$ minus row $1$.
-
-:::
-
-### The Inverse of a Matrix
+### Recovering an Inverse
 
 ::: {#def-la-3-4 name="Augmented Matrix"}
 
-For an $m\times n$ matrix $A$ and an $m\times p$ matrix $B$, the **augmented matrix** $(A|B)$ is the $m\times(n+p)$ matrix whose first $n$ columns are those of $A$ and whose last $p$ columns are those of $B$.
+An **augmented matrix** $(A\mid B)$ places matrices with the same number of rows side by side. Row operations act on both blocks together.
 
 :::
-
-Since $E(A|B)=(EA|EB)$, a row operation on $(A|B)$ performs the same operation on both blocks.
 
 ::: {#thm-la-3-8 name="Computing Inverses by Row Reduction"}
 
-Let $A$ be an $n\times n$ matrix. If $A$ is invertible, then $(A|I_n)$ can be transformed into $(I_n|A^{-1})$ by finitely many elementary row operations. Conversely, if $(A|I_n)$ can be transformed into $(I_n|B)$ by row operations, then $A$ is invertible and $B=A^{-1}$. If $A$ is not invertible, every attempt to transform $(A|I_n)$ to the form $(I_n|B)$ produces a row whose first $n$ entries are zero.
+For square $A$, row reduction gives $(A\mid I)\to(I\mid A^{-1})$ exactly when $A$ is invertible. At every stage the pair has the form $(PA\mid P)$. Reaching $PA=I$ identifies $P=A^{-1}$.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-If $A$ is invertible, so is $A^{-1}$, which is a product $E_p\cdots E_1$ of elementary matrices by @cor-la-3-3. Applying the corresponding row operations gives $E_p\cdots E_1(A|I_n)=(A^{-1}A|A^{-1})=(I_n|A^{-1})$. Conversely, if row operations with product $M$ give $(MA|M)=(I_n|B)$, then $MA=I_n$, so $A$ is invertible with $A^{-1}=M=B$, because $M$ is invertible. Finally, row operations preserve the rank of the left block. If $A$ is not invertible, its rank is less than $n$, so the left block can never become $I_n$, and its reduced row echelon form, defined below, has a zero row.
-
-:::
-
-::: {.callout-note title="Example: Inverting a Matrix" collapse="true"}
-
-Let
-
+For $A=\left(\begin{smallmatrix}1&2\\3&4\end{smallmatrix}\right)$, subtract three times the first row from the second, scale the second by $-1/2$, then clear the entry above it.
 $$
-A=\begin{pmatrix}0&2&4\\2&4&2\\3&3&1\end{pmatrix}.
+\left(\begin{array}{cc|cc}1&2&1&0\\0&-2&-3&1\end{array}\right)
+\longrightarrow
+\left(\begin{array}{cc|cc}1&0&-2&1\\0&1&3/2&-1/2\end{array}\right).
 $$
+A quick check is that multiplying $A$ by the first answer column gives $e_1$.
 
-Interchange rows $1$ and $2$ of $(A|I_3)$ and scale the new row $1$ by $\frac12$. Clear column $1$, then scale row $2$ by $\frac12$ and clear column $2$:
-
-$$
-\left(\begin{array}{ccc|ccc}1&2&1&0&\tfrac12&0\\0&2&4&1&0&0\\3&3&1&0&0&1\end{array}\right)\longrightarrow\left(\begin{array}{ccc|ccc}1&0&-3&-1&\tfrac12&0\\0&1&2&\tfrac12&0&0\\0&0&4&\tfrac32&-\tfrac32&1\end{array}\right).
-$$
-
-Scale row $3$ by $\frac14$ and clear column $3$:
-
-$$
-\left(\begin{array}{ccc|ccc}1&0&0&\tfrac18&-\tfrac58&\tfrac34\\0&1&0&-\tfrac14&\tfrac34&-\tfrac12\\0&0&1&\tfrac38&-\tfrac38&\tfrac14\end{array}\right),\qquad A^{-1}=\begin{pmatrix}\tfrac18&-\tfrac58&\tfrac34\\-\tfrac14&\tfrac34&-\tfrac12\\\tfrac38&-\tfrac38&\tfrac14\end{pmatrix}.
-$$
-
-One checks directly that $AA^{-1}=I_3$.
-
-:::
-
-## Systems of Linear Equations: Theoretical Aspects
+## The Geometry of a System
 
 ::: {#def-la-3-5 name="System of Linear Equations"}
 
-A **system of $m$ linear equations in $n$ unknowns** over $F$ is
-
-$$
-\begin{aligned}
-a_{11}x_1+a_{12}x_2+\dots+a_{1n}x_n&=b_1\\
-&\ \,\vdots\\
-a_{m1}x_1+a_{m2}x_2+\dots+a_{mn}x_n&=b_m,
-\end{aligned}
-$$
-
-written as the matrix equation $Ax=b$ with **coefficient matrix** $A=(a_{ij})\in M_{m\times n}(F)$ and $b\in F^m$. A **solution** is a vector $s\in F^n$ with $As=b$, and the set of all solutions is the **solution set**. The system is **consistent** if it has a solution and **inconsistent** otherwise. It is **homogeneous** if $b=0$.
+For $A\in M_{m\times n}(F)$ and $b\in F^m$, a **linear system** $Ax=b$ asks for $x\in F^n$. It is **consistent** if a solution exists and **homogeneous** when $b=0$.
 
 :::
-
-A homogeneous system always has the solution $0$.
 
 ::: {#thm-la-3-9 name="Solution Space of a Homogeneous System"}
 
-The solution set of $Ax=0$, for $A\in M_{m\times n}(F)$, is $K=N(L_A)$, a subspace of $F^n$ of dimension $n-\operatorname{rank}(A)$. In particular, if $m<n$, the system $Ax=0$ has a nonzero solution.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-$K=N(L_A)$ by definition, and the dimension theorem gives $\dim K=n-\operatorname{rank}(L_A)$. If $m<n$, then $\operatorname{rank}(A)\le m<n$, so $\dim K>0$.
+The solution space of $Ax=0$ is $N(A)$ with dimension $n-\operatorname{rank}(A)$. In particular $m<n$ guarantees a nonzero solution to the homogeneous system.
 
 :::
 
 ::: {#thm-la-3-10 name="Structure of the Solution Set"}
 
-Let $K$ be the solution set of $Ax=b$ and $K_H$ that of $Ax=0$. If $s$ is any solution of $Ax=b$, then
-
-$$
-K=\{s\}+K_H=\{s+k:k\in K_H\}.
-$$
+If $Ax_p=b$, every solution has the form $x=x_p+v$ with $v\in N(A)$. Subtracting $Ax_p=b$ from $Ax=b$ gives exactly $A(x-x_p)=0$.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-If $Aw=b$, then $A(w-s)=0$, so $w=s+(w-s)\in\{s\}+K_H$. Conversely, $A(s+k)=b+0=b$.
-
-:::
-
-So the solutions of a consistent system form a coset of $N(L_A)$ in the sense of [Def. 1.5](1.qmd#def-la-1-5): one particular solution plus all homogeneous solutions.
+The instrument readings $(a,b,c)=(2,3,5)$ allow the particular solution $(2,3,0)$. Increasing $z$ by one and decreasing both $x,y$ by one preserves every reading. The entire solution set is
+$$
+(2,3,0)+t(-1,-1,1),\qquad t\in\mathbb R.
+$$
 
 ::: {#thm-la-3-11 name="Square Systems with an Invertible Coefficient Matrix"}
 
-A system $Ax=b$ of $n$ equations in $n$ unknowns has exactly one solution if and only if $A$ is invertible, and then the solution is $A^{-1}b$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-If $A$ is invertible, $A(A^{-1}b)=b$, and $As=b$ implies $s=A^{-1}As=A^{-1}b$. Conversely, if the solution $s$ is unique, then $K_H=\{0\}$ by @thm-la-3-10, so $N(L_A)=\{0\}$ and $L_A$ is invertible by [Thm. 2.5](2.qmd#thm-la-2-5).
+A square matrix $A$ gives exactly one solution for every right-hand side precisely when it is invertible. Then $x=A^{-1}b$.
 
 :::
 
 ::: {#thm-la-3-12 name="Consistency Criterion"}
 
-The system $Ax=b$ is consistent if and only if $\operatorname{rank}(A)=\operatorname{rank}(A|b)$.
+$Ax=b$ is consistent if and only if
+$$
+\operatorname{rank}(A)=\operatorname{rank}(A\mid b).
+$$
+Appending $b$ leaves rank unchanged precisely when $b$ belongs to the column span.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+Changing the last reading from $5$ to $6$ raises the augmented rank to three. No choice of the unknowns can meet the three constraints.
 
-$Ax=b$ has a solution if and only if $b\in R(L_A)=\operatorname{span}\{a_1,\dots,a_n\}$, where $a_j$ are the columns of $A$. This holds if and only if $\operatorname{span}\{a_1,\dots,a_n\}=\operatorname{span}\{a_1,\dots,a_n,b\}$, that is, if and only if the two column spaces have the same dimension.
-
-:::
-
-## Systems of Linear Equations: Computational Aspects
+## Gaussian Elimination
 
 ::: {#def-la-3-6 name="Equivalent Systems"}
 
-Two systems of linear equations in the same unknowns are **equivalent** if they have the same solution set.
+Two systems in the same variables are **equivalent** when their solution sets are identical.
 
 :::
 
 ::: {#thm-la-3-13 name="Row Operations Give Equivalent Systems"}
 
-If $C$ is an invertible $m\times m$ matrix, the system $(CA)x=Cb$ is equivalent to $Ax=b$. Consequently, if $(A'|b')$ is obtained from $(A|b)$ by finitely many elementary row operations, then $A'x=b'$ is equivalent to $Ax=b$.
+Elementary row operations on $(A\mid b)$ preserve the solution set because $PAx=Pb$ is equivalent to $Ax=b$ for invertible $P$.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+Column operations require more care. If $AQy=b$, the original unknown is $x=Qy$. Losing track of $Q$ gives an answer in different coordinates.
 
-$As=b$ implies $CAs=Cb$, and multiplying by $C^{-1}$ reverses the implication. Row operations multiply $(A|b)$ on the left by an invertible matrix.
+::: {#def-la-3-7 name="Row Echelon and Reduced Row Echelon Forms"}
 
-:::
-
-The goal is to row reduce $(A|b)$ to a form from which the solutions can be read off.
-
-::: {#def-la-3-7 name="Reduced Row Echelon Form"}
-
-A matrix is in **reduced row echelon form** (RREF) if:
-
-1. every nonzero row precedes every zero row;
-2. the first nonzero entry of each nonzero row is $1$, called a **leading one**, and it is the only nonzero entry in its column;
-3. the leading one of each row lies to the right of the leading one of the previous row.
+A **pivot** is the first nonzero entry of a nonzero row in echelon form. Zero rows come last, and pivots move strictly rightward down the rows. In **reduced row echelon form** (RREF) every pivot is one and is the only nonzero entry of its column.
 
 :::
-
-**Gaussian elimination** reduces any matrix to RREF in two passes.
-
-1. **Forward pass.** Find the leftmost nonzero column; interchange rows to bring a nonzero entry to the top, scale it to $1$, and clear the entries below it with type 3 operations. Repeat on the submatrix below and to the right of this entry. The result has leading ones in a staircase pattern, with zeros below them.
-2. **Backward pass.** Starting from the last nonzero row, use each leading one to clear the entries above it.
 
 ::: {#thm-la-3-14 name="Gaussian Elimination"}
 
-Gaussian elimination transforms every matrix into a matrix in reduced row echelon form.
+Every matrix can be reduced to RREF by row operations. Work from the leftmost available nonzero column. Swap a pivot into place and clear below it, then repeat on the remaining rows. In the backward pass normalize each pivot and clear above it.
 
 :::
-
-::: {.callout-note title="Proof Sketch" collapse="true"}
-
-After the forward pass, each leading one has only zeros below it, and leading ones move strictly to the right from row to row, because each step works on a submatrix to the right of the previous pivot column. The backward pass clears the entries above each leading one; since the rows below have zeros in all earlier pivot columns, clearing one column does not disturb the columns already cleared.
-
-:::
-
-To solve $Ax=b$, reduce $(A|b)$ to RREF and discard zero rows. If some row reads $(0\ \cdots\ 0\,|\,1)$, the system is inconsistent. Otherwise, the unknowns that correspond to columns with leading ones are **basic** variables, and the remaining unknowns are **free**. Each equation expresses one basic variable in terms of free variables. Assigning parameters $t_1,\dots,t_{n-r}$ to the free variables gives the **general solution**.
 
 ::: {#thm-la-3-15 name="Solutions from Reduced Row Echelon Form"}
 
-Let $Ax=b$ be a consistent system of $r$ nonzero equations in $n$ unknowns whose augmented matrix $(A|b)$ is in reduced row echelon form. Then $\operatorname{rank}(A)=r$, and if the general solution has the form
-
-$$
-s=s_0+t_1u_1+t_2u_2+\dots+t_{n-r}u_{n-r},
-$$
-
-then $s_0$ is a solution of $Ax=b$ and $\{u_1,\dots,u_{n-r}\}$ is a basis for the solution set of $Ax=0$.
+A pivot in the augmented column gives a contradiction. Otherwise $r$ pivots in $n$ coefficient columns leave $n-r$ free variables. Each assignment of those variables determines one solution by substitution.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
-
-The $r$ nonzero rows of $A$ are independent: each has a leading one in a column where the others vanish. So $\operatorname{rank}(A)=r$. Taking all $t_i=0$ shows that $s_0$ is a solution. Since $s-s_0$ ranges over $K_H$ by @thm-la-3-10, $\{u_i\}$ spans $K_H$. It has $n-r=\dim K_H$ vectors by @thm-la-3-9, so it is a basis. Alternatively, $u_i$ has a $1$ in the position of the $i$-th free variable and $0$ in the positions of the other free variables, which shows independence directly.
-
-:::
-
-::: {.callout-note title="Example: Solving a System" collapse="true"}
-
-Consider
-
-$$
-\begin{aligned}
-3x_1+2x_2+3x_3-2x_4&=1\\
-x_1+x_2+x_3&=3\\
-x_1+2x_2+x_3-x_4&=2.
-\end{aligned}
-$$
-
-Gaussian elimination on $(A|b)$ gives
-
-$$
-\left(\begin{array}{cccc|c}3&2&3&-2&1\\1&1&1&0&3\\1&2&1&-1&2\end{array}\right)\longrightarrow\left(\begin{array}{cccc|c}1&0&1&0&1\\0&1&0&0&2\\0&0&0&1&3\end{array}\right).
-$$
-
-The basic variables are $x_1,x_2,x_4$, and $x_3=t$ is free. The equations say $x_1=1-t$, $x_2=2$, $x_4=3$, so the solution set is
-
-$$
-\{(1,2,0,3)+t(-1,0,1,0):t\in F\}.
-$$
-
-Here $\operatorname{rank}(A)=3$, and the solution space of $Ax=0$ is the line spanned by $(-1,0,1,0)$.
-
-:::
-
-Row operations do not change the linear relations among the columns, which makes the RREF a tool for extracting bases.
+Setting all free variables to zero finds $x_p$. Switching each free variable to one in turn and subtracting $x_p$ produces a kernel basis. Over a finite field of $q$ elements a consistent system therefore has $q^{n-r}$ solutions.
 
 ::: {#thm-la-3-16 name="Columns of the Reduced Row Echelon Form"}
 
-Let $A$ be an $m\times n$ matrix of rank $r>0$ with columns $a_1,\dots,a_n$, and let $B$ be its reduced row echelon form, with columns $b_1,\dots,b_n$. Then:
-
-1. $B$ has exactly $r$ nonzero rows;
-2. for $i=1,\dots,r$, there is a column $b_{j_i}=e_i$, where $j_1<\dots<j_r$ are the columns with leading ones;
-3. the columns $a_{j_1},\dots,a_{j_r}$ of $A$ are linearly independent;
-4. if $b_k=d_1e_1+\dots+d_re_r$, then $a_k=d_1a_{j_1}+\dots+d_ra_{j_r}$.
-
-:::
-
-::: {.callout-note title="Proof" collapse="true"}
-
-$B=CA$ for an invertible $C$, so $b_k=Ca_k$, and $\operatorname{rank}(B)=r$. The nonzero rows of $B$ are independent, as in @thm-la-3-15, which gives (1); (2) restates the definition of RREF. Since $L_C$ is an isomorphism, $\sum_kc_ka_k=0$ if and only if $\sum_kc_kb_k=0$. Columns of $A$ thus satisfy the same linear relations as the corresponding columns of $B$. Statements (3) and (4) hold for $B$, so they hold for $A$.
+If $B=PA$ is the RREF and $j_1,\ldots,j_r$ are its pivot columns, then $b_{j_i}=e_i$ and the **original** columns $a_{j_i}$ form a basis of $R(A)$. In fact,
+$$
+a_j=\sum_{i=1}^r B_{ij}a_{j_i}.
+$$
+The identity holds in $B$ and multiplication by $P^{-1}$ recovers it in $A$.
 
 :::
 
 ::: {#cor-la-3-4 name="Uniqueness of the Reduced Row Echelon Form"}
 
-The reduced row echelon form of a matrix is unique.
+The RREF is unique. Its pivot indices are exactly the positions where the rank of the first $j$ columns increases. These ranks survive row operations. The remaining entries are unique coordinates in the pivot basis.
 
 :::
 
-::: {.callout-note title="Proof" collapse="true"}
+### Reusing Elimination with LU
 
-By @thm-la-3-16, the pivot columns $j_1<\dots<j_r$ are determined by $A$: $j_i$ is the first index for which $a_{j_i}$ is not a combination of earlier columns. Every other column $b_k$ is determined by the coefficients that express $a_k$ through $a_{j_1},\dots,a_{j_r}$, which are unique because these columns are independent.
+When $A$ stays fixed and the right-hand sides change, save the elimination multipliers. Without pivot exchanges or row scaling, forward elimination on an invertible square matrix gives $A=LU$, with $L$ unit lower triangular and $U$ upper triangular.
 
-:::
-
-In the example above, the leading ones of the RREF sit in columns $1,2,4$, so $a_1,a_2,a_4$ form a basis for the column space of $A$, and column $3$ of the RREF, $e_1$, says $a_3=a_1$. The same method extracts a basis from any finite generating set of $F^m$: put the vectors in the columns of a matrix and keep the pivot columns.
-
-### LU Decomposition
-
-When Gaussian elimination on a square matrix needs no row interchanges, it factors the matrix. Each type 3 step that subtracts $\ell_{ij}$ times row $j$ from row $i$, with $i>j$, is multiplication by a unit lower triangular elementary matrix. Their product is again unit lower triangular, and so is its inverse, which simply carries the multipliers $\ell_{ij}$ below the diagonal. So
-
+For the previous inverse example the multiplier was three,
 $$
-A=LU,
+\begin{pmatrix}1&2\\3&4\end{pmatrix}
+=\begin{pmatrix}1&0\\3&1\end{pmatrix}
+ \begin{pmatrix}1&2\\0&-2\end{pmatrix}.
 $$
-
-where $L$ is **unit lower triangular**, with ones on the diagonal and the multipliers $\ell_{ij}$ below it, and $U$ is the upper triangular matrix produced by the forward pass. If row interchanges are needed, the same holds for $PA$, where $P$ permutes the rows.
-
-To solve $Ax=b$, put $y=Ux$ and solve two triangular systems:
-
-1. $Ly=b$ by **forward substitution**: $y_1=b_1$, then $y_2$, and so on;
-2. $Ux=y$ by **back substitution**, from $x_n$ up to $x_1$.
-
-Factoring costs about $\frac23n^3$ operations, but each subsequent solve costs only about $2n^2$. So for many right-hand sides $b$ with the same $A$, one factors once and reuses $L$ and $U$.
-
-::: {.callout-note title="Example: An LU Decomposition" collapse="true"}
-
-For
-
-$$
-A=\begin{pmatrix}2&1&1\\4&-6&0\\-2&7&2\end{pmatrix},
-$$
-
-subtract $2\times$ row $1$ from row $2$ and $(-1)\times$ row $1$ from row $3$, then $(-1)\times$ row $2$ from row $3$:
-
-$$
-U=\begin{pmatrix}2&1&1\\0&-8&-2\\0&0&1\end{pmatrix},\qquad L=\begin{pmatrix}1&0&0\\2&1&0\\-1&-1&1\end{pmatrix}.
-$$
-
-Multiplying out confirms $LU=A$. Row $3$ of $LU$, for instance, is $-(2,1,1)-(0,-8,-2)+(0,0,1)=(-2,7,2)$.
-
-:::
-
-## Supplementary Notes {.supplementary-notes}
-
-### Key Results
-
-- An elementary row (column) operation multiplies a matrix on the left (right) by the corresponding elementary matrix, and elementary matrices are invertible (@thm-la-3-1, @thm-la-3-2).
-- $\operatorname{rank}(T)=\operatorname{rank}([T]_\beta^\gamma)$; multiplying by invertible matrices does not change rank; the rank is the number of independent columns (@thm-la-3-3, @thm-la-3-4, @thm-la-3-5).
-- Every rank-$r$ matrix satisfies $BAC=\begin{pmatrix}I_r&O\\O&O\end{pmatrix}$ for invertible $B,C$. Hence $\operatorname{rank}A^t=\operatorname{rank}A$, and invertible matrices are products of elementary matrices (@thm-la-3-6, @cor-la-3-2, @cor-la-3-3).
-- $\operatorname{rank}(AB)\le\min\{\operatorname{rank}A,\operatorname{rank}B\}$ (@thm-la-3-7).
-- $(A|I_n)$ row reduces to $(I_n|A^{-1})$ exactly when $A$ is invertible (@thm-la-3-8).
-- The solutions of $Ax=0$ form a subspace of dimension $n-\operatorname{rank}A$; the solutions of a consistent $Ax=b$ form $s+K_H$; consistency holds if and only if $\operatorname{rank}A=\operatorname{rank}(A|b)$ (@thm-la-3-9, @thm-la-3-10, @thm-la-3-12).
-- Gaussian elimination reaches the unique reduced row echelon form, from which the general solution, a basis of the solution space, and a basis of the column space can be read off (@thm-la-3-14, @thm-la-3-15, @thm-la-3-16, @cor-la-3-4).
+For each new $b$, solve $Ly=b$ by forward substitution and $Ux=y$ by back substitution. If rows need to be exchanged, record their permutation in $PA=LU$ and use $Pb$ in the first solve.

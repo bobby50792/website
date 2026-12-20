@@ -1,50 +1,54 @@
 ---
 title: "Exercises"
-description: "Solve short problems on search, reasoning under uncertainty, learning, planning and cooperation."
+description: "Trace search and inference algorithms, derive learning updates and test decisions under uncertainty."
 page-layout: article
 search: true
 number-sections: false
 toc-depth: 2
 ---
 
-Try each problem before opening its solution.
+Try each problem before opening its solution. Each chapter ends with a new exam-style problem.
 
 ## 1 · Introduction {#chapter-1}
 
-::: {#exr-ai-1-1 name="The Last Train"}
+::: {#exr-ai-1-1 name="A Rational Decision That Fails"}
 
-A courier must reach a station in 10 minutes. A reliable road takes 12 minutes. A shortcut takes 8 minutes with probability $0.6$ and 20 minutes otherwise. Which road minimizes expected time? Which maximizes the probability of catching the train?
+A robot earns $10$ for delivering a parcel on time and $0$ otherwise. Route A succeeds with probability $0.9$ and costs $3$. Route B succeeds with probability $0.7$ and costs $0$. Each cost is paid even on failure. Which route maximizes expected net reward? Would one failed delivery prove the decision irrational? At what delivery reward would the choice reverse?
 
 <details>
 <summary>Solution</summary>
 
-The shortcut averages $0.6(8)+0.4(20)=12.8$ minutes, so the reliable road minimizes time. Take the shortcut for the train since $0.6>0$.
+A gives $9-3=6$ and B gives $7$. Choose B. Evaluate the choice using the probabilities available at departure. A single failure is possible under either route. With reward $R$, A wins when $0.2R>3$, or $R>15$.
 
 </details>
 
 :::
 
-::: {#exr-ai-1-2 name="Same Picture, Different Action"}
+::: {#exr-ai-1-2 name="What Can the Robot Observe?"}
 
-A cleaning robot sees the same patch of floor twice. Its battery is nearly full on one visit and nearly empty on the other. Why might an image-only policy fail? Give a minimal change.
+A warehouse robot sees only the two shelves beside it. Its motion is exact, the layout never changes and no other agent moves. It must collect every parcel. Mark each statement true or false.
+
+1. Exact motion makes the environment fully observable.
+2. Two identical images can require different actions.
+3. A policy can use memory even when its current observation is just an image.
 
 <details>
 <summary>Solution</summary>
 
-The same image can require cleaning or recharging. Include battery level in the percept or estimate charge from the action history.
+**False, true, true.** Deterministic transitions still allow several hidden locations. Two identical aisles can have uncollected parcels in opposite directions. A remembered starting location, action history and collection record can distinguish them.
 
 </details>
 
 :::
 
-::: {#exr-ai-1-3 name="A Predictable but Hidden Machine"}
+::: {#exr-ai-1-3 name="When Is a Sensor Worth Using?"}
 
-A warehouse robot moves exactly as commanded on a known map. Its initial position is unknown and its camera sees only the nearest shelf. Classify its motion and observability. Can a movement improve its position estimate?
+A cart must pick one of two doors. Exactly one is open, with equal prior probabilities. Success pays $8$, failure pays zero. A sensor names the correct door with probability $3/4$ under either state. What is the largest fee worth paying for one reading? Would the same sensor help if the left door's prior probability were $0.9$?
 
 <details>
 <summary>Solution</summary>
 
-Motion is deterministic but the state is partially observed. Moving to a distinctive landmark can distinguish candidate locations.
+Without the sensor the value is $4$. Following the reading gives $6$, so the break-even fee is $2$. With prior odds $9:1$ for left, even a right report leaves odds $9/3=3:1$ for left. The optimal action never changes, giving the reading zero decision value.
 
 </details>
 
@@ -52,79 +56,117 @@ Motion is deterministic but the state is partially observed. Moving to a distinc
 
 ## 2 · Search {#chapter-2}
 
-::: {#exr-ai-2-1 name="A Hop Costs One"}
+::: {#exr-ai-2-1 name="Cars That Can Jump"}
 
-Cars on a grid may step one square or hop two squares over a stationary car along a row or column. Each moving car pays one, and costs add. For car $i$, let $d_i$ be its Manhattan distance to its assigned target. Why can $\sum_i d_i$ overestimate? Give a consistent repair.
+On a square grid, labeled cars can stay, step one cell or jump two cells over a stationary car, horizontally or vertically. Each moving car costs one. Stays are free. Cars may move together without collisions. Let $h_i$ be car $i$'s Manhattan distance to its own goal.
+
+Is $\max_i h_i$ admissible? Prove a consistent lower bound using **all** the $h_i$.
 
 <details>
 <summary>Solution</summary>
 
-One hop can cover distance two at cost one. Use $h(s)=\sum_i\lceil d_i/2\rceil$ at state $s$. Each moving car reduces its term by at most one.
+A car two cells from its goal can jump a stationary car already at its own goal in one move. The maximum then gives $2$ for cost $1$. Instead use $h=\sum_i\lceil h_i/2\rceil$. Moving $k$ cars can decrease at most $k$ terms by one each. Thus $h(s)\le k+h(s')$, and $h$ vanishes at the goal.
 
 </details>
 
 :::
 
-::: {#exr-ai-2-2 name="A Local Heuristic Repair"}
+::: {#exr-ai-2-2 name="The Four Corners of a Maze"}
 
-Directed edges $S\to A,S\to B,A\to C,B\to C,C\to G$ cost $1,1,1,2,3$ respectively. Use $h(A)=4$, $h(B)=h(C)=1$ and $h(S)=h(G)=0$. On expanding $u$, raise $h(v)$ to at least $h(u)-c(u,v)$ for each successor. Does this ensure the first expansion of $C$ has optimal cost in A\*?
+A unit-cost maze permits horizontal and vertical moves. An agent has to visit four marked corners in any order. Give a search state and a bound on the state count for $N$ free cells. Consider the cheapest route through all remaining corners in an empty grid, starting at the current cell. How can you compute this heuristic, and why is it consistent?
 
 <details>
 <summary>Solution</summary>
 
-No. $B$ gives $C$ priority $3+1=4$, ahead of $A$ at 5. The cheaper path with $g(C)=2$ and the heuristic repair arrive too late.
+Store the cell and a four-bit visited mask, giving at most $16N$ states. Include the starting corner if applicable. Minimize the sum of Manhattan distances over at most $4!$ orders. Every legal step followed by the relaxed optimum from its successor is a feasible relaxed route. Thus $h(s)\le1+h(s')$, including steps that visit a corner.
 
 </details>
 
 :::
 
-::: {#exr-ai-2-3 name="Four Corners"}
+::: {#exr-ai-2-3 name="Reweighting Edges for Uniform Cost Search"}
 
-A maze agent pays one per grid step and must visit all four corners. Which information must a search state retain? Give a consistent heuristic that ignores walls.
+On a directed graph with edge costs $c(u,v)$, a consistent heuristic $h$ is zero at the goal. Find modified edge costs for which uniform cost search orders paths exactly as A\* does under the same tie rule. Explain why these costs are nonnegative and why the optimal route to the goal stays the same.
 
 <details>
 <summary>Solution</summary>
 
-Store position and the remaining corners. Use the maximum Manhattan distance to any remaining corner, or zero if none remain. One step decreases it by at most one.
+Use $d(u,v)=c(u,v)+h(v)-h(u)\ge0$ by consistency. Along a path from $s$ to $v$ the extra terms telescope. The new path cost is $g(v)+h(v)-h(s)$, differing from the A\* priority by a fixed constant. All paths to the goal undergo the same shift.
 
 </details>
 
 :::
 
-::: {#exr-ai-2-4 name="A Game in Three Moves"}
+::: {#exr-ai-2-4 name="Can a Local Heuristic Repair Prevent Reopening?"}
 
-MAX chooses $A$ or $B$. MIN chooses $C$ or $D$. MAX then picks one of two terminal payoffs. The pairs for $AC,AD,BC,BD$ are $(12,5),(9,7),(8,2),(3,15)$. Find the root value and the whole pair skipped by left-to-right alpha–beta search.
+The directed edges are $S\to A$ of cost $4$, $S\to B$ of cost $1$, $B\to A$ of cost $1$ and $A\to G$ of cost $5$. Only $h(B)=6$ is nonzero. Whenever A\* generates $v$ from $u$ at edge cost $c(u,v)$, it first applies $h(v)\gets\max\{h(v),h(u)-c(u,v)\}$, then checks the closed set.
+
+Is the initial heuristic admissible? Trace the search if closed states are never reopened. What does the repair miss?
 
 <details>
 <summary>Solution</summary>
 
-$A$ gives $\min(12,9)=9$. Under $B$, MIN can hold MAX to $8<9$ via $BC$. Skip $BD$ and choose $A$.
+Yes. The true cost from $B$ is $6$. From $S$, the priorities are $4$ for $A$ and $7$ for $B$. Expanding $A$ generates $G$ at cost $9$. Expanding $B$ then finds $A$ at cost $2$ and raises $h(A)$ to $5$. The earlier expansion has already happened. Ignoring the improved path returns $9$ instead of $7$.
 
 </details>
 
 :::
 
-::: {#exr-ai-2-5 name="Three Promising Columns"}
+::: {#exr-ai-2-5 name="An Entire Reply Pruned"}
 
-In Connect Four, two lines lack the same playable square. Does that guarantee a win on your next turn? How does the answer change with two distinct playable winning squares? The opponent moves first and has no immediate win.
+MAX chooses $A$ or $B$, then MIN chooses $C$ or $D$, then MAX chooses $E$ or $F$. Each pair below lists the payoffs to MAX for $E$ and $F$, in that order,
+$$
+\begin{array}{c|cc}
+ & C & D\\ \hline
+ A &(12,5)&(9,7)\\
+ B &(8,2)&(3,15)
+\end{array}
+$$
+Find the root value and the leaves skipped by left-to-right alpha–beta search. Why should a depth-limited game agent try promising moves first?
 
 <details>
 <summary>Solution</summary>
 
-One disc blocks a shared gap. With two distinct playable gaps, the opponent can block only one, leaving an immediate win.
+The bottom MAX values are $12,9,8,15$, so MIN returns $9$ and $8$. MAX takes $A$ for $9$. After $BC$ returns $8$, the MIN bound $8$ is already below the root's $9$. Skip both $BD$ leaves. Good ordering tightens bounds early and can save entire subtrees at the same search depth.
 
 </details>
 
 :::
 
-::: {#exr-ai-2-6 name="A Randomized Crossing"}
+::: {#exr-ai-2-6 name="Making an Opponent Indifferent"}
 
-Two robots choose go or wait simultaneously. Going alone earns 2, both going earns each $-4$, and waiting earns 0 regardless of the other robot. Find the symmetric mixed equilibrium and the collision probability under independent draws.
+In a simultaneous zero-sum game, the row player's payoffs for rows $A,B$ against columns $L,R$ are $(3,0)$ and $(0,1)$ respectively. Find the mixed equilibrium and the value. Would the row player get the same value if the column player observed the selected row before acting?
 
 <details>
 <summary>Solution</summary>
 
-If the other goes with probability $p$, indifference requires $2(1-p)-4p=0$. Thus $p=1/3$ and collision probability is $1/9$.
+If $p=P(A)$, make the column choices equally good by solving $3p=1-p$. Similarly $3q=1-q$ for $q=P(L)$. Both probabilities are $1/4$ and the value is $3/4$. After seeing the row, the column player can always choose its zero entry.
+
+</details>
+
+:::
+
+::: {#exr-ai-2-7 name="A Strong Move or an Unexplored Move?"}
+
+Two children have empirical mean rewards $0.8,0.5$ and visit counts $16,4$. At this parent the UCT score is $\bar X_j+b/\sqrt{n_j}$, where $b>0$ includes the shared exploration factor. When does the second move win? If returns at every node are stored from the root player's perspective, what must change at an opponent node?
+
+<details>
+<summary>Solution</summary>
+
+The second wins when $0.5+b/2>0.8+b/4$, or $b>1.2$. At a zero-sum opponent node maximize $-\bar X_j+b/\sqrt{n_j}$ so good replies for the opponent are favored and exploration still receives a bonus.
+
+</details>
+
+:::
+
+::: {#exr-ai-2-8 name="One Slot in the Frontier"}
+
+A finite search tree has positive action costs. At each step expand the lowest-$f$ node, where $f=g+h$, then retain only the lowest-$f$ node in the frontier. Assume every node can reach a goal. Prove that a perfect heuristic $h=h^*$ always suffices. Can the returned cost be arbitrarily worse with a consistent heuristic?
+
+<details>
+<summary>Solution</summary>
+
+For a perfect heuristic, $f$ is the cheapest complete path cost through a node. At least one child preserves its parent's $f$, so the retained node always lies on an optimal path. With $h=0$, let the first choices cost $1$ and $2$. Each leads to a goal in one more step costing $M$ and $1$ respectively. The algorithm pays $1+M$ and discards the route costing $3$.
 
 </details>
 
@@ -132,53 +174,53 @@ If the other goes with probability $p$, indifference requires $2(1-p)-4p=0$. Thu
 
 ## 3 · Logic {#chapter-3}
 
-::: {#exr-ai-3-1 name="A Wet Road"}
+::: {#exr-ai-3-1 name="One Charger for Every Robot?"}
 
-A knowledge base contains $R\to W$ and $W$. Is $R$ entailed, contradicted or contingent? Give a model for each possible truth value of $R$.
+Use $C(x,y)$ for “robot $x$ can reach charger $y$.” Formalize “every robot can reach a charger” and “a charger is reachable by every robot,” using separate nonempty domains for robots and chargers. Which statement entails the other? Give a smallest countermodel to the converse.
 
 <details>
 <summary>Solution</summary>
 
-Contingent. Both $(R,W)=(1,1)$ and $(0,1)$ satisfy the knowledge base.
+The formulas are $\forall x\,\exists y\, C(x,y)$ and $\exists y\,\forall x\, C(x,y)$. A common charger witnesses the first for each robot. With two robots and two chargers, let each robot reach only its own charger. The first holds and the second fails.
 
 </details>
 
 :::
 
-::: {#exr-ai-3-2 name="A Different Guide for Each Visitor"}
+::: {#exr-ai-3-2 name="A Closure Under Horn Rules"}
 
-Let $G(v,g)$ mean guide $g$ can help visitor $v$. Give a two-visitor example satisfying $\forall v\,\exists g\,G(v,g)$ but falsifying $\exists g\,\forall v\,G(v,g)$. How should the first statement be Skolemized?
+Start with facts $P(a)$ and $E(a,b)$. The rules are $P(x)\land E(x,y)\to P(y)$ and $P(x)\to Q(x)$. Compute the forward-chaining closure. Does failure to derive $E(b,a)$ imply its negation under ordinary first-order semantics?
 
 <details>
 <summary>Solution</summary>
 
-Each visitor has a different exclusive guide. Use $G(v,f(v))$ with $v$ universally quantified. A single constant would force a shared guide.
+Add $P(b)$, $Q(a)$ and $Q(b)$, then no new facts follow. The rules put no restriction on adding $E(b,a)$ to this model. Both truth values are possible, so the negation is not entailed.
 
 </details>
 
 :::
 
-::: {#exr-ai-3-3 name="A Proof Without a Known Cause"}
+::: {#exr-ai-3-3 name="Refuting a Failed Delivery"}
 
-Given $P\lor Q$, $P\to R$ and $Q\to R$, prove $R$ by resolution. Why does forward chaining by modus ponens stall?
+A package travels by rail or road. Rail implies tracking. Road implies tracking or a delay. No delay occurred. Translate the premises to clauses and prove tracking by resolution. Can the route be inferred?
 
 <details>
 <summary>Solution</summary>
 
-Assume $\neg R$. Resolving with $\neg P\lor R$ and $\neg Q\lor R$ gives $\neg P,\neg Q$, contradicting $P\lor Q$. Neither antecedent is individually known.
+Let $R,D,T,L$ denote rail, road, tracking and delay. Use $R\lor D$, $\neg R\lor T$, $\neg D\lor T\lor L$, $\neg L$. Add $\neg T$. Resolution yields $\neg R$ and $\neg D$, contradicting $R\lor D$. Either route alone with tracking and no delay satisfies all premises.
 
 </details>
 
 :::
 
-::: {#exr-ai-3-4 name="One Variable Used Twice"}
+::: {#exr-ai-3-4 name="When a Proof Checker Must Reject a Match"}
 
-Can the rule $E(x,y)\land E(y,z)\to T(x,z)$ fire using $E(a,b)$ and $E(c,d)$ in that order, with distinct constants? Which change to the second fact would allow it?
+A proof checker tries to resolve $P(x,f(x))\lor A(x)$ against each of two unit clauses, $\neg P(a,y)$ and $\neg P(f(z),z)$. Variables in different clauses are distinct. Which steps are valid over finite terms? Give the resolvent or identify the failed check.
 
 <details>
 <summary>Solution</summary>
 
-No. The shared variable $y$ would need both $b$ and $c$. Replacing the second fact with $E(b,d)$ yields $T(a,d)$.
+The first step sets $x=a$ and $y=f(a)$, producing $A(a)$. The second would require $x=f(z)$ and $z=f(x)$, hence $z=f(f(z))$. The occurs check rejects that cyclic substitution.
 
 </details>
 
@@ -186,53 +228,79 @@ No. The shared variable $y$ would need both $b$ and $c$. Replacing the second fa
 
 ## 4 · Probabilistic Models {#chapter-4}
 
-::: {#exr-ai-4-1 name="A Detector with Rare Events"}
+::: {#exr-ai-4-1 name="Two Reports from One Hidden State"}
 
-A fault occurs with probability $0.01$. An alarm sounds with probability $0.9$ for a faulty device and $0.1$ otherwise. What fraction of alarms correspond to faults?
+A robot works correctly with probability $0.7$. If working, it reports an error with probability $0.2$ and a delay with probability $0.1$. If faulty, these probabilities are $0.7$ and $0.3$. The reports are independent conditional on the robot's state. Given both reports, find the probability that the robot works. Are the reports marginally independent?
 
 <details>
 <summary>Solution</summary>
 
-The two alarm masses are $0.009$ and $0.099$. The posterior is $0.009/(0.009+0.099)=1/12$.
+The joint masses for working and faulty are $0.7(0.2)(0.1)=0.014$ and $0.3(0.7)(0.3)=0.063$. The posterior is $0.014/0.077=2/11$. The reports are dependent since $0.077\ne P(\text{error})P(\text{delay})=0.35(0.16)$.
 
 </details>
 
 :::
 
-::: {#exr-ai-4-2 name="A Report Downstream"}
+::: {#exr-ai-4-2 name="A Collider and Its Descendant"}
 
-In the network $A\to C\leftarrow B$ and $C\to D$, which of the following observation sets d-separate $A$ and $B$? Test no observations, $C$ alone and $D$ alone.
+A Bayesian network has precisely the edges $A\to C\leftarrow B$, $C\to D$ and $B\to E$. Which conditioning sets among $\varnothing,\{C\},\{D\},\{B,D\}$ guarantee $A\perp E$ by d-separation? Does an active path guarantee statistical dependence for every parameter choice?
 
 <details>
 <summary>Solution</summary>
 
-Only the empty set. Observing the collider $C$ or its descendant $D$ activates the path.
+The empty set and $\{B,D\}$ guarantee independence. The collider $C$ blocks the only path until $C$ or its descendant $D$ is observed. Conditioning on the noncollider $B$ blocks it again. An active path permits dependence, but a conditional table might ignore its parent.
 
 </details>
 
 :::
 
-::: {#exr-ai-4-3 name="Two Unlabeled Readings"}
+::: {#exr-ai-4-3 name="Why a Co-Parent Belongs in the Blanket"}
 
-Two car locations $x,y$ are drawn independently from the same prior $p$. Each produces an independent reading with density $f(e\mid x)$ or $f(e\mid y)$. The readings arrive in uniformly random order as $u,v$. Write the posterior up to normalization. Why must any maximizing pair with $x\ne y$ have a partner?
+The only arrows are $A\to X$, $X\to Y\leftarrow B$, $X\to Z$ and $Y\to W$. Find the graphical Markov blanket of $X$. With all other variables observed, write the unnormalized distribution over $X$ that a Gibbs sampler uses. Why can it ignore $W$?
 
 <details>
 <summary>Solution</summary>
 
-Set $a=f(u\mid x)f(v\mid y)$ and $b=f(v\mid x)f(u\mid y)$. The posterior is proportional to $p(x)p(y)(a+b)$. Swapping locations preserves this expression.
+The blanket is $\{A,B,Y,Z\}$. Keep exactly the factors involving $x$,
+$$
+p(x\mid a)\,p(y\mid x,b)\,p(z\mid x).
+$$
+The co-parent $B$ affects the likelihood of $Y$. The factor $p(w\mid y)$ is constant in $x$ and cancels on normalization.
 
 </details>
 
 :::
 
-::: {#exr-ai-4-4 name="From Local Independence to a Product"}
+::: {#exr-ai-4-4 name="Two Characterizations of a Bayesian Network"}
 
-Each variable in a DAG is conditionally independent of its non-parent non-descendants given its parents. Derive the Bayesian network factorization in one step from the chain rule.
+For a finite directed acyclic graph with a strictly positive discrete joint law, prove that factorization into parent conditionals is equivalent to the local Markov property. The latter says that given its parents, each variable is independent of its remaining non-descendants.
 
 <details>
 <summary>Solution</summary>
 
-In topological order every predecessor is a non-descendant. Thus $P(x_i\mid x_1,\ldots,x_{i-1})=P(x_i\mid\mathit{parents}(X_i))$. Multiply over $i$.
+In a topological order every predecessor is a non-descendant. The chain rule and the local property reduce each conditional to its parents.
+
+Conversely, order all non-descendants of $X$ first, then $X$, then its descendants. Sum out the descendants in reverse order. Each removed conditional sums to one. Let $n$ give the values of all non-descendants of $X$, including its parents. This leaves $p(x,n)=p(n)p(x\mid\mathrm{Pa}(X))$. Dividing by $p(n)$ gives the local property.
+
+</details>
+
+:::
+
+::: {#exr-ai-4-5 name="Can a Better Sensor Identify the Cars?"}
+
+Two cars have independent locations $c_1,c_2$ drawn from a common prior $p$. Conditional on location $c$, a reading has density $g(e\mid c)$. The two independent readings are displayed in uniformly shuffled order as $(u,v)$. Write the posterior up to normalization. Can reducing the measurement noise alone distinguish the labeled locations? Assume the best pair of distinct locations is $(a,b)$. A separate tag on car 1 produces a signal three times as likely at $a$ as at $b$, conditionally independent of the distance readings given location. What are the posterior odds for $(a,b)$ against $(b,a)$ after that signal?
+
+<details>
+<summary>Solution</summary>
+
+Let $g_i(e)=g(e\mid c_i)$. Sum over the two assignments,
+$$
+\begin{aligned}
+L&=g_1(u)g_2(v)+g_1(v)g_2(u),\\
+p(c_1,c_2\mid u,v)&\propto p(c_1)p(c_2)L.
+\end{aligned}
+$$
+The common $1/2$ cancels. Swapping labels leaves the posterior unchanged at any noise level. Before the tag, both assignments have equal probability density. The tag multiplies their odds by three, giving $3:1$.
 
 </details>
 
@@ -240,66 +308,108 @@ In topological order every predecessor is a non-descendant. Thus $P(x_i\mid x_1,
 
 ## 5 · Probabilistic Inference {#chapter-5}
 
-::: {#exr-ai-5-1 name="An Expensive Hub"}
+::: {#exr-ai-5-1 name="An Expensive Elimination Order"}
 
-A binary parent $H$ has six binary children and no other edges. Query one child with no evidence. Compare the largest joined table when eliminating $H$ first or eliminating the five other children first. Assume ordinary dense factor operations.
+Binary $H$ has six binary children $X_1,\ldots,X_6$ with no other edges. Compute $P(X_1)$ by variable elimination. Compare the largest joined table before summation when eliminating $H$ first and when eliminating $X_2,\ldots,X_6$ first. Count entries in dense tables without algebraic shortcuts.
 
 <details>
 <summary>Solution</summary>
 
-Eliminating $H$ first joins seven binary variables, giving $2^7=128$ entries. Removing leaves first requires only parent–child tables of four entries each.
+Eliminating $H$ first joins seven binary variables, giving $2^7=128$ entries. Each unwanted leaf can instead be eliminated from a two-variable table with four entries, producing one for each $h$. The final answer is $\sum_h P(h)P(X_1\mid h)$, again using only four entries before summation.
 
 </details>
 
 :::
 
-::: {#exr-ai-5-2 name="An Unlikely Reading"}
+::: {#exr-ai-5-2 name="What Does a Weighted Sample Represent?"}
 
-A binary root $X$ has prior $P(X=1)=1/2$. For a child observation $e$, the likelihoods given $X=1$ and $X=0$ are $0.003$ and $0.001$. Find the expected fraction accepted by rejection sampling and the posterior from likelihood weighting.
+A network has two binary variables $C\to E$, with $P(C=1)=0.1$, $P(E=1\mid C=1)=0.08$ and $P(E=1\mid C=0)=0.002$. Estimate $P(C=1\mid E=1)$. How many of $10{,}000$ prior samples should rejection sampling retain on average? In likelihood weighting, what weights do the two values of $C$ receive?
 
 <details>
 <summary>Solution</summary>
 
-Acceptance is $0.5(0.003+0.001)=0.002$. Equal prior masses give posterior $P(X=1\mid e)=3/4$.
+$P(E=1)=0.008+0.0018=0.0098$, so expect $98$ accepted samples. Likelihood weighting draws $C$ from its prior, fixes $E=1$ and uses weights $0.08$ and $0.002$ respectively. The exact posterior is $0.008/0.0098=40/49$. Prior frequencies already supply the factors $0.1$ and $0.9$.
 
 </details>
 
 :::
 
-::: {#exr-ai-5-3 name="A Neighbor's Evidence"}
+::: {#exr-ai-5-3 name="A Gibbs Chain That Never Moves"}
 
-A Bayesian network has exactly the edges $A\to X$, $X\to Y$, $Z\to Y$ and $Y\to W$. In a Gibbs update of $X$, which factors remain after cancellation? Why can $W$ be omitted?
+The posterior of binary $X,Y$ assigns probability $1/2$ each to $(0,0)$ and $(1,1)$ and zero elsewhere. Starting from $(0,0)$, alternately sample one coordinate from its conditional given the other. What fraction of samples have $X=1$? Is the intended posterior stationary? Give a repair.
 
 <details>
 <summary>Solution</summary>
 
-Use $P(x\mid a)P(y\mid x,z)$ and normalize over $x$. The factor $P(w\mid y)$ is constant when $y$ is fixed.
+Both conditionals force the coordinates to agree, so the fraction remains zero. The target is stationary because both supported states are absorbing. The chain cannot move between them. Sample the pair as a block to reach either state with probability $1/2$.
 
 </details>
 
 :::
 
-::: {#exr-ai-5-4 name="Revising Yesterday's Estimate"}
+::: {#exr-ai-5-4 name="Revising the Previous Location"}
 
-A car in cell $C_t$ at time $t$ is equally likely to be in cell 0 or 1 at time 2. It switches cells with probability $0.1$ per step. Independent sensors report the wrong cell with probability $0.2$. At time 2 the report is 0, then at time 3 it is 1. With $e_t$ denoting the report at time $t$, find $P(C_2=1\mid e_2)$ and $P(C_2=1\mid e_2,e_3)$. Which switch probability would make the second report irrelevant?
+A car starts uniformly on cells $0,1$. Each step it switches cells with probability $\epsilon$. At time $t$ its sensor $D_t$ independently misreports the true cell $C_t$ with probability $\eta=0.2$. Set $\epsilon=0.1$. Compute $P(C_2=1\mid D_2=0)$, then update it when $D_3=1$ arrives. Which $\epsilon$ would make the second reading irrelevant?
 
 <details>
 <summary>Solution</summary>
 
-First $0.2$. The next report has likelihoods $0.74$ and $0.26$ given cells 1 and 0. Update to $0.148/(0.148+0.208)=37/89$. Switching with probability $1/2$ erases dependence.
+Symmetry preserves the uniform prior, so the first posterior is $0.2$. The likelihood of $D_3=1$ given $C_2=1$ is $0.9(0.8)+0.1(0.2)=0.74$. Given $C_2=0$ it is $0.26$. Thus
+$$
+\begin{aligned}
+&P(C_2=1\mid D_2=0,D_3=1)\\
+&\quad=\frac{0.148}{0.148+0.208}=\frac{37}{89}.
+\end{aligned}
+$$
+At $\epsilon=1/2$ the next state forgets the current one.
 
 </details>
 
 :::
 
-::: {#exr-ai-5-5 name="A Position Lost in Resampling"}
+::: {#exr-ai-5-5 name="Four Particles at a Range Sensor"}
 
-Four equally weighted particles, propagated by the transition model, land at $10,14,14,18$. The observation likelihoods are $0.2,0.6,0.6,0.6$. Estimate the masses of 14 and 18. Should the movement probabilities multiply these weights again? What is the probability of missing 18 in four independent resampling draws?
+Four equally weighted particles start at $(9,13,14,17)$. Each advances one cell with probability $0.8$ or stays. The sampled displacements are $(1,1,0,1)$. The observation likelihoods for cells $10,14,18$ are $0.2,0.6,0.6$ respectively.
+
+Compute the normalized particle weights. Resample in index order using left-closed, right-open intervals and draws $(0.15,0.40,0.60,0.65)$. What is the chance that four independent draws lose cell $18$? Could a strong observation recover cell $19$ in the very next step after this particular resampling?
 
 <details>
 <summary>Solution</summary>
 
-Normalized weights are $(0.1,0.3,0.3,0.3)$. Positions 14 and 18 have masses $0.6$ and $0.3$. Propagation already sampled motion. Missing 18 has probability $0.7^4$.
+The proposals are $(10,14,14,18)$. Motion has already been sampled, so normalize just the likelihoods to $(0.1,0.3,0.3,0.3)$. Cell $14$ has total mass $0.6$. The cumulative endpoints are $0.1,0.4,0.7,1$. All draws give $14$ with new weight $1/4$ each. The chance of losing $18$ is $0.7^4$. Only $14,15$ are reachable next, so reweighting cannot recover $19$.
+
+</details>
+
+:::
+
+::: {#exr-ai-5-6 name="Two Sensors and One Likeliest Path"}
+
+The hidden state $X_t$ follows a first-order Markov chain on $K$ states. Let $\pi_j=P(X_1=j)$ and $A_{ij}=P(X_t=j\mid X_{t-1}=i)$. Given the state sequence, all alarm readings are independent. The two readings $e_t,s_t$ at time $t$ depend only on $X_t$. Give recurrences for the observation likelihood and the most likely state sequence over $T$ steps. State their time complexity.
+
+<details>
+<summary>Solution</summary>
+
+Combine the alarms into $b_t(j)=P(e_t\mid j)P(s_t\mid j)$. Initialize $f_1(j)=m_1(j)=\pi_j b_1(j)$. Then
+$$
+\begin{aligned}
+f_t(j)&=b_t(j)\sum_i f_{t-1}(i)A_{ij},\\
+m_t(j)&=b_t(j)\max_i m_{t-1}(i)A_{ij}.
+\end{aligned}
+$$
+The likelihood is $\sum_j f_T(j)$. For Viterbi, store each maximizing predecessor and trace back from $\arg\max_j m_T(j)$. Both take $O(TK^2)$ time.
+
+</details>
+
+:::
+
+::: {#exr-ai-5-7 name="A Path Made of the Most Likely States"}
+
+After seeing all observations, the posterior probabilities for the paths $00,01,10,11$ are $0.35,0.25,0.05,0.35$. Which path maximizes the expected number of correctly decoded positions? Which maximizes the probability of getting the whole path right?
+
+<details>
+<summary>Solution</summary>
+
+Time 1 favors $0$ with probability $0.60$ and time 2 favors $1$ with probability $0.60$. Choosing $01$ maximizes the sum of the two marginal probabilities. Exact recovery instead favors $00$ or $11$, each with probability $0.35$ compared with $0.25$ for $01$.
 
 </details>
 
@@ -307,57 +417,72 @@ Normalized weights are $(0.1,0.3,0.3,0.3)$. Positions 14 and 18 have masses $0.6
 
 ## 6 · Machine Learning {#chapter-6}
 
-::: {#exr-ai-6-1 name="Unique Fitted Values"}
+::: {#exr-ai-6-1 name="A Unique Prediction from Nonunique Coefficients"}
 
-A design matrix $X$ has duplicate columns. Why can two least-squares solutions differ but give the same predictions on the training samples?
+Let $\theta^*$ minimize $\|X\theta-y\|_2^2$. Show that $\hat y=X\theta^*$ is the orthogonal projection of $y$ onto the column space of $X$. If two columns of $X$ coincide, which of the coefficients and fitted vector remain unique?
 
 <details>
 <summary>Solution</summary>
 
-$X^T(y-X\theta^*)=0$ makes $X\theta^*$ the unique orthogonal projection onto $\operatorname{col}(X)$. Adding a null-space vector changes weights without changing fitted values.
+Stationarity gives $X^\top(y-X\theta^*)=0$. Thus the residual is orthogonal to every column and the fitted vector belongs to their span. This characterizes the unique projection. Adding $c$ to one duplicate coefficient and subtracting $c$ from the other keeps the fit unchanged.
 
 </details>
 
 :::
 
-::: {#exr-ai-6-2 name="Intersecting Hulls"}
+::: {#exr-ai-6-2 name="A Convex Hull Obstruction"}
 
-The convex hulls of two labeled point sets share a point. Prove that no affine classifier gives strictly positive scores on one set and strictly negative scores on the other.
+Prove that two finite point sets whose convex hulls intersect cannot be strictly separated by an affine score. Apply the argument to positives $(0,0),(1,1)$ and negatives $(0,1),(1,0)$. Give one extra feature that makes strict separation possible.
 
 <details>
 <summary>Solution</summary>
 
-An affine score preserves convex combinations. The shared point would have a strictly positive score under one representation and a strictly negative score under the other.
+An affine score preserves convex combinations. A shared point would have to receive both a positive and a negative score. Here each pair has midpoint $(1/2,1/2)$. Add the feature $x_1x_2$ and use score $1-2x_1-2x_2+4x_1x_2$, which gives $+1$ and $-1$ on the two classes.
 
 </details>
 
 :::
 
-::: {#exr-ai-6-3 name="Penalizing the Intercept"}
+::: {#exr-ai-6-3 name="Regularizing the Bias in Logistic Regression"}
 
-A binary logistic model uses $p_i=\sigma(\theta^T x^{(i)})$ with a final feature equal to one and labels $y^{(i)}\in\{0,1\}$. Minimize mean cross-entropy on $m$ examples plus $\lambda\|\theta\|_2^2/2$, including the intercept. Find the update for intercept $b$ with learning rate $\alpha$.
+For binary labels $y_i$ use logits $z_i=\theta^\top x_i$ with a final constant feature $1$. The loss averages $\log(1+e^{z_i})-y_i z_i$ over $N$ examples and adds $\lambda\|\theta\|_2^2/2$. Derive the update for the last coordinate $b$. At $\theta=0$, which way does it move when $3/4$ of the labels are positive?
 
 <details>
 <summary>Solution</summary>
 
-Since $\partial(\theta^T x^{(i)})/\partial b=1$, use
-
+The derivative with respect to $z_i$ is $\sigma(z_i)-y_i$, where $\sigma$ is the logistic sigmoid. Since $\partial z_i/\partial b=1$, gradient descent with step size $\eta$ gives
 $$
-b\leftarrow b-\alpha\left[\frac1m\sum_i(p_i-y^{(i)})+\lambda b\right].
+b\gets b-\eta\left[
+\frac1N\sum_i(\sigma(z_i)-y_i)+\lambda b
+\right].
 $$
+At zero the gradient is $1/2-3/4=-1/4$, so $b$ increases by $\eta/4$.
 
 </details>
 
 :::
 
-::: {#exr-ai-6-4 name="A Weight That Never Settles"}
+::: {#exr-ai-6-4 name="Why Training Continues After Perfect Classification"}
 
-An affine classifier separates every training point strictly. Why can logistic loss keep decreasing after classification accuracy reaches 100%? How does penalizing all coefficients change this?
+A logistic classifier has positive signed margins $m_i=y_i\theta^\top x_i$ for every example, with $y_i\in\{-1,1\}$. What happens to the predicted labels and the unregularized loss when $\theta$ is replaced by $c\theta$ for $c>0$ tending to infinity? Explain how either an $\ell_1$ or squared $\ell_2$ penalty on all coefficients changes the conclusion.
 
 <details>
 <summary>Solution</summary>
 
-Scaling a separator increases every signed margin, driving logistic loss toward zero. A positive $\ell_1$ or squared $\ell_2$ penalty grows without bound along that direction.
+All signs stay fixed. Each loss $\log(1+e^{-cm_i})$ decreases to zero but remains positive at finite $c$. Thus the infimum is unattained. A positive penalty coefficient makes the added cost grow linearly or quadratically in $c$, preventing escape along this direction.
+
+</details>
+
+:::
+
+::: {#exr-ai-6-5 name="When the Largest Variance Hides the Label"}
+
+The four equally likely points $(\pm10,\pm1)$ are labeled by the sign of their second coordinate. Compute the first principal direction of the centered data. What is the lowest classification error after keeping only this projection? What would you compare on a validation set before choosing the representation?
+
+<details>
+<summary>Solution</summary>
+
+The mean is zero and the covariance is $\operatorname{diag}(100,1)$. The first axis explains $100/101$ of the variance but each projected value has both labels equally often. The best error is $1/2$. Compare validation errors using the projected and full inputs, fitting PCA on training data only. The full input admits zero error.
 
 </details>
 
@@ -365,53 +490,71 @@ Scaling a separator increases every signed margin, driving logistic loss toward 
 
 ## 7 · Deep Learning I {#chapter-7}
 
-::: {#exr-ai-7-1 name="Separating Two Spirals"}
+::: {#exr-ai-7-1 name="Drawing a Tent with ReLUs"}
 
-A network of arbitrary depth alternates affine layers and identity activations. Can its two output scores separate interlocking spirals in the original input plane? Explain what changes with ReLU.
+Construct a one-hidden-layer network with ReLU units and a linear output that is zero outside $[0,2]$, equals $x$ on $[0,1]$ and equals $2-x$ on $[1,2]$. Explain why increasing the depth of an entirely affine network cannot implement this function.
 
 <details>
 <summary>Solution</summary>
 
-The scores remain affine, so their difference defines a single straight boundary. ReLU introduces input-dependent activation patterns and lets the decision boundary bend across regions.
+With $r(x)=\max(0,x)$, use $r(x)-2r(x-1)+r(x-2)$. The slope changes by $1,-2,1$ at the three breakpoints. A composition of affine maps is affine and has constant slope.
 
 </details>
 
 :::
 
-::: {#exr-ai-7-2 name="A Hidden Unit with Two Outputs"}
+::: {#exr-ai-7-2 name="Two Output Paths Through One Hidden Unit"}
 
-A hidden unit $h=\sigma(wx+b)$ uses the logistic sigmoid. Two predictions $\hat y_j=v_jh$ share it, with loss $\ell=\tfrac12\sum_{j=1}^2(\hat y_j-y_j)^2$. Find $\partial\ell/\partial w$.
+Let $z=\max(0,wx+b)$ feed $\hat y_1=\sigma(mz^3+c)$ and $\hat y_2=n\sin z$, where $\sigma$ is the logistic sigmoid. The loss is $J=\sum_{i=1}^2\log((\hat y_i-y_i)^2)$. Assume both errors are nonzero and $wx+b>0$. Find $\partial J/\partial w$. What happens to the loss as one error tends to zero with the other fixed?
 
 <details>
 <summary>Solution</summary>
 
-Both paths contribute to the same derivative. $\displaystyle \frac{\partial\ell}{\partial w}=xh(1-h)\sum_{j=1}^2v_j(\hat y_j-y_j)$.
+Let $g_i=2/(\hat y_i-y_i)$ and $s=\hat y_1(1-\hat y_1)$. Add the two contributions before propagating through the active ReLU,
+$$
+\frac{\partial J}{\partial w}
+=x(3mz^2s g_1+n\cos(z)g_2).
+$$
+The loss tends to $-\infty$, and the corresponding output derivative diverges in magnitude.
 
 </details>
 
 :::
 
-::: {#exr-ai-7-3 name="Reconstructing a Piecewise Linear Function"}
+::: {#exr-ai-7-3 name="Keeping the Signal Scale Across Layers"}
 
-On $[0,3]$, a continuous function starts at zero and has slopes $1,-2,1$ on the three successive unit intervals. Write it using ReLU units and a linear output.
+A unit computes $z=\sum_{i=1}^n w_i\max(0,x_i)$. The $x_i$ are symmetric about zero with variance $v>0$. The weights are independent of the inputs and one another, with mean zero and standard deviation $\alpha/\sqrt n$. Derive the positive $\alpha$ giving $\operatorname{Var}(z)=v$. Do the inputs themselves have to be independent?
 
 <details>
 <summary>Solution</summary>
 
-Each breakpoint contributes its slope change. The function is $\mathrm{ReLU}(x)-3\mathrm{ReLU}(x-1)+3\mathrm{ReLU}(x-2)$.
+By symmetry $\mathbb E[\max(0,x_i)^2]=v/2$, even with mass at zero. The centered independent weights kill all cross terms, regardless of input correlations. Thus $\operatorname{Var}(z)=n(\alpha^2/n)(v/2)$, so $\alpha=\sqrt2$.
 
 </details>
 
 :::
 
-::: {#exr-ai-7-4 name="Zero Training Error"}
+::: {#exr-ai-7-4 name="Zero Classification Error and a Positive Loss"}
 
-A classifier predicts every training label correctly with a strict logit margin. If we multiply all logits by the same factor $c>1$, what happens to training accuracy and softmax cross-entropy? Must test loss fall?
+Every example in a minibatch is correctly classified with predicted probability $0.9$ for its true class. Find the mean cross-entropy $L$. A training run minimizes $F=|L-b|+b$ for $b>0$. How does its update differ from ordinary gradient descent for $b=0.05$ and $b=0.2$? Which data should be used to select $b$?
 
 <details>
 <summary>Solution</summary>
 
-The argmax stays fixed. Each training loss $\log(1+\sum_{j\ne y}e^{c(s_j-s_y)})$ decreases toward zero, but a misclassified test example can incur a larger loss.
+$L=-\log(0.9)\approx0.105$. For $b=0.05$ the gradient is $\nabla L$, while for $b=0.2$ it is $-\nabla L$. Below the threshold the algorithm deliberately raises the original loss. Choose $b$ on validation data and reserve the test set for final evaluation.
+
+</details>
+
+:::
+
+::: {#exr-ai-7-5 name="Is a Small Weight Safe to Prune?"}
+
+A hidden unit contributes $a\max(0,w^\top x+b)$ to a logit. An engineer removes every unit with $\|w\|_2<10^{-4}$. Show that you can make a useful unit pass this deletion test without changing its contribution on **any** input. Suggest a more informative check before removing it.
+
+<details>
+<summary>Solution</summary>
+
+For $c>0$, replace $(w,b,a)$ with $(cw,cb,a/c)$. Positive homogeneity of ReLU cancels the scale. Taking $c$ sufficiently small triggers the rule. Disable the unit temporarily and measure the change in validation loss to test its actual effect.
 
 </details>
 
@@ -419,66 +562,92 @@ The argmax stays fixed. Each training loss $\log(1+\sum_{j\ne y}e^{c(s_j-s_y)})$
 
 ## 8 · Deep Learning II {#chapter-8}
 
-::: {#exr-ai-8-1 name="Stride and Symmetric Padding"}
+::: {#exr-ai-8-1 name="A Strided Filter with the Original Output Size"}
 
-A $6\times4$ input passes through a $2\times2$ filter at stride two in both directions. Find the output shape with no padding. What symmetric padding restores the input shape at that stride?
+A single-channel $6\times4$ feature map is convolved with a $2\times2$ filter at stride $2$ in both directions. Find the output size without padding. How much zero padding is required to recover a $6\times4$ output if opposite sides receive equal padding? Does this restore the original information?
 
 <details>
 <summary>Solution</summary>
 
-The unpadded output is $3\times2$. With $p_h$ pixels above and below and $p_w$ at each side, the output is $(3+p_h)\times(2+p_w)$, so $p_h=3$ and $p_w=2$.
+For input length $n$ and padding $p$ on each end, the output length is $\lfloor(n+2p-2)/2\rfloor+1$. The unpadded result is $3\times2$. Add three rows at each vertical end and two columns on each side. Matching shapes does not invert the strided filter. Different patches can yield the same response.
 
 </details>
 
 :::
 
-::: {#exr-ai-8-2 name="A Shared Recurrent Weight"}
+::: {#exr-ai-8-2 name="One Weight Used at Every Time Step"}
 
-Let $h_t=\tanh(wh_{t-1}+ux_t+b)$ with fixed $h_0$ and $L=(h_T-y)^2/2$. Write a backward recursion for $g_t=\partial L/\partial h_t$ and find $\partial L/\partial w$.
+A recurrent unit starts from fixed $h_0$ and uses $h_t=\tanh(wh_{t-1}+x_t)$. The loss is $L=(h_T-y)^2/2$. Derive a backward recursion for $g_t=\partial L/\partial h_t$ and the gradient of $w$. Why can gradients vanish even when $|w|>1$?
 
 <details>
 <summary>Solution</summary>
 
-$g_T=h_T-y$ and $g_{t-1}=w(1-h_t^2)g_t$. Sum all uses of the weight to obtain $\displaystyle\partial L/\partial w=\sum_{t=1}^T g_t(1-h_t^2)h_{t-1}$.
+Start with $g_T=h_T-y$. The chain rule at each step and the sum over uses of $w$ give
+$$
+\begin{aligned}
+g_{t-1}&=g_t w(1-h_t^2),\\
+\frac{\partial L}{\partial w}
+&=\sum_{t=1}^T g_t(1-h_t^2)h_{t-1}.
+\end{aligned}
+$$
+Saturation can keep $|w|(1-h_t^2)$ below some $\rho<1$ for many steps, shrinking the gradient geometrically.
 
 </details>
 
 :::
 
-::: {#exr-ai-8-3 name="A Vanishing Residual Gradient"}
+::: {#exr-ai-8-3 name="What the Causal Mask Must Hide"}
 
-For a scalar network $z_{\ell+1}=z_\ell+f_\ell(z_\ell)$ of depth $K$, derive $\partial z_K/\partial z_0$. Give a nonzero linear $f_\ell$ for which the gradient still tends to zero.
+A query at position $2$ has scaled scores $(0,\log 3,\log 4)$ for three keys with scalar values $(2,6,100)$. Positions start at one. Compute its causal attention output. A programmer takes softmax over all three scores and then sets the third weight to zero. What output results? How could a future key still affect it?
 
 <details>
 <summary>Solution</summary>
 
-The derivative is $\prod_{\ell=0}^{K-1}[1+f'_\ell(z_\ell)]$. With $f_\ell(z)=-z/2$ at every layer it equals $2^{-K}$.
+Mask before softmax to get $(1/4,3/4,0)$ and output $5$. Masking afterward without renormalizing gives $(1/8,3/8,0)$ and output $2.5$. The future key still changes the common denominator and hence both visible weights.
 
 </details>
 
 :::
 
-::: {#exr-ai-8-4 name="A Causal Window Across Blocks"}
+::: {#exr-ai-8-4 name="A Compact Attention Block"}
 
-A sequence of length $T$ uses zero-based positions and a causal attention window of width $w$ including the current token. Which keys must query $i$ read, even if it starts a new block? Why can masking a dense score matrix waste work?
+A causal window of width $4$ includes the current token. Positions start at zero. Queries $8,9,10$ are processed together. What is the smallest contiguous key block to load? How many of its score entries must still be masked? After three such layers, what is the earliest token that can influence position $10$ if all other operations are tokenwise?
 
 <details>
 <summary>Solution</summary>
 
-Read $\max(0,i-w+1)\le j\le i$, including keys from the previous block. Computing only those scores costs $O(Tw)$ comparisons, while dense masking computes $T^2$ first.
+The three windows are $5$–$8$, $6$–$9$ and $7$–$10$. Load keys $5$ through $10$. Mask $3\cdot6-3\cdot4=6$ entries. Each layer extends the reachable history by three positions, so the earliest is $10-3\cdot3=1$.
 
 </details>
 
 :::
 
-::: {#exr-ai-8-5 name="Relative Positions in RoPE"}
+::: {#exr-ai-8-5 name="What the Identity Path Guarantees"}
 
-A head rotates query and key pairs at positions $i,j$ through angles $i\theta,j\theta$. Prove that shifting both positions by the same offset preserves their attention score for fixed content.
+A scalar residual stack applies $z_{\ell+1}=z_\ell+f_\ell(z_\ell)$ for $K$ layers. Derive the sensitivity of $z_K$ to $z_0$. Give a choice of identical linear residual branches for which the gradient still vanishes with depth and a choice for which it explodes.
 
 <details>
 <summary>Solution</summary>
 
-Writing $R(i)$ for rotation by $i\theta$, the score numerator is $q_i^\top R(i)^\top R(j)k_j=q_i^\top R(j-i)k_j$. The common shift cancels.
+The chain rule gives
+$$
+\frac{\partial z_K}{\partial z_0}
+=\prod_{\ell=0}^{K-1}(1+f_\ell'(z_\ell)).
+$$
+The identity path helps when branch derivatives are small. Taking $f_\ell(z)=-z/2$ gives $2^{-K}$, while $f_\ell(z)=z/2$ gives $(3/2)^K$.
+
+</details>
+
+:::
+
+::: {#exr-ai-8-6 name="Can a Graph Layer Detect a Horizontal Edge?"}
+
+A graph layer treats each pixel as a node. It receives the center value and the **sum** of its eight neighbors. Can it reproduce every $3\times3$ convolution at interior pixels? Give a counterexample. Then design a message rule that can implement any such kernel. How could the weights instead depend on image content using attention? Can a single softmax-weighted average of raw pixels implement the signed difference?
+
+<details>
+<summary>Solution</summary>
+
+Swap the top and bottom neighbors. The sum is unchanged but a top-minus-bottom filter reverses sign. Label edges by offset $\delta$ and send $W_\delta x_{i+\delta}$ to pixel $i$. Sum the messages including a self-edge. For attention use weights proportional to $\exp(q_i^\top k_j/\sqrt d)$ over allowed neighbors $j$ and aggregate their values, where $d$ is the query width. A single weighted average of positive pixels stays positive, whereas the signed difference can be negative.
 
 </details>
 
@@ -486,53 +655,70 @@ Writing $R(i)$ for rotation by $i\theta$, the score numerator is $q_i^\top R(i)^
 
 ## 9 · MDPs and Reinforcement Learning {#chapter-9}
 
-::: {#exr-ai-9-1 name="Counting Dirt Twice"}
+::: {#exr-ai-9-1 name="A Cleaner That Keeps Earning Rewards"}
 
-A cleaning robot earns one point whenever it collects a particle. It may empty its bin onto the floor or into the trash. Describe a high-return failure and repair the objective so both a clean floor and an empty bin matter at the deadline.
+A cleaner earns $+1$ each time it picks up a piece of dirt. It may empty its bin into a trash can or onto the floor. The episode ends at a fixed deadline. Describe a policy that scores highly while failing the task. Give a reward that directly measures the goal of a clean floor and an empty bin at the deadline. Is floor dirt alone a sufficient state?
 
 <details>
 <summary>Solution</summary>
 
-Dumping and recollecting the same dirt earns repeated rewards. Replace collection points by a terminal penalty equal to the number of particles left on the floor or in the robot.
+Repeatedly empty onto the same spot and pick the dirt up again. Instead give only a terminal reward of one if both floor and bin are empty and zero otherwise. The agent must track its bin as well as the floor. For a stationary formulation of this deadline problem, include the remaining time.
 
 </details>
 
 :::
 
-::: {#exr-ai-9-2 name="Stopping Value Iteration"}
+::: {#exr-ai-9-2 name="Two Synchronous Sweeps"}
 
-For a finite discounted MDP with $0<\gamma<1$, suppose $V_k=BV_{k-1}$ and $\|V_k-V_{k-1}\|_\infty\le\epsilon$. Bound $\|V_k-V^*\|_\infty$ and explain the factor of $\gamma$ in the numerator.
+A corridor has three states $L,C,R$. Actions move left or right deterministically. An outward move at an end leaves the agent there. The immediate reward depends on the **current** state and equals $-1,0,5$ respectively. No state is terminal. With $\gamma=0.8$ and $V_0=0$, compute $V_1,V_2$. What would change in the first sweep if the code overwrote the values in order $R,C,L$?
 
 <details>
 <summary>Solution</summary>
 
-The first remaining change is at most $\gamma\epsilon$ by contraction. Summing the remaining changes gives $\|V_k-V^*\|_\infty\le\gamma\epsilon/(1-\gamma)$.
+The synchronous backup uses $V_{k+1}(s)=r(s)+0.8\max_{s'}V_k(s')$ over legal successors. In order $(L,C,R)$ the vectors are $(-1,0,5)$ and $(-1,4,9)$. Overwriting immediately lets $C$ read $5$ and $L$ read $4$, giving $(2.2,4,5)$ after just one sweep.
 
 </details>
 
 :::
 
-::: {#exr-ai-9-3 name="Improving with Approximate Action Values"}
+::: {#exr-ai-9-3 name="Stop or Roll?"}
 
-In a finite discounted MDP, $|\widehat Q(s,a)-Q^\pi(s,a)|\le\epsilon$ everywhere. Let $\widehat\pi$ be greedy for $\widehat Q$. Bound the largest possible loss relative to $V^\pi$.
+A game starts at wealth $1$. At wealth $1$ or $2$ you may stop for your wealth or toss a coin at zero immediate reward. It lands heads with probability $0.6$. Heads adds one. Tails ends the game for zero. At wealth $3$ you must stop. Use $\gamma=1$. Evaluate the policy that always stops. Improve it greedily once and check whether another improvement is needed.
 
 <details>
 <summary>Solution</summary>
 
-Two estimation errors give $Q^\pi(s,\widehat\pi(s))\ge V^\pi(s)-2\epsilon$. Thus $D=\max_s[V^\pi(s)-V^{\widehat\pi}(s)]$ satisfies $D\le2\epsilon+\gamma D$, giving $D\le2\epsilon/(1-\gamma)$.
+The starting values are $(1,2,3)$. Continuing is worth $0.6(2)=1.2$ at wealth $1$ and $0.6(3)=1.8$ at wealth $2$. Continue at $1$ and stop at $2$. The values are now $(1.2,2,3)$. Both continuation values are unchanged, so the improved policy is already greedy for its own values.
 
 </details>
 
 :::
 
-::: {#exr-ai-9-4 name="A Biased Estimate That Preserves Improvement"}
+::: {#exr-ai-9-4 name="How Much Can Approximate Greediness Cost?"}
 
-For fixed $0<\epsilon_1<\epsilon_2$, construct an estimate of every nonterminal $Q^\pi(s,a)$ with absolute error strictly between the two bounds such that greedy policy improvement remains valid.
+In a finite discounted MDP with bounded rewards and $0<\gamma<1$, a policy $\pi$ has action values $Q^\pi$. Suppose $\|\widehat Q-Q^\pi\|_\infty\le\epsilon$. Let $\hat\pi$ be greedy for $\widehat Q$. Prove that in every state
+$$
+V^{\hat\pi}\ge V^\pi-\frac{2\epsilon}{1-\gamma}.
+$$
+When can nonzero estimation errors still guarantee policy improvement?
 
 <details>
 <summary>Solution</summary>
 
-Add $(\epsilon_1+\epsilon_2)/2$ to every action value. The ranking and all ties are unchanged, so the greedy policy is an exact policy improvement.
+Comparing the chosen action and a true maximizer costs at most $\epsilon$ each. Thus $Q^\pi(s,\hat\pi(s))\ge V^\pi(s)-2\epsilon$. Set $d=\max_s(V^\pi(s)-V^{\hat\pi}(s))$. The Bellman equation gives $d\le2\epsilon+\gamma d$, proving the bound. A state-only shift $\widehat Q(s,a)=Q^\pi(s,a)+c(s)$ preserves all rankings, so the same argument works with zero greedy loss.
+
+</details>
+
+:::
+
+::: {#exr-ai-9-5 name="A Stopping Rule That Certifies the Action"}
+
+Let $T$ be the optimal Bellman operator for discount $\gamma=0.9$. An estimate $V$ satisfies $\|TV-V\|_\infty\le0.02$. Bound the error in $V$ and in a one-step action value obtained by backing up $V$. At a state the best estimated action beats the runner-up by $0.40$. Must it be optimal?
+
+<details>
+<summary>Solution</summary>
+
+Contraction gives $\|V-V^*\|_\infty\le0.02/(1-0.9)=0.2$. Each action value has error at most $0.9(0.2)=0.18$. The gap can shrink by at most $0.36$, so the winning action remains strictly optimal.
 
 </details>
 
@@ -540,53 +726,66 @@ Add $(\epsilon_1+\epsilon_2)/2$ to every action value. The ranking and all ties 
 
 ## 10 · Reinforcement Learning II {#chapter-10}
 
-::: {#exr-ai-10-1 name="The Price of Exploration"}
+::: {#exr-ai-10-1 name="One Pass Through a Trajectory"}
 
-At a nonterminal successor $s'$, let $M$ and $\bar Q$ be the maximum and mean of $Q(s',\cdot)$. The behavior policy chooses a uniform action with probability $\varepsilon$ and a greedy one otherwise. Derive the gap between the Q-learning target and the mean SARSA target for discount $\gamma>0$.
+A player rolls from wealth $2$ to $4$, rolls from $4$ to $7$, then stops for reward $7$. Rolls yield zero immediate reward. Initially the roll values at $(2,4,7)$ are $(0,5,2)$ and stop values equal wealth. Apply tabular Q-learning in chronological order with $\alpha=1/2$ and $\gamma=1$. What changes if the same transitions are replayed once in reverse order from the **initial** table?
 
 <details>
 <summary>Solution</summary>
 
-The gap is $\gamma[M-(1-\varepsilon)M-\varepsilon\bar Q]=\gamma\varepsilon(M-\bar Q)\ge0$. It vanishes if $\varepsilon=0$ or all values tie. The gap reflects different target policies.
+Each new entry averages its old value and the reward plus the best next value. The terminal bootstrap is zero. Forward order gives $Q(2,\mathrm{roll})=2.5$, $Q(4,\mathrm{roll})=6$ and $Q(7,\mathrm{stop})=7$. In reverse order the updated $6$ reaches state $2$ immediately, raising its roll value to $3$. All other entries agree.
 
 </details>
 
 :::
 
-::: {#exr-ai-10-2 name="Correcting an Old Action Sample"}
+::: {#exr-ai-10-2 name="The Cost of Exploration in a TD Target"}
 
-At one state, $A'\sim\mu_{\mathrm{old}}$. Find weights $w(a)$ such that $\mathbb E[w(A')Q(A')]=\mathbb E_{a\sim\mu_{\mathrm{new}}}[Q(a)]$ for every action-value table. When is this impossible?
+For a transition $(s,a,r,s')$ to a nonterminal state, let $M$ and $\bar Q$ be the maximum and mean of the next action values. The behavior policy chooses a greedy action with probability $1-\epsilon$ and otherwise samples uniformly from **all** actions. Derive the difference between the Q-learning target and the expected SARSA target. Assume $0<\gamma<1$. Does a positive difference imply bias in SARSA?
 
 <details>
 <summary>Solution</summary>
 
-Testing the indicator of action $a$ forces $w(a)=\mu_{\mathrm{new}}(a)/\mu_{\mathrm{old}}(a)$ wherever the denominator is positive. A new action with positive probability and zero old support makes equality impossible.
+The greedy target is $r+\gamma M$. SARSA uses the sampled next action with expected value $(1-\epsilon)M+\epsilon\bar Q$. The gap is $\gamma\epsilon(M-\bar Q)\ge0$. It vanishes with no exploration or equal action values. The targets evaluate different next-action policies, so the gap alone shows no bias.
 
 </details>
 
 :::
 
-::: {#exr-ai-10-3 name="Generalization from a TD Update"}
+::: {#exr-ai-10-3 name="Correcting an Old Action Sample"}
 
-Let $V_\theta(s)=\theta^\top f(s)$. One TD update at $s$ changes the weights by $\alpha\delta f(s)$. How much does the prediction at another state $u$ change? Can it decrease when $\delta>0$?
+At a fixed next state $s'$ an old policy $\mu$ generated $A'$. The new policy is $\pi$. For $0<\gamma<1$, choose a weight $w$ so that $r+\gamma w(A')Q(s',A')$ has the expected SARSA target of $\pi$ for every table $Q$. When is this impossible? Should the observed immediate reward be reweighted to correct this next action?
 
 <details>
 <summary>Solution</summary>
 
-$\Delta V_\theta(u)=\alpha\delta f(s)^\top f(u)$. For $\alpha>0$ and positive TD error, a negative feature inner product lowers the prediction.
+Matching coefficients of each possible $Q(s',a)$ requires $\mu(a)w(a)=\pi(a)$. Use $w(a)=\pi(a)/\mu(a)$ wherever $\mu(a)>0$. If $\pi(a)>0$ but $\mu(a)=0$, no weight can supply the missing action. The fixed reward already precedes the sampled action and needs no correction.
 
 </details>
 
 :::
 
-::: {#exr-ai-10-4 name="Selecting and Evaluating in Double DQN"}
+::: {#exr-ai-10-4 name="A Linear Critic That Cannot Switch Actions"}
 
-At a nonterminal successor, the online network predicts $(4,3)$ and the target network predicts $(1,5)$ for two actions in the same order. With immediate reward $r$ and discount $\gamma$, find the two targets for DQN and Double DQN.
+Let $a=1$ mean roll and $a=0$ mean stop. A critic uses $Q_w(s,a)=w_0+w_1s+w_2a$. Write the gradient step for squared error $(Q_w-y)^2/2$ with fixed target $y$. Can this critic produce a strictly greedy policy that rolls at $s=1$ and stops at $s=2$? Add one feature and exhibit coefficients that work.
 
 <details>
 <summary>Solution</summary>
 
-DQN uses $r+5\gamma$. Double DQN selects the first action online and evaluates it with the target network, giving $r+\gamma$.
+With step size $\eta$, add $\eta(y-Q_w)(1,s,a)^\top$ to $w$. The roll advantage is always $w_2$, independent of wealth. Add the feature $sa$ and set $Q(s,a)=3a-2sa$. The gaps at $1,2$ become $+1,-1$.
+
+</details>
+
+:::
+
+::: {#exr-ai-10-5 name="Two Networks That Disagree"}
+
+For one nonterminal transition, $r=1$ and $\gamma=0.9$. At $s'$ the online network predicts $(8,6)$ and the frozen target network predicts $(3,7)$ for actions $(A,B)$. Compute the DQN and Double DQN targets. If the action selected online also maximizes the target values at another state, must the two targets agree there? Why freeze a network at all?
+
+<details>
+<summary>Solution</summary>
+
+DQN uses the target maximum, giving $1+0.9(7)=7.3$. Double DQN selects $A$ online and evaluates it with the target network, giving $1+0.9(3)=3.7$. Yes. The selected action then attains the target maximum, even if other actions tie. Freezing slows the movement of the regression target while the online network learns.
 
 </details>
 
@@ -594,66 +793,83 @@ DQN uses $r+5\gamma$. Double DQN selects the first action online and evaluates i
 
 ## 11 · Policy Gradient Methods {#chapter-11}
 
-::: {#exr-ai-11-1 name="A Baseline with the Wrong Value"}
+::: {#exr-ai-11-1 name="A Baseline That Is Wrong Everywhere"}
 
-For a differentiable policy with fixed support, define $\psi=\nabla_\theta\log\pi_\theta(s,a)$. Show why subtracting any fixed state-only baseline $B(s)$ from the return leaves the expected policy gradient unchanged.
+In a finite-horizon episode let $G_t$ be the discounted return from time $t$ and $z_t=\nabla_\theta\log\pi_\theta(A_t\mid S_t)$ for a positive differentiable policy on a finite action set. Assume all gradient terms have finite expectations. REINFORCE uses $\sum_t\gamma^t z_t G_t$. Show that replacing $G_t$ by $G_t-b_t(S_t)$ preserves the expectation for any fixed baseline. Give a counterexample for an action-dependent baseline.
 
 <details>
 <summary>Solution</summary>
 
-At a given state $\mathbb E[\psi B(s)\mid s]=B(s)\nabla_\theta\sum_a\pi_\theta(s,a)=0$. An inaccurate baseline can still increase variance.
+At fixed $s$,
+$$
+\mathbb E[z_t\mid S_t=s]
+=\sum_a\nabla_\theta\pi_\theta(a\mid s)=0.
+$$
+A state baseline factors out of this conditional expectation. In a one-step game with $A\sim\mathrm{Bernoulli}(\theta)$ and reward $A$, the true gradient is $1$. The baseline $b(A)=A$ makes the sampled gradient identically zero.
 
 </details>
 
 :::
 
-::: {#exr-ai-11-2 name="Where Critic Bias Enters"}
+::: {#exr-ai-11-2 name="How a Critic Changes the Gradient"}
 
-A critic estimates $\widehat V(s)=V^\pi(s)+e(s)$. For $\widehat\delta=r+\gamma\widehat V(s')-\widehat V(s)$, find the conditional bias relative to $A^\pi(s,a)$. Which error can bias the expected score-weighted update?
+For a fixed policy let $V_t^\pi$ be its true value and $v_t=V_t^\pi+e_t$ a fixed approximation, both zero at termination. Define
+$$
+\delta_t=R_t+\gamma v_{t+1}(S_{t+1})-v_t(S_t).
+$$
+Find the difference between $\mathbb E[\delta_t\mid S_t=s,A_t=a]$ and the advantage $A_t^\pi(s,a)=Q_t^\pi(s,a)-V_t^\pi(s)$. Which error can bias the expected score-weighted update?
 
 <details>
 <summary>Solution</summary>
 
-The bias is $\gamma\mathbb E[e(s')\mid s,a]-e(s)$. The current error cancels as a state-only baseline, while the next-state error can depend on the chosen action.
+The Bellman equation cancels the exact terms. The difference is
+$$
+\gamma\mathbb E[e_{t+1}(S_{t+1})\mid s,a]-e_t(s).
+$$
+The current error acts as a state baseline and cancels against the policy score in expectation. The next-state error can depend on the chosen action through the transition, so its contribution can remain.
 
 </details>
 
 :::
 
-::: {#exr-ai-11-3 name="Entropy-Regularized Policy Improvement"}
+::: {#exr-ai-11-3 name="The Optimal Entropy-Regularized Actor"}
 
-At a fixed state with finitely many actions and values $Q_a$, minimize $\sum_a\pi_a(\alpha\log\pi_a-Q_a)$ over distributions for $\alpha>0$. Give the optimizer and justify uniqueness.
+At a state with two actions of values $q_1,q_2$, choose the probability $p$ of action 1 to maximize $pq_1+(1-p)q_2+\alpha H(p)$, where $H(p)=-p\log p-(1-p)\log(1-p)$ and $\alpha>0$. Derive the optimum. If $q_1-q_2=\log 3$, find $p$ for $\alpha=1$ and as $\alpha$ tends to infinity.
 
 <details>
 <summary>Solution</summary>
 
-Set $Z=\sum_a e^{Q_a/\alpha}$ and $\pi^*_a=e^{Q_a/\alpha}/Z$. The objective is $\alpha D_{\mathrm{KL}}(\pi\Vert\pi^*)-\alpha\log Z$, uniquely minimized at $\pi^*$.
+Set $q_1-q_2+\alpha\log((1-p)/p)=0$. Strict concavity gives the unique maximum
+$$
+p=\frac{1}{1+\exp((q_2-q_1)/\alpha)}.
+$$
+It is $3/4$ at $\alpha=1$ and tends to $1/2$ at high temperature.
 
 </details>
 
 :::
 
-::: {#exr-ai-11-4 name="PPO with Negative Advantage"}
+::: {#exr-ai-11-4 name="Which Side Does PPO Clip?"}
 
-For clipping width $\epsilon=0.2$ and estimated advantage $-2$, evaluate the PPO sample objective at probability ratios $0.6$ and $1.4$. Which ratio lies on a flat part of the objective?
+Let $r$ be the ratio of new to old probability for the sampled action. PPO maximizes the smaller of $rA$ and $\operatorname{clip}(r,0.8,1.2)A$, with fixed advantage $A$. For $A=-2$, compute this term and its derivative with respect to $r$ at $r=0.6$ and $r=1.4$. Why are the derivatives different?
 
 <details>
 <summary>Solution</summary>
 
-The minimum gives $-1.6$ at $0.6$ and $-2.8$ at $1.4$. Only $0.6$ lies on the plateau because further reducing a bad action's probability earns no additional gain.
+At $0.6$ the smaller term is $-1.6$ and its derivative is zero. At $1.4$ the smaller term is $-2.8$ with derivative $-2$. For a bad action the objective stops rewarding a further decrease below $0.8$ but still penalizes making it more likely.
 
 </details>
 
 :::
 
-::: {#exr-ai-11-5 name="Correct Actions, Wrong States"}
+::: {#exr-ai-11-5 name="Correct Actions at the Wrong States"}
 
-Suppose an old policy samples every action at each visited state. Does multiplying each sampled advantage by $\pi'(a\mid s)/\pi(a\mid s)$ give the exact discounted performance difference after summing across time?
+An old policy reaches a bonus room with probability $1/4$. A new policy reaches it with probability $3/4$. Inside, the probability of opening a chest rises from $1/2$ to $2/3$. Only opening the chest pays, giving one unit. An analyst estimates the new expected reward from old episodes by weighting successful openings by just the **inside** action ratio. Find the expectation of this estimate, the correct value and the missing weight.
 
 <details>
 <summary>Solution</summary>
 
-The ratio corrects the conditional action distribution only. The exact difference also uses candidate state visitation $d^{\pi'}$, while the surrogate keeps $d^\pi$.
+The inside ratio is $(2/3)/(1/2)=4/3$. The estimate averages $(1/4)(1/2)(4/3)=1/6$, while the new policy earns $(3/4)(2/3)=1/2$. The probability of reaching the room has also changed. Multiply by the entry ratio $(3/4)/(1/4)=3$.
 
 </details>
 
@@ -661,53 +877,68 @@ The ratio corrects the conditional action distribution only. The exact differenc
 
 ## 12 · Human–AI Collaboration {#chapter-12}
 
-::: {#exr-ai-12-1 name="When Does a Weaker Assistant Help?"}
+::: {#exr-ai-12-1 name="Can a Weaker Assistant Improve the Team?"}
 
-The human alone is correct on 60% of cases and the AI on 40%. Both are correct on 20%. The team follows the AI on half the AI-only successes and one quarter of human-only successes. Find team accuracy and the gain over the stronger individual.
+On $100$ cases a human gets $80$ right and an assistant gets $75$ right. Both are correct on $65$. What is the maximum score if a perfect router chooses one answer per case? A real router corrects six human errors by switching and introduces three new errors. Does the team outperform both individuals?
 
 <details>
 <summary>Solution</summary>
 
-The team gains $0.5(0.2)$ and loses $0.25(0.4)$, so accuracy stays at $60\%$ and $\Delta_{\mathrm{comp}}=0$.
+The union of correct cases has size $80+75-65=90$. The real team gets $80+6-3=83$, beating both. Complementary errors create the opportunity, and the router's choices determine how much of it is realized.
 
 </details>
 
 :::
 
-::: {#exr-ai-12-2 name="Evidence or a Change in Trust?"}
+::: {#exr-ai-12-2 name="Does Permission Reveal Trust or Change It?"}
 
-A robot requests help, and the human always takes over. Its prior probability of high trust is $b_t$. After a request, high trust persists with probability $u$ and low trust becomes high with probability $v$. Give the posterior and the next belief.
+Before a task the probability of high trust is $0.5$. A supervisor permits autonomous action with probabilities $0.8$ at high trust and $0.2$ at low trust. Permission is observed. After a successful task, high trust persists with probability $0.9$ and low trust becomes high with probability $0.4$. Assume success is independent of prior trust given permission. Find the probability of high trust before and after the success.
 
 <details>
 <summary>Solution</summary>
 
-Takeover has equal likelihood in both states, so $\tilde b_t=b_t$. The experience can still change trust, giving $b_{t+1}=ub_t+v(1-b_t)$.
+Permission updates the belief about current trust to $0.5(0.8)/(0.5(0.8)+0.5(0.2))=0.8$. The transition after success gives $0.8(0.9)+0.2(0.4)=0.8$. Equal numbers can arise even when some supervisors switch trust states in both directions.
 
 </details>
 
 :::
 
-::: {#exr-ai-12-3 name="When Is Help Always Better?"}
+::: {#exr-ai-12-3 name="Recovering Preference Odds"}
 
-Autonomous success pays $3$, failure pays $-4$ and intervention pays zero. Asking pays $1$. If a permitted attempt succeeds with probability $p^{\mathrm{suc}}$, when is asking at least as good for every permission probability $q$?
+The Bradley–Terry model gives $P(i\succ j)=\sigma(R_i-R_j)$ for fixed trajectory scores $R_i$, where $\sigma$ is the logistic sigmoid. Suppose $P(A\succ B)=3/4$ and $P(B\succ C)=2/3$. Compute $P(A\succ C)$. Are the absolute scores identifiable? Would adding a constant to every **step reward** always preserve preferences between different-length trajectories?
 
 <details>
 <summary>Solution</summary>
 
-The best possible autonomous payoff over $q\in[0,1]$ is $\max(0,7p^{\mathrm{suc}}-4)$. Asking is always weakly better exactly when $p^{\mathrm{suc}}\le5/7$.
+Odds equal $e^{R_i-R_j}$. Multiply the two odds, $3\cdot2=6$, giving $P(A\succ C)=6/7$. Adding the same constant to every score preserves all probabilities. A per-step shift accumulates over time, so unequal lengths can give unequal shifts even with discounting.
 
 </details>
 
 :::
 
-::: {#exr-ai-12-4 name="Separating Belief from Preference"}
+::: {#exr-ai-12-4 name="A Choice That Hides Two Motives"}
 
-A person opens a box with probability $\sigma(\beta(p_Wr_\theta-c))$, where $\sigma$ is logistic, $\beta>0$ is fixed, $p_W$ is belief, $r_\theta$ is reward and $c$ is cost. Can varying $c$ distinguish two pairs with identical product? Suggest an informative intervention.
+A person opens a box if $pu-c>0$, where $p$ is their belief that the box contains a prize, $u$ is the value of that prize to them and $c$ is the opening cost. Two possible types have $(p,u)=(0.8,5)$ and $(0.4,10)$. Can any sequence of experiments varying only $c$ distinguish them? Design an intervention that can.
 
 <details>
 <summary>Solution</summary>
 
-Equal products yield identical choice probabilities at every cost. Reveal that the object is present so $p_W=1$ and the choice now depends directly on $r_\theta$.
+Both have $pu=4$ and choose identically at every cost. Reveal that the box contains the prize, so $p=1$ for both. At cost $7$ only the second type opens it, assuming the reveal is trusted and preferences stay fixed.
+
+</details>
+
+:::
+
+::: {#exr-ai-12-5 name="When a Preferred Demonstration Loses to a Shortcut"}
+
+A deterministic process starts at $S$. Action $A$ goes to $X$ and action $B$ goes to $Y$. At $X$ only a terminal prize of $5$ is available. At $Y$ a human demonstration takes a terminal prize of $3$, but a second action there gives $8$ and terminates. The first step pays zero and $\gamma=0.9$.
+
+The human prefers the demonstrated route through $X$ to the demonstrated route through $Y$. Do these rewards fit that ranking? Which initial action does an optimal planner choose if it knows every available action? Explain the discrepancy.
+
+<details>
+<summary>Solution</summary>
+
+The demonstrated returns are $4.5$ and $2.7$, so the ranking is respected. The planner instead compares $Q^*(S,A)=4.5$ with $Q^*(S,B)=0.9(8)=7.2$ and chooses $B$. Demonstration preferences constrain the observed continuations. Planning can replace those continuations.
 
 </details>
 

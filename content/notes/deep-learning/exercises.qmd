@@ -1,50 +1,67 @@
 ---
 title: "Exercises"
-description: "Derive training signals, check model assumptions and diagnose errors in learning, generation and deployment."
+description: "Derive training objectives, trace gradients and diagnose failures in generative models, sequence models and learning systems."
 page-layout: article
 search: true
 number-sections: false
 toc-depth: 2
 ---
 
-Try each problem before opening its solution.
+Try each problem before opening its solution. Each chapter ends with a new exam-style problem.
 
 ## 1 · Overview {#chapter-1}
 
-::: {#exr-dl-1-1 name="Recognizing and Drawing a Digit"}
+::: {#exr-dl-1-1 name="From a Generator to a Classifier"}
 
-A digit reader estimates $p(y\mid x)$ from image $x$ and digit label $y$. Can this conditional alone tell us how to sample images of the digit 3? Identify the missing information.
+A digit generator first chooses a label $y\in\{0,1\}$ with $p(1)=1/4$, then draws an image $x$ from $p(x\mid y)$. At one image the likelihood ratio $p(x\mid1)/p(x\mid0)$ is $3$. Find $p(1\mid x)$. Could a classifier returning only $p(y\mid x)$ recover this generator for all images?
 
 <details>
 <summary>Solution</summary>
 
-No. Bayes' rule gives $p(x\mid 3)\propto p(3\mid x)p(x)$. The reader lacks the image distribution $p(x)$.
+Posterior odds equal likelihood ratio times prior odds, so $3(1/3)=1$ and $p(1\mid x)=1/2$. Many image marginals $p(x)$ can accompany the same classifier. Each gives a joint law $p(y\mid x)p(x)$, so the generator is undetermined.
 
 </details>
 
 :::
 
-::: {#exr-dl-1-2 name="A Detector for One Pattern"}
+::: {#exr-dl-1-2 name="What a Perceptron Update Repairs"}
 
-A threshold neuron fires if $w^\top x+b>0$ for binary inputs $x=(x_1,x_2,x_3)$. Choose weights and a bias so it fires only on $(1,0,1)$. How could a hidden layer use such detectors to implement any Boolean rule?
+A perceptron misclassifies input $x$ with target sign $s\in\{-1,1\}$. It updates $w$ by $\eta sx$ and $b$ by $\eta s$, with $\eta>0$. How much does its signed score $s(w^\top x+b)$ increase? Can a correctly classified point with the same label lose margin?
 
 <details>
 <summary>Solution</summary>
 
-Take $w=(1,-1,1)$ and $b=-1.5$. Only the requested pattern scores above zero. Build one detector per accepted pattern and OR their outputs.
+The gain is $\eta s^2(x^\top x+1)=\eta(\|x\|^2+1)$. For another point $u$ with the same label the change is $\eta(x^\top u+1)$. It is negative if $x^\top u<-1$.
 
 </details>
 
 :::
 
-::: {#exr-dl-1-3 name="More Layers for XOR"}
+::: {#exr-dl-1-3 name="Why Depth Alone Cannot Solve XOR"}
 
-A network of five affine layers followed by a single threshold fails on XOR. Would a sixth affine layer fix it? Give two hidden threshold features that would.
+A network applies any number of affine layers and then predicts one for a positive score. Show that it cannot accept exactly $(0,1)$ and $(1,0)$ among the four binary pairs. Construct two hidden ReLU units that solve the problem with an affine output score.
 
 <details>
 <summary>Solution</summary>
 
-No. Affine maps compose to one affine map. For $s=x_1+x_2$, use $\mathbf1\{s>0.5\}$ and $\mathbf1\{s>1.5\}$. Their difference equals XOR.
+The score remains affine. Its sum on the two accepted corners equals its sum on the rejected corners, yet only the first sum should be positive. With $s=x_1+x_2$ and $r(t)=\max(0,t)$, use
+$$
+r(s)-2r(s-1)-1/2.
+$$
+The scores for $s=0,1,2$ are $-1/2,1/2,-1/2$.
+
+</details>
+
+:::
+
+::: {#exr-dl-1-4 name="A Frozen Encoder That Forgets Orientation"}
+
+A frozen encoder maps each image and its $180^\circ$ rotation to the same feature vector. In a test set of ten equally weighted examples, three disjoint pairs are rotated copies with opposite labels. All other feature vectors are distinct from one another and from the three pair features, which are also distinct. What is the highest accuracy any deterministic classifier on these features can attain? Suggest one way to exceed it.
+
+<details>
+<summary>Solution</summary>
+
+Each pair receives one prediction and contributes exactly one correct answer. The four singletons can all be memorized. The ceiling is $(3+4)/10=70\%$. Give the classifier an orientation-sensitive feature or fine-tune the encoder to distinguish the two orientations.
 
 </details>
 
@@ -52,61 +69,96 @@ No. Affine maps compose to one affine map. For $s=x_1+x_2$, use $\mathbf1\{s>0.5
 
 ## 2 · Supervised Learning I {#chapter-2}
 
-::: {#exr-dl-2-1 name="A Large Common Logit"}
+::: {#exr-dl-2-1 name="A Confidently Wrong Binary Classifier"}
 
-A classifier outputs logits $(1000,1000,1000+\log 2)$ with the third class correct. Compute softmax stably and find the gradient of the natural-log cross-entropy with respect to the logits.
+For $p=\sigma(z)=1/(1+e^{-z})$ and target $y=1$, differentiate the losses $-\log p$ and $(1-p)^2/2$ with respect to $z$. Which supplies a substantial gradient when $z$ is very negative?
 
 <details>
 <summary>Solution</summary>
 
-Subtract the largest logit. The exponentials are $(1/2,1/2,1)$, so the prediction is $q=(1/4,1/4,1/2)$. With target $p=(0,0,1)$ the gradient is $\nabla_z\ell=q-p=(1/4,1/4,-1/2)$.
+Since $dp/dz=p(1-p)$, the gradients are $p-1$ and $(p-1)p(1-p)$, respectively. As $p\to0$, cross-entropy gives $-1$ while the squared-loss gradient tends to zero.
 
 </details>
 
 :::
 
-::: {#exr-dl-2-2 name="A Broadcast Bias"}
+::: {#exr-dl-2-2 name="Cross-Entropy with Soft Targets"}
 
-A batch has $B$ rows. A linear layer computes $Y=XW^\top+\mathbf1 b^\top$ with $W$ of shape $m\times d$ and $X$ of shape $B\times d$. Given $G=\nabla_Y L$ for the already averaged loss $L$, find all three input and parameter gradients.
+Let $q=\operatorname{softmax}(z)$ and $p$ be a target distribution. Derive the logit gradient of $\ell=-\sum_i p_i\log q_i$. Evaluate it for $z=(1000,1000,1000+\log 2)$ and $p=(0,1/2,1/2)$ without computing a large exponential. Why must its components sum to zero?
 
 <details>
 <summary>Solution</summary>
 
+Since $\sum_i p_i=1$,
 $$
 \begin{aligned}
-\nabla_X L&=GW,\\
-\nabla_W L&=G^\top X,\\
-\nabla_b L&=G^\top\mathbf1.
+\ell&=-p^\top z+\log\sum_j e^{z_j},\\
+\nabla_z\ell&=q-p.
 \end{aligned}
 $$
-
-The bias is shared across rows. The averaging factor is already in $G$.
-
-</details>
-
-:::
-
-::: {#exr-dl-2-3 name="A Shared Maximum"}
-
-A width-two max pool with stride one acts on $(1,4,2)$. The two output derivatives are $3$ and $-1$ in order. A backward pass returns $(0,-1,0)$. Find and explain the error.
-
-<details>
-<summary>Solution</summary>
-
-Both windows select the middle entry. Add their contributions to obtain $(0,3-1,0)=(0,2,0)$. The code overwrote the first contribution.
+Subtract $1000$ from each logit. The weights are $1,1,2$, so the gradient is $(1/4,-1/4,0)$. A common shift leaves $q$ unchanged, giving zero derivative in the all-ones direction.
 
 </details>
 
 :::
 
-::: {#exr-dl-2-4 name="The Reach of a Detector"}
+::: {#exr-dl-2-3 name="Backpropagation Through a Shared Bias"}
 
-Two unpadded $3\times3$ convolutions act on a $31\times31$ image. The first has stride two and the second stride one. Find the final map width, receptive field width and spacing of adjacent output centers in input pixels.
+A batch contains $B$ rows of $d$ features. With $X\in\mathbb R^{B\times d}$, $W\in\mathbb R^{d\times m}$ and $b\in\mathbb R^m$, compute
+$$
+\begin{aligned}
+Z&=XW+\mathbf1_B b^\top,\\
+Y&=\tanh Z.
+\end{aligned}
+$$
+Here $\mathbf1_B$ is a column of ones. Given $G=\partial L/\partial Y$ for a scalar loss $L$, derive the gradients of $X,W,b$. If $L$ is already a batch mean, should the bias gradient be divided by $B$?
 
 <details>
 <summary>Solution</summary>
 
-Widths are $31\to15\to13$. The first scan spans 3 pixels and advances by 2. The second spans $3+2\cdot2=7$ pixels with spacing 2.
+Set $H=G\odot(1-Y^2)$ with elementwise products and squares. Summing all paths through each parameter gives
+$$
+\begin{aligned}
+\nabla_X L&=HW^\top,\\
+\nabla_W L&=X^\top H,\\
+\nabla_b L&=H^\top\mathbf1_B.
+\end{aligned}
+$$
+Each bias affects every row. Sum the rows once. The factor $1/B$ is already in $G$.
+
+</details>
+
+:::
+
+::: {#exr-dl-2-4 name="What Does a Strided Filter See?"}
+
+A single-channel $9\times9$ input passes through two $3\times3$ convolutions, each with stride two, one pixel of zero padding and no dilation. Find the two output widths and the receptive field of the central final unit. If the first convolution has eight output channels and one bias per channel, how many parameters does it use?
+
+<details>
+<summary>Solution</summary>
+
+Width $n$ becomes $\lfloor(n+2-3)/2\rfloor+1$, giving $5$ and $3$. The first layer sees three positions per axis, spaced two apart between neighboring outputs. The second therefore sees $3+2\cdot2=7$ per axis, a $7\times7$ region. Sharing gives $8(3\cdot3+1)=80$ parameters.
+
+</details>
+
+:::
+
+::: {#exr-dl-2-5 name="Two Kinds of Overlap in Max Pooling"}
+
+A $2\times2$ max pool with stride one and no padding receives
+$$
+X=\begin{pmatrix}
+1&2&3\\
+4&9&9\\
+0&1&2
+\end{pmatrix}.
+$$
+The loss is the sum of all four outputs. Compute one valid input subgradient by breaking ties in row-major order. What goes wrong if the backward pass sends the full gradient to every tied maximum?
+
+<details>
+<summary>Solution</summary>
+
+All four windows select the center first, so its subgradient is $4$ and all others are zero. The second $9$ ties in two windows. Giving both maxima full weight produces a total of $6$. A valid tie split must sum to one per window, while contributions from different windows add.
 
 </details>
 
@@ -114,62 +166,106 @@ Widths are $31\to15\to13$. The first scan spans 3 pixels and advances by 2. The 
 
 ## 3 · Supervised Learning II {#chapter-3}
 
-::: {#exr-dl-3-1 name="What a Small Gradient Certifies"}
+::: {#exr-dl-3-1 name="How Much Descent Is Guaranteed?"}
 
-Suppose $f$ is $L$-smooth with finite lower bound $f^*$. Gradient descent takes steps of size $1/L$. Bound the smallest squared gradient norm among the first $K$ iterations. Does this prove proximity to a global minimizer?
+The gradient of $f$ is $L$-Lipschitz with $L>0$. For $g=\nabla f(x)$ and $x^+=x-\eta g$, derive a lower bound on $f(x)-f(x^+)$. Which fixed step maximizes this bound? If $f\ge f^*$, bound the smallest squared gradient norm among the first $K$ iterates from $x_0$.
 
 <details>
 <summary>Solution</summary>
 
-Let $g_k=\nabla f(X^k)$. Sum the descent lemma to get
+For any displacement $s$, integrate the directional derivative. The error beyond the linear term is at most $\int_0^1 Lt\|s\|^2\,dt=L\|s\|^2/2$. With $s=-\eta g$,
+$$
+f(x)-f(x^+)\ge\eta(1-L\eta/2)\|g\|^2.
+$$
+Take $\eta=1/L$. Sum the decreases and bound the minimum by the average,
+$$
+\min_{0\le k<K}\|\nabla f(x_k)\|^2
+\le\frac{2L(f(x_0)-f^*)}{K}.
+$$
 
+</details>
+
+:::
+
+::: {#exr-dl-3-2 name="From Curvature to an Iteration Count"}
+
+Suppose $f$ is twice continuously differentiable with $\mu I\preceq\nabla^2f(x)\preceq LI$ everywhere, $0<\mu\le L$. Gradient descent with step $1/L$ starts a distance $R$ from a minimizer $x^*$. Prove that $\lceil(L/\mu)\log(R/\epsilon)\rceil$ steps suffice for distance at most $0<\epsilon<R$.
+
+<details>
+<summary>Solution</summary>
+
+Let $e=x-x^*$ and $\bar H=\int_0^1\nabla^2f(x^*+te)\,dt$. Since $\nabla f(x^*)=0$, the next error is $(I-\bar H/L)e$. The eigenvalues of $\bar H$ lie in $[\mu,L]$, so
 $$
 \begin{aligned}
-K\min_{0\le k<K}\|g_k\|^2&\le\sum_{k=0}^{K-1}\|g_k\|^2\\
-&\le 2L[f(X^0)-f^*].
+\|x_k-x^*\|&\le (1-\mu/L)^k R\\
+&\le \exp(-k\mu/L)R.
 \end{aligned}
 $$
-
-No. A saddle can have zero gradient.
-
-</details>
-
-:::
-
-::: {#exr-dl-3-2 name="The First Two Newton Steps"}
-
-A Newton solver has errors $e_k=\|X^k-X^*\|$ satisfying $e_{k+1}\le C e_k^2$ with $C>0$ and $Ce_0\le1/2$. Bound $Ce_k$. How many steps suffice for $Ce_k\le 2^{-16}$?
-
-<details>
-<summary>Solution</summary>
-
-$Ce_{k+1}\le(Ce_k)^2$, so $Ce_k\le2^{-2^k}$. We need $2^k\ge16$. Four steps suffice.
+Solving the last bound for $k$ gives the claim.
 
 </details>
 
 :::
 
-::: {#exr-dl-3-3 name="Variance After Rectification"}
+::: {#exr-dl-3-3 name="Why Newton Can Square the Error"}
 
-Let $z=\sum_{i=1}^{n_k} w_i a_i$ for fan-in $n_k$. Independent zero-mean Gaussian weights of variance $v$ are independent of inputs with $\mathbb E[a_i^2]=q>0$. Choose $v$ so $\mathbb E[\operatorname{ReLU}(z)^2]=q$. Why does a linear layer require a different value?
+Near a minimizer $x^*$, assume the Hessian $H(x)$ satisfies $H(x)\succeq\mu I$ and is $M$-Lipschitz, with $\mu,M>0$. For the full Newton step $x^+=x-H(x)^{-1}\nabla f(x)$, prove a quadratic error bound. How small must the initial error be for that bound to imply contraction?
 
 <details>
 <summary>Solution</summary>
 
-Cross terms vanish, giving $\mathbb E[z^2]=n_kvq$. Symmetry halves this after ReLU, so $v=2/n_k$. A linear layer keeps both halves and needs $1/n_k$.
+Let $e=x-x^*$ and $H_t=H(x^*+te)$. The Newton step gives $H(x)(x^+-x^*)=H(x)e-\nabla f(x)$. Integrating along the segment gives
+$$
+H(x)e-\nabla f(x)=\int_0^1(H_1-H_t)e\,dt.
+$$
+The integrand has norm at most $M(1-t)\|e\|^2$. As $\|H(x)^{-1}\|\le1/\mu$, the error is at most $M\|e\|^2/(2\mu)$. Start within a ball where the hypotheses hold and with $\|e\|<2\mu/M$.
 
 </details>
 
 :::
 
-::: {#exr-dl-3-4 name="Validation Depends on the Batch"}
+::: {#exr-dl-3-4 name="The Factor of Two in ReLU Initialization"}
 
-A trained image classifier with BatchNorm and dropout gives different predictions on repeated validation passes. Even with dropout disabled, the first image's prediction changes with its batch companions. Explain both symptoms and give one fix.
+A unit computes $z=\sum_{i=1}^n w_i x_i$. The weights are independent centered Gaussians of variance $v$, independent of inputs with $\mathbb E x_i^2=q>0$. Derive the $v$ that preserves the second moment through ReLU. Why is using $\operatorname{Var}(\max(0,z))$ in place of the output second moment a mistake?
 
 <details>
 <summary>Solution</summary>
 
-Active dropout redraws masks. Training-mode BatchNorm uses current batch statistics. Switch the model to evaluation mode with stored BatchNorm statistics.
+Cross terms vanish, so $\mathbb E z^2=nvq$. Conditional on the inputs, $z$ is symmetric about zero. ReLU retains half its second moment. Thus $nvq/2=q$ gives $v=2/n$. The rectified output has positive mean, so its variance is smaller than its second moment by the squared mean.
+
+</details>
+
+:::
+
+::: {#exr-dl-3-5 name="One Large Batch or Many Small Ones?"}
+
+**True or false.** Assume independent examples, fixed parameters during accumulation and ordinary batch normalization with running statistics.
+
+1. Averaging $B$ independent unbiased gradients with covariance $\Sigma$ leaves covariance $\Sigma$.
+2. Averaging two equal microbatch gradients always reproduces the combined training-batch gradient, even with batch normalization.
+3. In evaluation mode, a sample's batch-normalized activations use stored statistics.
+4. Adam can assign different effective step sizes to different coordinates.
+
+<details>
+<summary>Solution</summary>
+
+1. **False.** The covariance is $\Sigma/B$.
+2. **False.** Two microbatches with different means or variances normalize their inputs differently from the combined batch.
+3. **True.** Running means and variances replace training-batch estimates.
+4. **True.** Each coordinate has its own moving estimate of the squared gradient.
+
+</details>
+
+:::
+
+::: {#exr-dl-3-6 name="A Shortcut Across a Resolution Change"}
+
+A residual block receives $64$ channels at $32\times32$. Its main branch produces $128$ channels at $16\times16$. Design a bias-free shortcut $S$ with a single convolution so that $y=F(x)+S(x)$ is defined. Count its parameters and write the input gradient given $g=\nabla_y L$. Does the shortcut guarantee that every input coordinate receives a gradient?
+
+<details>
+<summary>Solution</summary>
+
+Use a $1\times1$ convolution of stride two, with $64\cdot128=8192$ weights. The gradient is $J_F(x)^\top g+S^\top g$, where $J_F$ is the main branch Jacobian. The shortcut skips three of every four spatial sites. Those sites depend entirely on the main branch for gradients.
 
 </details>
 
@@ -177,62 +273,93 @@ Active dropout redraws masks. Training-mode BatchNorm uses current batch statist
 
 ## 4 · Energy-Based Models {#chapter-4}
 
-::: {#exr-dl-4-1 name="A Digit with Missing Rows"}
+::: {#exr-dl-4-1 name="A Memory with Too Many Fixed Points"}
 
-A Hopfield network must restore two images. In one, every other row is erased and the remaining rows are exact. In the other, sparse bit flips occur at unknown locations. Which pixels should stay fixed? Why update one free bit at a time?
+A Hopfield network stores $N$ mutually orthogonal sign vectors $y^p\in\{-1,1\}^N$. Form $W=\frac1N\sum_{p=1}^N y^p(y^p)^\top$, then zero its diagonal. Biases vanish and a zero local field leaves a bit unchanged. How many fixed points remain? Can the network repair a single flipped bit? In a working network, how should recall differ for a masked image and an image with unknown noisy pixels?
 
 <details>
 <summary>Solution</summary>
 
-Clamp the intact rows only in the first image. Free every bit in the second. With symmetric weights and zero diagonal, each misaligned single-bit flip strictly lowers energy. Parallel updates can cycle.
+The vectors $y^p/\sqrt N$ form an orthonormal basis, so $W=I$ before diagonal removal and $W=0$ afterward. All $2^N$ configurations are fixed, including every corrupted one. For a mask, clamp the known pixels and update only missing ones. For unknown corruption, allow every bit to change.
 
 </details>
 
 :::
 
-::: {#exr-dl-4-2 name="Gaussian Visible Units"}
+::: {#exr-dl-4-2 name="A Gaussian Visible Layer"}
 
-A Boltzmann model at unit temperature has continuous $v$, binary $h$ and energy $E(v,h)=\|v-b\|^2/2-v^\top Wh$. Find $P(v\mid h)$ and the log-likelihood gradient with respect to $b$ for one observation $v$.
+A restricted Boltzmann machine has visible vector $v\in\mathbb R^d$, hidden signs $h\in\{-1,1\}^m$ and joint density proportional to $e^{-E(v,h)}$, where
+$$
+E(v,h)=\tfrac12\|v-b\|^2-v^\top Wh.
+$$
+Find $p(v\mid h)$. Derive the gradient with respect to $b$ of the **average log-likelihood** of observed visible vectors.
 
 <details>
 <summary>Solution</summary>
 
-Completing the square gives $v\mid h\sim\mathcal N(b+Wh,I)$. Subtract the model mean of $-\nabla_b E=v-b$ from its observed value.
-
+Complete the square in $v$ to get $v\mid h\sim\mathcal N(b+Wh,I)$. Since $-\nabla_b E=v-b$, the observed term gives $\mathbb E_{\rm data}[v-b]$. Differentiating the log normalizer subtracts $\mathbb E_{\rm model}[v-b]$. The gradient is
 $$
-\nabla_b\log P(v)=v-\mathbb E_{v'\sim P}[v'].
+\mathbb E_{\rm data}v-\mathbb E_{\rm model}v.
 $$
 
 </details>
 
 :::
 
-::: {#exr-dl-4-3 name="Choosing a Proposal"}
+::: {#exr-dl-4-3 name="Which Proposal Minimizes Variance?"}
 
-Estimate $\mathbb E_p f(X)$ with $X\sim q$ and weight $p(X)/q(X)$. Assume $0<\mathbb E_p|f|<\infty$. Which proposal minimizes variance? Why is the absolute value necessary?
+To estimate $\sum_x p(x)f(x)$ on a finite set, draw $X\sim q$ and return $Y=p(X)f(X)/q(X)$. Require $q(x)>0$ wherever $p(x)f(x)\ne0$. Assume $\sum_x p(x)|f(x)|>0$. Derive an optimal proposal. When does it give zero variance?
 
 <details>
 <summary>Solution</summary>
 
-The mean is fixed. Cauchy–Schwarz gives $\mathbb E_q[(pf/q)^2]\ge(\mathbb E_p|f|)^2$, with equality for $q\propto p|f|$. A signed $pf$ can be negative.
+The mean is fixed. Set $C=\sum_x p(x)|f(x)|$. By Cauchy–Schwarz on the support of $q$,
+$$
+C^2
+\le\sum_x\frac{p(x)^2 f(x)^2}{q(x)}
+=\mathbb E_q Y^2.
+$$
+Equality holds at $q(x)\propto p(x)|f(x)|$. Then $|Y|$ is constant, so the variance vanishes exactly when the nonzero contributions have the same sign.
 
 </details>
 
 :::
 
-::: {#exr-dl-4-4 name="An Acceptance Rate of One"}
+::: {#exr-dl-4-4 name="When Is a Proposed Word Always Accepted?"}
 
-A sampler chooses coordinate $i$ uniformly and proposes $s_i'$ from the exact conditional given the remaining coordinates $s_{-i}$. Show why Metropolis–Hastings always accepts the change from $s_i$ to $s_i'$.
+A target distribution $\pi$ assigns positive mass to every completion of a fixed-length gap. Choose a missing position uniformly, hold the other words $c$ fixed and propose replacing word $a$ by $b$ from a positive distribution $q(\cdot\mid c)$. Derive the Metropolis–Hastings acceptance probability. When is every proposal accepted? Can the normalizing constant of $\pi$ be unknown?
 
 <details>
 <summary>Solution</summary>
 
-The coordinate selection probabilities and $p(s_{-i})$ cancel. The remaining ratio is
+The position probabilities cancel. Writing $\pi(a,c)$ for the current completion's mass,
+$$
+\alpha=\min\left(1,
+\frac{\pi(b,c)q(a\mid c)}{\pi(a,c)q(b\mid c)}
+\right).
+$$
+The global normalizer cancels. Exact Gibbs proposals $q(\cdot\mid c)=\pi(\cdot\mid c)$ give ratio one. If all moves and their reverses are accepted, all ratios equal one, forcing the same conditional.
 
+</details>
+
+:::
+
+::: {#exr-dl-4-5 name="Calibrating Noise for a Missing Pixel"}
+
+In a damaged digit, alternating rows are observed exactly. A sampler restores these rows after every step. For one missing pixel $u$ the conditional energy is $E(u)=u^2/2$ on $\mathbb R$. The sampler uses
 $$
-\frac{p(s_i'\mid s_{-i})p(s_i\mid s_{-i})}
-{p(s_i\mid s_{-i})p(s_i'\mid s_{-i})}=1.
+u_{k+1}=u_k-\eta E'(u_k)+s z_k
 $$
+with $0<\eta<1$ and independent standard normal $z_k$. Does $s=\sqrt{2\eta}$ give the exact target variance at stationarity? Find the exact positive $s$ for this quadratic and explain what setting $s=0$ does.
+
+<details>
+<summary>Solution</summary>
+
+The target is $\mathcal N(0,1)$. Stationary variance $v$ satisfies $v=(1-\eta)^2v+s^2$, so
+$$
+v=\frac{s^2}{2\eta-\eta^2}.
+$$
+The proposed choice gives $v=2/(2-\eta)>1$. Exact variance needs $s=\sqrt{2\eta-\eta^2}$. Without noise, every missing-pixel trajectory contracts to the energy minimum at zero.
 
 </details>
 
@@ -240,40 +367,95 @@ $$
 
 ## 5 · Generative Adversarial Networks {#chapter-5}
 
-::: {#exr-dl-5-1 name="A Confident Rejection"}
+::: {#exr-dl-5-1 name="The Best Discriminator for a Fixed Generator"}
 
-A GAN discriminator outputs $D=\sigma(a)=0.01$ on a generated image. Compare the derivatives of the minimax loss $\log(1-D)$ and the non-saturating loss $-\log D$ with respect to $a$. Which gives the generator a stronger signal here?
+Let $p$ and $q$ be real and generated probability masses on a finite set. For a discriminator $D$ taking values in $[0,1]$, maximize
+$$
+\begin{aligned}
+&\mathbb E_p\log D(X)\\
+&\quad+\mathbb E_q\log(1-D(X)).
+\end{aligned}
+$$
+Give the optimum at points where only one distribution has mass. If the two distributions coincide, what are the discriminator output and game value?
 
 <details>
 <summary>Solution</summary>
 
-The derivatives are $-D=-0.01$ and $D-1=-0.99$. The non-saturating loss gives a 99-fold larger logit gradient in magnitude.
+At a point with both masses positive, the concave objective has derivative $p(x)/D(x)-q(x)/(1-D(x))$. Setting it to zero gives $D^*(x)=p(x)/(p(x)+q(x))$. The formula also gives $1$ at real-only points and $0$ at generated-only points. For equal laws $D^*=1/2$ on their support and the value is $-\log4$.
 
 </details>
 
 :::
 
-::: {#exr-dl-5-2 name="Two Distributions Move Closer"}
+::: {#exr-dl-5-2 name="How Far Apart Can Two Distributions Look?"}
 
-Real and generated samples are point masses at $0$ and $t>0$. Using natural logs, compute their Jensen–Shannon divergence and Wasserstein-1 distance. Which indicates progress as $t$ decreases toward zero?
+Let $m=(p+q)/2$ for distributions on a finite alphabet. Jensen–Shannon divergence is the average of $\mathrm{KL}(p\|m)$ and $\mathrm{KL}(q\|m)$. Express it using Shannon entropy $H$ and prove the bounds $0\le\mathrm{JSD}(p\|q)\le\log2$. Characterize both equality cases.
 
 <details>
 <summary>Solution</summary>
 
-The mixture assigns $1/2$ to each point, so each KL and the JSD equal $\log2$. The only coupling costs $t$. Only $W(p_{\mathrm{data}},p_G)$ decreases while $t>0$.
+Expand the two logarithms. The terms containing $\log m$ combine into $H(m)$, so
+$$
+\mathrm{JSD}(p\|q)=H(m)-\frac{H(p)+H(q)}2.
+$$
+Nonnegative KL gives the lower bound, attained only for $p=q$. On their respective supports, $p/m$ and $q/m$ are at most two. Equality in the upper bound requires each ratio to be two wherever its numerator is positive, exactly disjoint supports.
 
 </details>
 
 :::
 
-::: {#exr-dl-5-3 name="Realistic Digits with Swapped Labels"}
+::: {#exr-dl-5-3 name="A Discriminator That Rejects Every Fake"}
 
-A conditional GAN trained on equally frequent digits 2 and 5 generates perfect 5s for label 2 and perfect 2s for label 5. Could an image-only discriminator detect this? Could an unconditional FID score? Change the discriminator input to detect the error.
+For one generated sample write $D=\sigma(a)$ with logit $a$. Compare the generator gradients with respect to $a$ when minimizing $\log(1-D)$ and $-\log D$. What happens for $a\ll0$? During a generator step, should one freeze the discriminator's weights or detach its input?
 
 <details>
 <summary>Solution</summary>
 
-Both see the same marginal image distribution and can miss the swap. Compare real and generated pairs $(x,c)$ with the requested label $c$ included.
+Using $dD/da=D(1-D)$ gives
+$$
+\begin{aligned}
+\partial_a\log(1-D)&=-D\to0,\\
+\partial_a(-\log D)&=D-1\to-1.
+\end{aligned}
+$$
+The second loss avoids saturation at this logit. Freeze the discriminator weights while retaining the derivative through its input. Detaching the generated sample would cut the path to the generator.
+
+</details>
+
+:::
+
+::: {#exr-dl-5-4 name="The Cost of Adding Noise"}
+
+Let $P,Q$ be distributions on $\mathbb R^d$ with finite first moments. Let $P',Q'$ be their noisy versions after adding independent $\epsilon\sim\mathcal N(0,\sigma^2I)$. With Euclidean transport cost, prove
+$$
+W_1(P,Q)\le W_1(P',Q')+2\sigma\sqrt d.
+$$
+Why can heavy smoothing make a discriminator's job uninformative?
+
+<details>
+<summary>Solution</summary>
+
+Couple $X\sim P$ with $X+\epsilon$. Then
+$$
+\begin{aligned}
+W_1(P,P')&\le\mathbb E\|\epsilon\|\\
+&\le\sqrt{\mathbb E\|\epsilon\|^2}=\sigma\sqrt d.
+\end{aligned}
+$$
+Apply the same estimate to $Q$ and use the triangle inequality through $P',Q'$. Strong noise can hide fine differences between the two laws while increasing the error allowance in the bound.
+
+</details>
+
+:::
+
+::: {#exr-dl-5-5 name="Perfect FID with Every Label Wrong"}
+
+Real data contain two equally common labels. All class-zero examples have scalar feature $-1$ and all class-one examples have feature $+1$. A conditional generator receives both labels equally often and always outputs the feature of the opposite class. Compute the pooled FID and the mean of the two classwise FIDs using population moments. Could a discriminator seeing the feature alone detect the error? How should a conditional GAN expose it?
+
+<details>
+<summary>Solution</summary>
+
+Both pooled feature laws have mean zero and variance one, giving FID zero. Within each class, both variances vanish and the means differ by two. Each classwise FID is $2^2=4$, so their mean is $4$. Feed the requested label to the generator and show the discriminator real and generated **feature–label pairs**. The feature alone has identical distributions.
 
 </details>
 
@@ -281,60 +463,116 @@ Both see the same marginal image distribution and can miss the swap. Compare rea
 
 ## 6 · Normalizing Flows and VAEs {#chapter-6}
 
-::: {#exr-dl-6-1 name="An Expensive Subnetwork"}
+::: {#exr-dl-6-1 name="Which Terms of a Flow Can Be Dropped?"}
 
-A flow maps $(a,b)$ to $(a,c)$ with $c=b\,e^{s(a)}+t(a)$ for scalar differentiable functions $s,t$. Recover $b$ and find the forward log absolute determinant. Must the two subnetworks be invertible?
-
-<details>
-<summary>Solution</summary>
-
-$b=(c-t(a))e^{-s(a)}$. The triangular Jacobian has diagonal $(1,e^{s(a)})$, giving log determinant $s(a)$. Both subnetworks can be evaluated from the unchanged $a$.
-
-</details>
-
-:::
-
-::: {#exr-dl-6-2 name="A Partial M-Step"}
-
-After an exact E-step, an optimizer increases the expected complete-data log-likelihood by $\delta>0$ without maximizing it. With the posterior weights held fixed during this update, what increase in observed log-likelihood is guaranteed?
+A flow transforms $(a,b)\sim\pi$ to $(a,c)$ with $c=b\odot e^{s(a)}+t(a)$, where $s,t$ are trainable networks and $\pi$ is a fixed standard Gaussian density. Recover $b$ and write the observed log density. Can the networks contain ReLUs? Can training omit the base log density because $\pi$ is fixed?
 
 <details>
 <summary>Solution</summary>
 
-At least $\delta$. The old bound is tight and the entropy stays fixed, so
-
+The forward Jacobian is block triangular with diagonal blocks $I$ and $\operatorname{diag}(e^{s(a)})$. Thus
 $$
 \begin{aligned}
-\log p_{\rm new}(x)&\ge\mathrm{ELBO}_{\rm new}\\
-&=\log p_{\rm old}(x)+\delta.
+b&=(c-t(a))\odot e^{-s(a)},\\
+\log p(a,c)&=\log\pi(a,b)-\sum_i s_i(a).
 \end{aligned}
 $$
+The inverse recomputes $s,t$ from $a$, so ReLUs inside them are fine. The recovered $b$ depends on their parameters, making the base term trainable through its argument.
 
 </details>
 
 :::
 
-::: {#exr-dl-6-3 name="A Single Gaussian for Two Peaks"}
+::: {#exr-dl-6-2 name="When Does a Partial M-Step Improve Likelihood?"}
 
-The target is a mixture of $\mathcal N(-3,1)$ and $\mathcal N(3,1)$ with weights $1/3$ and $2/3$. Find the Gaussian $q$ minimizing $\mathrm{KL}(p\|q)$. Why might reversing the KL give a different fit?
+For an observed $x$, let $p_\theta(x,z)$ be a positive joint density and $q$ a variational density. Define the bound
+$$
+F(\theta,q)=\mathbb E_q\log\frac{p_\theta(x,z)}{q(z)}.
+$$
+Derive the gap to $\log p_\theta(x)$. After setting $q=p_{\theta_0}(z\mid x)$, suppose one step gives $F(\theta_1,q)\ge F(\theta_0,q)$. Prove that the likelihood cannot decrease. Which step fails with an approximate posterior?
 
 <details>
 <summary>Solution</summary>
 
-Minimizing Gaussian cross-entropy matches moments. $\mathbb E_p X=1$ and $\mathbb E_p X^2=10$, so $q=\mathcal N(1,9)$. Reverse KL penalizes samples in the gap and can prefer one mode.
+Factor the joint as marginal times posterior. This gives $\log p_\theta(x)-F(\theta,q)=\mathrm{KL}(q\|p_\theta(z\mid x))$. Therefore
+$$
+\begin{aligned}
+\log p_{\theta_1}(x)&\ge F(\theta_1,q)\\
+&\ge F(\theta_0,q)\\
+&=\log p_{\theta_0}(x).
+\end{aligned}
+$$
+For an approximate E-step the last equality can fail. A gain in the bound may only close part of the old gap.
 
 </details>
 
 :::
 
-::: {#exr-dl-6-4 name="A VAE That Stops Sampling"}
+::: {#exr-dl-6-3 name="One Gaussian for Two Clusters"}
 
-A one-dimensional VAE uses $q_x(z)=\mathcal N(\mu,\sigma^2)$ and a standard normal prior. What happens to its KL penalty as $\sigma\to0$? With $z=\mu+\sigma\epsilon$ for fixed standard normal draw $\epsilon$, give the derivative of reconstruction loss $R(z)$ with respect to $\sigma$.
+A density $p$ mixes $\mathcal N(-3,1)$ and $\mathcal N(3,1)$ with weights $1/3$ and $2/3$. Among $q=\mathcal N(\mu,\sigma^2)$, find the minimizer of $\mathrm{KL}(p\|q)$. Why might minimizing $\mathrm{KL}(q\|p)$ instead favor the larger cluster?
 
 <details>
 <summary>Solution</summary>
 
-$\mathrm{KL}=(\mu^2+\sigma^2-1-\log\sigma^2)/2$ diverges. The pathwise derivative is $\partial_\sigma R=R'(z)\epsilon$.
+Dropping constants, the forward objective is
+$$
+\log\sigma+\frac{\mathbb E_p(X-\mu)^2}{2\sigma^2}.
+$$
+Minimize first over $\mu$ to obtain $\mu=\mathbb E_p X=1$. Differentiating in $\sigma^2$ gives $\sigma^2=\mathbb E_p X^2-1^2=10-1=9$. Reverse KL averages under $q$, so a broad fit pays for samples in the low-density valley. A narrow fit near one cluster of weight $w$ has $p\approx wq$ there, so its reverse KL is about $-\log w$. The larger cluster costs less.
+
+</details>
+
+:::
+
+::: {#exr-dl-6-4 name="How Much Information Can a VAE Encode?"}
+
+Assume all divergences below are finite. Draw $X\sim p_{\rm data}$ and $Z\sim q(\cdot\mid X)$. Write $q(z)$ for the resulting marginal and $r(z)$ for a positive prior. Let $I(X;Z)=\mathbb E\log[q(Z\mid X)/q(Z)]$ under this joint law. Prove that the average VAE prior penalty upper-bounds $I(X;Z)$. When is the bound tight? Does matching the marginal to the prior force $Z$ to ignore $X$?
+
+<details>
+<summary>Solution</summary>
+
+Insert $q(Z)$ into the density ratio and split the logarithm,
+$$
+\begin{aligned}
+&\mathbb E_X\mathrm{KL}(q(\cdot\mid X)\|r)\\
+&\quad=I(X;Z)+\mathrm{KL}(q\|r).
+\end{aligned}
+$$
+The last term is nonnegative and vanishes exactly when $q=r$ almost everywhere. Take a fair bit $X$ and encode it as a standard Gaussian conditioned to be positive for one and negative for zero. The marginal is standard Gaussian and the sign still reveals $X$.
+
+</details>
+
+:::
+
+::: {#exr-dl-6-5 name="Generating a Requested Digit"}
+
+A conditional VAE embeds a digit label $y$ in $32$ dimensions. It flattens each $28\times28$ image $x$ and concatenates the label embedding. It predicts a $48$-dimensional mean $\mu$ and log variance $\ell$ for a diagonal Gaussian. The decoder takes the latent vector and the same embedding. Find both input widths, write a differentiable latent sample and the KL penalty to $\mathcal N(0,I)$. How do you generate a new seven without an image?
+
+<details>
+<summary>Solution</summary>
+
+The widths are $784+32=816$ and $48+32=80$. Draw $\epsilon\sim\mathcal N(0,I)$ and use
+$$
+\begin{aligned}
+z&=\mu+e^{\ell/2}\odot\epsilon,\\
+\mathrm{KL}&=\frac12\sum_j(\mu_j^2+e^{\ell_j}-1-\ell_j).
+\end{aligned}
+$$
+For generation draw $z$ from the prior and decode with the embedding of $7$. The encoder is needed only when an image is being encoded.
+
+</details>
+
+:::
+
+::: {#exr-dl-6-6 name="Uniform Codes That Produce Invalid Images"}
+
+A vector-quantized VAE maps an image to two code indices $(Z_1,Z_2)$, each from $1$ to $K$, with $K>1$. Its training codes are uniform over the $K$ pairs $(j,j)$. The decoder has seen no other pairs. What fraction of independent uniform draws are unseen, even if each single-code histogram is exactly uniform? Design a prior that generates only familiar pairs and generalizes to longer sequences.
+
+<details>
+<summary>Solution</summary>
+
+Of $K^2$ equally likely pairs only $K$ appeared, so the unseen fraction is $1-1/K$. Draw $Z_1$ uniformly and set $Z_2=Z_1$. For longer codes, fit an autoregressive prior $\prod_i p(Z_i\mid Z_{<i})$ by cross-entropy on encoded data, then sample in order and decode.
 
 </details>
 
@@ -342,62 +580,124 @@ $\mathrm{KL}=(\mu^2+\sigma^2-1-\log\sigma^2)/2$ diverges. The pathwise derivativ
 
 ## 7 · Diffusion and Flow Matching {#chapter-7}
 
-::: {#exr-dl-7-1 name="Jumping over a Noise Step"}
+::: {#exr-dl-7-1 name="Jumping Directly to a Noisy Image"}
 
-A DDPM uses $x_t=\sqrt{1-\beta_t}x_{t-1}+\sqrt{\beta_t}\epsilon_t$ with independent standard Gaussian noise. Write $\alpha_t=1-\beta_t$. Derive $q(x_2\mid x_0)$ and explain why the total noise differs from $\epsilon_2$.
+A forward diffusion process starts with clean $x_0$ and follows
+$$
+x_t=\sqrt{\alpha_t}x_{t-1}+\sqrt{\beta_t}\epsilon_t,
+$$
+where $0<\alpha_t<1$, $\beta_t=1-\alpha_t$ and the $\epsilon_t$ are independent standard Gaussian vectors independent of $x_0$. Let $\bar\alpha_t=\prod_{s=1}^t\alpha_s$. Derive $q(x_t\mid x_0)$. Can we reuse the same Gaussian draw at every $t$ to obtain the correct joint trajectory?
 
 <details>
 <summary>Solution</summary>
 
-Substitution gives mean $\sqrt{\alpha_1\alpha_2}x_0$. The two independent Gaussian increments give covariance
+The mean coefficient multiplies by $\sqrt{\alpha_t}$ each step. The variance per coordinate evolves as
+$$
+\alpha_t(1-\bar\alpha_{t-1})+\beta_t=1-\bar\alpha_t
+$$
+starting with $\bar\alpha_0=1$. Thus a single draw $\epsilon\sim\mathcal N(0,I)$ gives the correct marginal via $x_t=\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\epsilon$. Sharing this draw makes the noise terms perfectly correlated across times. The original process introduces fresh uncertainty at each step.
 
+</details>
+
+:::
+
+::: {#exr-dl-7-2 name="Why a Reverse KL Becomes a Noise Loss"}
+
+Fix $t>1$. Let $\alpha_t=1-\beta_t\in(0,1)$ and $\bar\alpha_t=\prod_{s=1}^t\alpha_s$. The forward posterior and learned reverse transition are Gaussian. Their means are $m(\epsilon)$ and $m(\epsilon_\theta)$ respectively, where $\epsilon$ is the true aggregate noise, $\epsilon_\theta$ its prediction and
+$$
+m(u)=\frac{1}{\sqrt{\alpha_t}}
+\left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}u\right).
+$$
+The model covariance is fixed at $\sigma_t^2 I$. Derive the coefficient of $\|\epsilon-\epsilon_\theta\|^2$ in the KL from posterior to model. What changes if this coefficient is replaced by one?
+
+<details>
+<summary>Solution</summary>
+
+The mean-dependent term is $\|m(\epsilon)-m(\epsilon_\theta)\|^2/(2\sigma_t^2)$. The $x_t$ terms cancel, leaving coefficient
+$$
+\lambda_t=\frac{\beta_t^2}{2\sigma_t^2\alpha_t(1-\bar\alpha_t)}.
+$$
+Uniform weighting changes how a shared network trades errors across times. With unrestricted capacity the per-time optimum remains $\mathbb E[\epsilon\mid x_t,t]$.
+
+</details>
+
+:::
+
+::: {#exr-dl-7-3 name="A Score Loss Without the Data Density"}
+
+Let $p$ be a smooth positive density and $s_\theta$ a differentiable vector field. Assume the required integrals are finite and boundary terms vanish. Rewrite
+$$
+\tfrac12\mathbb E_p\|s_\theta(X)-\nabla\log p(X)\|^2
+$$
+up to a parameter-independent constant, using only samples from $p$ and derivatives of $s_\theta$. For a model proportional to $e^{-E_\theta(x)}$, why is its partition function unnecessary?
+
+<details>
+<summary>Solution</summary>
+
+The cross term becomes
+$$
+-\int s_\theta\cdot\nabla p\,dx
+=\int p\,\nabla\cdot s_\theta\,dx
+$$
+by integration by parts. The remaining objective is $\mathbb E_p[\|s_\theta\|^2/2+\nabla\cdot s_\theta]$. The model score is $-\nabla_x E_\theta(x)$ because the log normalizer is constant in $x$.
+
+</details>
+
+:::
+
+::: {#exr-dl-7-4 name="Which Score Does a Noise Predictor Learn?"}
+
+Let $Y=aX+b\epsilon$ with fixed $a,b>0$ and $\epsilon\sim\mathcal N(0,I)$ independent of $X$. Write $q(y\mid x)$ for the corruption density and $p_Y$ for the noisy marginal. A network $f$ minimizes $\mathbb E\|\epsilon-f(Y)\|^2$ over all measurable predictors. Express $\nabla_y\log p_Y(y)$ using its optimum $f^*$. Justify the step from the conditional to the marginal score.
+
+<details>
+<summary>Solution</summary>
+
+Differentiate $p_Y(y)=\int q(y\mid x)\,dP_X(x)$ and divide by $p_Y(y)$. Bayes' rule gives
 $$
 \begin{aligned}
-\Sigma&=[\alpha_2(1-\alpha_1)+1-\alpha_2]I\\
-&=(1-\alpha_1\alpha_2)I.
+&\nabla_y\log p_Y(y)\\
+&\quad=\mathbb E[\nabla_y\log q(y\mid X)\mid Y=y]\\
+&\quad=-\mathbb E[\epsilon\mid Y=y]/b.
 \end{aligned}
 $$
-
-Thus $q(x_2\mid x_0)$ is Gaussian with this mean and covariance.
-
-</details>
-
-:::
-
-::: {#exr-dl-7-2 name="Dropping the Time Weights"}
-
-Two Gaussian transitions have the same covariance $\sigma_t^2 I$. Their means differ by $c_t(\epsilon-\epsilon_\theta)$ with $c_t=\beta_t/(\sqrt{1-\beta_t}\sqrt{1-\bar\alpha_t})$ and $\bar\alpha_t=\prod_{s=1}^t(1-\beta_s)$. What coefficient multiplies the squared noise error in their KL? Does uniform time sampling alone make every coefficient equal?
-
-<details>
-<summary>Solution</summary>
-
-The Gaussian KL gives $\lambda_t=c_t^2/(2\sigma_t^2)$. Uniform sampling controls how often times occur. The simplified loss separately sets $\lambda_t=1$.
+The conditional Gaussian score is $-(y-aX)/b^2$. Squared loss gives the conditional mean, so the result is $-f^*(y)/b$.
 
 </details>
 
 :::
 
-::: {#exr-dl-7-3 name="From a Noise Estimate to a Score"}
+::: {#exr-dl-7-5 name="Diffusion on a Finite Vocabulary"}
 
-For a fixed time let $x_t=\gamma_t x_0+\sigma_t\epsilon$, with $\sigma_t>0$ and $\epsilon\sim\mathcal N(0,I)$ independent of $x_0$. Find the conditional score given $x_0$. How does an optimal squared-error noise predictor recover the marginal score?
+A token has $K$ possible values. A row-stochastic transition matrix $Q_t$ has entry $q(x_t=j\mid x_{t-1}=i)$ in row $i$, column $j$. Starting from $x_0=k$, find the forward marginal and the posterior of $x_{t-1}$ given $x_t=j,x_0=k$. For $Q_t=(1-\beta_t)I+\beta_t U$, where $U$ has every entry $1/K$ and $0<\beta_t<1$, simplify the marginal. Give a training target for a reverse model on fixed-length sentences.
 
 <details>
 <summary>Solution</summary>
 
-The conditional score is $-(x_t-\gamma_t x_0)/\sigma_t^2=-\epsilon/\sigma_t$. Averaging given $x_t$ gives $\nabla_{x_t}\log q(x_t)=-\mathbb E[\epsilon\mid x_t]/\sigma_t$. The predictor estimates this conditional mean of the noise.
+Set $A_0=I$ and $A_t=Q_1\cdots Q_t$. The marginal is row $k$ of $A_t$. For a positive denominator, Bayes' rule gives
+$$
+\begin{aligned}
+&q(x_{t-1}=i\mid x_t=j,x_0=k)\\
+&\quad=\frac{(A_{t-1})_{ki}(Q_t)_{ij}}{(A_t)_{kj}}.
+\end{aligned}
+$$
+Since $U^2=U$, $A_t=c_tI+(1-c_t)U$ with $c_t=\prod_{s=1}^t(1-\beta_s)$. Corrupt each token independently at a sampled $t$. Train on the entire noisy sentence with per-position cross-entropy against the posterior above.
 
 </details>
 
 :::
 
-::: {#exr-dl-7-4 name="Crossing Paths"}
+::: {#exr-dl-7-6 name="The Same Distribution at Both Endpoints"}
 
-At the same point and time in a flow-matching dataset, one-dimensional training velocities are $+3$ with probability $1/4$ and $-1$ otherwise. What velocity minimizes squared error? What irreducible mean squared error remains?
+Let $X_0,X_1$ be independent standard normal scalars and $X_t=(1-t)X_0+tX_1$ for $0<t<1$. A flow-matching model predicts $X_1-X_0$ from $(t,X_t)$ under squared loss. Find its optimal velocity at $X_t=x$. Both endpoint distributions are identical. Does this force the velocity to be zero throughout?
 
 <details>
 <summary>Solution</summary>
 
-The conditional mean is $3/4-3/4=0$. The minimum error is the conditional variance $9/4+3/4=3$. A zero prediction can be optimal even though every target moves.
+The displacement and $X_t$ are jointly Gaussian and centered. Their covariance is $2t-1$, and $\operatorname{Var}(X_t)=(1-t)^2+t^2$. Gaussian regression gives
+$$
+u^*(t,x)=\frac{2t-1}{(1-t)^2+t^2}\,x.
+$$
+The variance shrinks to $1/2$ and grows back to one. The velocity field vanishes everywhere only at $t=1/2$.
 
 </details>
 
@@ -405,53 +705,124 @@ The conditional mean is $3/4-3/4=0$. The minimum error is the conditional varian
 
 ## 8 · Sequence Modeling I {#chapter-8}
 
-::: {#exr-dl-8-1 name="A Continuous Model for Integer Pixels"}
+::: {#exr-dl-8-1 name="What Does Adding Uniform Noise Optimize?"}
 
-An autoregressive model assigns a continuous density $f$ to vectors of pixel values. For integer vector $x$, define its bin probability $p(x)=\int_{[0,1)^d}f(x+u)\,du$. If $U$ is uniform on this unit cube, prove that training on $x+U$ gives a lower bound on $\log p(x)$. When is the bound tight?
+An autoregressive density $\hat p$ on $\mathbb R^d$ assigns the integer observation $x$ the probability
+$$
+p(x)=\int_{[0,1)^d}\hat p(x+u)\,du.
+$$
+Training adds independent uniform noise $U$ on this cube. Prove that the average noisy log density lower-bounds the average discrete log likelihood. If all observed bins have positive mass, when is the bound exact?
 
 <details>
 <summary>Solution</summary>
 
-Since the cube has unit volume, $p(x)=\mathbb E f(x+U)$. Jensen gives $\mathbb E\log f(x+U)\le\log p(x)$. Equality requires constant density almost everywhere in the bin.
+Put $Z=\hat p(x+U)$ for a fixed $x$. The cube has unit volume, so $\mathbb E_U Z=p(x)$. Jensen's inequality gives
+$$
+\mathbb E_U\log Z\le\log\mathbb E_U Z=\log p(x).
+$$
+Average over the empirical data. Strict concavity of the logarithm requires $\hat p$ to be constant almost everywhere within each observed bin. Different bins may have different constants.
 
 </details>
 
 :::
 
-::: {#exr-dl-8-2 name="WaveNet in Two Directions"}
+::: {#exr-dl-8-2 name="Building Parallel WaveNet One Coordinate at a Time"}
 
-For independent standard normal variables $z_i$, generate $x_i=\mu_i+e^{\alpha_i}z_i$. In model A the two parameters depend on $x_{<i}$. In model B they depend on $z_{<i}$. Assume differentiable parameter functions. Show that both are invertible flows. Which permits parallel generation, and which permits parallel density evaluation from observed $x$?
+Let $z_1,\ldots,z_L$ be independent standard normals. Generate
+$$
+x_i=\mu_i(z_{<i})+e^{\alpha_i(z_{<i})}z_i
+$$
+with differentiable functions of the preceding noise coordinates. Construct the map as $L$ invertible layers, each changing only one coordinate. In what order should the layers run to keep their inputs available? Find the log Jacobian determinant. What changes if the functions read $x_{<i}$ instead?
 
 <details>
 <summary>Solution</summary>
 
-Both Jacobians are triangular with diagonal $e^{\alpha_i}>0$ and log determinant $\sum_i\alpha_i$. Recover $z_i=(x_i-\mu_i)e^{-\alpha_i}$ in order. B knows all input prefixes during generation. A knows all prefixes during density evaluation.
+Visit $i=L,\ldots,1$. Layer $i$ replaces only $z_i$ by $x_i$, so all earlier noise coordinates are intact. Invert in increasing order by subtracting the shift and dividing by the scale. The triangular Jacobian gives
+$$
+\log|\det(\partial x/\partial z)|=\sum_i\alpha_i.
+$$
+All shifts and scales can actually be computed together from $z$. With $x_{<i}$ as inputs, generation becomes sequential and scoring observed data becomes parallel.
 
 </details>
 
 :::
 
-::: {#exr-dl-8-3 name="The Missing Upper-Right Pixel"}
+::: {#exr-dl-8-3 name="A Blind Spot That More Layers Cannot Fix"}
 
-A PixelCNN reads a grayscale image in row-major order. Every $3\times3$ masked layer reads the row immediately above and the left neighbor. Hidden layers may also read the center. Can the output at $(r,c)$ depend on $(r-1,c+2)$ at any depth? Give a causal repair.
+A grayscale PixelCNN scans left to right, top to bottom. Each $3\times3$ layer reads the three positions immediately above and the position to the left. Hidden layers may also read the center. Which earlier pixels can never reach $(r,c)$ in the row $r-k$, for $k\ge1$? Describe a two-stream repair and explain why it remains causal.
 
 <details>
 <summary>Solution</summary>
 
-No. Each backward step right also moves up, so two right steps require at least two rows. Feed features aggregated across earlier rows by a vertical stream into a left-to-right horizontal stream.
+Tracing dependencies backward, each step right costs one step up. In row $r-k$, every column beyond $c+k$ is unreachable. Build a vertical stream that mixes across columns in previous rows only. Feed its output into each layer of a left-masked horizontal stream. Keep the vertical stream independent of current-row features to prevent leakage.
 
 </details>
 
 :::
 
-::: {#exr-dl-8-4 name="Remembering a Trigger"}
+::: {#exr-dl-8-4 name="A Recurrence Written as a Filter"}
 
-An LSTM must retain at least half a trigger's amplitude over 20 steps. Assume no writes and a constant scalar forget gate $f$. Find the smallest valid $f$. Can the model keep the trigger hidden from its output during the wait?
+A scalar input drives $h_t=Ah_{t-1}+Bx_t$, $y_t=Ch_t$ with $h_{-1}=0$. Find the coefficient of each $x_i$ in $y_T$. If $A=V^{-1}DV$ with $D$ diagonal, give the equivalent system in coordinates $Vh_t$. Does a diagonal state update alone guarantee that gradients remain well scaled?
 
 <details>
 <summary>Solution</summary>
 
-$c_{20}=f^{20}c_0$ requires $f\ge 2^{-1/20}\approx0.966$. Keep the output gate near zero while retaining the cell value.
+Unrolling gives $y_T=\sum_{i=0}^T CA^{T-i}Bx_i$. Put $s_t=Vh_t$. Then
+$$
+\begin{aligned}
+s_t&=Ds_{t-1}+VBx_t,\\
+y_t&=CV^{-1}s_t.
+\end{aligned}
+$$
+A gradient through $k$ state updates contains $D^k$. A diagonal entry of magnitude below one decays with $k$ and one above one grows.
+
+</details>
+
+:::
+
+::: {#exr-dl-8-5 name="Backpropagation Through One Attention Head"}
+
+For input columns $x_i$, let $q_i=W_Qx_i$, $k_i=W_Kx_i$, $v_i=W_Vx_i$. Queries and keys have width $d$. Set
+$$
+s_{ij}=\frac{q_i\cdot k_j}{\sqrt d},\qquad
+a_{ij}=\frac{e^{s_{ij}}}{\sum_t e^{s_{it}}},
+$$
+and $y_i=\sum_j a_{ij}v_j$. Given $g_i=\nabla_{y_i}L$ for a scalar loss $L$, derive the gradients of all three projection matrices. What should each row of score gradients sum to?
+
+<details>
+<summary>Solution</summary>
+
+Write $\bar u=\nabla_u L$. The weighted sum and row softmax give
+$$
+\begin{aligned}
+\bar v_j&=\sum_i a_{ij}g_i,\\
+\bar a_{ij}&=g_i\cdot v_j,\\
+\bar s_{ij}&=a_{ij}\,g_i\cdot(v_j-y_i).
+\end{aligned}
+$$
+Thus $\sum_j\bar s_{ij}=0$. Differentiate each dot product,
+$$
+\begin{aligned}
+\bar q_i&=\frac1{\sqrt d}\sum_j\bar s_{ij}k_j,\\
+\bar k_j&=\frac1{\sqrt d}\sum_i\bar s_{ij}q_i.
+\end{aligned}
+$$
+For each $(W,u)$ in $(W_Q,q),(W_K,k),(W_V,v)$ use $\nabla_W L=\sum_i\bar u_i x_i^\top$.
+
+</details>
+
+:::
+
+::: {#exr-dl-8-6 name="Replay After an Unknown Delay"}
+
+Three arbitrary numbers $x_0,x_1,x_2$ arrive, followed by zeros. A separate binary flag first turns on at an unknown $T\ge3$. Starting at $T$, output the three numbers in order over three steps. Explain why a fixed linear recurrence with the numbers and flag as additive inputs cannot solve this for all $T$. Design a gated three-register solution.
+
+<details>
+<summary>Solution</summary>
+
+At time $4$, changing only the flag schedule from $T=3$ to $T=4$ must change the output from $x_1$ to $x_0$. By linearity the difference due to the flag alone cannot depend on the numbers.
+
+Load the three registers during the first three steps. Hold them until the flag arrives. Then read the first register and shift left after each read. The flag now controls the state transition.
 
 </details>
 
@@ -459,53 +830,79 @@ $c_{20}=f^{20}c_0$ requires $f\ge 2^{-1/20}\approx0.966$. Keep the output gate n
 
 ## 9 · Sequence Modeling II {#chapter-9}
 
-::: {#exr-dl-9-1 name="A Long Document on One GPU"}
+::: {#exr-dl-9-1 name="When Does Attention Dominate the Cost?"}
 
-A decoder's dense attention score matrix no longer fits in memory. Split the sequence into chunks of $B$ tokens. At each layer, allow a chunk to read the preceding chunk through cached keys and values. How can training truncate backpropagation at the boundary? Give the attention score count per head for one full chunk and identify what is lost.
+A Transformer layer has $T$ tokens of width $d$, with feed-forward width $4d$. Compare the orders of arithmetic for the dense projections and for all query–key and weight–value products. Training runs out of memory. Design a truncated update that processes $B$ new tokens at a time and retains $B$ previous tokens per layer. How many score entries per head does one full update form before masking once the cache is full?
 
 <details>
 <summary>Solution</summary>
 
-Detach cached keys and values at each boundary. The $B$ queries score $2B$ keys each, giving $2B^2$ entries before masking. Earlier chunks lose direct attention and cross-boundary gradients.
+The linear layers cost $O(Td^2)$ and the pairwise products cost $O(T^2d)$. The latter dominate for $T\gg d$. At each layer concatenate detached previous keys and values with current ones, enforce causal masking, then cache only the current block for the next update. The first block forms $B^2$ scores. With a full cache each of the $B$ queries scores $2B$ keys, giving $2B^2$ entries. Earlier computations receive no gradient through the cache.
 
 </details>
 
 :::
 
-::: {#exr-dl-9-2 name="Who Called Whom?"}
+::: {#exr-dl-9-2 name="Which Changes Reveal Word Order?"}
 
-A classifier averages the output rows of an unmasked Transformer encoder with no positional information. It must distinguish “Mira called Sam” from “Sam called Mira.” Why does increasing the number of heads fail? Give a minimal change.
+**True or false.** An encoder has shared row-wise projections and feed-forward layers, unmasked self-attention, no dropout and no positional information.
+
+1. Permuting input rows permutes output rows in the same way.
+2. Adding more attention heads lets mean pooling distinguish “dogs chase cats” from “cats chase dogs” with the same three tokens.
+3. A causal mask can break the symmetry even without position vectors.
 
 <details>
 <summary>Solution</summary>
 
-Each head is permutation equivariant, so swapping the names permutes output rows. Averaging erases the permutation. Add positional embeddings before attention.
+1. **True.** For permutation matrix $P$, the score matrix $S$ becomes $PSP^\top$. Row softmax permutes the same way. Multiplying by $PV$ leaves just the output permutation $P$.
+2. **False.** Every head has the same symmetry, and averaging removes the permutation.
+3. **True.** A fixed triangular mask gives different rows different visible prefixes.
 
 </details>
 
 :::
 
-::: {#exr-dl-9-3 name="An Adapter That Cannot Start"}
+::: {#exr-dl-9-3 name="Filling a Missing Phrase"}
 
-A frozen linear layer receives the rank-$r$ update $BA$, where $A$ is $r\times k$ and $B$ is $d\times r$. Both factors start at zero. Let $G$ be the gradient of the loss with respect to $BA$. Why is the first update zero? Preserve the initial output while fixing training.
+A two-token gap admits exactly two equally likely completions, “ice cream” and “hot tea.” A masked encoder predicts the correct marginal distribution at each blank. If both blanks are sampled independently in one pass, what is the probability of an invalid phrase? Design a training objective and decoding rule that also handle gaps of unknown length.
 
 <details>
 <summary>Solution</summary>
 
-$\nabla_A L=B^\top G$ and $\nabla_B L=GA^\top$ both vanish. Initialize $A$ randomly and $B=0$. Then $BA=0$ but $B$ can learn immediately.
+Each of the four combinations has probability $1/4$. The two crossed phrases have total probability $1/2$. During training, remove a span and give the model both visible sides. Train a decoder by next-token cross-entropy on the span followed by an end marker. At inference sample conditionally on the two sides and the generated prefix until that marker appears.
 
 </details>
 
 :::
 
-::: {#exr-dl-9-4 name="Two Captions for the Same Picture"}
+::: {#exr-dl-9-4 name="Which LoRA Factor Learns First?"}
 
-A contrastive batch contains two copies of one image, each paired with a different valid caption. The image encoder is deterministic. Why must a diagonal-only CLIP loss pay at least $\log 2$ for either caption in the text-to-image direction? Suggest a correction.
+A frozen $d\times k$ weight receives an update $BA$ with $B\in\mathbb R^{d\times r}$ and $A\in\mathbb R^{r\times k}$. How many parameters are trained? If $G$ is the loss gradient with respect to the updated weight, derive both factor gradients. Compare initializing both factors to zero with initializing just $B$ to zero.
 
 <details>
 <summary>Solution</summary>
 
-The images have identical logits, so either one has probability at most $1/2$. Treat both copies as positives and maximize their combined probability.
+There are $r(d+k)$ trainable scalars. Using $d(BA)=(dB)A+B\,dA$ gives
+$$
+\begin{aligned}
+\nabla_B L&=GA^\top,\\
+\nabla_A L&=B^\top G.
+\end{aligned}
+$$
+Two zero factors give zero gradients indefinitely under ordinary gradient descent. With random $A$ and zero $B$, the initial update still vanishes but $B$ can learn on the first step.
+
+</details>
+
+:::
+
+::: {#exr-dl-9-5 name="A Contrastive Loss That Cannot Reach Zero"}
+
+In a CLIP batch, three captions describe the same photograph. The image encoder returns identical vectors for the three copies. For one caption the loss is the negative log probability of its designated copy among all images. Prove a lower bound on this loss regardless of the temperature. If one other image is also a valid match, how should the target change?
+
+<details>
+<summary>Solution</summary>
+
+All three copies have the same score, so any one has probability at most $1/3$ and the loss is at least $\log 3$. For a set $P$ of all four acceptable matches, use $-\log\sum_{j\in P}p_j$, where $p_j$ is the image softmax probability. The model then gets credit for assigning mass to any valid match.
 
 </details>
 
@@ -513,53 +910,86 @@ The images have identical logits, so either one has probability at most $1/2$. T
 
 ## 10 · Modern Large Models {#chapter-10}
 
-::: {#exr-dl-10-1 name="Compute-Optimal Growth"}
+::: {#exr-dl-10-1 name="Trading Parameters for Training Tokens"}
 
-A dense language model has $N$ parameters and trains on $D$ tokens with compute $C=6ND$. Suppose the reducible loss is $aN^{-1/2}+bD^{-1/2}$ for fixed $a,b>0$. Starting at the optimal allocation, how should $N$ and $D$ change when compute quadruples?
+A dense model has $N$ parameters and sees $D$ tokens. Assume compute $C=6ND$ and reducible loss $aN^{-1/2}+bD^{-1/4}$ for constants $a,b>0$. Derive the optimal balance. If the compute budget grows eightfold, by what factors should $N$ and $D$ grow?
 
 <details>
 <summary>Solution</summary>
 
-Substitute $D=C/(6N)$. Differentiating gives $a/\sqrt N=b/\sqrt D$, so $N/D$ is fixed. To quadruple $ND$, double both.
+Substitute $D=C/(6N)$ and differentiate with respect to $\log N$. At the minimum,
+$$
+\tfrac12 aN^{-1/2}=\tfrac14 bD^{-1/4}.
+$$
+Thus $D$ is proportional to $N^2$ and $C$ to $N^3$. Double the parameters and quadruple the tokens.
 
 </details>
 
 :::
 
-::: {#exr-dl-10-2 name="Correct Picture, Wrong Output"}
+::: {#exr-dl-10-2 name="Fine-Tuning or Fixing the Scorer?"}
 
-A visual question shows two candidate images named *oak.png* and *pine.png*. The prompt asks for A or B. The evaluator compares the answer directly with the correct filename. Accuracy is near zero. What should you change before collecting more training data? How can you isolate the effect?
+A visual question has two candidate images. Each label is a filename, but the prompt asks for A or B and the evaluator compares strings exactly. After fine-tuning, the model is prompted to return a filename in a box. Design a controlled comparison that isolates the effect of training. Which tokens receive supervised loss? On one GPU, count the training examples processed in $250$ optimizer steps with batches of $4$ and two accumulation steps per update.
 
 <details>
 <summary>Solution</summary>
 
-Ask for the exact filename and use matching training targets. Re-evaluate the same frozen model on the same images with the corrected prompt. The score difference isolates the prompt change.
+Use the same held-out images, filename prompt, decoding rule and box parser for both checkpoints. Compare the two prompts on the frozen base model separately. During training supervise the assistant completion, masking prompt and padding tokens. The budget is $250\cdot4\cdot2=2000$ example presentations, possibly including repetitions.
 
 </details>
 
 :::
 
-::: {#exr-dl-10-3 name="A Preference Reversal"}
+::: {#exr-dl-10-3 name="From a Preference to Policy Odds"}
 
-For one prompt the reference policy gives responses A and B probabilities $0.8$ and $0.2$. Maximize expected reward minus $\beta$ times the KL divergence to the reference, where $\beta>0$. How much higher must B's reward be for the optimal policy to prefer B?
+At one prompt, a reference policy assigns probabilities $1/4$ and $3/4$ to responses $A$ and $B$. The learned reward difference is $r(A)-r(B)=\beta\log 6$ with $\beta>0$. For a policy $\pi$, maximize
+$$
+\mathbb E_\pi r-\beta\,\mathrm{KL}(\pi\|\pi_{\rm ref}).
+$$
+Find the optimal probability of $A$. How does a DPO comparison recover the reward difference from the optimal policy without computing a normalizer?
 
 <details>
 <summary>Solution</summary>
 
-The optimal odds are $\pi^*(B)/\pi^*(A)=e^{(r_B-r_A)/\beta}/4$. B is more probable exactly when $r_B-r_A>\beta\log 4$.
+Put $p=\pi(A)$. Differentiating and setting the derivative to zero gives
+$$
+\log\frac{p}{1-p}=\log\frac{1}{3}+\log 6.
+$$
+The objective is strictly concave, so the odds $2:1$ give $p=2/3$. The DPO score difference is $\beta$ times the change in log odds from the reference. It equals $\beta\log 6$ because both response scores share the same additive constant.
 
 </details>
 
 :::
 
-::: {#exr-dl-10-4 name="A Rejected Draft Token"}
+::: {#exr-dl-10-4 name="Why Does Speculative Decoding Preserve the Joint Law?"}
 
-At a fixed prefix a draft model proposes $v$ with probability $q(v)$ and a target model assigns $p(v)$. Accept a proposal with probability $\min(1,p(v)/q(v))$. Derive the replacement law after rejection. Why does discarding the remaining draft suffix preserve the target sequence law?
+At the current prefix a draft model proposes a token $v$ from $q$ and the target model has distribution $p$. Accept with probability $\min(1,p(v)/q(v))$. Derive the replacement distribution on rejection and prove that the first $k$ emitted tokens have the target joint law. What happens to later proposals after one rejection?
 
 <details>
 <summary>Solution</summary>
 
-Accepted mass is $\min(p(v),q(v))$. Sample replacements proportional to $[p(v)-q(v)]_+$ to restore $p(v)$. Restarting at the actual prefix gives each correct conditional, hence the joint law by the chain rule.
+Accepted mass at $v$ is $a(v)=\min(p(v),q(v))$. The total rejection probability $R$ equals the missing target mass,
+$$
+R=\sum_v[p(v)-q(v)]_+,
+$$
+where $[x]_+=\max(x,0)$. If $R>0$, draw the replacement with probability $[p(v)-q(v)]_+/R$. The emitted mass is $a(v)+[p(v)-q(v)]_+=p(v)$. Discard the remaining draft after a rejection. Each actual prefix now has the correct conditional law, so the chain rule gives the joint law.
+
+</details>
+
+:::
+
+::: {#exr-dl-10-5 name="When Is a Lookup Worth Its Cost?"}
+
+A model answers correctly with calibrated probability $p$. A correct answer earns $1$, an error costs $2$ and abstention earns $0$. A lookup costs $1/5$. With probability $1/2$ it reveals a verified answer. Otherwise it leaves the original confidence unchanged. For which $p$ is looking up the answer strictly better than the best immediate decision?
+
+<details>
+<summary>Solution</summary>
+
+The immediate value is $V=\max(0,3p-2)$. After a failed lookup the model can still choose that action. Looking up gives
+$$
+-\tfrac15+\tfrac12+\tfrac12 V.
+$$
+This exceeds $V$ exactly when $V<3/5$, or $p<13/15$. At equality the two strategies tie.
 
 </details>
 
@@ -567,40 +997,69 @@ Accepted mass is $\min(p(v),q(v))$. Sample replacements proportional to $[p(v)-q
 
 ## 11 · Robot Learning {#chapter-11}
 
-::: {#exr-dl-11-1 name="One Mistake Ends the Rollout"}
+::: {#exr-dl-11-1 name="How Many Steps Does One Mistake Spoil?"}
 
-A cloned policy has probability $0.01$ of making its first mistake on each step conditional on no earlier mistake. Any mistake ends the attempt. What is its success probability over 100 steps? Which new demonstrations would help if the first error is usually a small sideways drift?
+A cloned policy must take $H$ actions. Conditional on having made no mistake so far, its next action fails with probability $\epsilon\in(0,1)$. A mistake spoils that step and every later one. Find the exact expected number of failed steps. Derive a quadratic upper bound. In a practical task where recovery is possible, what data could help the policy recover?
 
 <details>
 <summary>Solution</summary>
 
-Success is $0.99^{100}\approx0.366$. Collect expert recovery actions from off-center states visited by the learner.
+The first $t$ actions all succeed with probability $(1-\epsilon)^t$. Sum the indicators of failed steps to obtain
+$$
+\begin{aligned}
+\mathbb E F
+&=\sum_{t=1}^H[1-(1-\epsilon)^t]\\
+&=H-\frac{(1-\epsilon)[1-(1-\epsilon)^H]}{\epsilon}.
+\end{aligned}
+$$
+Each summand is at most $t\epsilon$ by a union bound, so $\mathbb E F\le\epsilon H(H+1)/2$. Collect expert corrections at states actually visited after the learner deviates, so it can practice recovering.
 
 </details>
 
 :::
 
-::: {#exr-dl-11-2 name="Two Good Routes, One Bad Average"}
+::: {#exr-dl-11-2 name="Two Safe Plans and an Unsafe Mean"}
 
-An expert takes a two-step detour around a box. The lateral commands are equally likely to be $(-1,-1)$ or $(1,1)$ in the same observed scene. What does squared-error regression predict? Why might even sampling each step independently fail?
+The same image and goal admit two equally likely expert action chunks, $A=(-1,-1)$ and $B=(1,1)$. Both go around an obstacle. Zero sends the robot straight ahead, and changing direction midway is unsafe. Find the optimal deterministic squared-error prediction. What fraction of chunks are unsafe if the two actions are sampled independently from their correct marginals? Give a diffusion training target that can preserve the two routes.
 
 <details>
 <summary>Solution</summary>
 
-The conditional mean is $(0,0)$, aimed at the box. Independent samples switch sides with probability $1/2$. Sample a full action chunk from the joint distribution to preserve the route.
+The conditional mean is $(0,0)$. Independent sampling produces opposite signs half the time. For a demonstrated chunk $U$, sample a noise level $k$ and $\epsilon\sim N(0,I)$. Form
+$$
+U_k=\sqrt{\bar\alpha_k}U+\sqrt{1-\bar\alpha_k}\epsilon,
+$$
+where $\bar\alpha_k$ is the retained signal fraction. Predict the whole noise vector with squared loss given $U_k,k$, the image and goal. Joint denoising can learn the correlation.
 
 </details>
 
 :::
 
-::: {#exr-dl-11-3 name="The Simulator Knows the Friction"}
+::: {#exr-dl-11-3 name="Learning Through a Contact Event"}
 
-A policy uses the exact friction coefficient from a simulator. On the real gripper only joint angles, camera frames and tactile readings are available. Would randomizing friction in training alone fix deployment? Design a usable input and a transfer test.
+A robot chooses between two grasps. It chooses the first with probability $p=\sigma(\theta)$, where $\sigma$ is the logistic sigmoid. The success reward $R$ is binary with success probabilities $s_1,s_2$ for the two grasps. Show that the expected policy gradient equals the derivative of expected reward, even if the contact simulator cannot be differentiated.
 
 <details>
 <summary>Solution</summary>
 
-No. Replace friction with observable history, including tactile slip and recent commands. Train across friction values and measure grasp success on held-out surfaces with the same sensors.
+The expected reward is $ps_1+(1-p)s_2$, with derivative $p(1-p)(s_1-s_2)$. The log-probability derivatives are $1-p$ and $-p$. Weighting them by the reward and averaging gives
+$$
+ps_1(1-p)-(1-p)s_2p,
+$$
+the same derivative. Only the action probabilities require differentiation.
+
+</details>
+
+:::
+
+::: {#exr-dl-11-4 name="The Camera Cannot See Friction"}
+
+Two surfaces look identical but require opposite initial commands. The surfaces are equally likely both in simulation and at deployment. The simulator expert reads the true friction coefficient. A deployed policy receives only the current image and the same goal. Can more domain randomization alone raise first-command accuracy above $1/2$? Suppose a safe probe reveals the surface type through measured slip. What must change in the policy input and training data?
+
+<details>
+<summary>Solution</summary>
+
+If the policy chooses the first command with probability $p$, success is $(p+1-p)/2=1/2$. With a probe, condition the next command on the measured slip or an observation history containing it. Include probe outcomes and expert responses for both surfaces during training. The useful signal must also be available on the robot.
 
 </details>
 
@@ -608,40 +1067,61 @@ No. Replace friction with observable history, including tactile slip and recent 
 
 ## 12 · Learning Theory {#chapter-12}
 
-::: {#exr-dl-12-1 name="Two Fits of One Example"}
+::: {#exr-dl-12-1 name="Selecting a Model After Seeing the Data"}
 
-Minimize $\tfrac12(w_1+w_2-2)^2$ by gradient descent with a constant step $0<\eta<1$. Find the limit from $(0,0)$ and from $(1,-1)$. Which solution has minimum norm?
+A fixed class $\mathcal H$ contains $M$ predictors with losses in $[0,1]$. On $n$ i.i.d. samples write $\hat R$ for empirical risk and $R$ for population risk. For each fixed predictor $f$, Hoeffding's inequality bounds the probability of $|\hat R(f)-R(f)|>\epsilon$ by $2e^{-2n\epsilon^2}$. Derive a sample size ensuring that the empirical minimizer has excess risk at most $\eta>0$ over the best member with probability at least $1-\delta$ for $0<\delta<1$.
 
 <details>
 <summary>Solution</summary>
 
-Equal coordinate updates preserve $w_1-w_2$. The sum converges to $2$. The limits are $(1,1)$ and $(2,0)$ respectively. The first has minimum norm.
+Use a union bound over $M$ predictors. If all deviations are at most $\epsilon$, the empirical minimizer $\hat f$ and population minimizer $f^*$ satisfy
+$$
+\begin{aligned}
+R(\hat f)&\le\hat R(\hat f)+\epsilon\\
+&\le\hat R(f^*)+\epsilon\\
+&\le R(f^*)+2\epsilon.
+\end{aligned}
+$$
+Set $\epsilon=\eta/2$ and require $2Me^{-n\eta^2/2}\le\delta$. Thus $n\ge2\log(2M/\delta)/\eta^2$ suffices.
 
 </details>
 
 :::
 
-::: {#exr-dl-12-2 name="Perfect Training Accuracy Twice"}
+::: {#exr-dl-12-2 name="Which Interpolant Does Gradient Descent Select?"}
 
-The same network reaches zero training error on true labels and on independent uniform labels from ten classes. What test accuracy is expected against fresh independent uniform labels? What can you conclude about the network's ability to generalize on the original task?
+Fit the single equation $w_1+2w_2=5$ using half the squared residual and gradient descent with step size $0<\eta<2/5$. Find the limiting weights from $(0,0)$ and from $(2,-1)$. Why does only one initialization yield the minimum-norm fit?
 
 <details>
 <summary>Solution</summary>
 
-Expected accuracy is $1/10$. The network can memorize arbitrary labels. Its accuracy on structured data still depends on which rule it learns and must be tested separately.
+Every update is parallel to $(1,2)$. The residual is multiplied by $1-5\eta$ each step, so it vanishes. Starting at zero yields the parallel solution $(1,2)$. The second start adds the unchanged orthogonal vector $(2,-1)$, giving $(3,1)$. That orthogonal component increases the norm without changing predictions on the training point.
 
 </details>
 
 :::
 
-::: {#exr-dl-12-3 name="Early Stopping in Two Directions"}
+::: {#exr-dl-12-3 name="Can One Ridge Penalty Match Early Stopping?"}
 
-For least squares from zero, the eigenvalues of $X^\top X$ are $1$ and $0.01$. With learning rate $0.5$, what fraction of each fully fitted coefficient is learned after two steps? When can this improve prediction?
+In a least-squares problem, $X^\top X$ has eigenvalues $1$ and $3$. Start at zero and take one gradient step of size $1/4$ on half the squared residual. Both fully fitted coefficients are nonzero in this eigenbasis. What fraction of each coefficient has been learned? Can adding $\lambda\|w\|^2/2$ to the loss and minimizing exactly reproduce that step?
 
 <details>
 <summary>Solution</summary>
 
-Use $1-(1-\eta s)^2$ for eigenvalue $s$. The fractions are $0.75$ and $0.009975$. Early stopping helps when the weak direction mostly fits noise.
+In direction $s$, the first step retains $s/4$ of the fitted coefficient, giving $1/4$ and $3/4$. Ridge retains $s/(s+\lambda)$. Matching the first direction requires $\lambda=3$ and the second requires $\lambda=1$. Both methods suppress weak directions, but one penalty cannot match both fractions.
+
+</details>
+
+:::
+
+::: {#exr-dl-12-4 name="A Harmless Fit Under Distribution Shift"}
+
+Two fitted linear predictors agree on their training set and differ by $v=(0,10)$ in their weights. Test inputs are centered with covariance $\Sigma=\operatorname{diag}(1,0.0001)$. Compute the expected squared difference in their predictions. A new sensor makes the second-coordinate variance $1$. How does the result change? Can either calculation identify the better predictor without labels?
+
+<details>
+<summary>Solution</summary>
+
+$\mathbb E[(v\cdot x)^2]=v^\top\Sigma v$. The difference grows from $100\cdot0.0001=0.01$ to $100$. A large coefficient can have little effect along a low-variance direction until the test distribution changes. The calculation measures disagreement only. Comparing true risks also requires information about the target.
 
 </details>
 
@@ -649,40 +1129,79 @@ Use $1-(1-\eta s)^2$ for eigenvalue $s$. The fractions are $0.75$ and $0.009975$
 
 ## 13 · Learning Systems {#chapter-13}
 
-::: {#exr-dl-13-1 name="A Pipeline Full of Gaps"}
+::: {#exr-dl-13-1 name="Views, Copies and Saved Activations"}
 
-A forward pipeline has four equal stages and negligible communication. What fraction of slots is idle on each device for five micro-batches? How many micro-batches are needed to make the fraction at most $10\%$?
+**True or false.** A contiguous row-major tensor $X$ has shape $(2,3)$ and storage offset zero. Let $Y=X^\top$ be a transposed view. Use zero-based indices.
+
+1. $Y$ has strides $(1,3)$ and $Y[2,1]$ reads storage element $5$.
+2. Flattening $Y$ in row-major order can always use one constant stride into the original buffer.
+3. Activation checkpointing can trade extra computation for fewer saved intermediate tensors.
 
 <details>
 <summary>Solution</summary>
 
-With $M$ micro-batches the idle fraction is $3/(M+3)$. At $M=5$ it is $3/8$. Solving $3/(M+3)\le0.1$ gives $M\ge27$.
+1. **True.** Transposition swaps the original strides $(3,1)$. The offset is $2+3=5$.
+2. **False.** The offsets $0,3,1,4,2,5$ have unequal increments.
+3. **True.** Recompute intermediate activations during backward from saved inputs, reproducing any random choices needed by the forward pass.
 
 </details>
 
 :::
 
-::: {#exr-dl-13-2 name="What Still Occupies the GPU?"}
+::: {#exr-dl-13-2 name="How Many Micro-Batches Fill the Pipeline?"}
 
-A mixed-precision Adam run has $\Psi$ parameters and $N_d=4$ data-parallel workers. Each parameter uses 2 bytes for weights, 2 for gradients and 12 for master weights and moments. Find persistent bytes per worker under ZeRO stages 2 and 3. Can a device with exactly the stage 3 result always run the step?
+A balanced GPipe pipeline uses $4$ stages. Each stage takes one time slot per micro-batch in each direction. Ignore communication and run all forward passes before backward. Find the smallest number $M$ of micro-batches that keeps the idle fraction at or below $20\%$. If the global batch has $96$ examples split equally, how large is each micro-batch at this minimum?
 
 <details>
 <summary>Solution</summary>
 
-Stage 2 uses $(2+14/4)\Psi=5.5\Psi$ bytes. Stage 3 uses $16\Psi/4=4\Psi$ bytes. Activations, parameter gathering and temporary buffers require additional memory.
+Each direction takes $M+3$ slots with $M$ useful slots per stage. The same ratio holds across both directions. Thus $3/(M+3)\le1/5$ gives $M\ge12$. The smallest value yields $96/12=8$ examples per micro-batch.
 
 </details>
 
 :::
 
-::: {#exr-dl-13-3 name="Serving Two Branches"}
+::: {#exr-dl-13-3 name="Which ZeRO Stage Fits?"}
 
-Two requests share a 512-token prefix and each adds 128 distinct tokens. The cache uses blocks of 64 tokens. How many physical blocks are needed with and without shared prefixes? Does sharing also remove attention to the prefix when decoding new tokens?
+A model has $10^9$ parameters on four data-parallel workers. Each parameter uses $2$ bytes for the working weight, $2$ for its gradient and $12$ for the master weight and Adam moments together. Compute persistent memory per worker for ordinary replication and ZeRO stages 1, 2 and 3. A worker has $8$ GB, of which $2$ GB are already reserved for other allocations. Which is the first stage that fits? Use $1$ GB $=10^9$ bytes.
 
 <details>
 <summary>Solution</summary>
 
-Separate caches use $2(640/64)=20$ blocks. Sharing uses $8+2+2=12$. Each new query still attends to the cached prefix.
+Replication uses $16$ GB. Sharding the optimizer state gives $2+2+12/4=7$ GB. Sharding gradients too gives $2+14/4=5.5$ GB. Sharding all three groups gives $16/4=4$ GB. Stage 2 is the first below the $6$ GB budget. Actual peak usage also depends on temporary buffers.
+
+</details>
+
+:::
+
+::: {#exr-dl-13-4 name="Merging Two Attention Tiles"}
+
+For one query, a first tile has maximum score $m=0$, shifted exponential sum $\ell=3$ and normalized scalar output $O=2$. A second tile adds a single key with score $\log 3$ and value $6$. Compute the new maximum, denominator and output without materializing the first tile again. Why does this save memory while preserving dense attention?
+
+<details>
+<summary>Solution</summary>
+
+The new maximum is $\log 3$. Rescale old exponentials by $e^{0-\log 3}=1/3$, giving
+$$
+\begin{aligned}
+\ell'&=3/3+1=2,\\
+O'&=\frac{3\cdot2/3+6}{2}=4.
+\end{aligned}
+$$
+Only the running statistics and current tile must be retained. All scores still contribute with their exact relative exponential weights.
+
+</details>
+
+:::
+
+::: {#exr-dl-13-5 name="When a Shared Prefix Ends Midpage"}
+
+Two requests share a six-token prefix. Each then appends three different tokens. A paged key–value cache stores four tokens per page and allows shared prefixes with copy-on-write. How many physical pages are needed after both continuations, assuming no other request retains the original prefix? How many slots are unused? If each token stores keys and values for $L$ layers, $h$ heads of width $d$ and $b$ bytes per scalar, give the allocated cache size.
+
+<details>
+<summary>Solution</summary>
+
+The first page remains shared. Each branch needs a private second page containing two prefix tokens and two new tokens, then a third page with one token. There are $1+2+2=5$ pages with $2\cdot3=6$ unused slots. The allocation is $5\cdot4\cdot2Lhdb=40Lhdb$ bytes, excluding metadata.
 
 </details>
 
@@ -690,40 +1209,57 @@ Separate caches use $2(640/64)=20$ blocks. Sharing uses $8+2+2=12$. Each new que
 
 ## 14 · Agents and Safety {#chapter-14}
 
-::: {#exr-dl-14-1 name="An Apparently Helpful Tool"}
+::: {#exr-dl-14-1 name="When Does Voting Help?"}
 
-At one insertion point, the next-token losses are $2.4$ without a call, $1.5$ with the call alone and $1.2$ with its result. Toolformer requires an improvement of at least $0.5$. Should the example be retained? Why compare against the bare call?
+Three agents independently solve a binary question with probability $3/4$ of being correct each. Find the probability that a majority is correct. Now suppose all three copy one retrieved answer which is correct with probability $3/4$. What happens to majority accuracy? Which observation would be more useful than another vote?
 
 <details>
 <summary>Solution</summary>
 
-Reject it. The improvement is $\min(2.4,1.5)-1.2=0.3$. The call text already supplies useful clues, so only the additional gain measures the result's value.
+Independent attempts give
+$$
+(3/4)^3+3(3/4)^2(1/4)=27/32.
+$$
+With a shared answer they fail together and accuracy stays at $3/4$. An independent measurement or a check against a primary record can reveal a shared error.
 
 </details>
 
 :::
 
-::: {#exr-dl-14-2 name="A Missing Confirmation"}
+::: {#exr-dl-14-2 name="Does the Tool Result Add Information?"}
 
-A booking tool times out after receiving a reservation request. Five independently generated plans all recommend retrying. Why is majority voting insufficient? Give a safer next action and a condition under which the agent should stop.
+For a candidate Toolformer call, the predicted continuation losses are $2.4$ without a call, $1.7$ with the call text alone and $1.4$ with the returned result. The improvement threshold is $0.5$. Should the example enter the training set? What is the largest result-conditioned loss that would qualify? Would a qualifying score establish that the action was authorized?
 
 <details>
 <summary>Solution</summary>
 
-All plans lack the same external fact. Check the reservation record before retrying. If the booking status remains uncertain, report it and stop to avoid a duplicate purchase.
+The better baseline is $\min(2.4,1.7)=1.7$. Improvement is $1.7-1.4=0.3$, so reject. The result loss must be at most $1.2$. The test measures predictive benefit. Authorization requires a separate check against the user's request.
 
 </details>
 
 :::
 
-::: {#exr-dl-14-3 name="An Evaluator's Denominator"}
+::: {#exr-dl-14-3 name="What Can Reviewers Infer from Flagged Runs?"}
 
-A tool-use evaluator flags 80 trajectories. Reviewers confirm 60 of the flags. Can this establish the evaluator's recall or the overall frequency of unsafe behavior? Identify one additional measurement needed.
+An evaluator flags $80$ of $1000$ agent runs as unsafe. Human review confirms $60$ of those flags. No unflagged run has been reviewed. Which of precision, recall and overall failure rate can be computed? Suppose a simple random sample of $92$ unflagged runs later reveals three failures. Estimate the missing quantities.
 
 <details>
 <summary>Solution</summary>
 
-Precision is $60/80=75\%$. Check unflagged trajectories for missed failures. Recall needs the total true failures, and prevalence also needs the total number of trajectories.
+Initially only precision is known, $60/80=75\%$. Among the $920$ unflagged runs the estimated missed count is $920(3/92)=30$. Estimated recall is $60/(60+30)=2/3$, and estimated failure rate is $90/1000=9\%$. The latter two depend on sampling and are uncertain.
+
+</details>
+
+:::
+
+::: {#exr-dl-14-4 name="A Successful Retry That Fails the Task"}
+
+A user authorizes one replacement shipment. Two planning branches each issue a shipment request after the first branch times out. The second returns a receipt. The first may also have succeeded. A judge records success whenever a receipt exists. Give a counterexample to this judge, a safer coordination rule, and a test that distinguishes a correct recovery from a lucky retry.
+
+<details>
+<summary>Solution</summary>
+
+Two shipments and one visible receipt pass the judge while violating the requested quantity. Give one worker responsibility for committing the action. After a timeout, check the original request's status before any retry. Simulate both a lost reply after success and a failure before submission. Verify exactly one shipment in the final external state and an accurate status report.
 
 </details>
 

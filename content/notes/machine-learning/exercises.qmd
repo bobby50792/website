@@ -1,128 +1,187 @@
 ---
 title: "Exercises"
-description: "Practice the main proofs, algorithm choices and counterexamples in the five chapters of Machine Learning."
+description: "Prove learning guarantees, trace algorithms and test model assumptions from optimization to structural intelligence."
 page-layout: article
 search: true
 number-sections: false
 toc-depth: 2
 ---
 
-Try each problem before opening its solution.
+For each guarantee, check which assumption would break your argument if removed. The last two problems in each chapter are new exam-style questions.
 
 ## 1 · Optimization {#chapter-1}
 
-::: {#exr-ml-1-1 name="Smoothness Along a Line"}
+::: {#exr-ml-1-1 name="A Two-Sided Taylor Bound"}
 
-Let $f\in C^2(\mathbb R^d)$. Show that $L$-Lipschitz continuity of $\nabla f$ is equivalent to $\|\nabla^2 f(w)\|_{\mathrm{op}}\le L$ everywhere.
+Let $f:\mathbb R^d\to\mathbb R$ be twice continuously differentiable. Show that an $L$-Lipschitz gradient is equivalent to
+$$
+\begin{aligned}
+&|f(x+h)-f(x)-\langle\nabla f(x),h\rangle|\\
+&\qquad\le \tfrac L2\|h\|^2
+\end{aligned}
+$$
+for all $x,h$. Can we drop the absolute value without assuming convexity?
 
 <details>
 <summary>Solution</summary>
 
-For unit $v$, divide $\|\nabla f(w+tv)-\nabla f(w)\|\le L|t|$ by $|t|$ and let $t\to0$. Conversely, integrate $\nabla^2 f(w+ts)s$ from $0$ to $1$ to bound $\|\nabla f(w+s)-\nabla f(w)\|\le L\|s\|$.
+Integrate $\langle\nabla f(x+th)-\nabla f(x),h\rangle$ over $0\le t\le1$. Its magnitude is at most $Lt\|h\|^2$.
+
+Conversely set $h=tu$, divide by $t^2/2$ and take $t\to0$. Then $|u^\top\nabla^2 f(x)u|\le L\|u\|^2$, so the Hessian has operator norm at most $L$. Integrating it along a segment gives the gradient bound. The upper estimate alone allows $f(x)=-x^4$ on $\mathbb R$.
 
 </details>
 
 :::
 
-::: {#exr-ml-1-2 name="A Stationary Point Without Convexity"}
+::: {#exr-ml-1-2 name="What Gradient Descent Guarantees"}
 
-Assume $f$ is $L$-smooth and $f\ge f_{\inf}$. For GD with $\eta=1/L$, how many steps guarantee some $\|\nabla f(w_t)\|\le\epsilon$?
+Suppose $f$ is $L$-smooth and bounded below by $f_*$. Starting from $x_0$, use $x_{t+1}=x_t-\eta\nabla f(x_t)$. Find the range of positive steps ensuring strict descent whenever the gradient is nonzero. At $\eta=1/L$, bound the smallest squared gradient in $T$ steps.
 
 <details>
 <summary>Solution</summary>
 
-Each step decreases $f$ by at least $\|\nabla f(w_t)\|^2/(2L)$. Sum and use the minimum below the average. It suffices that $T\ge2L(f(w_0)-f_{\inf})/\epsilon^2$.
+Write $g_t=\nabla f(x_t)$. Smoothness gives
+$$
+f(x_{t+1})-f(x_t)
+\le -\eta(1-L\eta/2)\|g_t\|^2.
+$$
+Thus $0<\eta<2/L$. The quadratic $Lx^2/2$ shows sharpness. Summing at $\eta=1/L$ gives
+$$
+\min_{0\le t<T}\|g_t\|^2
+\le \frac{2L(f(x_0)-f_*)}{T}.
+$$
+A small gradient alone permits a saddle.
 
 </details>
 
 :::
 
-::: {#exr-ml-1-3 name="Linear Convergence from Curvature"}
+::: {#exr-ml-1-3 name="From Curvature to a Linear Rate"}
 
-For $L$-smooth, $\mu$-strongly convex $f$, prove that one GD step of size $1/L$ contracts the objective gap by a factor of at most $1-\mu/L$.
+An $L$-smooth, $\mu$-strongly convex function on $\mathbb R^d$ has minimum $f_*$. Bound the gap $f(x)-f_*$ using the gradient at $x$. Deduce a contraction factor for gradient descent with step $1/L$.
 
 <details>
 <summary>Solution</summary>
 
-Minimize the strong-convexity lower quadratic to get $\|\nabla f(w)\|^2\ge2\mu(f(w)-f(w^*))$. The descent lemma subtracts at least $\|\nabla f(w)\|^2/(2L)$, hence at least $\mu/L$ of the gap.
+Minimize the strong convexity lower bound over displacements $h$. Its quadratic part plus linear term is minimized at $h=-\nabla f(x)/\mu$, so
+$$
+f_*\ge f(x)-\frac{\|\nabla f(x)\|^2}{2\mu}.
+$$
+The step decreases $f$ by at least $\|\nabla f(x)\|^2/(2L)$. The new gap is at most $(1-\mu/L)(f(x)-f_*)$.
 
 </details>
 
 :::
 
-::: {#exr-ml-1-4 name="Which Gradient Estimate Is Biased?"}
+::: {#exr-ml-1-4 name="Choosing a Stochastic Step"}
 
-A table stores gradients $a_i$ with average $\bar a$. Sample $i$ uniformly and write $d_i=\nabla\ell_i(w)-a_i$. Compare the conditional expectations of SAG, SAGA and SVRG.
+Run $x_{t+1}=\Pi_C(x_t-\eta g_t)$ on a closed convex set $C$ for convex $f$. Here $\Pi_C$ is Euclidean projection, $g_t$ is conditionally unbiased for $\nabla f(x_t)$ and $\mathbb E\|g_t\|^2\le G^2$. If $\|x_1-x_*\|\le D$ for an optimum $x_*$, choose a constant step for $T$ rounds and bound the expected error of their average.
 
 <details>
 <summary>Solution</summary>
 
-Since $\mathbb E d_i=\nabla f(w)-\bar a$, SAG's $\bar a+d_i/N$ is generally biased. SAGA's $\bar a+d_i$ is unbiased. SVRG uses $a_i=\nabla\ell_i(\tilde w)$ and $\bar a=\nabla f(\tilde w)$, so it is also unbiased.
+Put $a_t=\mathbb E\|x_t-x_*\|^2$. Expand the squared distance before projection, use nonexpansiveness, then convexity to get
+$$
+\begin{aligned}
+&2\eta\,\mathbb E[f(x_t)-f(x_*)]\\
+&\qquad\le a_t-a_{t+1}+\eta^2G^2.
+\end{aligned}
+$$
+Sum and use Jensen's inequality. The bound for $\bar x=T^{-1}\sum_{t=1}^T x_t$ is $D^2/(2\eta T)+\eta G^2/2$. Taking $\eta=D/(G\sqrt T)$ gives $DG/\sqrt T$.
 
 </details>
 
 :::
 
-::: {#exr-ml-1-5 name="Bounding the SVRG Variance"}
+::: {#exr-ml-1-5 name="Comparing Three Gradient Estimators"}
 
-Let every $\ell_i$ be convex and $L$-smooth, $f=N^{-1}\sum_i\ell_i$ and $\Delta(w)=f(w)-f(w^*)$. For a uniform $i$ and $v=\nabla\ell_i(w)-\nabla\ell_i(\tilde w)+\nabla f(\tilde w)$, prove $\mathbb E\|v-\nabla f(w)\|^2\le4L[\Delta(w)+\Delta(\tilde w)]$.
+Let $f$ average $n$ functions $f_i$. Sample $i$ uniformly and write $g_i=\nabla f_i(x)$. A table stores old gradients $a_i$ with mean $\bar a$. Write the SAG, SAGA and SVRG estimates, identify any bias conditional on the past, and state what SVRG stores instead of the table.
 
 <details>
 <summary>Solution</summary>
 
-Set $d_i(u)=\nabla\ell_i(u)-\nabla\ell_i(w^*)$. Apply the smooth descent bound to $\ell_i(u)-\nabla\ell_i(w^*)^\top u$, minimized at $w^*$. Averaging gives $\mathbb E\|d_i(u)\|^2\le2L\Delta(u)$. The variance is at most $\mathbb E\|d_i(w)-d_i(\tilde w)\|^2$. Apply $\|a-b\|^2\le2\|a\|^2+2\|b\|^2$.
+SAG updates the mean to $\bar a+(g_i-a_i)/n$. Its expectation is $(1-1/n)\bar a+\nabla f(x)/n$.
+
+SAGA uses $\bar a+g_i-a_i$, whose expectation is $\nabla f(x)$. SVRG uses the same correction with $a_i=\nabla f_i(\tilde x)$ and $\bar a=\nabla f(\tilde x)$. It stores a snapshot and full gradient, recomputing the sampled snapshot gradient.
 
 </details>
 
 :::
 
-::: {#exr-ml-1-6 name="Accumulating Mirror Steps"}
+::: {#exr-ml-1-6 name="A Second Moment for SVRG"}
 
-Let $w$ be a differentiable strongly convex mirror map on $\mathbb R^d$, $x_1=\arg\min_x w(x)$ and $g_s=\nabla f(x_s)$. Show that unconstrained mirror descent with constant $\alpha$ minimizes $w(y)+\alpha\sum_{s=1}^t g_s^\top y$ at $x_{t+1}$.
+Let $f$ average convex $L$-smooth functions $f_i$ with unconstrained minimizer $x_*$ of $f$. For a uniform index $i$ and fixed $x,z$, define
+$$
+v=\nabla f_i(x)-\nabla f_i(z)+\nabla f(z).
+$$
+Prove $\mathbb E\|v\|^2\le4L(\Delta_x+\Delta_z)$, where $\Delta_u=f(u)-f(x_*)$.
 
 <details>
 <summary>Solution</summary>
 
-Stationarity gives $\nabla w(x_{s+1})=\nabla w(x_s)-\alpha g_s$. Sum and use $\nabla w(x_1)=0$. Thus $\nabla w(x_{t+1})+\alpha\sum_{s=1}^t g_s=0$, sufficient by convexity.
+Subtract the tangent plane at $x_*$ from $f_i$ to obtain a nonnegative function $h_i$. One gradient step of size $1/L$ gives $\|\nabla h_i(u)\|^2\le2Lh_i(u)$. Averaging yields $\mathbb E\|\nabla h_i(u)\|^2\le2L\Delta_u$ since $\nabla f(x_*)=0$.
+
+Now $v$ is $\nabla h_i(x)$ minus the centered $\nabla h_i(z)$. Use $\|a-b\|^2\le2\|a\|^2+2\|b\|^2$ and the fact that centering decreases the second moment.
 
 </details>
 
 :::
 
-::: {#exr-ml-1-7 name="Incoherence from Row Spaces"}
+::: {#exr-ml-1-7 name="Entropy on the Simplex"}
 
-A $4\times4$ matrix $A$ has two rows equal to $(2,2,2,2)$ and two equal to $(3,0,3,0)$. Find its rank and smallest incoherence parameter $u$.
+Given a positive probability vector $p$ and losses $\ell_i$, minimize over probability vectors $q$ the objective
+$$
+\eta\langle q,\ell\rangle+\sum_i q_i\log(q_i/p_i).
+$$
+Derive the update. Starting from uniform weights, which single objective gives the same iterate after $T$ updates with fixed $\eta$?
 
 <details>
 <summary>Solution</summary>
 
-The rank is 2. The column space has an orthonormal basis of normalized indicators of the two row groups. The row space has one for odd and even columns. Every squared row norm of $U,V$ is $1/2$, giving $u=(4/2)(1/2)=1$.
+A multiplier $\lambda$ for $\sum_iq_i=1$ gives $\eta\ell_i+\log(q_i/p_i)+1+\lambda=0$. Hence
+$$
+q_i=\frac{p_i e^{-\eta\ell_i}}{\sum_jp_j e^{-\eta\ell_j}}.
+$$
+Products of exponentials add their exponents. The final weights minimize $\eta\langle q,\sum_{t=1}^T\ell_t\rangle+\sum_iq_i\log q_i$.
 
 </details>
 
 :::
 
-::: {#exr-ml-1-8 name="A Missing Rating"}
+::: {#exr-ml-1-8 name="An Invisible Rating"}
 
-A rank-one matrix has first row $(2,4)$ and second row $(1,?)$. Recover the missing entry. What changes if the entire second row is unobserved?
+For a rank-one $n\times n$ matrix with unit singular vectors $u,v$, define incoherence by the smallest $\mu$ with $\max_i\{u_i^2,v_i^2\}\le\mu/n$. Compare the all-ones matrix with $a e_1e_1^\top$ for $a>0$. Why can the latter defeat completion even if only one rating is missing?
 
 <details>
 <summary>Solution</summary>
 
-The determinant is zero, so $2A_{22}-4=0$ and $A_{22}=2$. With the second row missing, every multiple of $(2,4)$ is possible.
+The all-ones matrix has both singular vectors constant at $1/\sqrt n$, giving $\mu=1$. The spike has $u=v=e_1$ and $\mu=n$. If entry $(1,1)$ is hidden, every positive $a$ gives the same observed zeros. Rank alone leaves the value undetermined.
 
 </details>
 
 :::
 
-::: {#exr-ml-1-9 name="Escaping a Saddle"}
+::: {#exr-ml-1-9 name="A Projection That Forgets"}
 
-For $f(x,y)=x^2-y^2$, GD starts at $(1,0)$ with $0<\eta<1/2$. Find the limit and explain what changes after a small perturbation of $y$.
+Start at $x_1=0$ on $[-1,1]$ with linear losses $\ell_t(x)=g_tx$ and slopes $g_1=2,g_2=-1$. Compare projected gradient steps $x_{t+1}=\Pi(x_t-g_t)$ with minimizing $x^2/2+x\sum_{s=1}^tg_s$ on that interval after each round. Where does the usual unconstrained equivalence break?
 
 <details>
 <summary>Solution</summary>
 
-The update multiplies $x$ by $1-2\eta$ and $y$ by $1+2\eta$. Starting with $y=0$ gives convergence to the saddle $(0,0)$. A nonzero $y$ grows geometrically in magnitude.
+Projection gives $x_2=-1$ and $x_3=0$. The cumulative rule clips $-2$ and then $-1$, giving $-1$ twice. Projection discarded one unit of the first step. The unconstrained identity $x_{t+1}=x_t-g_t$ fails at the boundary.
+
+</details>
+
+:::
+
+::: {#exr-ml-1-10 name="Two Perturbations of a Factorization"}
+
+To fit one observed entry, minimize $f(u,v)=(uv-1)^2/2$. Classify the origin. For gradient descent with step $0<\eta<1$, which initial perturbation grows near zero, $(a,a)$ or $(a,-a)$? Give its first-order growth factor.
+
+<details>
+<summary>Solution</summary>
+
+The gradient is $(uv-1)(v,u)$. At the stationary origin the Hessian has zero diagonal and off-diagonal entries $-1$, hence eigenvalues $-1,1$. This is a strict saddle. The linearized update multiplies $(a,a)$ by $1+\eta$ and $(a,-a)$ by $1-\eta$.
 
 </details>
 
@@ -130,66 +189,142 @@ The update multiplies $x$ by $1-2\eta$ and $y$ by $1+2\eta$. Starting with $y=0$
 
 ## 2 · Generalization {#chapter-2}
 
-::: {#exr-ml-2-1 name="Finite Classes and No Free Lunch"}
+::: {#exr-ml-2-1 name="The Unseen Half"}
 
-A realizable class $H$ has $2^k$ rules. Give a sufficient sample size for every ERM rule to have error at most $\epsilon$ with confidence $1-\delta$. Why does this respect no free lunch?
+A learner receives $m$ independent samples from the uniform distribution on $2m$ inputs. Show that some deterministic binary labeling forces expected population error at least $1/4$. For this labeling bound the probability of error at least $1/8$.
 
 <details>
 <summary>Solution</summary>
 
-A fixed bad rule survives with probability at most $e^{-m\epsilon}$. Require $2^k e^{-m\epsilon}\le\delta$, giving $m\ge(k\log 2+\log(1/\delta))/\epsilon$. The guarantee assumes a perfect rule in the fixed class. No free lunch allows arbitrary labelings.
+Fix the sampled inputs and the learner's random seed. Pair each labeling with the labeling that flips just one unseen point. The prediction there is unchanged, so the mean error there is $1/2$. At least half the input mass is unseen. Averaging over samples and seeds leaves some fixed labeling with $\mathbb E L\ge1/4$.
+
+For $p=\Pr(L\ge1/8)$, $1/4\le\mathbb E L\le p+(1-p)/8$. Thus $p\ge1/7$.
 
 </details>
 
 :::
 
-::: {#exr-ml-2-2 name="Learning Concentric Disks"}
+::: {#exr-ml-2-2 name="The Best Decision at One Input"}
 
-For $h_r(x)=\mathbf1\{\|x\|_2\le r\}$ on $\mathbb R^2$ with $r\ge0$, assume realizability. Give a learner with sufficient sample size $\lceil\log(1/\delta)/\epsilon\rceil$.
+Let $\eta(x)=\Pr(Y=1\mid X=x)$ and $h^*(x)=\mathbf1\{\eta(x)\ge1/2\}$. Show that $h^*$ minimizes classification error. Express the excess risk of any binary rule $g$ using its disagreement with $h^*$.
 
 <details>
 <summary>Solution</summary>
 
-Take the largest observed positive radius, or zero if none. The estimate cannot exceed the true radius. Errors are confined to an outer annulus. All annuli with error above $\epsilon$ share an outer region of mass at least $\epsilon$ by nesting. Missing it costs at most $(1-\epsilon)^m\le\delta$.
+Predicting zero costs $\eta(x)$ and predicting one costs $1-\eta(x)$. The smaller cost gives $h^*$. Choosing the other label adds $|2\eta(x)-1|$, hence
+$$
+\begin{aligned}
+&L_D(g)-L_D(h^*)\\
+&=\mathbb E[|2\eta(X)-1|\mathbf1\{g(X)\ne h^*(X)\}].
+\end{aligned}
+$$
+Disagreement at a tie is free.
 
 </details>
 
 :::
 
-::: {#exr-ml-2-3 name="Thresholds, Intervals and Inclusion"}
+::: {#exr-ml-2-3 name="A Server Overload Bound"}
 
-Find the VC dimensions of $\mathbf1\{a<x\}$ and $\mathbf1\{a<x<b\}$ on the real line. Why can restricting any hypothesis class never increase VC dimension?
+Each of 15 independent servers receives either zero or one request in a minute with the same success probability. The total $X$ has mean six. Use an exponential moment to bound $\Pr(X\ge10)$, optimizing the exponent.
 
 <details>
 <summary>Solution</summary>
 
-A threshold shatters one point but misses $10$ on an ordered pair, so the dimension is 1. Intervals shatter two points but miss $101$ on three, so theirs is 2. If $H'\subseteq H$, every set shattered by $H'$ is also shattered by $H$.
+The success probability is $6/15=0.4$. For $t>0$, Markov's inequality gives
+$$
+\Pr(X\ge10)\le e^{-10t}(0.6+0.4e^t)^{15}.
+$$
+Setting the derivative of the log bound to zero gives $e^t=3$. The bound is $1.8^{15}/3^{10}\approx0.114$.
 
 </details>
 
 :::
 
-::: {#exr-ml-2-4 name="Can One Frequency Shatter Arbitrarily Many Points?"}
+::: {#exr-ml-2-4 name="Consistent Classification"}
 
-Show that $\{\mathbf1\{\sin(ax)>0\}:a\in\mathbb R\}$ has infinite VC dimension. Use the points $x_i=2^{i-1}$, $i=1,\ldots,m$.
+A finite class $H$ contains a perfect binary classifier. Given $m$ i.i.d. examples from the population, a learner returns any consistent rule in $H$. Derive a sufficient $m$ for population error at most $\epsilon$ with probability at least $1-\delta$.
 
 <details>
 <summary>Solution</summary>
 
-Take $a=2\pi u$ with $u\in(0,1)$ non-dyadic. The first binary digit of the fractional part of $2^{i-1}u$ is digit $i$ of $u$. The sine is positive exactly when that digit is zero. Choose the first $m$ bits to encode any labels and add a non-dyadic tail.
+A fixed rule with error above $\epsilon$ fits all examples with probability at most $(1-\epsilon)^m$. Union bounding over $H$ gives failure probability at most $|H|e^{-m\epsilon}$. It suffices that
+$$
+m\ge\frac{\log |H|+\log(1/\delta)}{\epsilon}.
+$$
 
 </details>
 
 :::
 
-::: {#exr-ml-2-5 name="Bayes Risk and Excess Error"}
+::: {#exr-ml-2-5 name="Learning a Disk with Atoms"}
 
-Write $\eta(x)=\Pr_D(y=1\mid x)$ and $f_D(x)=\mathbf1\{\eta(x)\ge1/2\}$. Show that any classifier $h$ has excess risk $\mathbb E_x[|2\eta(x)-1|\mathbf1\{h(x)\ne f_D(x)\}]$ over $f_D$.
+Labels are $1$ exactly when $\|x\|\le r_*$ in the plane, with $r_*\ge0$. From $m$ independent samples choose the largest positive-example radius, or zero if there are none. Prove that the chance of error above $\epsilon$ is at most $(1-\epsilon)^m$ even when individual circles carry positive probability.
 
 <details>
 <summary>Solution</summary>
 
-At input $x$, predicting 0 costs $\eta(x)$ and predicting 1 costs $1-\eta(x)$. The smaller is the Bayes risk conditional on $x$. Choosing the other label costs the absolute difference $|2\eta(x)-1|$. Average over $x$.
+For a candidate $r\le r_*$ the error set is $A_r=\{r<\|x\|\le r_*\}$. Each bad radius has $\Pr(A_r)>\epsilon$. If there are any, take bad radii increasing to their supremum, including it if bad.
+
+The corresponding sets decrease to a common subset of every bad error set. Its mass is at least $\epsilon$ by continuity from above. A bad fitted disk requires all $m$ examples to miss that subset.
+
+</details>
+
+:::
+
+::: {#exr-ml-2-6 name="Thresholds and Intervals"}
+
+Determine the VC dimensions of $x\mapsto\mathbf1\{a<x\}$ and $x\mapsto\mathbf1\{a<x<b\}$ on the real line. For each upper bound, give a forbidden labeling in increasing order.
+
+<details>
+<summary>Solution</summary>
+
+A threshold shatters one point but cannot label two points $10$, so its VC dimension is one. An interval can cover neither, either or both of two points. It cannot realize $101$ on three points, so its VC dimension is two.
+
+</details>
+
+:::
+
+::: {#exr-ml-2-7 name="A Single Frequency Parameter"}
+
+Show that the functions $x\mapsto\mathbf1\{\sin(ax)>0\}$ for $a>0$ have infinite VC dimension. Use points $x_i=2^{i-1}$ and encode the labels in $a/(2\pi)$.
+
+<details>
+<summary>Solution</summary>
+
+For any $m$ labels, let the first $m$ binary digits after the point of $a/(2\pi)$ be zero for a positive label and one otherwise. Append an infinite alternating tail. Multiplying by $2^{i-1}$ moves digit $i$ to the first fractional position. A zero gives a fraction in $(0,1/2)$ and a one in $(1/2,1)$, producing exactly the requested signs.
+
+</details>
+
+:::
+
+::: {#exr-ml-2-8 name="Choosing a Checkpoint"}
+
+A training run saves $K$ classifiers before seeing a validation sample of $m$ independent examples. Use Hoeffding's inequality to guarantee that choosing the lowest validation error incurs at most $\epsilon$ extra population error relative to the best checkpoint, with probability $1-\delta$. Which step needs revision if validation scores steer later checkpoints?
+
+<details>
+<summary>Solution</summary>
+
+Condition on the trained classifiers. The chance that any validation error differs from its population error by more than $\epsilon/2$ is at most $2K e^{-m\epsilon^2/2}$. Thus take
+$$
+m\ge\frac{2}{\epsilon^2}\log\frac{2K}{\delta}.
+$$
+On success, comparing the winner and the best costs two deviations. Adaptive checkpoints invalidate the fixed-classifier concentration step on the reused sample.
+
+</details>
+
+:::
+
+::: {#exr-ml-2-9 name="Two Allowed Time Windows"}
+
+A detector marks a reading positive if its timestamp belongs to a union of at most two intervals. Determine its VC dimension. Now suppose one window must start at a fixed origin $0$ and all timestamps are strictly positive. Does the answer change?
+
+<details>
+<summary>Solution</summary>
+
+Four points have at most two positive runs under any labeling. Five points can demand $10101$, so the unrestricted dimension is four.
+
+With a prefix window and one free interval, three points are shattered. The only two-run pattern is $101$, which starts positive. On four points $0101$ needs two free intervals, so the dimension drops to three.
 
 </details>
 
@@ -197,146 +332,175 @@ At input $x$, predicting 0 costs $\eta(x)$ and predicting 1 costs $1-\eta(x)$. T
 
 ## 3 · Supervised Learning {#chapter-3}
 
-::: {#exr-ml-3-1 name="Three Fits to Two Points"}
+::: {#exr-ml-3-1 name="Counting Perceptron Updates"}
 
-Let $x_1=(2,1)^\top$, $x_2=(4,0)^\top$, $Y=(1,3)^\top$ and $L(w)=\|Xw-Y\|_2^2/4$. Find the minimizers of $L$, $L+\|w\|_2^2/2$ and $L+\|w\|_1/2$ without an intercept.
+Start at $w=0$ and add $yx$ whenever $y\langle w,x\rangle\le0$, with $y\in\{-1,1\}$. Assume $\|x\|\le R$ and some unit $u$ satisfies $y\langle u,x\rangle\ge\gamma>0$ on every example. Bound the number of updates.
 
 <details>
 <summary>Solution</summary>
 
-- Least squares gives $Xw=Y$, hence $w=(3/4,-1/2)^\top$.
-- Ridge gives $(X^\top X+2I)w=X^\top Y$, hence $w=(20,-3)^\top/31$.
-- LASSO gives $w=(13/20,0)^\top$. Here $\nabla L=(-1/2,3/20)^\top$, canceled by the penalty subgradient $(1/2,-3/20)^\top$.
+After $M$ updates, $\langle u,w\rangle\ge M\gamma$. Each update adds at most $R^2$ to $\|w\|^2$ because its cross term is nonpositive. Thus $M\gamma\le\|w\|\le R\sqrt M$, giving $M\le(R/\gamma)^2$.
 
 </details>
 
 :::
 
-::: {#exr-ml-3-2 name="Why Twice the Sparsity?"}
+::: {#exr-ml-3-2 name="Three Fits to Two Observations"}
 
-Two $s$-sparse vectors $x,\tilde x$ satisfy $Wx=W\tilde x$. Prove uniqueness under $(\epsilon,2s)$-RIP with $\epsilon<1$. Give a counterexample for order $s=1$.
+The rows of $X$ are $(2,1)$ and $(4,0)$, with targets $Y=(1,3)^\top$. Minimize $\|Xw-Y\|^2/4$ with no penalty, then with $\|w\|_2^2/2$, then with $\|w\|_1/2$. Report each minimum and justify any zero coefficient.
 
 <details>
 <summary>Solution</summary>
 
-The difference is $2s$-sparse, so $(1-\epsilon)\|x-\tilde x\|_2^2\le0$. For $W=(1,1)$ each one-sparse vector keeps its length but $We_1=We_2$.
+Exact interpolation gives $w=(3/4,-1/2)$ and loss zero. The ridge equation $(X^\top X+2I)w=X^\top Y$ gives $w=(20,-3)/31$ and objective $33/124$.
+
+For LASSO try $w_2=0$. Solving $20w_1-14+1=0$ gives $w_1=13/20$. Now $X^\top(Xw-Y)=(-1,3/10)^\top$. The second component can be canceled by a subgradient in $[-1,1]$. Convexity certifies the minimum $31/80$.
 
 </details>
 
 :::
 
-::: {#exr-ml-3-3 name="Null-Space Test for Basis Pursuit"}
+::: {#exr-ml-3-3 name="Why Twice the Sparsity Matters"}
 
-Fix a support $S$. Prove that every vector supported on $S$ is uniquely recovered by basis pursuit exactly when every nonzero $h\in\ker W$ satisfies $\|h_S\|_1<\|h_{S^c}\|_1$.
+Suppose $(1-\epsilon)\|z\|^2\le\|Wz\|^2\le(1+\epsilon)\|z\|^2$ for all $2s$-sparse $z$, with $0\le\epsilon<1$. Prove uniqueness of any $s$-sparse solution of $Wx=y$ among vectors with at most $s$ nonzeros. Give a counterexample if the bound only holds at order $s$.
 
 <details>
 <summary>Solution</summary>
 
-For feasible $x+h$, $\|x+h\|_1\ge\|x\|_1-\|h_S\|_1+\|h_{S^c}\|_1>\|x\|_1$. Conversely, if the condition fails, $x=-h_S$ has the feasible competitor $x+h=h_{S^c}$ with no larger norm.
+Two solutions differ by a $2s$-sparse vector $h$ with $Wh=0$. The lower bound forces $\|h\|=0$. For $s=1$, $W=(1,1)$ preserves the norm of every one-sparse vector, yet both coordinate vectors map to $1$.
 
 </details>
 
 :::
 
-::: {#exr-ml-3-4 name="Changing the Sparsity Basis"}
+::: {#exr-ml-3-4 name="When Basis Pursuit Recovers Every Signal"}
 
-Let $W_{ij}$ be independent $\mathcal N(0,1/n)$ and $U$ a fixed orthogonal matrix. Why does the same Gaussian RIP guarantee apply to measurements of $x=Ua$ with sparse $a$?
+Prove that every $s$-sparse $x$ uniquely minimizes $\|z\|_1$ subject to $Wz=Wx$ exactly when every nonzero $h\in\ker W$ satisfies
+$$
+\|h_S\|_1<\|h_{S^c}\|_1
+$$
+for all $|S|\le s$. Here $h_S$ keeps coordinates in $S$ and zeros the rest.
 
 <details>
 <summary>Solution</summary>
 
-Each row of $WU$ is Gaussian with covariance $U^\top(I/n)U=I/n$. Rows remain independent, so $WU$ has the law of $W$. Solve basis pursuit for $a$ using $y=(WU)a$ and return $Ua$.
+For $S=\operatorname{supp}(x)$ and a nonzero feasible perturbation $h$,
+$$
+\|x+h\|_1\ge\|x\|_1-\|h_S\|_1+\|h_{S^c}\|_1.
+$$
+The condition makes this strictly larger than $\|x\|_1$. Conversely take $x=-h_S$. Its distinct competitor $x+h=h_{S^c}$ is feasible, so uniqueness gives the strict inequality.
 
 </details>
 
 :::
 
-::: {#exr-ml-3-5 name="Weak Duality"}
+::: {#exr-ml-3-5 name="A Universal Soft-Margin Penalty"}
 
-For any real function $f(x,y)$ on nonempty sets prove $\sup_y\inf_x f(x,y)\le\inf_x\sup_y f(x,y)$. Apply it to a Lagrangian.
+Can one $\lambda>0$ make the homogeneous soft-margin SVM return the same optimal weight vector as the hard-margin SVM on every separable sample? Use the objective $\|w\|^2/2+\lambda\sum_i[1-y_i\langle w,x_i\rangle]_+$ and the two labeled points $(a,+1),(-a,-1)$ on the line, with $a>0$.
 
 <details>
 <summary>Solution</summary>
 
-For each pair, $\inf_u f(u,y)\le f(x,y)\le\sup_v f(x,v)$. Take the supremum over $y$ on the left and infimum over $x$ on the right. With $f=L$ and $y=\alpha\ge0$ this gives $d^*\le p^*$.
+Hard margin requires $w\ge1/a$, hence $w=1/a$. The soft objective is $w^2/2+2\lambda[1-aw]_+$, minimized at $\min(2\lambda a,1/a)$. For any fixed $\lambda$, taking $a<1/\sqrt{2\lambda}$ separates the two answers.
 
 </details>
 
 :::
 
-::: {#exr-ml-3-6 name="Can One Slack Penalty Always Recover the Hard Margin?"}
+::: {#exr-ml-3-6 name="Where the Dual Constraints Come From"}
 
-Fix $\lambda>0$ in the quadratic soft-margin SVM without intercept. For the two examples $(a,+1)$ and $(-a,-1)$ with $a>0$, can that fixed $\lambda$ reproduce the hard-margin minimizer for every $a$?
+Minimize $\|w\|^2/2+\lambda\sum_i\xi_i$ subject to $y_i(\langle w,x_i\rangle+b)\ge1-\xi_i$ and $\xi_i\ge0$. Derive the equality and box constraints on the dual variables. Why can a kernel replace the input inner products?
 
 <details>
 <summary>Solution</summary>
 
-No. The hard optimum is $1/a$. The soft objective is $w^2/2+2\lambda\max(0,1-aw)$, minimized at $\min(2\lambda a,1/a)$. Choose $a<1/\sqrt{2\lambda}$.
+Use multipliers $\alpha_i,\beta_i\ge0$ for the margin and slack constraints. Stationarity in $w,b,\xi_i$ gives
+$$
+\begin{aligned}
+w&=\sum_i\alpha_i y_i x_i,\\
+0&=\sum_i\alpha_i y_i,\\
+0&=\lambda-\alpha_i-\beta_i.
+\end{aligned}
+$$
+Hence $0\le\alpha_i\le\lambda$. Substitution leaves $\sum_i\alpha_i-\|w\|^2/2$. Expanding the norm uses only $\langle x_i,x_j\rangle$, so a positive semidefinite kernel supplies these products in feature space.
 
 </details>
 
 :::
 
-::: {#exr-ml-3-7 name="Kernel Prediction from Free Support Vectors"}
+::: {#exr-ml-3-7 name="A Trading Decision Tree"}
 
-For $K(x,z)=(1+xz)^2$, take support vectors $x_1=1,x_2=-1$ with labels $+1,-1$, multipliers $\alpha_1=\alpha_2=1/4$ and $\lambda>1/4$. Recover the intercept and the classifier.
+There are four up days and six down days. The low and high open-interest groups have counts $(2,4)$ and $(2,2)$, written as (up, down). For trading volume the corresponding groups have $(0,3)$ and $(4,3)$. Which feature gives the better first split by weighted Gini impurity?
 
 <details>
 <summary>Solution</summary>
 
-The kernel sum is $[(1+x)^2-(1-x)^2]/4=x$. Both vectors are free, so $1+b=1$ and $b=0$. Predict $\operatorname{sign}(x)$.
+For a group with up fraction $p$, impurity is $2p(1-p)$. Weight each group by its size fraction.
+$$
+\begin{aligned}
+G_{\rm interest}&=\tfrac6{10}\tfrac49+\tfrac4{10}\tfrac12=\tfrac7{15},\\
+G_{\rm volume}&=\tfrac7{10}\tfrac{24}{49}=\tfrac{12}{35}.
+\end{aligned}
+$$
+Trading volume wins because its weighted impurity is lower.
 
 </details>
 
 :::
 
-::: {#exr-ml-3-8 name="Choosing a Tree Split"}
+::: {#exr-ml-3-8 name="One Round of AdaBoost"}
 
-Each pair counts (Up, Down). Open interest splits ten records into $(2,4)$ and $(2,2)$. Volume gives $(4,3)$ and $(0,3)$. Past trend gives $(4,2)$ and $(0,4)$. Which feature minimizes weighted Gini impurity?
+Let positive sample weights $D_i$ sum to one. A binary weak rule has signed scores $s_i=y_i h(x_i)\in\{-1,1\}$ with weighted error $0<\epsilon<1/2$. Choose $\alpha$ to minimize $\sum_iD_i e^{-\alpha s_i}$. Recover the new weights by a KL mirror step and find their total mass on mistakes.
 
 <details>
 <summary>Solution</summary>
 
-A child $(a,b)$ contributes $2ab/[10(a+b)]$. Open interest scores $7/15$, volume $12/35$, and past trend $4/15$. Choose past trend.
+The objective is $(1-\epsilon)e^{-\alpha}+\epsilon e^\alpha$. Its derivative vanishes at $\alpha=\frac12\log((1-\epsilon)/\epsilon)$.
+
+Minimize $\alpha\langle q,s\rangle+D_{\rm KL}(q\|D)$ over distributions. Stationarity gives $q_i\propto D_i e^{-\alpha s_i}$. The two terms in the objective are equal at this $\alpha$, so mistakes receive mass $1/2$.
 
 </details>
 
 :::
 
-::: {#exr-ml-3-9 name="Correlation in a Forest"}
+::: {#exr-ml-3-9 name="Targets for Gradient Boosting"}
 
-At a fixed input, $B$ tree predictions each have variance $\sigma^2$ and common pairwise correlation $\rho$. Compute the variance of their mean and its limit.
+A weak regressor fits the negative derivative of a loss with respect to the current score $F$. Derive its target for absolute error, binary cross-entropy with logit $F$ and labels $0,1$, and exponential loss $e^{-yF}$ with labels $\pm1$. Which target can grow without bound on a confident mistake?
 
 <details>
 <summary>Solution</summary>
 
-There are $B$ variance terms and $B(B-1)$ ordered covariance terms. Divide their sum by $B^2$ to get $\sigma^2[\rho+(1-\rho)/B]\to\rho\sigma^2$. Randomizing features can lower $\rho$.
+Absolute loss gives $\operatorname{sign}(y-F)$, choosing zero at equality. Cross-entropy equals $\log(1+e^F)-yF$, hence the target is $y-1/(1+e^{-F})$. Exponential loss gives $y e^{-yF}$. Its magnitude is the unnormalized AdaBoost weight and diverges as $yF\to-\infty$.
 
 </details>
 
 :::
 
-::: {#exr-ml-3-10 name="AdaBoost as a Mirror Step"}
+::: {#exr-ml-3-10 name="One Contradictory Label"}
 
-For $g_i=y_i h_t(x_i)$, minimize $\alpha_t g^\top q+D_{\mathrm{KL}}(q\|D_t)$ over probability vectors $q$. Identify the updated distribution.
+A binary logistic model assigns the same free logit $b$ to ten copies of a feature vector. All ten labels are one. Does the unregularized loss have a finite minimizer? Flip exactly one label to zero and find the new optimum and the sign of the curvature there.
 
 <details>
 <summary>Solution</summary>
 
-Stationarity gives $\alpha_t g_i+\log(q_i/D_t(i))+1+\nu=0$ for a normalization multiplier $\nu$. Thus $q_i=D_t(i)e^{-\alpha_t y_i h_t(x_i)}/Z_t=D_{t+1}(i)$.
+The total derivative is $10\sigma(b)-k$, where $k$ is the number of ones and $\sigma(b)=1/(1+e^{-b})$. For $k=10$ the loss decreases toward zero as $b\to\infty$. For $k=9$ solve $\sigma(b)=0.9$, giving $b=\log9$. The second derivative is $10(0.9)(0.1)=0.9>0$.
 
 </details>
 
 :::
 
-::: {#exr-ml-3-11 name="Beyond Squared Residuals"}
+::: {#exr-ml-3-11 name="More Trees or More Diversity"}
 
-Find the negative gradient target for absolute error $|y-F|$, binary cross-entropy with logit $F$ and label $y\in\{0,1\}$, and exponential loss $e^{-yF}$ with $y\in\{-1,+1\}$.
+At one input, forest A averages 100 trees with variance $1$ and pairwise correlation $0.2$. Forest B averages 25 trees with variance $1.5$ and correlation $0.05$. Assume equal bias. Which has lower mean squared error? Can A catch up by adding trees of the same kind?
 
 <details>
 <summary>Solution</summary>
 
-The targets are $\operatorname{sign}(y-F)$, $y-1/(1+e^{-F})$, and $y e^{-yF}$ respectively. For absolute error at equality one may take the zero subgradient.
+Averaging $m$ trees of variance $\sigma^2$ and correlation $\rho$ gives variance
+$$
+\sigma^2\left(\rho+\frac{1-\rho}{m}\right)
+$$
+by summing $m$ variances and $m(m-1)$ ordered covariances. A gives $0.208$ and B gives $0.132$. B wins. A cannot drop below $0.2$ at fixed correlation.
 
 </details>
 
@@ -344,131 +508,150 @@ The targets are $\operatorname{sign}(y-F)$, $y-1/(1+e^{-F})$, and $y e^{-yF}$ re
 
 ## 4 · Unsupervised Learning {#chapter-4}
 
-::: {#exr-ml-4-1 name="Which Variance Was Lost?"}
+::: {#exr-ml-4-1 name="What PCA Discards"}
 
-For $n=10$ centered columns, $XX^\top$ has eigenvalues $60,30,10$. What is the smallest rank retaining at least $90\%$ of the variance? Find its mean squared reconstruction error.
+Centered samples are columns of $X$. The eigenvalues of $XX^\top/n$ are $9,4,1$, where $n$ is the sample count. Derive the rank-two orthogonal reconstruction objective. Which directions should be kept, what fraction of variance survives and what is the mean squared reconstruction error?
 
 <details>
 <summary>Solution</summary>
 
-Rank two retains $(60+30)/100=0.9$. The omitted eigenvalue contributes $10/n=1$ per observation.
+For a matrix $U$ with two orthonormal columns and $\Sigma=XX^\top/n$, orthogonality gives
+$$
+\begin{aligned}
+&\tfrac1n\|X-UU^\top X\|_F^2\\
+&\qquad=\operatorname{tr}\Sigma-\operatorname{tr}(U^\top\Sigma U).
+\end{aligned}
+$$
+Maximize the retained trace by taking the top two eigenvectors. They retain $13/14$ of total variance and leave mean squared error $1$.
 
 </details>
 
 :::
 
-::: {#exr-ml-4-2 name="A Sparse Hash"}
+::: {#exr-ml-4-2 name="Hashing Manhattan Distance"}
 
-Contrast a hash that quantizes dense Gaussian projections with a fly-inspired hash using sparse binary projections. Compare dimension and the stored code.
+Construct a locality-sensitive hash on $\mathbb R^d$ for the $\ell_1$ distance. You may place independent Poisson cuts on each coordinate axis at rate $1/w$, so an interval of length $a$ has no cut with probability $e^{-a/w}$. Give collision bounds at distances $R$ and $cR$, where $c>1$.
 
 <details>
 <summary>Solution</summary>
 
-The Gaussian baseline reduces dimension and quantizes all projected coordinates. The fly scheme expands dimension, then keeps only the winning coordinates. Its code is sparse even in a large space.
+Hash each point to the tuple of intervals containing its coordinates. Two points collide exactly when no coordinate separates them. Independence gives
+$$
+\prod_j e^{-|x_j-y_j|/w}=e^{-\|x-y\|_1/w}.
+$$
+At distance at most $R$ this is at least $e^{-R/w}$. Beyond $cR$ it is at most $e^{-cR/w}$.
 
 </details>
 
 :::
 
-::: {#exr-ml-4-3 name="An LSH Family for Manhattan Distance"}
+::: {#exr-ml-4-3 name="Setting the Hash Table Budget"}
 
-For independent standard Cauchy entries of $r$, the projection $r^\top v$ has the law of $\|v\|_1 Z$ with $Z$ standard Cauchy. Construct a hash for $\ell_1$ and show why collisions favor nearby points.
+For a query among $n\ge2$ points, a single hash collides with a fixed near neighbor with probability at least $P_1$ and each far point with probability at most $P_2$, where $0<P_2<P_1<1$. Concatenate $k$ independent hashes in each of $L$ independent tables. Choose integers giving at most one expected far hit per table and near-neighbor miss probability at most $1/e$.
 
 <details>
 <summary>Solution</summary>
 
-Draw $b$ uniformly on $[0,w)$ independently, with $w>0$. Use $h(x)=\lfloor(r^\top x+b)/w\rfloor$. At distance $s$ the collision probability is $\mathbb E(1-s|Z|/w)_+$, strictly decreasing since a positive mass of small projections remains in the bucket.
+A far point collides with probability at most $P_2^k$. The chance of missing the near neighbor everywhere is at most $(1-P_1^k)^L\le e^{-LP_1^k}$. Choose
+$$
+k=\left\lceil\frac{\log n}{\log(1/P_2)}\right\rceil,\quad
+L=\lceil P_1^{-k}\rceil .
+$$
+Then $nP_2^k\le1$ and $LP_1^k\ge1$.
 
 </details>
 
 :::
 
-::: {#exr-ml-4-4 name="A Search Budget"}
+::: {#exr-ml-4-4 name="A Triplet with a Hard Negative"}
 
-For $n=1024$, $P_1=1/2$ and $P_2=1/4$, choose the number $k$ of hashes per key and the number $L$ of tables. Why check $2L+1$ entries?
+An anchor, its positive and its negative have embeddings $a=(0,0)$, $p=(2,0)$ and $n=(0,1)$. Use the loss $[\|a-p\|-\|a-n\|+1]_+$. Compute the loss and gradient with respect to $a$. What changes if $n$ moves to $(0,4)$?
 
 <details>
 <summary>Solution</summary>
 
-$k=\log_4 1024=5$ and $L=2^5=32$. The expected number of distant entries is at most $L$. With probability at least $1/2$ there are at most $64$, leaving one more check for a valid match if one was retrieved.
+The loss is $2-1+1=2$. Its anchor gradient is
+$$
+\frac{a-p}{\|a-p\|}-\frac{a-n}{\|a-n\|}=(-1,1).
+$$
+Gradient descent moves toward the positive and away from the negative. At distance four the hinge is inactive and both loss and gradient vanish.
 
 </details>
 
 :::
 
-::: {#exr-ml-4-5 name="A Vanishing Triplet Loss"}
+::: {#exr-ml-4-5 name="The Factor of Four in t-SNE"}
 
-An anchor has positive distance $d_+=0.4$, negative distance $d_-=1.1$ and margin $r=0.5$. Find the loss. Which negative distances would give a nonzero update to the scores?
+For ordered pairs $i\ne j$, set $w_{ij}=(1+\|y_i-y_j\|^2)^{-1}$ and $q_{ij}=w_{ij}/\sum_{a\ne b}w_{ab}$. Let $p$ be a fixed symmetric distribution on the same pairs. Derive the gradient of $D_{\rm KL}(p\|q)$ at $y_i$. Why use this kernel in the map?
 
 <details>
 <summary>Solution</summary>
 
-$L_{\rm rank}=\max(0,0.4-1.1+0.5)=0$. A negative with $d_-<0.9$ violates the margin.
+Up to a constant the loss is $-\sum p_{ab}\log w_{ab}+\log\sum w_{ab}$. Each $\nabla_{y_i}\log w_{ij}$ gives $-2w_{ij}(y_i-y_j)$. Symmetry doubles the contribution, yielding
+$$
+4\sum_{j\ne i}(p_{ij}-q_{ij})w_{ij}(y_i-y_j).
+$$
+The heavy tail lets moderately similar pairs sit farther apart, easing crowding in two dimensions.
 
 </details>
 
 :::
 
-::: {#exr-ml-4-6 name="A t-SNE Pair"}
+::: {#exr-ml-4-6 name="A Fixed Point of Lloyd’s Algorithm"}
 
-In t-SNE an input pair has $p_{ij}>q_{ij}$. Holding the other force contributions aside, which way does gradient descent move $y_i$? Where does the factor four come from?
+Cluster $1,2,3,4$ into two groups starting at centers $2,4$. Send ties to the first center. Show the centers stay fixed, then find an arbitrarily small move reducing the sum of squared distances to the nearest center.
 
 <details>
 <summary>Solution</summary>
 
-The pair contributes $4(p_{ij}-q_{ij})w_{ij}(y_i-y_j)$ to the gradient, so descent moves toward $y_j$. Squared distance contributes a factor two and the two ordered pairs contribute another.
+The first group is $\{1,2,3\}$ and the second is $\{4\}$, with means $2,4$. The objective is $2$. Move the second center to $4-\delta$ for $0<\delta<1$. Point $3$ switches groups and the cost becomes
+$$
+1+(1-\delta)^2+\delta^2<2.
+$$
+Thus this fixed point fails local optimality.
 
 </details>
 
 :::
 
-::: {#exr-ml-4-7 name="A Fixed Point with a Tied Assignment"}
+::: {#exr-ml-4-7 name="Relaxing a Graph Partition"}
 
-Run Lloyd’s algorithm on $1,2,3,4$ from centers $(2,4)$, breaking ties toward the first center. Show that it stops at a point that fails to minimize the nearest-center cost locally.
+In an undirected weighted graph with symmetric nonnegative adjacency $W$, let $L=D-W$ for degree matrix $D$. For a partition into $k$ nonempty groups $C_j$, set $H_{ij}=\mathbf1\{i\in C_j\}/\sqrt{|C_j|}$. Show that $\operatorname{tr}(H^\top LH)$ equals RatioCut and solve the relaxation retaining only $H^\top H=I$.
 
 <details>
 <summary>Solution</summary>
 
-The groups $\{1,2,3\},\{4\}$ keep means $(2,4)$ and cost $2$. Replace $4$ by $4-\varepsilon$ for $0<\varepsilon<1$. Point $3$ switches and the cost becomes $1+(1-\varepsilon)^2+\varepsilon^2<2$.
+For any column $h$, $h^\top Lh=\frac12\sum_{a,b}W_{ab}(h_a-h_b)^2$. Only crossing edges contribute, so the trace is
+$$
+\sum_j\frac{\operatorname{cut}(C_j,C_j^c)}{|C_j|}.
+$$
+The columns are orthonormal. In an eigenbasis of $L$ the relaxed trace weights the eigenvalues by squared row norms between zero and one summing to $k$. The bottom $k$ eigenvectors attain the minimum.
 
 </details>
 
 :::
 
-::: {#exr-ml-4-8 name="A Repeated Zero Eigenvalue"}
+::: {#exr-ml-4-8 name="A Lost Nearest Neighbor"}
 
-An undirected graph has three connected components of sizes $4,2,2$. Which row vectors appear in its unnormalized spectral embedding with three normalized indicator columns? Could an orthogonal basis change alter pairwise distances?
+Fit one-dimensional PCA on the four points $(\pm10,\pm1)$ using all sign combinations. For query $(0,1)$ compare the candidates $(0,-1)$ and $(1,1)$ before and after projection. Can a large explained-variance fraction certify nearest-neighbor preservation?
 
 <details>
 <summary>Solution</summary>
 
-The rows are $(1/2,0,0)$ four times and $(0,1/\sqrt2,0),(0,0,1/\sqrt2)$ twice each. Right multiplication by an orthogonal matrix preserves every row distance.
+The covariance is $\operatorname{diag}(100,1)$, so PCA keeps the horizontal axis and $100/101$ of variance. Original distances are $2,1$, while projected distances are $0,1$. The nearest candidate flips. Average reconstruction quality gives no such certificate.
 
 </details>
 
 :::
 
-::: {#exr-ml-4-9 name="An Extra Spectral Coordinate"}
+::: {#exr-ml-4-9 name="Two Islands and a Bridge"}
 
-In an eight-vertex graph, vertices 1 and 2 have the same two neighbors, unit edge weights and no edge to each other. With $e_i$ the coordinate vectors, show $u=(e_1-e_2)/\sqrt2$ is a Laplacian eigenvector. What happens if a fourth embedding column adds $u$ to three columns identical at 1 and 2?
-
-<details>
-<summary>Solution</summary>
-
-$Au=0$ by cancellation and $Du=2u$, so $Lu=2u$. Their rows move from coincidence to distance $\sqrt2$. Swapping vertices 1 and 2 preserves the objective, so either can be singled out at equal cost.
-
-</details>
-
-:::
-
-::: {#exr-ml-4-10 name="Rounding a Cut"}
-
-For a connected graph on $n$ vertices, relax a two-way RatioCut to $\min v^\top Lv$ under $v\perp I_V$ and $\|v\|^2=n$. State the optimum and two ways to obtain labels.
+Two disjoint triangles each have unit internal edges. Add one bridge of weight $\epsilon>0$ between them. What happens to the multiplicity of zero for the unnormalized Laplacian? Use a test vector to bound its second-smallest eigenvalue from above.
 
 <details>
 <summary>Solution</summary>
 
-The constant eigenvector is excluded. The optimum is $n\lambda_2$ at a scaled second eigenvector. Split by sign or run two-means on its entries.
+Zero-energy vectors must be constant within each connected component. The multiplicity drops from two to one. Put $+1$ on one triangle and $-1$ on the other. This vector is orthogonal to the all-ones vector, has squared norm six and energy $4\epsilon$. The Rayleigh quotient gives $\lambda_2\le2\epsilon/3$.
 
 </details>
 
@@ -476,105 +659,172 @@ The constant eigenvector is excluded. The optimum is $n\lambda_2$ at a scaled se
 
 ## 5 · Structural Intelligence {#chapter-5}
 
-::: {#exr-ml-5-1 name="Relabeling a Shopping List"}
+::: {#exr-ml-5-1 name="Relabeling a Guest List"}
 
-In the category of sets, let $F(X)$ be finite lists of product names in $X$ and $G(X)$ finite subsets of $X$. Define their action on a renaming $f:X\to Y$ and give a natural transformation $F\Rightarrow G$.
+A guest list is a finite set $X$ and a map $f:X\to Y$ replaces each guest ID by a new ID. Define functors into sets sending $X$ to lists of guest IDs and to subsets of IDs. Is removing duplicates and forgetting order a natural transformation, even when two IDs merge?
 
 <details>
 <summary>Solution</summary>
 
-$F(f)$ renames each list entry, and $G(f)$ takes the direct image. Let $\theta_X$ discard order and duplicates. Both $G(f)\theta_X$ and $\theta_YF(f)$ return exactly the set of renamed entries.
+Let $F(X)$ be finite lists and $G(X)=\mathcal P(X)$. Apply $f$ entrywise for $F(f)$ and take direct images for $G(f)$. Both respect identities and composition.
+
+For a list $l$, let $\alpha_X(l)$ be its set of entries. Either route around the square gives $\{f(x):x\text{ occurs in }l\}$. Thus $G(f)\alpha_X=\alpha_YF(f)$ even for a many-to-one map.
 
 </details>
 
 :::
 
-::: {#exr-ml-5-2 name="Coloring a Map"}
+::: {#exr-ml-5-2 name="A Schedule on Every Subset"}
 
-For a fixed palette $K$ let $A(Y)$ consist of functions $Y\to K$. Define the action of the presheaf $A$ on $g:Y\to X$. Which natural rule corresponds to one coloring $a:X\to K$?
+Objects are subsets of a week and arrows are inclusions. Let $F(X)$ be all schedules assigning one activity to each day of $X$, with restriction along inclusions. For fixed $A$ put $h_A(X)=\operatorname{Hom}(X,A)$. What does a natural transformation $h_A\Rightarrow F$ specify? How much information must be stored?
 
 <details>
 <summary>Solution</summary>
 
-$A(g)(a)=a\circ g$. The component $\theta_Y$ sends every $g:Y\to X$ to $a\circ g$. Composition is associative, and $\theta_X(\mathrm{id}_X)=a$.
+The set $h_A(X)$ is a singleton when $X\subseteq A$ and empty otherwise. Each nonempty case selects a schedule on $X$. Naturality forces it to be the restriction of the schedule selected at $A$. One schedule on $A$ suffices and can be recovered by evaluating at $\mathrm{id}_A$.
 
 </details>
 
 :::
 
-::: {#exr-ml-5-3 name="Proving the Yoneda Bijection"}
+::: {#exr-ml-5-3 name="Recovering Every Component"}
 
-Let $A:C^{\mathrm{op}}\to\mathrm{Set}$. Give inverse maps between natural transformations $h_C(X)\Rightarrow A$ and elements of $A(X)$. Justify both inverses.
+For a small category $C$, a presheaf $F:C^{\rm op}\to\mathrm{Set}$ and $h_A=\operatorname{Hom}_C(-,A)$, prove the Yoneda bijection $\operatorname{Nat}(h_A,F)\cong F(A)$. What does it give for $F=h_B$?
 
 <details>
 <summary>Solution</summary>
 
-Send $\theta$ to $\theta_X(\mathrm{id}_X)$ and $a$ to $g\mapsto A(g)(a)$. Functoriality makes this natural. Evaluation gives $A(\mathrm{id}_X)(a)=a$, and naturality forces $\theta_Y(g)=A(g)(\theta_X(\mathrm{id}_X))$.
+Send $\alpha$ to $b=\alpha_A(\mathrm{id}_A)$. Conversely, for $g:X\to A$ set $\alpha_X(g)=F(g)(b)$. For $u:Y\to X$,
+$$
+F(u)\alpha_X(g)=F(g\circ u)(b)=\alpha_Y(g\circ u).
+$$
+Thus the rule is natural. Evaluation recovers $b$, and naturality applied to $g$ and $\mathrm{id}_A$ forces the formula for every $\alpha$. For $F=h_B$ we recover exactly the arrows $A\to B$.
 
 </details>
 
 :::
 
-::: {#exr-ml-5-4 name="One Example or None"}
+::: {#exr-ml-5-4 name="A Label and a Transport Rule"}
 
-What is the difference between one-shot and zero-shot prediction? In the outgoing Yoneda construction, what lets one known answer $b\in B(X)$ supply an answer at $Y$?
+A task is a functor $T:C\to\mathrm{Set}$. A learner knows one correct answer $b\in T(X)$ and an arrow $g:X\to Y$. How can it answer at $Y$? What extra information could remove the labeled example, and why does this respect the no-free-lunch theorem?
 
 <details>
 <summary>Solution</summary>
 
-One-shot uses one labeled example of the new task. Zero-shot uses none. Given a known functor $B$ and arrow $g:X\to Y$, transport gives $B(g)(b)$. Without learned structure, an unseen label can be arbitrary.
+One-shot prediction uses $T(g)(b)$, which requires knowing how answers transform. Composition ensures a consistent prediction along any factorization of $g$. Zero-shot prediction can use an answer and transport rule already determined by task instructions or pretraining. Without such constraints two tasks can agree on every observed label and disagree at $Y$.
 
 </details>
 
 :::
 
-::: {#exr-ml-5-5 name="A Misleading Negative"}
+::: {#exr-ml-5-5 name="Reconstructing a Directed Distance"}
 
-In an InfoNCE row two negatives have logits $s_{i1}$ and $s_{i2}$ with $s_{i1}-s_{i2}=\log 3$. Compare the magnitudes of their logit gradients. What if the first is actually another image of the same object?
+In a directed network with finite shortest-path distances $d$, put $A(Y)=d(S,Y)$ for fixed $S$. Express $A(X)$ as a minimum and as a maximum over intermediate vertices $Y$, including $X$. Which direction of travel is essential for the lower bound?
 
 <details>
 <summary>Solution</summary>
 
-For a negative the derivative is $q_{ir}$, so the ratio is $e^{\log 3}=3$. A false negative would receive the stronger push away from the anchor.
+Routes through $Y$ and through $X$ respectively give
+$$
+\begin{aligned}
+A(X)&\le A(Y)+d(Y,X),\\
+A(X)&\ge A(Y)-d(X,Y).
+\end{aligned}
+$$
+Minimize the first right-hand side and maximize the second. Both attain equality at $Y=X$ because $d(X,X)=0$. The lower bound needs the outgoing distance from $X$, which may differ from the incoming one.
 
 </details>
 
 :::
 
-::: {#exr-ml-5-6 name="A Constant Embedding"}
+::: {#exr-ml-5-6 name="Contrastive Learning as Graph Prediction"}
 
-All $n$ unit features coincide. Compute the Laplacian term and mean InfoNCE loss with all other views as candidates. Why is minimizing only the Laplacian term insufficient?
+Two crops of the same image form a positive pair. In a fixed pool of views, a graph selects exactly one non-self destination $j(i)$ per row. Normalize the graph probability proportional to $\prod_i M_{i,j(i)}$ for nonnegative weights with positive off-diagonal row sums. Show how cross-entropy between a data graph and an embedding graph yields InfoNCE.
 
 <details>
 <summary>Solution</summary>
 
-Every edge difference vanishes, giving zero energy. Each candidate has probability $1/(n-1)$, so the mean loss is $\log(n-1)$. The energy alone permits collapse.
+Choices factor by row. The partition function is $\prod_i\sum_{r\ne i}M_{ir}$, so normalize each row over non-self destinations. Let $\bar\pi_{ij}$ be the resulting data probabilities for positive views. For embeddings $z_i$ choose
+$$
+\begin{aligned}
+K_{ij}&=\exp(-\|z_i-z_j\|^2/(2\tau)),\\
+q_{ij}&=K_{ij}\Big/\sum_{r\ne i}K_{ir}
+\end{aligned}
+$$
+with $\tau>0$. The negative log model probability of a graph is $\sum_i-\log q_{i,j(i)}$. Taking the data expectation gives $\sum_i\sum_{j\ne i}\bar\pi_{ij}(-\log q_{ij})$, the sum of expected InfoNCE losses.
 
 </details>
 
 :::
 
-::: {#exr-ml-5-7 name="An Equal Shift of Two Positions"}
+::: {#exr-ml-5-7 name="Rotary Positions on a Grid"}
 
-RoPE rotates $q$ by $m\theta$ and $k$ by $n\theta$. Derive the score for a single coordinate pair and explain which shift leaves it unchanged.
+For planar rotation $R(\phi)$, explain why rotating a query and key by $m\theta,n\theta$ gives a relative-position score. What happens to $\theta_j=B^{-2j/d}$ if $B$ increases? Design a rotation encoding for integer grid coordinates that preserves relative offsets and uniquely determines the position from its matrix in exact arithmetic.
 
 <details>
 <summary>Solution</summary>
 
-$q^\top R(m\theta)^\top R(n\theta)k=q^\top R((n-m)\theta)k$. Adding the same offset to $m$ and $n$ preserves the score for fixed $q,k$.
+Since $R(a)^\top R(b)=R(b-a)$, the score is $q^\top R((n-m)\theta)k$. The first pair keeps $\theta_0=1$. For $j>0$ the frequencies decrease and wavelengths increase.
+
+Use $\operatorname{diag}(R(x),R(y))$ with angles in radians. The transpose product subtracts both coordinates. Equal matrices require both integer differences to be multiples of $2\pi$, hence zero by irrationality of $\pi$.
 
 </details>
 
 :::
 
-::: {#exr-ml-5-8 name="A Prompt That Cannot Count"}
+::: {#exr-ml-5-8 name="What a Language Model State Must Remember"}
 
-A prompt $P$ gives identical complete model states for “red” and “dark red”. Can this prompt always return the exact word count? Is separating the states sufficient?
+Reading a suffix $u$ updates state $s$ to $\alpha(s,u)$ and each state fixes a next-token distribution. Give the laws on $\alpha$ needed for concatenation. Put one arrow $X\to Y$ whenever $Y$ is reachable from $X$, labeled by the continuation law $P_Y$. Prove that composition is well defined. Is agreement on the next token enough to merge states?
 
 <details>
 <summary>Solution</summary>
 
-Equal states force identical continuation laws, whereas the target answers are $1$ and $2$. Separation is necessary. The two distinct states could still produce the wrong laws.
+Require $\alpha(s,\epsilon)=s$ and $\alpha(s,uv)=\alpha(\alpha(s,u),v)$. Concatenation witnesses reachability, and any route to $Z$ ends with the same $P_Z$. Composition keeps the endpoints and final law, so it is associative with empty-suffix identities.
+
+Two states can both emit $a$ certainly and then emit different second tokens. Next-token agreement alone loses this distinction.
+
+</details>
+
+:::
+
+::: {#exr-ml-5-9 name="When One Prompt Suffices"}
+
+Strings have one arrow $U\to X$ if $U$ is a prefix of $X$ and none otherwise. The prompt readout is $\operatorname{Hom}(P,X)$. Can one prompt represent a task returning a singleton on strings starting with $AB$ and the empty set elsewhere? What if either $AB$ or $AC$ is accepted, with distinct tokens $B,C$?
+
+<details>
+<summary>Solution</summary>
+
+Choose $P=AB$ in the first case. The bijections respect extension because all nonempty answer sets are singletons. For the second case $P$ must prefix both $AB$ and $AC$. Every such $P$ also accepts $A$, which the task rejects. This readout has no single representing prompt.
+
+</details>
+
+:::
+
+::: {#exr-ml-5-10 name="Matching Two Accounts of an Action"}
+
+A robot has local self-state descriptions $L=\{l_1,l_2,l_3\}$ and $R=\{r_1,r_2\}$ from two sensors. Restriction to their shared time window gives action IDs $(4,4,7)$ and $(4,9)$ respectively. Which pairs are consistent? Name the categorical construction. If the robot instead glues two timeline fragments along their common events, what must a prediction on the combined timeline satisfy?
+
+<details>
+<summary>Solution</summary>
+
+The pullback over action IDs contains $(l_1,r_1)$ and $(l_2,r_1)$. Agreement removes four pairs but still leaves ambiguity about the robot's action history.
+
+Gluing the timeline sets is a pushout. Two local predictions into the same target determine a unique combined prediction exactly when they agree on the shared events.
+
+</details>
+
+:::
+
+::: {#exr-ml-5-11 name="A Reachability Test for a New Puzzle"}
+
+Eight distinct tokens occupy the numbered positions of a ring. The controls rotate the entire ring by one step or swap the occupants of positions $0$ and $4$. Starting from any arrangement, can a player exchange just the tokens at $2$ and $6$? Can the player exchange just the tokens at $2$ and $3$? Supply a move sequence or an invariant for each.
+
+<details>
+<summary>Solution</summary>
+
+Rotate forward six steps to send $2,6$ to $0,4$, swap, then rotate forward twice to undo the rotation. This realizes the first exchange.
+
+Each control preserves the collection of unordered pairs of opposite tokens. Swapping only $2$ and $3$ changes their opposite partners because all tokens are distinct. No legal sequence realizes that target.
 
 </details>
 

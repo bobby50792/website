@@ -1,93 +1,147 @@
 ---
 title: "Exercises"
-description: "Practice with mesh failures, rendering artifacts, simulation tests and character motion."
+description: "Work through mesh edits, camera transforms, visibility, light transport, simulation and character motion by hand."
 page-layout: article
 search: true
+lightbox: true
 number-sections: false
 toc-depth: 2
 ---
 
-Try each problem before opening its solution.
+For **multiple select**, choose every correct option. For **true or false**, try to disprove each false claim with one example. Each chapter ends with a new exam-style problem.
 
 ## 1 · Geometry {#chapter-1}
 
-::: {#exr-acg-1-1 name="Trimming a Blended Path"}
+::: {#exr-acg-1-1 name="Reading a Cubic from Its Controls"}
 
-Two cubic camera paths have controls $\mathbf a_i$ and $\mathbf b_i$ for $i=0,\ldots,3$. At each parameter value the director wants the midpoint of the two camera positions. Give the four controls for the first half of this blended path, reparameterized to $[0,1]$. Can an affine scene transform be applied after trimming?
+**Multiple select.** A cubic Bézier curve $B(t)$ has controls $P_0=(0,0)$, $P_1=(0,4)$, $P_2=(4,4)$ and $P_3=(4,0)$, in that order.
+
+- **A.** $B(1/2)=(2,3)$.
+- **B.** $B'(0)=(0,4)$.
+- **C.** The tangent at $t=1/2$ is horizontal.
+- **D.** The curve reaches the top edge of its convex hull.
 
 <details>
 <summary>Solution</summary>
 
-Let $\mathbf m_i=(\mathbf a_i+\mathbf b_i)/2$. At $t=1/2$, the first point $\mathbf m_0^r$ of each de Casteljau round $r$ gives the left controls
+**A, C.** At $1/2$ the weights are $(1,3,3,1)/8$. Also $B'(0)=3(P_1-P_0)=(0,12)$. Since $y(t)=12t(1-t)$ peaks at $3$ and $x'(1/2)=6$, the tangent there is horizontal and the curve never reaches $y=4$.
 
+</details>
+
+:::
+
+::: {#exr-acg-1-2 name="Cutting a Bézier Curve Before a Transform"}
+
+Let $B(t)=\sum_{i=0}^n b_{i,n}(t)P_i$, where $b_{i,n}(t)=\binom ni t^i(1-t)^{n-i}$. Prove that replacing each control by $AP_i+b$ gives $AB(t)+b$. For a cubic, give the four controls of $B(s/2)$, $0\le s\le1$. Does transforming before the cut change the result?
+
+<details>
+<summary>Solution</summary>
+
+The binomial theorem gives $\sum_i b_{i,n}(t)=1$, so
+$$
+\sum_i b_{i,n}(t)(AP_i+b)=AB(t)+b.
+$$
+The left edge of the de Casteljau construction at $1/2$ gives
 $$
 \begin{aligned}
-\mathbf m_0^0&=\mathbf m_0,\\
-\mathbf m_0^1&=(\mathbf m_0+\mathbf m_1)/2,\\
-\mathbf m_0^2&=(\mathbf m_0+2\mathbf m_1+\mathbf m_2)/4,\\
-\mathbf m_0^3&=(\mathbf m_0+3\mathbf m_1+3\mathbf m_2+\mathbf m_3)/8.
+Q_0&=P_0,\quad Q_1=\frac{P_0+P_1}{2},\\
+Q_2&=\frac{P_0+2P_1+P_2}{4},\\
+Q_3&=\frac{P_0+3P_1+3P_2+P_3}{8}.
 \end{aligned}
 $$
-
-Yes. Affine maps preserve every midpoint in the construction.
-
-</details>
-
-:::
-
-::: {#exr-acg-1-2 name="Two Sheets Welded by Subdivision"}
-
-Two disconnected sheets in one mesh have boundary edges with different vertex indices but exactly the same midpoint. After one Loop subdivision, the two sheets share a single vertex. Every edge still has one or two incident faces. Why does validation fail, and how should the subdivision cache identify new vertices?
-
-<details>
-<summary>Solution</summary>
-
-Caching by position merges two disconnected face fans into one **nonmanifold vertex**. Cache by the unordered edge indices $(\min(i,j),\max(i,j))$.
+Each row is an affine average, so the two orders agree.
 
 </details>
 
 :::
 
-::: {#exr-acg-1-3 name="A Collapse with Zero Error"}
+::: {#exr-acg-1-3 name="The Vertex That Passes Every Edge Test"}
 
-All triangles incident to either endpoint of a candidate edge lie in the plane $z=0$. The quadric solver reports a singular system. A midpoint fallback scores zero, but a surviving triangle flips. Explain both outcomes. Should the simplifier accept the collapse?
+Two closed tetrahedral surfaces share exactly one vertex index $v$. Every edge has two incident faces with opposite edge directions. Is the combined mesh a manifold? Give a local test and explain what happens if the two copies of $v$ instead have different indices at the same position.
 
 <details>
 <summary>Solution</summary>
 
-The quadric $E=kz^2$ has rank one. Every point in the plane costs zero. **Reject** the collapse because the midpoint flips a surviving face.
+No. For each face $(v,i,j)$ put edge $(i,j)$ in the link of $v$. A manifold link is one cycle in the interior or one path on the boundary. Here it consists of two disjoint cycles. Separate indices give two valid components under this connectivity test, even if they touch geometrically.
 
 </details>
 
 :::
 
-::: {#exr-acg-1-4 name="A Box Corner That Looks Too Close"}
+::: {#exr-acg-1-4 name="One Loop Subdivision Pass"}
 
-An axis-aligned box centered at the origin has half-widths $(2,1,1)$. A collision routine returns the largest component of $q=(|x|-2,|y|-1,|z|-1)$. Is this an exact signed distance at the origin and at $(5,5,0)$? Give a correction that works everywhere, with negative distance inside.
+A closed triangular mesh has $V$ vertices, $E$ edges and $F$ faces. An edge has endpoints $A=(0,0,0)$, $B=(4,0,0)$ and opposite vertices $C=(0,2,0)$, $D=(0,-2,2)$. Find the new edge vertex, vertex count and face count. Why can updating the old vertices in place cause an error?
 
 <details>
 <summary>Solution</summary>
 
-At the origin, $-1$ is correct. At $(5,5,0)$, the true distance is $\sqrt{3^2+4^2}=5$ instead of $4$. With $q_i^+=\max(q_i,0)$,
+The edge vertex is $\frac38(A+B)+\frac18(C+D)=(3/2,0,1/4)$. Create one shared vertex per undirected edge and four triangles per face, giving $V+E$ vertices and $4F$ faces. All stencils read the same old positions. Overwriting them early makes later stencils depend on traversal order.
 
+</details>
+
+:::
+
+::: {#exr-acg-1-5 name="Old Vertices and New Face Points"}
+
+**True or false.** Assume the subdivision rules are applied away from mesh boundaries.
+
+1. In Loop subdivision an old vertex at its neighbors' mean stays fixed.
+2. Every new face point in Catmull–Clark subdivision has valence four, even for an input pentagon.
+3. Collapsing an edge to its midpoint always minimizes the sum of squared distances to the incident planes.
+
+<details>
+<summary>Solution</summary>
+
+1. **True.** With $k$ neighbors averaging to $p$, the update is $(1-ku)p+ukp=p$ for any neighbor weight $u$.
+2. **False.** A face point connects to one edge point per side. A pentagon creates a valence-five vertex, extraordinary in a quad mesh.
+3. **False.** Consider a boundary edge on the $x$-axis from $x=0$ to $1$. Two triangles share an edge on the $y$-axis from the origin. Their planes are $z=0$ and $x=0$. The first endpoint has zero error and the midpoint has positive error.
+
+</details>
+
+:::
+
+::: {#exr-acg-1-6 name="An Edge Collapse with Many Minimizers"}
+
+A quadric error metric sums squared distances to the incident face planes. All $k$ planes for an edge collapse are $z=0$. Derive the cost at $(x,y,z)$. Why might the linear solve fail? Give a fallback and a reason to reject a zero-cost candidate.
+
+<details>
+<summary>Solution</summary>
+
+$E(x,y,z)=kz^2$. The Hessian has rank one, so the entire plane minimizes the cost. Test both endpoints and their midpoint and choose a lowest-cost legal candidate. Reject a collapse that flips a surviving face, degenerates it or breaks the vertex link.
+
+</details>
+
+:::
+
+::: {#exr-acg-1-7 name="A Signed Distance at a Box Corner"}
+
+A solid box is centered at the origin with half-lengths $h=(2,1,1)$. Its signed distance is negative inside. A shader returns $\max_i q_i$ for $q_i=|p_i|-h_i$. Test it at $p=(5,5,0)$ and at the origin, then give a formula valid everywhere.
+
+<details>
+<summary>Solution</summary>
+
+At $(5,5,0)$ the closest point is $(2,1,0)$, so the distance is $5$ although the largest excess is $4$. At the origin the nearest face is one unit away and the shader correctly gives $-1$. Combine the outside displacement and inside depth,
 $$
-d=\|q^+\|_2+\min(0,\max_i q_i).
+d(p)=\|\max(q,0)\|_2+\min(\max_i q_i,0),
 $$
+where the vector maximum acts componentwise.
 
 </details>
 
 :::
 
-::: {#exr-acg-1-5 name="From Triangle Distances to a Grid"}
+::: {#exr-acg-1-8 name="A Mirrored Patch and a Floating Component"}
 
-A closed, watertight mesh without self-intersections has $m$ triangles. A grid has $n$ nodes. One node’s perpendicular projection onto a triangle's plane falls outside the triangle. How do you compute its distance to that triangle and determine the sign for the mesh? Compare a full scan with binary-heap fast marching given $O(m+n)$ initialization, including inside/outside labels, and a fixed grid stencil.
+An as-rigid-as-possible (ARAP) solver fits 3D rotations from local rest edges $e_j$ to edited edges $e'_j$. Write $S=\sum_j w_j e_j{e'_j}^{\top}=U\Sigma V^\top$ with descending singular values. The fit $VU^\top$ has determinant $-1$. A second, disconnected component has no fixed vertices. What fails in the local and global steps? Give one repair for each.
 
 <details>
 <summary>Solution</summary>
 
-- Minimize over the three edges, clamping projection parameters to $[0,1]$.
-- Ray crossings give the sign. Odd means inside ($-$), even outside ($+$). Surface distance is zero.
-- Full scan costs $O(mn)$. Fast marching costs $O(m+n\log n)$ with $O(1)$ heap updates per node.
+The local map is a reflection. Flip the least costly singular direction and take
+$$
+R=V\,\operatorname{diag}(1,1,-1)\,U^\top.
+$$
+The global solve with rotations fixed uses only edge differences, so translating the entire free component leaves its energy unchanged. Pin a vertex on that component to remove the translation nullspace.
 
 </details>
 
@@ -95,41 +149,73 @@ A closed, watertight mesh without self-intersections has $m$ triangles. A grid h
 
 ## 2 · Transformation {#chapter-2}
 
-::: {#exr-acg-2-1 name="A Hinge That Drifts"}
+::: {#exr-acg-2-1 name="One Matrix for a Point and a Direction"}
 
-A lamp hinge is at $c=(2,1,0)$ and its tip is at $p=(3,1,0)$. Rotate the arm by $90^\circ$ about the positive $z$ axis through the hinge, using the right-hand rule. A programmer applies $Rp+c$ to every point, where $R$ rotates about the parallel axis through the origin. Which test catches the bug? Find the correct tip and its new direction from the hinge.
+**Multiple select.** Use homogeneous column vectors. Let $R$ rotate the plane $90^\circ$ counterclockwise about the origin, $T$ translate by $(3,-1)$ and $M=TR$.
+
+- **A.** $M(2,0,1)^\top=(3,1,1)^\top$.
+- **B.** $M(2,0,0)^\top=(3,1,0)^\top$.
+- **C.** $M^{-1}=R^{-1}T^{-1}$.
+- **D.** $RT$ and $TR$ agree on all directions but disagree on the origin.
 
 <details>
 <summary>Solution</summary>
 
-The hinge must stay fixed, yet $Rc+c=(1,3,0)\ne c$.
-
-$$
-\begin{aligned}
-p'-c&=R(p-c)=(0,1,0),\\
-p'&=c+(0,1,0)=(2,2,0).
-\end{aligned}
-$$
+**A, C, D.** Rotation sends $(2,0)$ to $(0,2)$. Only $w=1$ adds the translation. On the origin $RT$ gives $(1,3)$ and $TR$ gives $(3,-1)$. Undo the translation first.
 
 </details>
 
 :::
 
-::: {#exr-acg-2-2 name="A View Matrix That Fails Away from the Origin"}
+::: {#exr-acg-2-2 name="A Rotation and Its Representations"}
 
-A view matrix works when the eye is at the world origin. Its rotation block is $R_v$, and its translation column is $-e$ for eye position $e$. Test it with $e=(2,1,3)$, unit gaze $g=(1,0,0)$ and suggested up $a=(1,1,0)$. Find the correct translation and predict where the point $e+4g$ appears in a camera looking along $-z$.
+**True or false.** Give a one-line reason for each.
+
+1. A $3\times3$ orthogonal matrix with determinant $-1$ is a rotation.
+2. The skew-symmetric matrix $K$ defined by $Kv=u\times v$ for a unit axis $u$ is itself a rotation.
+3. Unit quaternions $q$ and $-q$ give identical rotated vectors.
 
 <details>
 <summary>Solution</summary>
 
-The right axis $g\times a$ points along $+z$, so $R_v(x,y,z)=(z,y,-x)$. The faulty map sends $e$ to $(1,0,-5)$. With the correct translation the camera sees $e+4g$ at $4R_vg$.
+1. **False.** A proper rotation has determinant $+1$.
+2. **False.** $Ku=0$, so $K$ is singular. It generates the rotation $I+\sin\theta\,K+(1-\cos\theta)K^2$.
+3. **True.** For a pure vector quaternion $v$, $(-q)v(-q)^{-1}=qvq^{-1}$.
 
+</details>
+
+:::
+
+::: {#exr-acg-2-3 name="Testing a LookAt Matrix"}
+
+A right-handed camera at $e=(2,1,3)$ looks at $c=(1,1,3)$ with up hint $a=(0,1,0)$. It views along camera $-z$. Construct the world-to-camera matrix and check where $e$ and $c$ go. Why would $a=(1,0,0)$ fail?
+
+<details>
+<summary>Solution</summary>
+
+The forward direction is $f=(-1,0,0)$, right is $r=(f\times a)/\|f\times a\|=(0,0,-1)$ and up is $u=r\times f$. Apply rows $r^\top,u^\top,-f^\top$ to $p-e$,
 $$
-\begin{aligned}
-t&=-R_v e=(-3,-1,2),\\
-4R_v g&=(0,0,-4).
-\end{aligned}
+V=\begin{pmatrix}
+0&0&-1&3\\
+0&1&0&-1\\
+1&0&0&-2\\
+0&0&0&1
+\end{pmatrix}.
 $$
+The eye maps to the origin and the target to $(0,0,-1)$. A parallel up hint makes the cross product zero.
+
+</details>
+
+:::
+
+::: {#exr-acg-2-4 name="A Hinge After Nonuniform Scaling"}
+
+A model is first scaled in world coordinates by $S=\operatorname{diag}(2,1)$. Its local hinge is $p=(1,1)$. The scaled model must then turn through $90^\circ$ about that hinge in the world. With $T(v)$ denoting translation by $v$ and $R$ the counterclockwise turn, give the transformation chain. Where does the hinge go if the programmer uses the original pivot $p$ instead?
+
+<details>
+<summary>Solution</summary>
+
+The new pivot is $q=Sp=(2,1)$. Use $T(q)RT(-q)S$, which sends $p$ to $q$. The wrong pivot gives $p+R(q-p)=(1,2)$, so the hinge moves during the turn.
 
 </details>
 
@@ -137,38 +223,71 @@ $$
 
 ## 3 · Learning + Geometry {#chapter-3}
 
-::: {#exr-acg-3-1 name="Two Decals at Different Depths"}
+::: {#exr-acg-3-1 name="Which Representation Keeps the Information?"}
 
-A camera looks down $-z$. Its near and far planes are 1 m and 9 m away. The chapter maps these to normalized depths $+1$ and $-1$, respectively. A fixed-point buffer stores them as 0 and 1.
+**Multiple select.** Consider a single depth image, a plain list of 3D points and a dense cubic voxel grid.
 
-Let $d=-z$ be distance along the viewing axis in meters. The clip-space depth is affine in $d$ and the perspective divisor is proportional to $d$. Find the stored depth $D(d)$. Why might the same tiny gap between a decal and a wall be visible to the depth test at 2 m but lost at 6 m?
+- **A.** A first-hit depth image records the back of a fully opaque object along each viewing ray.
+- **B.** The order of points in the list determines which triples form mesh faces.
+- **C.** Doubling the grid resolution along all three axes multiplies storage by eight at fixed bytes per cell.
+- **D.** A sparse convolution can avoid work in empty regions of the grid.
 
 <details>
 <summary>Solution</summary>
 
-Perspective division gives $D(d)=a+b/d$. From $D(1)=0$ and $D(9)=1$,
-
-$$
-\begin{aligned}
-D(d)&=\frac98\left(1-\frac1d\right),\\
-D'(d)&=\frac{9}{8d^2}.
-\end{aligned}
-$$
-
-At 6 m the same gap gives $1/9$ of the depth separation at 2 m, so both depths may round to one value.
+**C, D.** Each depth pixel keeps only the nearest visible hit. Coordinates alone specify no face connectivity. A dense grid grows from $N^3$ to $(2N)^3$ cells, while a sparse implementation can process only active sites and their required neighbors.
 
 </details>
 
 :::
 
-::: {#exr-acg-3-2 name="A Perfect Score for Half a Shape"}
+::: {#exr-acg-3-2 name="Training a Chair Part Segmenter"}
 
-A scanner samples three points along a rod. Their positions in centimeters are $S=\{0,2,4\}$. The predicted set is $P=\{0,2\}$. An evaluator sums the squared distance from each prediction to its nearest scan point. What score does it report? Use the chapter's unnormalized symmetric Chamfer distance to expose the missing endpoint. What happens if the prediction order is reversed?
+A project first needs a collection of categorized 3D objects, then labels distinguishing individual chair legs and their parent assembly, then a network that processes samples on each chair. Match **ShapeNet**, **PartNet**, **PointNet** and **ImageNet** to these three roles and identify the unused resource.
 
 <details>
 <summary>Solution</summary>
 
-$P\subset S$, so the one-way score is $0$. Only the missing endpoint contributes in reverse. The symmetric sum is $(4-2)^2=4\,\mathrm{cm}^2$. Reordering preserves all nearest distances.
+ShapeNet supplies categorized 3D models. PartNet supplies hierarchical part and instance labels. PointNet processes point sets. ImageNet supplies labeled images, so it fills none of these three roles directly.
+
+</details>
+
+:::
+
+::: {#exr-acg-3-3 name="Shuffling a Point Cloud"}
+
+PointNet uses the same function $h$ on every point $x_i$ and takes $z_j=\max_i h_j(x_i)$ in each feature channel. If the input order is reversed, what happens to a class prediction $g(z)$ and to the list of part labels $\ell_i=f(h(x_i),z)$? What additional operation lets PointNet++ detect local geometry?
+
+<details>
+<summary>Solution</summary>
+
+Reordering leaves each maximum unchanged, so the class is invariant. The local features reverse, hence the labels reverse with their points. This is permutation equivariance. PointNet++ groups neighbors around sampled centers and pools features within each group before moving to larger regions.
+
+</details>
+
+:::
+
+::: {#exr-acg-3-4 name="Reconstructing Only the Front Surface"}
+
+A depth camera sees three points at depths $2,3,4$ on **different** rays. Assume the camera intrinsics and pose are known. Can back-projection alone distinguish a closed object from a thin facade with the same front surface? Give two different training signals that could penalize a missing back surface.
+
+<details>
+<summary>Solution</summary>
+
+No. Both objects can have identical first hits. Back-projection fixes just those visible positions. A reference-to-prediction distance from a complete 3D scan penalizes missing points. A depth loss from a calibrated rear camera also directly tests the hidden surface.
+
+</details>
+
+:::
+
+::: {#exr-acg-3-5 name="When Two Losses Prefer Different Shapes"}
+
+A reference shape has three samples on a line at $S=\{0,1,4\}$. Two predictions are $A=\{0,1\}$ and $B=\{0,1,5\}$. Rank them using first the sum of squared distances from predicted points to their nearest reference points, then the symmetric Chamfer distance with **sums** in both directions. Explain the reversal.
+
+<details>
+<summary>Solution</summary>
+
+The prediction-to-reference sums are $0$ for $A$ and $1$ for $B$. The reverse sums are $9$ and $1$ because the reference point at $4$ has nearest distances $3$ and $1$. The totals are $9$ and $2$. The one-way score rewards a perfect subset even if a whole part is missing.
 
 </details>
 
@@ -176,57 +295,90 @@ $P\subset S$, so the one-way score is $0$. Only the missing endpoint contributes
 
 ## 4 · Rasterization {#chapter-4}
 
-::: {#exr-acg-4-1 name="A Shared Diagonal"}
+::: {#exr-acg-4-1 name="Stepping Around a Circle"}
 
-A square has corners $A=(0,0)$, $B=(2,0)$, $C=(2,2)$ and $D=(0,2)$. Triangles $ABC$ and $ACD$ both count samples on their edges as covered. For a sample at $P=(0.5,0.5)$, how many times does a coverage counter increment? Would making every test strict fix the problem? Give a consistent ownership rule for this diagonal.
+Trace $x^2+y^2=R^2$ from $(0,R)$ to the diagonal in unit steps of $x$. Why are east $(x+1,y)$ and southeast $(x+1,y-1)$ enough? Let
+$$
+d=(x+1)^2+(y-1/2)^2-R^2.
+$$
+Which move does $d<0$ select? Derive both increments to $d$ using the **old** $x,y$.
 
 <details>
 <summary>Solution</summary>
 
-$P$ lies on $AC$, so $E_{AC}(P)=E_{CA}(P)=0$. Tests with $E\le0$ count it twice, tests with $E<0$ zero times. Assign the edge to the triangle traversing it upward, here $ACD$.
-
-</details>
-
-:::
-
-::: {#exr-acg-4-2 name="An Incremental Circle Outline"}
-
-A circle centered at the origin has radius 5 pixels. On its upper arc with $0\le x\le y$, the next integer pixel center is either east $(x+1,y)$ or southeast $(x+1,y-1)$. Define the midpoint test
-
-$$
-d=(x+1)^2+(y-\tfrac12)^2-25.
-$$
-
-Starting at $(1,5)$, find the next two centers. Derive an additive update for each move, using the old $x,y$.
-
-<details>
-<summary>Solution</summary>
-
-Using the old $x,y$, the changes in the squared terms are
-
+On this arc $dy/dx=-x/y\in[-1,0]$. A negative $d$ puts the midpoint inside, so the circle is above it and we move east. Otherwise move southeast. Subtract the old midpoint test from the new one,
 $$
 \begin{aligned}
-\Delta_x&=(x+2)^2-(x+1)^2=2x+3,\\
-\Delta_y&=(y-\tfrac32)^2-(y-\tfrac12)^2=2-2y.
+\Delta_E&=(x+2)^2-(x+1)^2=2x+3,\\
+\Delta_{SE}&=\Delta_E+(y-3/2)^2-(y-1/2)^2\\
+&=2x-2y+5.
 \end{aligned}
 $$
 
-East adds $2x+3$. Southeast adds $2x-2y+5$.
+</details>
 
-$d=-3/4<0$ gives east to $(2,5)$. Then $d=-3/4+5=17/4>0$ gives southeast to $(3,4)$.
+:::
+
+::: {#exr-acg-4-2 name="Two Triangles Claim One Sample"}
+
+Two counterclockwise triangles share a diagonal. The edge test uses $E_{AB}(P)=(B-A)\times(P-A)$, the signed 2D cross product. A sample is strictly inside the diagonal segment. What happens if both triangles use $E\ge0$ on every edge? What if both use $E>0$? Give a rule that works for the pair.
+
+<details>
+<summary>Solution</summary>
+
+$E_{AB}(P)=E_{BA}(P)=0$. Both include the sample with $\ge$ and both exclude it with $>$. On a tie, include a directed edge only if it goes upward or, when horizontal, leftward. Reversing the edge reverses ownership.
 
 </details>
 
 :::
 
-::: {#exr-acg-4-3 name="A Fence Against the Sky"}
+::: {#exr-acg-4-3 name="Estimating Coverage"}
 
-An opaque black fence covers two of four equally weighted samples in a pixel. White sky covers all four at a greater depth. A renderer uses one minimum depth per pixel and returns black. What linear intensity should it return if black is 0 and white is 1? Which work can a multisample renderer share here?
+**Multiple select.** A white triangle covers five of the sixteen equally weighted subpixel samples against black. Use linear intensities $1$ and $0$.
+
+- **A.** Resolving these samples gives $5/16$.
+- **B.** The exact covered area fraction must be $5/16$.
+- **C.** Low-pass filtering before sampling can reduce aliasing.
+- **D.** Convolving with a filter in space multiplies the two spectra in frequency.
 
 <details>
 <summary>Solution</summary>
 
-$I=(0+0+1+1)/4=1/2$. Keep depth and coverage per sample. Shade each uniform primitive once per pixel.
+**A, C, D.** The mean is $5/16$. Moving the edge slightly can change area without crossing any sample. Convolution attenuates high frequencies when its filter spectrum is small there, reducing overlap between spectral copies after sampling.
+
+</details>
+
+:::
+
+::: {#exr-acg-4-4 name="Depth Order and Precision"}
+
+One sample receives opaque fragments with depths $0.6,0.2,0.5$ in that order. Smaller is nearer. Give the successive stored depths and explain why sorting triangles is unnecessary. Then suppose a perspective camera maps positive view distance $s$ to
+$$
+d(s)=\frac{f}{f-n}-\frac{fn}{(f-n)s},
+$$
+where $0<n<f$ are near and far distances and $n\le s\le f$. Why do distant surfaces fight for the same fixed-point depth value?
+
+<details>
+<summary>Solution</summary>
+
+Start at $+\infty$ and replace depth and color together on a smaller depth. The stored values are $0.6,0.2,0.2$. The running minimum is independent of order. After the perspective divide $d(n)=0$, $d(f)=1$ and
+$$
+d'(s)=\frac{fn}{(f-n)s^2}.
+$$
+Twice the distance gives roughly a quarter of the depth change for the same small physical gap. Quantization can erase that change.
+
+</details>
+
+:::
+
+::: {#exr-acg-4-5 name="A Smooth Edge and a Flickering Interior"}
+
+A large triangle has a thin striped texture. Four-sample MSAA smooths its silhouette, but the stripes still flicker far from the edges. Assume the shader runs once per covered primitive per pixel. Would raising the MSAA sample count alone fix the interior? Give two changes that directly address the cause.
+
+<details>
+<summary>Solution</summary>
+
+No. Every interior sample shares the same texture lookup. Additional coverage tests preserve that value. Prefilter the texture over the pixel footprint, or shade several subpixel locations independently and average them as in supersampling.
 
 </details>
 
@@ -234,30 +386,88 @@ $I=(0+0+1+1)/4=1/2$. Keep depth and coverage per sample. Shade each uniform prim
 
 ## 5 · Shading {#chapter-5}
 
-::: {#exr-acg-5-1 name="A Highlight Between Dark Vertices"}
+::: {#exr-acg-5-1 name="A Specular Highlight Between Vertices"}
 
-A projected edge has endpoints at equal depth. Their unit normals are $(3/5,0,4/5)$ and $(-3/5,0,4/5)$. The light and view give a constant halfway vector $\mathbf h=(0,0,1)$. The specular intensity is $(\mathbf n\cdot\mathbf h)^{20}$ for these front-facing normals.
+**Multiple select.** A glossy triangle has a highlight near its center. Its vertices have negligible specular intensity. Hold the light, surface and material fixed.
 
-Compare the midpoint intensity under Gouraud and Phong shading. A fragment shader produces the same dim result as Gouraud. What step might it have missed?
+- **A.** Moving the eye can move the highlight without changing the Lambertian term at a fixed point.
+- **B.** A larger Blinn–Phong exponent broadens the highlight.
+- **C.** Gouraud shading can miss this highlight entirely.
+- **D.** Phong shading can recover it by interpolating normals, normalizing and evaluating the lighting per fragment.
 
 <details>
 <summary>Solution</summary>
 
-- **Gouraud** interpolates equal intensities, giving $(4/5)^{20}\approx0.012$.
-- **Phong** normalizes $(0,0,4/5)$ to $(0,0,1)$, giving $1$. Skipping normalization gives the dim result.
+**A, C, D.** Diffuse reflection depends on the light and normal. For $0<\mathbf n\cdot\mathbf h<1$, increasing the exponent shrinks $(\mathbf n\cdot\mathbf h)^p$, narrowing the highlight around the half vector $\mathbf h$. Interpolating three dark vertex colors cannot create a bright center.
 
 </details>
 
 :::
 
-::: {#exr-acg-5-2 name="A Blurry Road Marking"}
+::: {#exr-acg-5-2 name="Barycentric Coordinates from Dot Products"}
 
-At a grazing angle, one screen pixel covers a strip eight base texels long and one texel wide on a road. Assume the footprint aligns with the texture axes. Which mip level does the longest-side rule select? Why might this erase the narrow markings parallel to the strip? Suggest a filter that preserves them while reducing shimmer along the road.
+For noncollinear vertices $A,B,C$ and a point $P$ in their plane, write $P=\alpha A+\beta B+\gamma C$ with $\alpha+\beta+\gamma=1$. Use $\mathbf v_0=B-A$, $\mathbf v_1=C-A$, $\mathbf v_2=P-A$ and $d_{ij}=\mathbf v_i\cdot\mathbf v_j$. Derive the three weights. How would you interpolate a color, and why does the formula fail on a collapsed triangle?
 
 <details>
 <summary>Solution</summary>
 
-Level $\log_2 8=3$ averages $8\times8$ texels, blurring across the $8\times1$ strip. Use anisotropic filtering to average fine samples along its long axis.
+Dot $\mathbf v_2=\beta\mathbf v_0+\gamma\mathbf v_1$ with each edge,
+$$
+\begin{pmatrix}d_{00}&d_{01}\\d_{01}&d_{11}\end{pmatrix}
+\binom{\beta}{\gamma}=\binom{d_{02}}{d_{12}}.
+$$
+With $\Delta=d_{00}d_{11}-d_{01}^2$,
+$$
+\begin{aligned}
+\beta&=\frac{d_{11}d_{02}-d_{01}d_{12}}{\Delta},\\
+\gamma&=\frac{d_{00}d_{12}-d_{01}d_{02}}{\Delta}.
+\end{aligned}
+$$
+Take $\alpha=1-\beta-\gamma$. For $M=[c_A\ c_B\ c_C]$ and $w=(\alpha,\beta,\gamma)^\top$ the color is $Mw$. Linearity follows from $M(au+bv)=aMu+bMv$ for any weight vectors $u,v$. Collinear edges give $\Delta=0$ and destroy uniqueness.
+
+</details>
+
+:::
+
+::: {#exr-acg-5-3 name="A Texture Coordinate at the Screen Midpoint"}
+
+The ends of a projected edge have texture coordinates $u_0=0$, $u_1=1$ and clip coordinates $w_0=1$, $w_1=3$. The attribute is linear along the original 3D edge. A shader samples at the screen midpoint. What value does ordinary linear interpolation return? Recover the perspective-correct value and explain which endpoint has greater weight.
+
+<details>
+<summary>Solution</summary>
+
+The screen average is $1/2$. Interpolate $u/w$ and $1/w$ separately, then divide,
+$$
+u=\frac{(1/2)(0/1)+(1/2)(1/3)}
+        {(1/2)(1/1)+(1/2)(1/3)}=\frac14.
+$$
+The endpoint with smaller $w$ gets three times the weight.
+
+</details>
+
+:::
+
+::: {#exr-acg-5-4 name="A Road Marking at a Grazing Angle"}
+
+One screen pixel projects to a texture footprint about $16$ texels long and $2$ texels wide. Each mipmap level halves both dimensions. If the longest side sets the level, which level is used, starting at zero? Why can the markings blur even with trilinear filtering? Give a better sampling pattern.
+
+<details>
+<summary>Solution</summary>
+
+$\log_2 16=4$. A level-4 texel averages roughly $16\times16$ original texels, eight times too wide across the short axis. Trilinear filtering blends bilinear results at adjacent levels, both isotropic. Anisotropic filtering can combine about eight level-1 samples along the long axis.
+
+</details>
+
+:::
+
+::: {#exr-acg-5-5 name="A Shadow That Separates from Its Caster"}
+
+In a shadow map smaller depths are nearer. A fragment at light-space depth $d$ is in shadow if $d-b>d_{\min}$, where $b\ge0$ is a bias. Numerical error can give a lit receiver $d-d_{\min}=0.002$. A nearby real blocker gives $d-d_{\min}=0.006$. Find all biases that classify both correctly. What happens if the real gap falls to $0.001$?
+
+<details>
+<summary>Solution</summary>
+
+Avoiding self-shadow requires $b\ge0.002$. Retaining the real shadow requires $b<0.006$. Thus $0.002\le b<0.006$. For a gap of $0.001$ the constraints conflict. A large bias erases the contact shadow, so improve light-space precision or adapt the bias to the local slope.
 
 </details>
 
@@ -265,51 +475,98 @@ Level $\log_2 8=3$ averages $8\times8$ texels, blurring across the $8\times1$ st
 
 ## 6 · Ray Tracing I {#chapter-6}
 
-::: {#exr-acg-6-1 name="A Light Inside a Hollow Sphere"}
+::: {#exr-acg-6-1 name="Which Hit Should the Shader Keep?"}
 
-An opaque spherical shell of radius 2 m is centered at the origin. A ray starts inside at $(1,0,0)$ m with unit direction $(-1,0,0)$. A point light lies 2 m along the ray. Which hit should a two-sided camera query return? Does the same shell block the light? Assume an arbitrarily small positive self-intersection tolerance.
+A ray $\mathbf r(t)=(1,1,0)+t(0,0,2)$ starts inside a sphere centered at $(1,1,0)$ of radius $4$. A two-sided triangle has vertices $(0,0,3),(4,0,3),(0,4,3)$. Find the first positive sphere hit and the triangle hit, including its barycentric coordinates. Does testing the sphere first change the answer?
 
 <details>
 <summary>Solution</summary>
 
-$(1-t)^2=4$ gives $t=-1,3$. The camera takes $t=3$ at $(-2,0,0)$ m. The lamp is visible since neither root lies in $(0,2)$.
+The sphere gives $4t^2=16$, so keep $t=2$. The triangle plane gives $t=3/2$ and point $(1,1,3)$. Its weights $(1/2,1/4,1/4)$ are all nonnegative. The triangle wins either way because the shader keeps the smallest positive $t$. Here $t$ is only half the physical distance.
 
 </details>
 
 :::
 
-::: {#exr-acg-6-2 name="A Box Hit That Cannot Win"}
+::: {#exr-acg-6-2 name="Intersecting the Slabs"}
 
-A primary ray already has a closest hit at parameter $t=4$. The next bounding box gives slab intervals $[2,7]$, $[5,8]$ and $[1,6]$ along the three axes. Can its contents improve the hit? If the ray were parallel to the second axis's slab planes and started strictly inside that slab, what would change?
+**Multiple select.** A ray's intervals inside the $x,y,z$ slabs of an axis-aligned box are $[-3,5]$, $[1,7]$ and $[3,4]$. Its nearest known primitive hit is at $t=2$.
+
+- **A.** The unclipped forward ray lies inside the box for $3\le t\le4$.
+- **B.** A closer hit may lie inside this box because the $x$ interval starts at $-3$.
+- **C.** The entire subtree can be skipped for the closest-hit query.
+- **D.** A ray parallel to a slab's planes and outside that slab misses the box.
 
 <details>
 <summary>Solution</summary>
 
-The slabs intersect on $[5,6]$. Skip the box since $5>4$.
-
-In the parallel case the second slab imposes no bound. The interval becomes $[2,6]$, so test for closer hits in $[2,4)$.
+**A, C, D.** Intersect the intervals by taking the largest lower endpoint and the smallest upper endpoint. The resulting entry $3$ is already farther than $2$. A parallel ray cannot change its coordinate along the slab normal.
 
 </details>
 
 :::
 
-::: {#exr-acg-6-3 name="Half the Sky, How Much Light?"}
+::: {#exr-acg-6-3 name="A Split Triangle in a Spatial Tree"}
 
-The incoming radiance above a flat patch is constant at $L$ over a cone centered on the surface normal, and zero elsewhere. The cone has half-angle $60^\circ$, so it covers half the hemisphere's solid angle. What fraction of the irradiance from a uniformly bright hemisphere of the same radiance reaches the patch?
+A two-dimensional kd-tree splits at $x=3$ and then splits the right cell at $x=6$. The ray $(x,y)=(t,1)$ crosses the leaves from left to right. A triangle $A$ straddles the first split, $B$ lies wholly in the middle cell and $C$ lies wholly in the last cell. No other split crosses a triangle.
+
+List the leaf references. A full-ray test of $A$ gives $t=5$, and $B$ would hit at $t=4$. Traverse near to far, cache each full-ray result and report the leaves entered and primitives tested. Can the first leaf terminate the search?
 
 <details>
 <summary>Solution</summary>
 
-Cosine weighting gives
+The lists are $\{A\},\{A,B\},\{C\}$. Enter the left and middle leaves, testing $A$ and then $B$ once each. The first hit at $5$ lies beyond the first exit at $3$, so it cannot justify stopping there. The new best $4$ beats the last cell's entry $6$. Skip that cell and return $B$.
 
-$$
-\begin{aligned}
-E(\alpha)&=2\pi L\int_0^\alpha \cos\theta\sin\theta\,d\theta\\
-&=\pi L\sin^2\alpha.
-\end{aligned}
-$$
+</details>
 
-Thus $E(60^\circ)/E(90^\circ)=3/4$.
+:::
+
+::: {#exr-acg-6-4 name="Which Boxes Did the Traversal Test?"}
+
+Build a bounding volume hierarchy (BVH) by recursively partitioning triangles. What does a parent box enclose, and may its children's boxes overlap?
+
+In the tree below, each interval gives the ray parameters inside one box **before** clipping to the closest hit. Traverse depth first, left child first. Test a box on arrival. Skip its descendants on a miss or when its entry exceeds the closest hit. Leaves 4 and 7 contain hits at $t=6$ and $t=4$, respectively.
+
+![Read each node as its number followed by its ray interval. A dash marks a miss.](images/exercises-bvh.svg){.notes-slide-fig width="94%" fig-align="center" fig-alt="Root 1 [1,10] has children 2 [1,8] and 3 [3,10]. Under 2 are leaf 4 [2,7] and missed node 5 with leaves 8 and 9. Under 3 are node 6 [7,10] with leaves 10 and 11, and leaf 7 [3,5]."}
+
+List every **box tested**, including rejected boxes, then list the **leaves whose primitives are tested**. Which hit wins?
+
+<details>
+<summary>Solution</summary>
+
+Bound the union of the two child boxes. The sets of assigned primitives are disjoint, but the boxes may overlap. The box tests are **1, 2, 4, 5, 3, 6, 7**. Box 5 misses. Box 3 still enters before $6$, but box 6 starts at $7$ and is pruned. Only **4 and 7** need primitive tests. Leaf 7 wins at $t=4$.
+
+</details>
+
+:::
+
+::: {#exr-acg-6-5 name="Power in a Cone and Light on a Surface"}
+
+An isotropic point source emits total flux $\Phi$. What fraction enters a cone of half-angle $\pi/3$? A small unobstructed patch lies a distance $r$ away with its normal at angle $\pi/3$ to the direction toward the source. Find the patch irradiance. Where does the cosine enter?
+
+<details>
+<summary>Solution</summary>
+
+The intensity is $I=\Phi/(4\pi)$. The cone spans $2\pi(1-\cos(\pi/3))=\pi$ steradians, so the fraction is $1/4$. The patch presents projected area $dA\cos(\pi/3)$ to the source. Hence $E=I\cos(\pi/3)/r^2=\Phi/(8\pi r^2)$.
+
+</details>
+
+:::
+
+::: {#exr-acg-6-6 name="Half the Sky Behind a Shade"}
+
+A uniform sky supplies radiance $L$ from the upper hemisphere. A shade blocks every direction with polar angle $0\le\theta\le\pi/3$ measured from the surface normal. What fraction of the solid angle remains visible? What fraction of the original irradiance remains? Explain the difference.
+
+<details>
+<summary>Solution</summary>
+
+Azimuth cancels in both ratios. The visible solid-angle fraction is $\int_{\pi/3}^{\pi/2}\sin\theta\,d\theta=1/2$. The irradiance fraction is
+$$
+\frac{\int_{\pi/3}^{\pi/2}\cos\theta\sin\theta\,d\theta}
+     {\int_0^{\pi/2}\cos\theta\sin\theta\,d\theta}
+=\frac14.
+$$
+The shade removes the directions with the largest projected-area weights.
 
 </details>
 
@@ -317,40 +574,101 @@ Thus $E(60^\circ)/E(90^\circ)=3/4$.
 
 ## 7 · Ray Tracing II {#chapter-7}
 
-::: {#exr-acg-7-1 name="A Red Shadow"}
+::: {#exr-acg-7-1 name="Sampling a Matte Surface"}
 
-A ceiling lamp is hidden from a point on a white block. That point sees a red wall lit by the lamp. The camera sees the point directly. In the expansion $L=E+KE+K^2E+\cdots$, $E$ is emission and $K$ applies one reflection. Which term first carries the wall's color to the camera? Would taking more camera samples fix a renderer that stops at $KE$?
+A nonemissive Lambertian surface has albedo $0<\rho<1$ and receives constant radiance $L>0$ over the upper hemisphere. Let $\theta$ be the angle to the normal. Select all true statements.
+
+- **A.** The reflected radiance is $\rho L$.
+- **B.** Uniform hemisphere sampling gives a one-sample estimate of $2\rho L\cos\theta$.
+- **C.** Sampling with density $\cos\theta/\pi$ gives zero variance here.
+- **D.** If Russian roulette retains the sample in C with probability $1/2$ and doubles it on survival, the variance stays zero.
 
 <details>
 <summary>Solution</summary>
 
-The wall and block each reflect once, giving $K^2E$. More samples reduce noise but cannot recover a term omitted by truncation at $KE$.
+**A, B, C.** The sample is $(\rho/\pi)L\cos\theta/p_\omega$. Uniform sampling uses $p_\omega=1/(2\pi)$. Cosine sampling gives $\rho L$ every time. Roulette preserves the mean but now returns either $0$ or $2\rho L$.
 
 </details>
 
 :::
 
-::: {#exr-acg-7-2 name="A Path That Gets Darker as It Gets Cheaper"}
+::: {#exr-acg-7-2 name="What Stratification Removes"}
 
-A path has already collected radiance $D$. A renderer keeps the remaining path with probability $q$, where $0<q<1$. It returns $D+C$ on survival and $D$ otherwise, where $C$ is what the remaining path would contribute. Find the error and repair it. Why can a very low survival probability produce a noisy image?
+A random ray returns a contribution $Y$. Its stratum $i$ has probability $v_i$, conditional mean $\mu_i$ and conditional variance $\sigma_i^2$. Compare $n$ independent rays with exactly $nv_i$ independent rays per stratum, where every $nv_i$ is a positive integer. Both estimators average all $n$ contributions.
+
+Derive the variance saved by stratification. When is the saving zero?
 
 <details>
 <summary>Solution</summary>
 
-The mean is $D+qC$, short by $(1-q)C$. Return $D+C/q$ on survival and $D$ otherwise. For fixed $C$, the variance $C^2(1/q-1)$ grows as $q$ falls.
+Let $\mu=\sum_i v_i\mu_i$. Independence within and across strata gives
+
+$$
+\operatorname{Var}(\widehat I_{\rm strat})=\frac1n\sum_i v_i\sigma_i^2.
+$$
+
+By total variance, the independent, unstratified average has additional variance
+
+$$
+\frac{\operatorname{Var}(\mu_i)}{n}
+=\frac1n\sum_i v_i(\mu_i-\mu)^2,
+$$
+
+where the stratum index $i$ has probabilities $v_i$. The saving is zero exactly when all stratum means agree.
 
 </details>
 
 :::
 
-::: {#exr-acg-7-3 name="A Lamp Counted Twice"}
+::: {#exr-acg-7-3 name="A Mirror and a Point Light"}
 
-At a matte point, one estimator samples a point on an area lamp. A second samples a direction from the material and adds emission if the next hit is the lamp. Both use the correct density for their own samples. Adding the estimates makes the surface too bright. Give a correction for the matte point and explain what changes after a perfect mirror bounce.
+A camera ray hits a mirror of reflectance $1/2$, then a diffuse surface of albedo $1/4$. The mirror only redirects and attenuates the ray. Use the simplified diffuse shading rule $\rho(A+VP\cos\theta/r^2)$, with ambient intensity $A=1/5$, visibility $V$, light strength $P=8$, distance $r=2$ and $\cos\theta=1/2$.
+
+The first hit along the unit shadow ray lies at distance $3$. What reaches the camera? What changes if the hit moves to distance $1$?
 
 <details>
 <summary>Solution</summary>
 
-Both estimators count direct light. With full lamp coverage, skip immediate lamp hits after matte bounces. Keep mirror hits since the exact reflection direction has zero probability under area sampling.
+The first blocker lies beyond the light, so $V=1$. The camera gets $\frac12\cdot\frac14(\frac15+1)=3/20$. With a blocker at distance $1$, $V=0$ and only $\frac12\cdot\frac14\cdot\frac15=1/40$ remains.
+
+</details>
+
+:::
+
+::: {#exr-acg-7-4 name="A Display That Cannot Show Black"}
+
+A display maps input $s\in[0,1]$ to intensity $L=k+s^\gamma$, where $k>0$ and $\gamma>1$. A renderer wants linear intensity $I\in[0,1]$ to produce $L=(1+k)I$. Derive the closest achievable input. Which shadow details disappear?
+
+<details>
+<summary>Solution</summary>
+
+$$
+s=\bigl[\max(0,(1+k)I-k)\bigr]^{1/\gamma}.
+$$
+
+All $I\le k/(1+k)$ give the same displayed intensity $k$. Differences within this range vanish.
+
+</details>
+
+:::
+
+::: {#exr-acg-7-5 name="Choosing Between Two Lamps"}
+
+A renderer selects one of two lamps, then samples a point uniformly on that lamp. It selects lamp A with probability $1/4$. A visible sample on A has lamp area $2$, distance $2$, emitter cosine $1/2$ and receiver cosine $1$. At this sample, emitted radiance times the receiver BRDF is $L_e f_r=3$.
+
+Find the density for this sample per unit area, convert it to a density per steradian and compute the direct-light estimate. How would omitting the lamp selection probability affect this sample?
+
+<details>
+<summary>Solution</summary>
+
+$$
+\begin{aligned}
+p_A&=\frac14\cdot\frac12=\frac18,\\
+p_\omega&=p_A\frac{r^2}{\cos\theta'}=1.
+\end{aligned}
+$$
+
+Here $\theta'$ is measured at the emitter and $\theta$ at the receiver. The estimate is $L_e f_r\cos\theta/p_\omega=3$. Omitting $1/4$ quadruples the density and reduces this estimate to $3/4$.
 
 </details>
 
@@ -358,40 +676,72 @@ Both estimators count direct light. With full lamp coverage, skip immediate lamp
 
 ## 8 · Advanced Rendering Topics + Learning {#chapter-8}
 
-::: {#exr-acg-8-1 name="Two Highlights on the Same Pan"}
+::: {#exr-acg-8-1 name="Light Crossing Glass"}
 
-Under a fixed lamp and camera, a round highlight stretches into a band after the pan is brushed. Rotating the pan about its surface normal rotates the band. Which term in a microfacet model can explain this? Could a change to the diffuse albedo alone reproduce the observation?
+Air and glass have refractive indices $1$ and $1.5$. Angles are measured from the normal. Mark each statement true or false.
+
+- **A.** At normal incidence, the reflected fraction is $0.04$ in either direction.
+- **B.** A ray entering glass from air at $60^\circ$ undergoes total internal reflection.
+- **C.** A ray leaving glass for air at $60^\circ$ has no propagating transmitted ray.
 
 <details>
 <summary>Solution</summary>
 
-Brushing makes the microfacet normal distribution $D$ anisotropic, so the highlight rotates with the grooves. Diffuse albedo alone changes brightness without selecting a reflection direction.
+**A true, B false, C true.** $R_0=((1.5-1)/(1.5+1))^2=0.04$. Snell's law gives $\sin\theta_t=\sin60^\circ/1.5$ on entry and $1.5\sin60^\circ>1$ on exit.
 
 </details>
 
 :::
 
-::: {#exr-acg-8-2 name="A Fog Layer Split in Two"}
+::: {#exr-acg-8-2 name="Testing a Reflectance Model"}
 
-A homogeneous red layer has opacity $3/4$ in front of an opaque blue background. Work in linear RGB, with red $(1,0,0)$ and blue $(0,0,1)$. A renderer halves its step length and uses two identical segments. What opacity should each segment have? Predict the artifact if the old opacity is reused.
+For a passive, reciprocal surface, select all true statements.
+
+- **A.** Every BRDF value must be at most $1$ per steradian.
+- **B.** A constant BRDF of $0.4$ per steradian over the hemisphere violates energy conservation.
+- **C.** In a microfacet model, $D$ describes the distribution of facet normals and $G$ accounts for masking and shadowing.
+- **D.** Reciprocity forces the material to look the same when rotated about its normal under fixed lighting and viewing directions.
 
 <details>
 <summary>Solution</summary>
 
-$(1-\alpha)^2=1/4$ gives $\alpha=1/2$ per segment. Reusing $3/4$ leaves only $1/16$ blue, giving $(15/16,0,1/16)$. The fog looks too dense.
+**B, C.** The cosine-weighted integral must be at most $1$, so a narrow peak may exceed $1$ but $0.4\pi>1$ fails. Reciprocity swaps light and view directions. Rotational invariance would require isotropy.
 
 </details>
 
 :::
 
-::: {#exr-acg-8-3 name="A Sharp Object from a Single View"}
+::: {#exr-acg-8-3 name="Which Interval Gets More Samples?"}
 
-A model fits the front photograph of a cup almost perfectly. The handle is hidden behind the cup, and a novel side view shows two handles. Would finer sampling along the training rays resolve the ambiguity? Suggest a change to data collection and a different remedy when no extra images are available.
+A NeRF ray crosses two intervals before reaching a white background. The near interval is red with optical thickness $\sigma\delta=\ln 4$. The far interval is blue with $\sigma\delta=\ln 2$. Use unit RGB primaries.
+
+Compute the pixel color and the probabilities of selecting the two intervals when fine samples are allocated in proportion to their rendering weights.
 
 <details>
 <summary>Solution</summary>
 
-No. Denser sampling cannot reveal an occluded handle. Fit a side view jointly with the front view. With one image, use a learned shape prior to infer plausible hidden geometry.
+The near, far and background weights are $3/4$, $(1/4)(1/2)=1/8$ and $1/8$. The RGB value is $(7/8,1/8,1/4)$. Normalizing just the interval weights gives $6/7$ and $1/7$.
+
+</details>
+
+:::
+
+::: {#exr-acg-8-4 name="When Two Splats Swap Depth"}
+
+Two overlapping Gaussian splats contribute colors $\mathbf C_A,\mathbf C_B$ and opacities $\alpha_A,\alpha_B$ at one pixel. Their depths swap between frames while these values and the background stay fixed.
+
+Derive the change $\mathbf I_{A\text{ front}}-\mathbf I_{B\text{ front}}$. Can a sorting error be invisible at this pixel?
+
+<details>
+<summary>Solution</summary>
+
+The background weight $(1-\alpha_A)(1-\alpha_B)$ is unchanged. Subtracting the two front-to-back composites gives
+
+$$
+\Delta\mathbf I=\alpha_A\alpha_B(\mathbf C_A-\mathbf C_B).
+$$
+
+The error vanishes if either opacity is zero or the colors agree.
 
 </details>
 
@@ -399,39 +749,72 @@ No. Denser sampling cannot reveal an occluded handle. Fit a side view jointly wi
 
 ## 9 · Simulation I {#chapter-9}
 
-::: {#exr-acg-9-1 name="A Spinning Cloth Patch"}
+::: {#exr-acg-9-1 name="Stick or Slide After Impact?"}
 
-A cloth patch starts in rigid rotation in a vacuum. All springs are at their rest lengths, yet the damper immediately slows the spin. The solver applies a damping force $-k_d(\mathbf v_b-\mathbf v_a)$ to endpoint $b$ and the opposite force to $a$, where $k_d>0$. What should change if the goal is to damp only stretching?
+A unit mass strikes a stationary horizontal floor with velocity $(3,-2)$, with $y$ pointing upward. The restitution coefficient is $c_R=1/2$. The static and kinetic friction coefficients are $\mu_s=1/2$ and $\mu_k=1/3$. Compute the normal impulse, decide whether the particle sticks tangentially and find its outgoing velocity.
 
 <details>
 <summary>Solution</summary>
 
-Let $\mathbf n$ be the unit vector from $a$ to $b$. Damp only the axial speed.
-
-$$
-\begin{aligned}
-\dot L&=(\mathbf v_b-\mathbf v_a)\cdot\mathbf n,\\
-\mathbf f_b^d&=-k_d\dot L\,\mathbf n,\qquad \mathbf f_a^d=-\mathbf f_b^d.
-\end{aligned}
-$$
-
-Rigid rotation gives $\dot L=0$, so damping vanishes.
+The normal impulse is $j_n=(1+c_R)2=3$. Stopping sideways motion requires impulse $3>\mu_s j_n=1.5$, so the particle slides. The friction impulse is $-\mu_k j_n=-1$, giving $\mathbf v^+=(2,1)$.
 
 </details>
 
 :::
 
-::: {#exr-acg-9-2 name="The First Frame of a Falling Beam"}
+::: {#exr-acg-9-2 name="Forces in a Cloth Mesh"}
 
-A clamped elastic beam starts at rest in its undeformed shape. Gravity has downward magnitude $g$. The solver first adds the velocity change due to gravity over a step $h$, multiplies velocity by $d=e^{-\gamma h}$ for damping rate $\gamma$, then advances position. A free vertex has the expected velocity after one step but has not moved. Diagnose the bug and give a test for both free and clamped vertices.
+Two vertices are connected by a spring of stiffness $k_s>0$, length $L>0$ and rest length $\ell$. A damper of coefficient $k_d>0$ acts along the spring. Select all true statements.
+
+- **A.** If $L=\ell$ and $\dot L>0$, the total spring and damper force on each end is zero.
+- **B.** The damper removes mechanical energy at rate $k_d\dot L^2$.
+- **C.** A compressed spring pushes its endpoints apart.
+- **D.** Adding springs along both diagonals of a square helps resist shear even if the four side lengths remain fixed.
 
 <details>
 <summary>Solution</summary>
 
-The solver used $v^0=0$ for position. Use the new damped velocity instead. Taking upward as positive,
+**B, C, D.** The damper exerts axial force $-k_d\dot L$ even at rest length. Its power is $-k_d\dot L^2$. Compression reverses the elastic pull, and shearing a square changes its diagonals.
 
-- **Free** $v_y^1=-dgh$ and $\Delta y=hv_y^1=-dgh^2$.
-- **Clamped** $\mathbf v^1=\mathbf 0$ and $\Delta\mathbf x=\mathbf 0$.
+</details>
+
+:::
+
+::: {#exr-acg-9-3 name="Backward Euler as an Optimization Problem"}
+
+An elastic system with constant symmetric positive definite mass matrix $M$ has force $-\nabla E(\mathbf x)+\mathbf f_{\rm ext}$, with $\mathbf f_{\rm ext}$ constant over a step of size $h$. Starting from $(\mathbf x_n,\mathbf v_n)$, eliminate the new velocity from backward Euler. Give an objective whose stationarity condition is the resulting equation and one Newton step.
+
+<details>
+<summary>Solution</summary>
+
+Substitute $\mathbf v_{n+1}=(\mathbf x-\mathbf x_n)/h$ into the momentum update. With $\mathbf y=\mathbf x_n+h\mathbf v_n+h^2M^{-1}\mathbf f_{\rm ext}$,
+
+$$
+\mathbf g(\mathbf x)=M(\mathbf x-\mathbf y)/h^2+\nabla E(\mathbf x)=0.
+$$
+
+The objective and Newton update are
+
+$$
+\begin{aligned}
+L(\mathbf x)&=\frac{(\mathbf x-\mathbf y)^\top M(\mathbf x-\mathbf y)}{2h^2}+E(\mathbf x),\\
+-\mathbf g&=(M/h^2+\nabla^2 E)\Delta\mathbf x,\\
+\mathbf x&\gets\mathbf x+\Delta\mathbf x.
+\end{aligned}
+$$
+
+</details>
+
+:::
+
+::: {#exr-acg-9-4 name="A Spring That Loses Energy Without Friction"}
+
+A unit mass obeys $\ddot x=-x$, with energy $E=(x^2+v^2)/2$. A solver uses $x'=x+hv'$ and $v'=v-hx'$ for step size $h>0$. Find the ratio $E'/E$ for a nonzero state. Would halving $h$ and taking two steps preserve energy exactly?
+
+<details>
+<summary>Solution</summary>
+
+Substitute $x=x'-hv'$ and $v=v'+hx'$ into $2E$. The cross terms cancel, giving $E=(1+h^2)E'$. Two half steps retain $(1+h^2/4)^{-2}<1$ of the initial energy. Backward Euler introduces numerical damping.
 
 </details>
 
@@ -439,64 +822,144 @@ The solver used $v^0=0$ for position. Use the new damped velocity instead. Takin
 
 ## 10 · Simulation II {#chapter-10}
 
-::: {#exr-acg-10-1 name="A Rotation That Creates Stress"}
+::: {#exr-acg-10-1 name="Stress from Green Strain"}
 
-An undeformed tetrahedron has rest edges of different lengths along the three coordinate axes. Rotate it by a quarter turn about the $z$ axis and translate it. A solver computes $\mathbf F=D_m^{-1}D_s$ from the rest and current edge matrices $D_m,D_s$, with edges stored as columns. Why might it report nonzero elastic forces? Would testing only a unit tetrahedron with $D_m=I$ reveal the error?
+For deformation gradient $F$, let $E=(F^\top F-I)/2$ and
 
-<details>
-<summary>Solution</summary>
+$$
+\psi(F)=\mu\|E\|_F^2+\frac{\lambda}{2}(\operatorname{tr}E)^2.
+$$
 
-$D_s=RD_m$, so $\mathbf F=D_sD_m^{-1}=R$ gives zero stress. Reversing the order gives $D_m^{-1}RD_m$, which stretches unequal axes. For $D_m=I$ both orders give $R$, hiding the bug.
-
-</details>
-
-:::
-
-::: {#exr-acg-10-2 name="Two Cells Behind Sealed Walls"}
-
-Two fluid cells of width $h$ share a vertical face. Every outer face has zero normal velocity. The shared face has tentative velocity $u^*>0$ from left to right. With $q$ denoting pressure divided by density and multiplied by the time step, which cell needs larger $q$? Find the required difference and explain why the individual values are ambiguous.
+Derive the first Piola–Kirchhoff stress $P=\partial\psi/\partial F$. Which factor is missing if an implementation returns only $2\mu E+\lambda\operatorname{tr}(E)I$?
 
 <details>
 <summary>Solution</summary>
 
-Sealed walls force zero flow through the shared face.
+Write $S=2\mu E+\lambda\operatorname{tr}(E)I$. Since $S$ is symmetric, using the Frobenius inner product gives
 
 $$
 \begin{aligned}
-0&=u^*-\frac{q_R-q_L}{h},\\
-q_R-q_L&=hu^*>0.
+d\psi&=S:\frac{dF^\top F+F^\top dF}{2}\\
+&=(FS):dF.
 \end{aligned}
 $$
 
-The right cell needs higher pressure. Adding a common constant preserves the difference.
+Thus $P=FS$. Returning $S$ omits left multiplication by $F$.
 
 </details>
 
 :::
 
-::: {#exr-acg-10-3 name="A Translation Test for Grid Transfers"}
+::: {#exr-acg-10-2 name="Four Forces on a Stretched Tetrahedron"}
 
-A single interior particle of mass $m$ travels at constant velocity $\mathbf v$. Its stress and affine velocity matrix $\mathbf C$ are zero. Start with a cleared grid and disable gravity and collisions. After one particle-to-grid and grid-to-particle transfer its speed depends on $m$. What should a correct transfer return, and which missing operation could explain the symptom?
+The rest and current edge matrices of a tetrahedron are $D_m=I$ and $D_s=\operatorname{diag}(2,1,1)$. Columns run from vertex $a$ to $b,c,d$. Use fixed-corotated stress with $\mu=3$, $\lambda=6$,
+
+$$
+P=2\mu(F-R)+\lambda(J-1)JF^{-\top},
+$$
+
+where $R$ is the polar rotation of $F$ and $J=\det F$. Compute the four elastic forces. Should clamping $a$ change the other three forces at this same configuration?
 
 <details>
 <summary>Solution</summary>
 
-Divide nodal momentum by mass to get $\mathbf v_i=(w_i m\mathbf v)/(w_i m)=\mathbf v$ wherever $w_i>0$. Gathering returns $\mathbf v$ since $\sum_i w_i=1$, with $\mathbf C=0$. Skipping division gives $m\sum_i w_i^2\mathbf v$.
+$F=D_sD_m^{-1}=D_s$, $R=I$, $J=2$ and $JF^{-\top}=\operatorname{diag}(1,2,2)$. Thus $P=12I$. The rest volume is $1/6$, so
+
+$$
+[\mathbf f_b\ \mathbf f_c\ \mathbf f_d]=-\tfrac16 P D_m^{-\top}=-2I.
+$$
+
+Force balance gives $\mathbf f_a=-(\mathbf f_b+\mathbf f_c+\mathbf f_d)=(2,2,2)^\top$. Clamping supplies a reaction at $a$. At fixed positions the element forces are unchanged.
 
 </details>
 
 :::
 
-::: {#exr-acg-10-4 name="What Survives Compression?"}
+::: {#exr-acg-10-3 name="Backtracing on a Staggered Grid"}
 
-Give jelly, water and snow the same trial deformation $\mathbf F=\operatorname{diag}(s,1,1)$ with $0<s<0.975$. The snow starts with plastic volume ratio $J_p=1$. The snow model clamps its elastic stretches to $[0.975,1.0045]$ and evaluates the stiffness multiplier $e^{10(1-J_p)}$ before updating $J_p$. What deformation does each model retain, and when does the snow's stiffness first reflect this compression?
+A 2D MAC grid has unit spacing. A passive dye is stored at cell centers with integer coordinates. A constant face velocity field $\mathbf u=(1,1/2)$ transports the dye for $\Delta t=1/2$. The old dye values at $(0,0),(1,0),(0,1),(1,1)$ are $0,0,0,1$.
+
+Where are pressure and velocity stored? Compute the new dye value at $(1,1)$ using semi-Lagrangian advection. Does this operation itself enforce incompressibility for a general velocity field?
 
 <details>
 <summary>Solution</summary>
 
-- **Jelly** retains $\mathbf F=\operatorname{diag}(s,1,1)$.
-- **Water** retains only volume, so $\mathbf F=s^{1/3}I$.
-- **Snow** keeps $\mathbf F_e=\operatorname{diag}(0.975,1,1)$ and $J_p=s/0.975$. The multiplier is $1$ now and exceeds $1$ **next step**.
+Pressure is cell-centered. Each face stores the normal velocity. Trace backward to $(1,1)-\Delta t\,\mathbf u=(1/2,3/4)$. Bilinear interpolation gives $(1/2)(3/4)=3/8$. Advection transports values. The pressure projection enforces zero discrete divergence.
+
+</details>
+
+:::
+
+::: {#exr-acg-10-4 name="Pressure near a Partially Blocked Face"}
+
+Let $G$ map cell pressures to face gradients, $\tilde{\mathbf u}$ be the provisional face velocities and $M_F$ the diagonal matrix of fluid masses associated with the faces. With constant density $\rho$, use
+
+$$
+\mathbf u=\tilde{\mathbf u}-\frac{\Delta t}{\rho}Gp.
+$$
+
+Derive the pressure system by minimizing $\mathbf u^\top M_F\mathbf u/2$ over $p$. If one face contains half the usual fluid mass, what changes in the system? Assume $G$ stays fixed.
+
+<details>
+<summary>Solution</summary>
+
+The gradient with respect to $p$ is $-(\Delta t/\rho)G^\top M_F\mathbf u$. Setting it to zero gives
+
+$$
+G^\top M_F Gp=\frac{\rho}{\Delta t}G^\top M_F\tilde{\mathbf u}.
+$$
+
+The face contributes half its usual weight to both the matrix and the right-hand side.
+
+</details>
+
+:::
+
+::: {#exr-acg-10-5 name="What Survives a Grid Transfer?"}
+
+Two equal-mass particles with velocities $+2$ and $-2$ have identical grid weights summing to one and zero affine terms. Ignore stress. After scattering, every occupied node receives a velocity increment of $+1$. Select all true statements.
+
+- **A.** Before the increment, all occupied nodes have velocity zero.
+- **B.** PIC returns particle velocities $+3$ and $-1$.
+- **C.** FLIP returns particle velocities $+3$ and $-1$.
+- **D.** The two methods return the same total momentum but different kinetic energies.
+
+<details>
+<summary>Solution</summary>
+
+**A, C, D.** The scattered momenta cancel. PIC gathers the new grid velocity $1$ for both particles. FLIP adds the grid change $1$ to each old velocity. The sums agree, while the sums of squares are $2$ and $10$.
+
+</details>
+
+:::
+
+::: {#exr-acg-10-6 name="Plastic Compaction and Water Pressure"}
+
+A snow particle starts with plastic volume ratio $J_p=1$. Its trial singular values are $(0.9555,1,1)$. Clamp each to $[0.975,1.0045]$, transferring the discarded volume change to $J_p$. The hardening multiplier $e^{10(1-J_p)}$ is evaluated before each projection. Find the new $J_p$ and the multipliers for this step and the next.
+
+A water particle uses $\mu=0$, resets $F\gets J^{1/3}I$ for $J=\det F>0$ and has stress $PF^\top=\lambda J(J-1)I$. Does the reset enforce $J=1$? Explain how this differs from a grid pressure solve.
+
+<details>
+<summary>Solution</summary>
+
+Snow keeps elastic stretches $(0.975,1,1)$ and $J_p=0.9555/0.975=0.98$. The multipliers are $1$ now and $e^{0.2}$ next step.
+
+The water reset preserves $J$ and removes shear. Its volumetric stress resists compression with finite stiffness. A pressure solve instead constrains the updated grid velocity to have zero divergence.
+
+</details>
+
+:::
+
+::: {#exr-acg-10-7 name="A Particle That Keeps a Velocity Gradient"}
+
+In 1D, a particle lies exactly on a grid node of a unit-spaced grid. Its quadratic B-spline offsets are $d_i=(-1,0,1)$ with weights $(1/8,3/4,1/8)$. The grid velocities are $(1,3,5)$. Compute the gathered velocity $v_p$ and affine coefficient $C_p=4\sum_i w_i v_i d_i$.
+
+Scatter this particle alone to the same cleared grid before moving it. Ignore stress and external forces. Which velocities return after dividing momentum by mass? What would happen if the scatter omitted $C_p$?
+
+<details>
+<summary>Solution</summary>
+
+$v_p=(1+18+5)/8=3$ and $C_p=4(5-1)/8=2$. Each node receives momentum $w_i m_p(3+2d_i)$ and mass $w_i m_p$. Division recovers $(1,3,5)$. Omitting the affine term leaves $(3,3,3)$.
 
 </details>
 
@@ -504,47 +967,83 @@ Give jelly, water and snow the same trial deformation $\mathbf F=\operatorname{d
 
 ## 11 · Animation I {#chapter-11}
 
-::: {#exr-acg-11-1 name="Same Path, Different Landing"}
+::: {#exr-acg-11-1 name="The Short Arc Between Two Keys"}
 
-A hand follows a differentiable path $p(s)$ from $s=0$ to $s=1$ in one second. The path has nonzero endpoint tangents. Compare the timing laws $s(t)=t$ and $s(t)=3t^2-2t^3$ for normalized time $t\in[0,1]$. Which one lets the hand touch a rail at rest? Does either change the geometric path?
+Two unit quaternion keys at times $2$ and $6$ seconds satisfy $q_0\cdot q_1=-1/2$. Use shortest-path SLERP with uniform time. Select all true statements.
+
+- **A.** Negating $q_1$ changes the final physical orientation.
+- **B.** After the sign choice, the arc on the unit quaternion sphere spans $60^\circ$.
+- **C.** At time $3$ seconds the object has rotated $30^\circ$ from its first key.
+- **D.** Normalizing a linear blend of the sign-corrected keys gives the same angular speed throughout this interval.
 
 <details>
 <summary>Solution</summary>
 
-$\dot p=p'(s)\dot s$. Linear timing gives $\dot s=1$. Cubic timing gives $\dot s=6t(1-t)$, zero at contact. Only the cubic lands at rest. Both trace the same path.
+**B, C.** $-q_1$ represents the same rotation. The corrected dot product is $1/2$, so the physical turn is $2\arccos(1/2)=120^\circ$. Time $3$ gives $u=1/4$. A normalized linear blend generally traverses the arc unevenly.
 
 </details>
 
 :::
 
-::: {#exr-acg-11-2 name="A Reachable Target That Stalls IK"}
+::: {#exr-acg-11-2 name="Two Elbows for One Target"}
 
-A planar two-link arm has unit links. The shoulder, elbow and hand lie at $(0,0)$, $(1,0)$ and $(2,0)$. Both joints rotate counterclockwise about the positive $z$ axis. The hand target is $(1.9,0)$. Why can a Jacobian-based solver return a zero step even though the target is reachable? Give a practical recovery.
+A planar arm has link lengths $2$ and $1.5$ and a fixed shoulder at the origin. Measure $\theta_1$ counterclockwise from $+x$ and $\theta_2$ relative to the first link. Write the forward map and find both joint pairs reaching $(2,1.5)$. Use angles in $[-\pi,\pi]$.
 
 <details>
 <summary>Solution</summary>
 
+With $\mathbf d(\theta)=(\cos\theta,\sin\theta)$,
+
 $$
-\begin{aligned}
-J&=\begin{bmatrix}0&0\\2&1\end{bmatrix},\\
-\delta\mathbf e&=\mathbf e_t-\mathbf e_0=(-0.1,0)^T .
-\end{aligned}
+\mathbf p=2\mathbf d(\theta_1)+1.5\mathbf d(\theta_1+\theta_2).
 $$
 
-Both columns are vertical, so $J^T\delta\mathbf e=0$. Bend the elbow slightly and recompute $J$.
+Since $\|\mathbf p\|^2=2^2+1.5^2$, the cosine law gives $\cos\theta_2=0$. Let $\beta=\arctan(3/4)$. The pairs are $(0,\pi/2)$ and $(2\beta,-\pi/2)$.
 
 </details>
 
 :::
 
-::: {#exr-acg-11-3 name="A Collapsing Sleeve"}
+::: {#exr-acg-11-3 name="Adjusting Posture Without Moving the Hand"}
 
-A vertex at $(1,0,0)$ has equal skinning weights on two bones. Their bind-relative transforms rotate about the same $z$ axis through the origin by $+60^\circ$ and $-60^\circ$. Where does linear blend skinning place the vertex? Explain why the radius changes even though each bone transform preserves length.
+At one pose, the Jacobian of a hand coordinate is $J=[\,1\ \ 2\,]$. A solver requests a displacement $0.1$ in that coordinate. Find the minimum-norm joint step and a nonzero adjustment that can be added without changing the predicted displacement. Is the actual displacement guaranteed to remain unchanged?
 
 <details>
 <summary>Solution</summary>
 
-The rotated positions $(1/2,\pm\sqrt3/2,0)$ average to $(1/2,0,0)$. The chord midpoint lies inside the circle, so the radius halves.
+The shortest step is parallel to $J^\top$, so $\delta\boldsymbol\theta=0.1(1,2)^\top/5=(0.02,0.04)^\top$. Add any small multiple of $(2,-1)^\top$ since $J(2,-1)^\top=0$. The guarantee is only first order because the Jacobian changes with pose.
+
+</details>
+
+:::
+
+::: {#exr-acg-11-4 name="Rotating About the Bind Joint"}
+
+A vertex at $(3,0)$ has weight $1/4$ on a stationary bone and $3/4$ on a forearm. The forearm bind matrix $B$ translates by $(2,0)$. Its posed matrix $T$ first rotates local coordinates $90^\circ$ counterclockwise, then translates by $(2,0)$.
+
+Compute the linear blend skinning result. What goes wrong if the code applies $T$ directly to the rest vertex?
+
+<details>
+<summary>Solution</summary>
+
+$B^{-1}$ gives local coordinates $(1,0)$, so $TB^{-1}$ places the vertex at $(2,1)$. The blend is $(9/4,3/4)$. Applying $T$ directly gives a forearm prediction of $(2,3)$, treating the distance from the world origin as the lever arm.
+
+</details>
+
+:::
+
+::: {#exr-acg-11-5 name="A Clear Final Pose with a Blocked Path"}
+
+An arm with two straight links of length $2$ starts at $(\theta_1,\theta_2)=(0,0)$. The shoulder angle from $+x$ lies in $[0,\pi/2]$ and the relative elbow angle lies in $[-\pi/2,\pi/2]$. Positive angles turn counterclockwise. A point obstacle at $(1,1)$ must touch neither link.
+
+Two final poses reach $(2,2)$, namely $(0,\pi/2)$ and $(\pi/2,-\pi/2)$. Which can be reached continuously? Give safe keyframes for one and prove why the other fails.
+
+<details>
+<summary>Solution</summary>
+
+Interpolate the elbow linearly from $0$ to $\pi/2$ with the shoulder fixed at $0$. The first link stays on $y=0$ and the second stays in $x\ge2$.
+
+The other shoulder angle exceeds $\pi/4$. Every continuous path to it passes through $\theta_1=\pi/4$, when the first link covers $(1,1)$ at distance $\sqrt2<2$.
 
 </details>
 
@@ -552,53 +1051,96 @@ The rotated positions $(1/2,\pm\sqrt3/2,0)$ average to $(1/2,0,0)$. The chord mi
 
 ## 12 · Animation II {#chapter-12}
 
-::: {#exr-acg-12-1 name="The Right Pose on the Wrong Foot"}
+::: {#exr-acg-12-1 name="Redirecting a Running Character"}
 
-Two candidate frames have the same foot positions and the same recorded path over the next second. In one frame the right heel is rising. In the other it is falling. The current character has just pushed off. A search using only positions keeps choosing the landing frame. Which feature would you add, and how would you combine it with the path error?
+A player asks a running character to turn. Mark each statement true or false.
+
+- **A.** In a motion graph, a transition into a component with no outgoing edges can prevent a later return to the original clip.
+- **B.** In motion matching, increasing the trajectory weight can favor a poorer pose match that follows the requested turn more closely.
+- **C.** In learned motion matching, the decompressor searches the database for a new matching frame.
+- **D.** The learned stepper can advance the combined state between steering queries.
 
 <details>
 <summary>Solution</summary>
 
-Add vertical heel velocity, positive at push-off and negative at landing. For standardized velocity and path errors $e_v,e_p$, minimize $w_v e_v^2+w_p\|e_p\|^2$.
+**A true, B true, C false, D true.** Graph transitions are directed. Matching trades pose continuity against trajectory error. The projector maps a query to a state, the stepper advances it and the decompressor recovers a pose.
 
 </details>
 
 :::
 
-::: {#exr-acg-12-2 name="A Perfect Target and a Falling Arm"}
+::: {#exr-acg-12-2 name="Tracking a Moving Target in Midair"}
 
-A horizontal forearm needs a positive torque $G$ to balance gravity. Its target is stationary. The hinge controller commands $\tau=k_p(\theta_d-\theta)-k_d\dot\theta$ with positive gains. At the desired angle $\theta_d$ the joint is at rest. What happens next? If the gravity torque is nearly constant nearby, find the steady angle error and give a way to remove it.
+A floating character has six unactuated root coordinates and one driven hinge. The hinge already matches its reference angle and angular velocity, with $\omega=\dot\theta_d=2$ rad/s. A controller with $k_d=3$ uses
+
+$$
+\tau=k_p(\theta_d-\theta)+k_d(\omega_d-\omega).
+$$
+
+Compare the torque for $\omega_d=0$ and $\omega_d=\dot\theta_d$. Write the generalized actuator force $B\tau$. Can this motor alone change the horizontal velocity of the whole body's center of mass during flight?
 
 <details>
 <summary>Solution</summary>
 
-Initially $\tau=0$, so gravity drops the arm. At rest $k_p(\theta_d-\theta)=G$, giving error $G/k_p$. Add feedforward torque $+G$ to hold the target exactly.
+The torques are $-6$ and $0$, respectively. Using zero desired velocity brakes a correctly moving joint. $B\tau=(\mathbf 0_6^\top,\tau)^\top$. Internal torques redistribute motion, but changing horizontal momentum requires an external horizontal impulse.
 
 </details>
 
 :::
 
-::: {#exr-acg-12-3 name="The Future Cost of a Recovery Step"}
+::: {#exr-acg-12-3 name="From a Short Control Step to HJB"}
 
-A controller can either keep a foot planted or take a recovery step. The cost rates $l$ are 0 and 2 units per second, respectively. At the same state and time, the contributions $V_{\mathbf x}^T\mathbf f$ from changes in state are $+5$ and $-1$ units per second, respectively. Which action does continuous-time optimal control select? Where did the explicit time derivative of the value go?
+A scalar tracking error obeys $\dot x=u$. The running cost is $(x^2+u^2)/2$ and the terminal cost is $x(T)^2/2$. Let $V(x,t)$ be the minimum remaining cost. Starting from a short step of length $h$, derive the Hamilton–Jacobi–Bellman equation and the optimal unconstrained control in terms of $V_x$.
 
 <details>
 <summary>Solution</summary>
 
-**Take the recovery step.** Its cost rate plus future cost change is $2-1=1$, below $0+5=5$. Both actions share $V_t$, so it cancels in the comparison. HJB gives $-V_t=1$.
+Let $\ell=(x^2+u^2)/2$. For smooth $V$, the change $\Delta V=V(x+hu,t+h)-V(x,t)$ satisfies
+
+$$
+\Delta V=h(V_t+uV_x)+o(h).
+$$
+
+Bellman's principle gives $0=\min_u[h\ell+\Delta V]+o(h)$. Divide by $h$ and take $h\to0$.
+
+$$
+0=V_t+\min_u\left[\tfrac12(x^2+u^2)+uV_x\right].
+$$
+
+Thus $u^*=-V_x$, $-V_t=(x^2-V_x^2)/2$ and $V(x,T)=x^2/2$.
 
 </details>
 
 :::
 
-::: {#exr-acg-12-4 name="Moving a Footfall Without Changing the Walk"}
+::: {#exr-acg-12-4 name="What Changes Across Bodies and Poses?"}
 
-A motion generator has a continuous encoder, a codebook of learned vectors and a decoder. Two slightly different footfalls produce different encoder vectors but the same token sequence. Why can a deterministic decoder now return identical poses? The animator wants the foot to land one frame earlier and stay planted. Which constraint would you add after decoding?
+Select all true statements about learned body and motion models.
+
+- **A.** Changing the SMPL shape parameters can change the rest joint locations.
+- **B.** Standard SMPL must relearn skinning weights each time the elbow bends.
+- **C.** Pose-dependent corrective shapes can modify the mesh before linear blend skinning.
+- **D.** In a VQ-VAE, the nearest codebook entry's index can serve as a discrete motion token even when the encoder output is continuous.
 
 <details>
 <summary>Solution</summary>
 
-Both inputs quantize to the same tokens, so the deterministic decoder returns identical poses. Start contact one frame earlier and use IK to pin the foot at the landing point throughout stance.
+**A, C, D.** Shape determines the rest body and joint locations. The pose changes the corrective offsets and bone transforms while the learned weights stay fixed. Vector quantization maps a continuous feature to an integer index.
+
+</details>
+
+:::
+
+::: {#exr-acg-12-5 name="A Foot That Slides After Retargeting"}
+
+A motion generator predicts local leg rotations and horizontal root velocity. During one stance interval the root moves $0.30$ m forward and the foot moves $0.30$ m backward relative to the root. The heading is fixed. A robot has uniformly scaled leg lengths equal to $80\%$ of the character's. It copies the joint angles and the original root displacement.
+
+How far does the foot slide in world space? Give one correction if root motion may change and another if the root trajectory must stay fixed.
+
+<details>
+<summary>Solution</summary>
+
+The relative motion scales to $-0.24$ m, so the foot slides $0.30-0.24=0.06$ m forward. Scale the root displacement to $0.24$ m, or use contact-constrained IK to hold the foot at its world target throughout stance if reachable.
 
 </details>
 
