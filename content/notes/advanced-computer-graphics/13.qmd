@@ -1,0 +1,344 @@
+---
+title: "Graphics for AI"
+description: "Turn human motion into robot training signals, render images with labels and build a simulator that can test whether a robot really opens a cabinet."
+page-layout: article
+lightbox: true
+search: true
+toc-depth: 3
+number-offset: [13]
+
+crossref:
+  chapters: true
+---
+
+<!-- ACG Lecture 14, slides 3–6 -->
+## From Character Animation to Humanoid Robotics
+
+A person opens a cabinet. An animator needs a convincing shot. A vision model needs examples of hands, handles and moving doors. A robot needs to know what to do **if the handle slips**.
+
+The [animation pipeline](12.qmd#learning-for-character-animation) already supplies a body, a scene and motion. A renderer can produce the image together with the identity of every visible surface. A simulator lets a learner change an action and observe the consequences. The lecture follows this cycle.
+
+1. **Represent** geometry, materials, joints and motion.
+2. **Generate** images, labels and demonstrations from the same scene.
+3. **Interact** through physical contacts and simulated sensors.
+4. **Learn** a perception model or a control policy. Use failures on real examples to decide what to change in the scene, simulator or training data.
+
+<!-- Slides 7–17 -->
+### Three Uses of Human Motion
+
+Suppose we have a recording of a person reaching for a cup. What information from that recording reaches the robot?
+
+::: {#def-acg-13-1 name="Human Motion as a Reward, Trajectory or Agent"}
+
+- **Reward.** A motion prior scores how closely a behavior resembles examples. The learner receives a scalar preference.
+- **Trajectory.** A demonstration supplies a sequence of poses, end-effector targets or actions for the robot to reproduce.
+- **Agent.** A simulated person has a role in the task. Their behavior changes the situation that the robot senses and acts on.
+
+:::
+
+**Reward.** A walking robot should reach a destination with a plausible gait. Timing, symmetry and joint limits can contribute separate reward terms. An *adversarial motion prior* (AMP) instead trains a discriminator to distinguish recorded movements from those produced by the policy. Its score supplies a style reward. Many paths can earn a high style score, so the robot can step around an obstacle.
+
+A natural-looking movement can still fail on hardware. For example, a simulated finger may respond faster than a real finger under load. The lecture uses **DexNDM** to illustrate learning joint dynamics for dexterous in-hand rotation. A motion prior addresses which movements are desirable. A dynamics model addresses what movement a command will produce.
+
+**Trajectory.** If the cup must meet a particular hand at a particular time, a style score leaves too much unspecified. [Retargeting](12.qmd#retargeting-and-tracking) maps human motion to feasible robot targets. A tracking controller uses feedback to recover after disturbances.
+
+- In **offline imitation**, estimate motion from stored recordings, translate it to the robot and reuse the demonstrations during training.
+- In **teleoperation**, a live operator supplies a changing reference. Local robot feedback can correct tracking errors between delayed human commands.
+
+<!-- Slide 10 -->
+![In DexMV, follow the top row from video to estimated 3D poses. The green arrow carries a translated demonstration into simulation. The lower row combines it with the robot's own trials.](images/acg13-dexmv.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="DexMV extracts poses from human video, translates them to a simulated hand and uses both demonstrations and reinforcement learning interactions to train a policy."}
+
+**Agent.** Now the person hands the cup to the robot. If the recipient arrives late, the giver may wait or change the handover point. A fixed replay cannot respond to that delay. Human–robot interaction (HRI) therefore needs a model of the other person's intent and response. **MobileH2R** illustrates training with varied synthetic human-to-robot handovers before deployment on a mobile robot.
+
+The same system can use all three. The robot can track a reference reach, earn a smooth-motion reward and adapt to a moving partner.
+
+<!-- Slides 18–29 -->
+## Synthetic Data for Computer Vision
+
+### Where Do the Labels Come From?
+
+Take a photograph of two identical chairs. A person can draw their outlines. It is much harder to give the depth of every pixel or locate the same surface point in the next frame. During rendering, the scene already contains much of this information.
+
+- **Depth and normals.** Find the frontmost surface along each camera ray. Record its depth and orientation in a specified coordinate frame.
+- **Semantic segmentation** assigns a class such as *chair*. **Instance segmentation** assigns each chair its own identity. **Part segmentation** can further distinguish the seat, back and legs.
+- **Detection and pose.** Project an object's geometry or designated landmarks using its known transform and the calibrated camera. Decide whether a box should cover the visible part or the entire projected object.
+
+<!-- Slide 25 -->
+![Compare the chairs in the first row. They have distinct colors in the instance map (c) and share a class color in (d). The same view also gives depth (b) and motion in the image (e).](images/acg13-labels.webp){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="Three rendered rooms with aligned color, depth, instance, semantic and optical flow images."}
+
+### Optical Flow and Scene Flow
+
+Let $\mathbf X_t$ and $\mathbf X_{t+1}$ be the positions of the **same material point** in one fixed world frame. Let $\pi_t$ project a world point to pixel coordinates using the camera at frame $t$, including its pose.
+
+::: {#def-acg-13-2 name="Scene Flow and Optical Flow"}
+
+**Scene flow** describes 3D displacement. **Optical flow** describes the displacement of the projected point in the image. For two frames,
+
+$$
+\begin{aligned}
+\Delta\mathbf X &= \mathbf X_{t+1}-\mathbf X_t,\\
+\Delta\mathbf u &= \pi_{t+1}(\mathbf X_{t+1})-\pi_t(\mathbf X_t).
+\end{aligned}
+$$
+
+:::
+
+Walk past a stationary cabinet. Its world-space scene flow is zero, yet its handle moves across the image. If the door swings in front of the handle, the projected position still exists. A [depth test](4.qmd#z-buffering) in the next view can mark the correspondence as occluded. Matching by color alone would be especially unreliable on a shiny handle.
+
+### What Must Look Real?
+
+**Low-level vision.** Stereo matching and optical flow depend on correspondences. Even simple flying cutouts in Flying Chairs supply useful displacement examples. Sintel, Tsukuba and FlyingThings3D expose different motion and appearance statistics. Mixing sources broadens coverage. Lens distortion, blur and color artifacts from reconstructing an image from a Bayer sensor can matter when transferring to a particular camera.
+
+**Objects and scenes.** CAD collections such as ShapeNet, object sets such as YCB and synthetic rooms such as SceneNet let the generator choose categories, viewpoints and clutter. A pasted object should have plausible scale, support, shadows and occlusion. Otherwise a detector may learn the paste boundary. Precise 3D boxes and masks still leave a choice of how much real and synthetic data to mix. Check performance by class on real images.
+
+**Controlled experiments.** Hold geometry and pose fixed, vary only the lighting and test whether a feature matcher still links the same points. Vary viewpoint, scale or position separately to identify the source of failures. Realistic reflections matter for a benchmark of highlights on metal. They may contribute little to learning large displacements of textured cutouts.
+
+**Synthetic people.** A rig supplies joints and a face model supplies landmarks automatically. SURREAL and the Basel Face Model illustrate body and face data. Synthetic generation can reduce the need to collect identifiable images. Coverage still depends on whose bodies, faces, movements and environments the generator represents.
+
+<!-- Slides 30–35 -->
+## Sim-to-Real Transfer
+
+Training examples $D_{\rm syn}$ come from a synthetic distribution $p_{\rm syn}$. At deployment the real examples $D_{\rm real}$ follow $p_{\rm real}$. A detector can perform well on every rendered kitchen and fail on the first real one. This **domain gap** can arise in appearance, scene layout, sensing or physical response.
+
+### Randomize, Calibrate or Translate?
+
+::: {#def-acg-13-3 name="Domain Randomization"}
+
+**Domain randomization** varies the parameters of data generation or simulation during training so that a learner must work across a range of conditions. The aim is to cover the variation that matters at deployment.
+
+:::
+
+Consider a model that finds handles only on white doors.
+
+- **Scene construction.** Vary door finishes, handle shapes, poses, distractors and backgrounds. If the handle always appears on a white door, changing the background alone preserves the shortcut.
+- **Rendering.** Sample lights and cameras, then vary resolution, noise, blur and cropping. Update boxes, masks and camera parameters consistently with each crop.
+- **Dynamics.** For a pulling policy, vary hinge friction, mass and actuator response within plausible ranges. Random textures alone cannot teach the gripper to resist a larger load.
+
+**Improve the simulator.** If every real door moves more slowly than predicted, record real responses to known commands. *System identification* estimates physical parameters from those measurements. Calibrate the camera and model its noise separately. Keep the scene coherent, for example by attaching the handle to the moving link. Randomize the remaining uncertainty around the calibrated model.
+
+**Use a generative model.** Image translation can alter the appearance of synthetic frames. RetinaGAN illustrates using perception consistency to preserve object information. Generative editing can also introduce new semantic situations. In either case, check the supervision after editing. Moving the handle while keeping its old mask creates a wrong training pair.
+
+### Digital Twins and Digital Cousins
+
+A **digital twin** aims to reproduce a particular physical setup closely enough to investigate its behavior. A **digital cousin** preserves task-relevant structure while varying the specific assets or layout. A twin can help explain why one door sticks. A family of cousins can test whether a policy handles unfamiliar cabinets.
+
+<!-- Slide 35 -->
+![Follow the kitchen from left to right. ACDC creates several related scenes from one real setup. A policy trains across those variants and is tested on the real setup without further training there.](images/acg13-cousins.webp){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="Automated Creation of Digital Cousins shows one kitchen, multiple simulated variants for policy learning and zero-shot transfer back to the real kitchen."}
+
+The choice depends on the failure. For a hinge mounted on the wrong side, fix the model first. For a controller that works only at one handle height, introduce varied, reachable heights and reserve unseen ones for evaluation.
+
+<!-- ACG Lecture 14, slides 36–47 -->
+## Synthetic Environments for Embodied AI
+
+### Why Does the Body Matter?
+
+A player watching a penalty kick can predict the ball's direction. Taking the kick requires planting the foot, sensing the support and adjusting the swing. Different leg lengths or ground conditions change the action needed for the same goal.
+
+**Embodied cognition** emphasizes how the body and its surroundings shape intelligent behavior. In embodied AI an agent can move to gather evidence, reason about what it observes, communicate through language and act again. A simulator can try an alternative action, reset the scene and repeat. This makes risky or expensive real-world trials easier to study.
+
+### State, Observation and Action
+
+::: {#def-acg-13-4 name="An Embodied Decision Process"}
+
+In a goal-conditioned Markov decision process (MDP), $g$ is the goal and $s_t$ is the state at step $t$. The transition law $P$ gives the distribution of the next state after action $a_t$. The reward function $R$ scores that transition.
+
+$$
+\begin{aligned}
+s_{t+1}&\sim P(\,\cdot\mid s_t,a_t),\\
+r_t&=R(s_t,a_t,s_{t+1},g).
+\end{aligned}
+$$
+
+The agent receives an **observation** $o_t$, written $o_t=f(s_t)$ for a deterministic sensor. A reactive policy $\pi$ chooses $a_t$ from $o_t$ and $g$.
+
+:::
+
+<!-- Slide 40 -->
+![The goal enters on the left. Follow the action across the top, then the observation and reward back to the agent. The simulator keeps the full state on the right.](images/acg13-agent.webp){.notes-slide-fig width="73%" fig-align="center" loading="lazy" fig-alt="Agent and environment connected by action, reward and observation arrows, with a separate goal input to the agent."}
+
+**What is hidden?** Two doors at the same angle can be moving in opposite directions. The simulator knows their angular velocities. One RGB frame may look identical in both cases. The underlying state can be Markov while the agent faces a **partially observable** problem. A sequence of frames, joint velocities or memory can help decide whether to keep pulling or slow down.
+
+**What counts as success?** Changing the goal changes what the policy must learn.
+
+- **Locomotion** asks a body to follow a gait or velocity command while maintaining balance.
+- **Object-goal navigation** asks the agent to find an object category. **Embodied question answering** may require moving to see evidence before answering.
+- **Manipulation** changes an object, from swinging a rigid door in ManiSkill to moving deformable material in SoftGym.
+- **Language-guided tasks** such as ALFRED combine navigation and actions, for example rinsing a mug and placing it in a coffee maker. **Rearrangement** in AI2-THOR compares the final object poses with a goal configuration.
+
+<!-- Slides 48–67 -->
+## Choosing a Simulation Environment
+
+Physics determines **what happens next**. Sensory rendering determines **what the agent can tell happened**. The task designer decides which parts of either process need to be accurate.
+
+### Sensors and Physics
+
+A navigation policy might need RGB, depth and a collision check against walls. Opening a cabinet also needs a moving joint and a way for the gripper to influence it. Pouring water introduces fluid motion. Choose the simplest model that still permits the failure you want to study.
+
+RGB-D pairs color with depth. Surface normals and part labels reveal which way a panel faces and where it separates from the frame. Optical and scene flow describe motion. Sound from an impact can provide clues about material and mass. A simulator can generate labels solely for training or evaluation. Giving the deployed policy those labels requires a way to obtain them on the robot.
+
+### Speed and the Training Method
+
+Throughput measures **interaction steps per second**. Collecting $N$ transitions at a combined rate of $S$ steps per second takes about $N/S$ seconds, excluding model updates.
+
+| Learning method | Demand on the simulator |
+|---|---|
+| Offline imitation | Reuse stored demonstrations. New simulation may be needed only for evaluation. |
+| Model-free reinforcement learning | Collect fresh trials repeatedly. Contact solving and sensor rendering can dominate training time. |
+| Model-based reinforcement learning | Fit a model from interactions and run some trials in imagination. Predictions can drift over long rollouts. |
+
+Measure throughput with the intended cameras, geometry and contacts enabled. A benchmark of an empty room can be a poor estimate for a hand making many simultaneous contacts.
+
+### Assets and Their Properties
+
+A **rigid body** moves as one piece. An **articulated object** connects rigid links by joints. A **soft body** can change shape. Other changes such as *cooked*, *peeled* or *broken* may be encoded as discrete state transitions when the task only needs the outcome.
+
+- **Object assets.** YCB and EGAD provide grasping objects. PartNet-Mobility and DoorGym include movable parts. ObjectFolder and ThreeDWorld illustrate multisensory assets.
+- **Scene assets.** A static Habitat-Matterport 3D scan can support navigation. An interactive scene such as iTHOR also specifies which objects can change and how.
+- **Human assets.** A visible person needs geometry and appearance. A handover partner also needs motion, intent and a response to the robot.
+- **Demonstrations.** A simulator can record states, actions, next states and rewards. Human video such as HOI4D shows what happened while leaving motor commands unknown. Language in ALFRED can specify a goal or a sequence of subgoals.
+
+### Robot Actions and Human Input
+
+The same request, “open the cabinet,” can reach the simulator at several levels.
+
+| Policy output | Work left to the system |
+|---|---|
+| Joint torques | Simulate acceleration and contacts. |
+| Joint targets or a gripper displacement | Compute actuator commands with a controller, possibly using inverse kinematics. |
+| A command such as *Open(cabinet)* | Execute a complete skill or apply a scripted state change. |
+
+A mobile Fetch robot can change its base position. A fixed-base arm such as a Franka must reach the handle from its mounting point. A high-level policy may share a plan across these bodies. A low-level controller needs the corresponding joints, units, limits and timing.
+
+Mouse and keyboard input can select actions. Virtual reality controllers or an RGB-D camera can supply a tracked hand pose. To replay demonstrations, record how poses map to commands, including the coordinate frame and control rate.
+
+<!-- ACG Lecture 14, slides 68–93 -->
+## Embodied AI Simulators in Practice
+
+### Simulator, Engine and Environment
+
+A **simulator** can model one process, such as rigid-body dynamics or light transport. An **engine** combines components and exposes a way to build and step a scene. An **environment** adds assets, actions, observations, a reset distribution and task rules. These names overlap in practice. Check what a package actually provides.
+
+<!-- Slide 72 -->
+![Read upward from graphics and physics libraries to engines and tasks. Assets enter from the right. A task can also call the lower-level libraries directly, skipping the engine layer.](images/acg13-layers.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="Examples of graphics APIs and physics SDKs at the bottom, engines in the middle, task environments at the top and asset collections to the right."}
+
+To compare policies under existing rules, start with an environment such as ManiSkill. To invent a new task, use an engine such as SAPIEN. To change how contacts are solved, work with the physics library or its solver.
+
+### One Rigid-Body Step
+
+Imagine closing the gripper on a handle. A physics step must predict motion, find contacts and enforce restrictions from joints and contact. Engines vary in how they order and interleave these operations.
+
+**Integration.** For a translational coordinate, let $x_t$, $v_t$ and $a_t$ denote position, velocity and **acceleration** here. With time step $\Delta t$, semi-implicit Euler updates velocity first.
+
+$$
+\begin{aligned}
+v_{t+1}&=v_t+a_t\Delta t,\\
+x_{t+1}&=x_t+v_{t+1}\Delta t.
+\end{aligned}
+$$
+
+[Forward Euler](9.qmd#explicit-forward-euler-method) uses the old velocity in the second line. Starting from rest with nonzero acceleration, the semi-implicit update already moves the finger during the first step.
+
+**Collision detection.** The detector reports contact positions, normals and separation or penetration distances. These data define candidate constraints. They do not determine the force by themselves.
+
+**Constraint solving.** The solver computes forces or impulses that keep a hinge attached, oppose penetration and model [friction](9.qmd#collisional-friction). Too few solver iterations can leave contacts slipping or joints drifting. Reducing the time step changes the interval being simulated. Increasing iterations spends more work solving the constraints at a given step.
+
+### What the Camera Sees
+
+The [view transform](2.qmd#viewing-transformation) places the scene in the camera frame. A pinhole camera projects it to an image. A real lens can introduce defocus blur. With near and far clipping planes, only geometry inside the view frustum contributes directly to a rasterized image. A finger entirely between the camera and its near clipping plane can disappear from RGB while still colliding with the door.
+
+A directional light models a distant source, a point light radiates from one location and a spotlight restricts the beam. An area source has spatial extent. Environment illumination and indirect reflections can light surfaces in shadow.
+
+- **Geometry** gives a surface its shape and silhouette.
+- **Material** describes reflection and transmission, for example with Phong shading or a [microfacet model](8.qmd#microfacet-material).
+- **Texture** varies parameters such as color and roughness across the surface.
+
+A brick texture can make a flat wall look detailed. The simulated finger still touches a plane if that is the collision shape.
+
+### From a Mesh to an Articulated Asset
+
+OBJ with MTL can store a mesh and basic appearance. STL is useful for bare triangle surfaces, PLY can store vertex colors, and glTF or its binary form GLB can package a scene with physically based materials. DAE and FBX also occur in asset pipelines. Check what survives import, especially units, axes, textures and scale.
+
+::: {#def-acg-13-5 name="Links and Joints in URDF"}
+
+The **Unified Robot Description Format (URDF)** describes an articulated model in XML. A **link** is a rigid part. A **joint** connects a parent link to a child link and specifies their allowed relative motion.
+
+- The link's **visual** geometry is rendered.
+- Its **collision** geometry is used for contact.
+- Its **inertial** data specify mass, center of mass and inertia.
+
+:::
+
+A cabinet door uses a *revolute* joint with limits. A drawer uses a *prismatic* joint. A fixed joint can attach a handle to the door. A continuous joint allows unrestricted rotation, while planar and floating joints allow more freedom.
+
+Assimp can import meshes. A simulator must also load the articulated description and its physical parameters. The lecture contrasts loading models into a running scene in SAPIEN or PyBullet with compiling a model description such as MJCF in MuJoCo. A task environment can restrict which assets its underlying engine accepts.
+
+<!-- ACG Lecture 14, slides 94–101 -->
+## Building an Open-Cabinet Task
+
+Suppose a robot opens every cabinet in a benchmark. **Has it learned to grasp a handle?** The answer depends on how the environment implements “open.”
+
+### Specify One Episode
+
+1. **Goal.** Start with the door closed. For a hinge angle $\theta$ measured from closed in the opening direction, one possible success test is $\theta\geq\theta_{\rm goal}$. Choose the target angle within the joint limits. If the door must stay open after release, add that condition to the test.
+2. **Assets.** Load the robot and cabinet descriptions. Anchor the cabinet frame, check that the handle moves with the door and verify that the opening arc is reachable.
+3. **Controller.** Decide whether the policy commands torques, target velocities or target poses. A [PD controller](12.qmd#def-acg-12-6) can convert joint targets to torques. Teleporting the gripper skips the path to the target.
+4. **Interaction.** Decide what makes the door move. This choice determines which skills a success score can demonstrate.
+5. **Observation.** Start with simulator state to verify the task. Test with RGB-D and robot joint measurements to expose perception errors. Keep the true hinge angle available to the evaluator even if the policy cannot observe it.
+6. **Framework.** Choose an engine that can load the assets, implement the interaction, return the required observations and run enough trials.
+
+### Three Ways to Make the Door Open
+
+| Door rule | What a successful trial establishes |
+|---|---|
+| Open automatically when the gripper is near | The policy reached the trigger region. |
+| Attach the gripper to the handle on contact | The robot can move the door under the attachment constraint. It may rely on a grip that cannot slip. |
+| Resolve contact forces and friction | The simulated grasp can transmit the required pull under the modeled physical conditions. |
+
+**A diagnostic experiment.** Start from the same state and replay the same gripper targets with the attachment disabled. If the fingers touch the handle and slide away, inspect grip force, friction and the direction of the pull. If they pass through the visible handle without a reported contact, inspect its collision geometry and collision filters first.
+
+### How Can the Robot Learn?
+
+**Imitation learning** fits actions from expert demonstrations. **Reinforcement learning** improves a policy through trials and rewards. A **planning and control** solution can find a grasp, predict a path along the hinge arc and track it with feedback. These methods can cooperate. For example, demonstrations can initialize a policy before trials teach it to recover from a slipped grasp.
+
+<!-- Slides 102–104 -->
+## From Policies to World Models
+
+### Vision–Language–Action Models
+
+“Open the left door” and “open the right door” can describe the same image. The instruction resolves which visible object matters. A **vision–language–action (VLA) model** conditions robot actions on visual observations and language. Depending on the system, it may also receive robot state and predict a short sequence of commands called an *action chunk*.
+
+Across robots, record which joints each action controls, whether commands are absolute or relative, their units and their reference frame. A positive displacement in the camera frame can point in a different direction from the same displacement in the robot base frame.
+
+The OpenVLA comparison on slide 102 illustrates how an average success rate can hide differences in generalization. Hold out specific changes from training and report results separately.
+
+- **Visual.** Change the background, surface appearance or distractors.
+- **Motion.** Change the starting pose or target orientation so that a new reach is needed.
+- **Physical.** Change the object's dimensions or shape so that the grasp must adapt.
+- **Semantic.** Ask for an unfamiliar object or task concept.
+- **Language grounding.** Keep the scene fixed, change the instruction and check that the robot selects the intended target. Paraphrases of the same goal should preserve the choice.
+
+### Learned World Models and Explicit Simulation
+
+A policy answers *what should I do next?* A **world model** predicts *what might I observe if I do it?* A learned model can generate alternative futures from observations, actions or prompts. A controller can use such predictions to compare candidate actions.
+
+The Genie 4 example on slide 103 illustrates a limitation of judging an interaction by the video alone. A handle can disappear behind a hand and reappear in a different place. A plausible-looking opening can violate the hinge constraint. Test object permanence through occlusion, the path of the handle and consistency over long sequences.
+
+An engine with explicit state can log the hinge angle, enforce a joint and repeat a trial from a saved state. Its predictions still depend on the quality of its collision shapes and physical parameters. A useful combination keeps the task state and contact rules explicit while learning appearance, reconstruction or human behavior.
+
+### Real2Sim2Real
+
+A real robot reaches the right handle but fails to open the door. Which part of the simulation should change?
+
+<!-- Slide 104 -->
+![Read the top row from capture to real evaluation. Follow the lower arrow back with a specific failure. A missed handle and a slipping grasp call for different updates.](images/acg13-transfer.webp){.notes-slide-fig width="100%" fig-align="center" loading="lazy" fig-alt="Real capture, reconstruction, simulation, learning and real evaluation form a cycle. Failure analysis drives changes in assets, dynamics, sensors and data."}
+
+1. **Real to simulation.** Capture calibrated images and robot logs. Recover the scene with a mesh, [NeRF or 3D Gaussian Splatting](8.qmd). A reconstruction that renders new views still needs a hinge axis, collision shapes and physical parameters for manipulation.
+2. **Learn in simulation.** Fit dynamics to measured motion, randomize uncertain parameters and train with demonstrations, rewards or a language-conditioned policy. Keep evaluation conditions separate from training.
+3. **Return to the real setup.** Compare success, contacts and trajectories. If the robot reaches beside every handle, check camera calibration and coordinate frames. If the grip holds but the door resists, compare hinge friction and available torque. If only the requested side is wrong, test instruction grounding.
+
+Re-run the failing condition after the change. Then test held-out cabinets to see whether the correction transfers.
+
+<!-- Slides 105–123 -->
+The cabinet brings the course together. [Geometry](1.qmd) defines what can move, [rendering](4.qmd) determines what is visible, [simulation](9.qmd) determines the consequences of contact and [animation](12.qmd) supplies demonstrations and controllers. [Chapter 13 exercises](exercises.qmd#chapter-13) ask which component to inspect when these disagree.
+
+*Source material and figures from Li Yi, Advanced Computer Graphics, Lecture 14 (Graphics for AI), December 23, 2026. Figures in order from slides 10 (DexMV, Qin et al.), 25, 35 (Automated Creation of Digital Cousins), 40 (Stefan Lee), 72 and 104. The lecture credits the CVPR 2022 Embodied AI Tutorial for parts of the simulation material.*
