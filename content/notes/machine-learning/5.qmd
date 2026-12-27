@@ -1,6 +1,6 @@
 ---
 title: "Structural Intelligence"
-description: "How do unlabeled examples teach a model useful relations? Follow those relations from Yoneda and SimCLR to prompts, self-states and proofs of reachability."
+description: "How do unlabeled examples teach a model useful relations? Follow those relations from Yoneda and SimCLR to prompts, self-states and the composition of verified plans."
 page-layout: article
 lightbox: true
 search: true
@@ -736,7 +736,7 @@ If “red” and “dark red” reach the same state, the model gives them the s
 
 In the prefix category we can append text but cannot undo an append. After merging equal states, different prefixes may reach the same state, so membership in a particular prefix need no longer be well defined. This is why the prefix argument used strings.
 
-Pretraining rewards plausible continuations. Supervised fine-tuning and reinforcement learning can change which replies are likely. For a task involving several inputs, the lecture suggests solving smaller tasks and checking agreement where they overlap. It points toward sheaves and toposes as a language for that idea. The prefix argument alone gives no general impossibility result for multi-input reasoning.
+Pretraining rewards plausible continuations. Supervised fine-tuning and reinforcement learning can change which replies are likely. The prefix argument alone gives no general impossibility result for multi-input reasoning. For a task involving several inputs, the lecture suggests [splitting the task into smaller ones](#category-theory-3). What has to agree across their boundaries, and who checks that the pieces solve the original problem?
 
 <!-- Lecture 12, slides 43–54. -->
 ## Self-State
@@ -896,4 +896,263 @@ By induction every legal sequence preserves $I$. In the pictured arrangement the
 
 The workflow is to **explore** possible moves, **observe** their effects, **distill** a state and transition rules, then **prove** a claim. If $\mathcal W$ contains all configurations, the moves determine a reachable set $\mathcal R=\operatorname{Reach}(s_0)$ and its complement $\mathcal U=\mathcal W\setminus\mathcal R$. An executable path places a goal in $\mathcal R$. A conflicting invariant places it in $\mathcal U$. A proof checker such as Lean can verify a formal argument under the encoded rules. Whether those rules describe the actual game still depends on the observations.
 
-*Based on Yang Yuan's Machine Learning lectures 11 and 12. The naturality and representation diagrams come from lecture 11, slides 11 and 28. The augmentation, self-location and limit figures come from lecture 12, slides 9, 53 and 59. The puzzle diagram is a frame from the video on slide 70. The perception examples follow Botvinick and Cohen (1998), Wada et al. (2016) and Guterstam et al. (2015), as presented in the lecture.*
+<!-- Lecture 13, slides 1–42 revisit prompts, self-state, limits and the two games. -->
+<!-- Lecture 13, slides 43–46. -->
+## Composing Proofs in Lean {#category-theory-3}
+
+Suppose three agents work on the six-token puzzle. One proves that rotation preserves $I$, another proves that the swap preserves $I$, and the third checks that the initial and target values differ. Who proves that **every finite sequence** of button presses fails?
+
+### What Can We Check Before the Proofs Arrive?
+
+Call the three claims $T_1,T_2,T_3$ and let $T$ mean that the target is unreachable. We can check the implication
+$$
+(T_1\land T_2\land T_3)\Longrightarrow T
+$$
+before any agent proves its claim. The empty sequence preserves $I$. If the first $k$ moves preserve $I$, the next move preserves it by $T_1$ or $T_2$. Induction gives the invariant for every finite sequence, and $T_3$ rules out the target.
+
+This argument also tests the **decomposition**. If the game has a third button, the induction step has an uncovered case. Finding that gap now saves the work of proving three lemmas that together may be insufficient.
+
+![On the left the parent depends on three statements whose proofs are still blank. In the middle the second proof splits again. On the right all three proofs have been checked and the parent follows.](images/05-proof-composition.png){.notes-slide-fig width="96%" fig-align="center" loading="lazy" fig-alt="Three stages of a proof tree. The blue statement bars stay fixed while the proof bodies are filled in. A dashed enlargement shows two children of the middle task."}
+
+The lecture calls this a **fractal representation** because each subtask has the same structure as the root. In Lean, definitions give meaning to symbols such as $I$ and the two moves. Assumptions state what a proof may take for granted. Imports supply definitions and previously proved results. Each agent receives a goal and the references it may use. The agents can work in parallel as long as the statements stay fixed. If an agent adds a hypothesis, the parent must now supply it.
+
+<!-- Lecture 13, slides 47–49. -->
+### What Did the Formalization Experiment Measure?
+
+Lean can check a proof of the wrong statement. To evaluate a formalization of a paper, we also need to ask whether the formal statements and arguments correspond to the source.
+
+<details>
+<summary>Reading the run times and the two directions of correspondence</summary>
+
+The lecture compares three systems on the main theorems and required dependencies of two papers. Each cell gives **net hours / millions of main-model tokens**. Net time includes failed attempts and compilation, and excludes explicit pauses.
+
+| System | Reiher | Helfgott |
+|:--|--:|--:|
+| MirrorLean | 2.20 / 141.1 | 3.46 / 170.0 |
+| MerLean | 6.95 / 280.4 | 9.53 / 249.8 |
+| Trellis | 14.78 / 165.2 | 20.17 / 294.4 |
+
+For Reiher, Trellis took about $14.78/2.20\approx 6.7$ times as long as MirrorLean. The token saving in that comparison was only $1-141.1/165.2\approx 14.6\%$. The slides report one completed run per system and paper on shared hardware. The runs also differed in which external results they assumed.
+
+For Helfgott, the two evaluation directions use different denominators.
+
+- **Paper to Lean.** Of 100 sampled source passages, two model reviews credited MirrorLean on 94 and 95 respectively, counting faithful translations and justified typo corrections. The mean was $94.5\%$.
+- **Lean to paper.** Of 50 sampled Lean blocks, the paper directly supported $75\%$ on average. Existing explanations accounted for the remaining $25\%$. This checks where the formal steps came from. It leaves open how much of the original paper was omitted.
+
+The reviewers separately rated overall approach, local reasoning and reading continuity. These are model judgments about selected examples. Lean checks whether the proof follows from its formal premises.
+
+</details>
+
+<!-- Lecture 13, slides 50–52. -->
+## Covers, Sheaves and Grothendieck Toposes {#covers-and-sheaves}
+
+### What Does a Login Task Cover?
+
+A login request must produce an access token or an error. Imagine assigning the request handler, credential check and token issuer to three agents. Each submits a working component. Could the program still issue a token to a locked account?
+
+First describe the information each agent needs. In the lecture's category $C$, the objects describe types and interfaces. An arrow $f_i:U_i\to U$ tells us how a local description contributes to the parent $U$. The arrows point **from each part to the whole**. The order in which a program calls the components is a separate choice.
+
+| Part | Interface |
+|:--|:--|
+| $U_1$ Handler | Reads `AuthResult` to report success or an error. |
+| $U_2$ Checker | Produces `AuthResult` with a user ID on success. |
+| $U_3$ Issuer | Takes the authenticated user ID and returns a token. |
+
+::: {#def-atomic-cover name="Atomic Cover"}
+
+The lecture starts with a collection $K_0$ of approved finite families $\{f_i:U_i\to U\}$. It calls each such basic decomposition an **atomic cover** and requires two checks.
+
+1. **Information completeness.** The combined arrow $e=[f_i]:\coprod_i U_i\to U$ is a regular epimorphism.
+2. **Boundary consistency.** Form the pullback $U_{ij}=U_i\times_U U_j$ with projections $\pi_i,\pi_j$ to the two parts. If they declare maps $b_i:U_i\to B_{ij}$ and $b_j:U_j\to B_{ij}$ to a shared interface, require
+   $$
+   b_i\circ\pi_i=b_j\circ\pi_j:U_{ij}\to B_{ij}.
+   $$
+
+:::
+
+In sets the coproduct keeps a tag for the part each item came from. The map $e$ forgets the tag and must hit every item in $U$. If every part omits the error case, completeness fails. The pullback pairs local items that map to the same parent item. **$U_{ij}$ is what actually overlaps. $B_{ij}$ is what the two parts promise to report about it.** If one part reports a login name and the other a numeric account ID, they need an agreed conversion before their reports can match.
+
+<!-- Lecture 13, slides 53–54. -->
+### How Can a Cover Be Reused?
+
+An atomic cover is a starting rule. We may split its parts again. The **operational covers** $K(U)$ are the families obtained from $K_0$ by finitely many applications of three rules.
+
+1. **Identity.** The cover $\{\mathrm{id}_U:U\to U\}$ lets us assign the whole task to one agent and stop splitting.
+2. **Base change.** Along $V\to U$, pull back each part to get $\{U_i\times_U V\to V\}_i$. For SMS login the credential check becomes a check of the verification code.
+3. **Refinement.** If each $U_i$ has a cover $\{V_{ij}\to U_i\}_j$, the composites $V_{ij}\to U_i\to U$ cover $U$. For instance, split authentication into lookup, credential verification and a lock check.
+
+::: {#def-grothendieck-site name="Grothendieck Topology and Site"}
+
+A **sieve** on $U$ collects arrows into $U$ and is closed under precomposition. If it contains $f:V\to U$, it also contains $f\circ g$ for every $g:W\to V$.
+
+A **Grothendieck topology** $J$ designates covering sieves. The maximal sieve covers, and pulling a covering sieve back along any arrow preserves coverage. The third rule is **locality**. Given a covering sieve $S$ on $U$, another sieve $R$ on $U$ covers if its pullback along each $f:V\to U$ in $S$ covers $V$. The pair $(C,J)$ is a **site**.
+
+:::
+
+Here a sieve covers $U$ exactly when it contains all arrows of some family in $K(U)$. Identity, base change and refinement give the three topology rules. This formulation lets us check a cover using a finite list of arrows even when the sieve contains many more.
+
+### When Is There a Unique Global Answer?
+
+Consider just four fields $r,a,u,t$ for the request, check result, user and token. The three teams see $(r,a)$, $(a,u)$ and $(u,t)$. For a small counting example let every field be a bit and allow every assignment. The local reports $(1,0),(0,1),(1,1)$ agree on both shared bits. They determine exactly one record $(1,0,1,1)$. Changing the second report to $(1,1)$ gives two different values for $a$, so no record fits.
+
+::: {#def-sheaf name="Sheaf"}
+
+A presheaf $F:C^{\mathrm{op}}\to\mathrm{Set}$ assigns a set of **sections** $F(U)$ to each context and a restriction map $F(f_i):F(U)\to F(U_i)$ to each arrow. A family $s_i\in F(U_i)$ **matches** if its restrictions agree on every overlap,
+$$
+F(\pi_i)(s_i)=F(\pi_j)(s_j)\in F(U_{ij}).
+$$
+The presheaf is a **sheaf** if every matching family on every cover comes from a unique $s\in F(U)$ with $F(f_i)(s)=s_i$ for every $i$.
+
+:::
+
+In the example, independent reports allow $4^3=64$ triples. Agreement removes two independent binary choices, leaving $64/2^2=16$. These are exactly the $2^4$ global records. The agreement equations pick out a [projective limit](#def-projective-limit-set) of the local reports and overlaps. The sheaf condition says restriction gives a bijection from global records to this limit.
+
+::: {#def-grothendieck-topos name="Grothendieck Topos"}
+
+A **Grothendieck topos** is a category equivalent to the category of sheaves of sets on a small site. Write
+$$
+\mathcal E=\operatorname{Sh}(C,J).
+$$
+Its objects are sheaves and its arrows are natural transformations.
+
+:::
+
+The lecture uses two features of $\mathcal E$. Covers describe how to assemble local information. The internal logic lets us express which assembled objects satisfy a specification. To use a type $X$ from $C$ in this setting, write $h(X)=\operatorname{Hom}_C(-,X)$ for its incoming [Yoneda presheaf](#def-yoneda-embedding). Under the lecture's assumptions it is already a sheaf.
+
+<details>
+<summary>Why do the original types still appear here as Yoneda objects?</summary>
+
+The lecture takes $C$ to be **small** (its objects and arrows form sets), **regular**, **extensive** and **cartesian closed**. The last assumption supplies products and function objects in $C$. Regularity and extensivity explain how to glue maps into any fixed type $X$.
+
+Set $D=\coprod_i U_i$. A family $g_i:U_i\to X$ amounts to one map $g:D\to X$. The **kernel pair** of $e:D\to U$ records all pairs with the same image. Extensivity lets us split it by the two part labels,
+$$
+D\times_U D\simeq\coprod_{i,j}(U_i\times_U U_j).
+$$
+Agreement on every overlap, including $i=j$, says that $g$ gives the same answer along the two projections $D\times_U D\rightrightarrows D$. In a regular category a regular epimorphism is the coequalizer of its kernel pair. Thus exactly one $\bar g:U\to X$ satisfies $\bar g\circ e=g$.
+
+Regular epimorphisms remain regular epimorphisms under pullback. The same argument works after base change, and we can glue in stages after a refinement. Thus every $h(X)$ satisfies the sheaf condition. Such a topology is called **subcanonical**. For a general topology we may need to sheafify $h(X)$ first.
+
+</details>
+
+<!-- Lecture 13, slides 55–56. -->
+## Plans and Specifications
+
+### Why Keep the Operations?
+
+Two plans return the same login error. One checks the password and stops. The other issues a token before returning the error. If we record only the final output, the two plans look identical. A specification that forbids issuing a token on failure must be able to refer to the operations.
+
+::: {#def-kleisli-plan name="Free Monad and Kleisli Plan"}
+
+Choose the operations a plan may request and the possible replies to each. The **free monad** $M$ on this signature represents a plan in $M(A)$ as a tree. A leaf returns a value of type $A$. An internal node requests an operation and chooses the rest of the plan according to the reply. The tree records the operations before an interpreter executes them.
+
+For input type $I$ and output type $O$, a **Kleisli plan** in $\mathcal E$ is an arrow
+$$
+p:h(I)\longrightarrow M(h(O)).
+$$
+A pure arrow $h(I)\to h(O)$ gives a plan by returning its result immediately.
+
+:::
+
+For login, $I$ is `LoginRequest` and $O$ allows either `AccessToken` or `LoginError`. A plan can request a credential check, return the error on failure and request a token only on success. The interpreter supplies the actual database and services. Claims about execution depend on their stated behavior.
+
+How do we join a plan $p$ to a second plan $q:h(O)\to M(h(R))$? Replace each return leaf of $p$ by the tree that $q$ assigns to its value. In symbols,
+$$
+\begin{aligned}
+q\star p&=\mu_{h(R)}\circ M(q)\circ p,\\
+M(q)&:M(h(O))\to M(M(h(R))).
+\end{aligned}
+$$
+Applying $M(q)$ puts a plan at each leaf. The multiplication $\mu$ flattens the resulting tree of trees. Returning a value without any operation is the identity for this composition.
+
+### Which Plans Satisfy the Task?
+
+The function object $B^A$ packages maps from $A$ to $B$. In the topos the object of all candidate plans is $H_{I,O}=M(h(O))^{h(I)}$. A global element of this object specifies a Kleisli plan,
+$$
+\begin{aligned}
+&\operatorname{Hom}_{\mathcal E}(1,H_{I,O})\\
+&\quad\simeq\operatorname{Hom}_{\mathcal E}(1\times h(I),M(h(O)))\\
+&\quad\simeq\operatorname{Hom}_{\mathcal E}(h(I),M(h(O))).
+\end{aligned}
+$$
+Here $1$ is the terminal object. The first bijection uses the defining property of the exponential. The second uses $1\times h(I)\simeq h(I)$.
+
+::: {#def-task-subsheaf name="Task Subsheaf"}
+
+A specification $\Phi$ cuts out a **subsheaf** $m_\Phi:T_\Phi\hookrightarrow H_{I,O}$ of valid plans. Its characteristic map $\chi_\Phi:H_{I,O}\to\Omega$ takes values in the topos's object of truth values $\Omega$. The square is a pullback,
+$$
+\begin{array}{ccc}
+T_\Phi & \xrightarrow{\ m_\Phi\ } & H_{I,O}\\
+\downarrow & & \downarrow\scriptstyle{\chi_\Phi}\\
+1 & \xrightarrow{\ \top\ } & \Omega .
+\end{array}
+$$
+For a global plan $p:1\to H_{I,O}$, belonging to $T_\Phi$ means $\chi_\Phi\circ p=\top$, where $\top:1\to\Omega$ selects truth.
+
+:::
+
+In sets this is the familiar subset of plans passing a predicate. In a sheaf topos truth may depend on the context. The pullback expresses the same selection rule without assuming that $\Omega$ has just two values.
+
+<!-- Lecture 13, slides 57–58. -->
+## Certified Gluing
+
+### What Does the Limit Guarantee?
+
+The [sheaf condition](#def-sheaf) compares restrictions of **one** sheaf. In the login problem the checker and issuer have different input types, output types and obligations. We must specify how to compose them and prove what their composition does.
+
+Fix a parent node $v$ and a decomposition $d$ with children $v_1,\ldots,v_n$. Write $H_v$ for the parent's candidate plans and $m_v:T_v\hookrightarrow H_v$ for its valid plans. The diagram $F_{v,d}$ records the child task spaces, the shared interfaces, the parent plan space and the maps whose outputs must agree. Form the limit
+$$
+L_{v,d}=\varprojlim F_{v,d}.
+$$
+Read a point $\ell=(p_1,\ldots,p_n,p)$ of this limit as a choice satisfying three requirements.
+
+1. Each child plan $p_i$ belongs to $T_{v_i}$.
+2. The plans agree on the specified interfaces and contracts.
+3. The candidate $p$ is exactly the composition prescribed by $d$, including its branches and order of operations.
+
+The projection $a_{v,d}:L_{v,d}\to H_v$ returns $p$. **We still owe a proof that $p\in T_v$.**
+
+Suppose the checker's only obligation is that success implies a matching password. The issuer promises to accept only successful results. The two components agree on the identity and on what success means. For a locked account with a matching password, they can both keep their promises and still issue a token. The parent forbids this.
+
+### How Do We Certify the Composition?
+
+Strengthen the checker's contract so that success implies a matching password **and** an unlocked account. Require the composition to return immediately on failure and to pass the authenticated identity to the issuer on success. Now every token request lies on the success branch, where both conditions hold. This proves the parent's stated safety condition, assuming the checks report the account state correctly.
+
+::: {#def-certified-gluing name="Certified Gluing"}
+
+A decomposition has **certified gluing** when the candidate projection factors through the valid parent plans. There must be a map $\widetilde a_{v,d}:L_{v,d}\to T_v$ such that
+$$
+m_v\circ\widetilde a_{v,d}=a_{v,d}.
+$$
+
+:::
+
+The equality matters. A map that discards the proposed workflow and always returns some other valid plan would fail this test. Conversely, the factorization alone can hold even when no compatible tuple exists. To build a solution we also need actual child plans that fit together.
+
+::: {#thm-certified-gluing name="Gluing Along a Finite Decomposition Tree"}
+
+Let $D$ be a finite decomposition tree with root task $T_\Phi$. Suppose every leaf has a valid plan. At each internal node $v$, suppose the compiled child plans and the prescribed parent candidate form a point of $L_{v,d}$, and the decomposition has certified gluing. Then the compiled root plan $p_D$ belongs to $T_\Phi$ under the stated external assumptions.
+
+:::
+
+**Proof.** Induct on the height of a node. At height zero the leaf plan is valid by assumption. For an internal node, the induction hypothesis gives valid child plans. Compatibility supplies the tuple $\ell_v\in L_{v,d}$. The plan compiled at $v$ is
+$$
+\begin{aligned}
+\operatorname{compile}_D(v)&=a_{v,d}(\ell_v)\\
+&=m_v\bigl(\widetilde a_{v,d}(\ell_v)\bigr).
+\end{aligned}
+$$
+The last expression exhibits that very plan as a member of $T_v$. Applying the argument at the root proves the claim.
+
+In the Lean example, the checked implication plays the role of the certificate. The proofs supplied by the agents must establish exactly the statements that the implication consumes. In the login example, even a perfect match on `UserId` leaves the lock policy to be proved.
+
+**Practice.** Test [when a matching family fails to glue](exercises.qmd#exr-ml-5-12) and [whether a certificate proves the right claim](exercises.qmd#exr-ml-5-13).
+
+## References {.unnumbered .unlisted}
+
+Yang Yuan, *Machine Learning*, Tsinghua University, lectures 11–13.
+
+- **Lecture 11.** The naturality and representation diagrams come from slides 11 and 28.
+- **Lecture 12.** The augmentation, self-location and limit figures come from slides 9, 53 and 59. The puzzle diagram is a frame from the video on slide 70. The perception examples follow Botvinick and Cohen (1998), Wada et al. (2016) and Guterstam et al. (2015), as presented in the lecture.
+- **Lecture 13.** The proof tree comes from slide 45. The formalization results follow slides 47–48 and their speaker notes. The login example and gluing theorem follow slides 50–58.
+
+For the general definitions, see the Stacks Project on [covering families](https://stacks.math.columbia.edu/tag/00VH), [sheaves](https://stacks.math.columbia.edu/tag/00VL) and [representable sheaves](https://stacks.math.columbia.edu/tag/00WO).
